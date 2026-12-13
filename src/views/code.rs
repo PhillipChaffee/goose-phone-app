@@ -2514,30 +2514,50 @@ mod tests {
     /// allowed to be wrong in, and the message says which of the two shapes
     /// it was looking for.
     #[test]
-    fn the_window_bar_names_a_screen_the_way_the_pane_does() {
-        let source = crate::selfscan::code_of("src/views/code.rs", include_str!("code.rs"));
-        for title in [
-            new_crumb().title,
-            "Review".to_owned(),
-            "Pull requests".to_owned(),
+    fn the_window_bar_names_a_screen_the_way_the_pane_does() -> std::io::Result<()> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/views");
+        let mut functions = Vec::new();
+        for path in crate::selfscan::production_files(&root)? {
+            let source = crate::selfscan::production_source(&path)?;
+            let items = crate::selfscan::functions(&path, &source)?;
+            functions.push((path, items));
+        }
+        for (pane, crumb, title) in [
+            ("CodeNewView", "new_crumb", new_crumb().title),
+            ("CodeDiffView", "diff_crumb", "Review".to_owned()),
+            ("CodePullsView", "pulls_crumb", "Pull requests".to_owned()),
         ] {
-            let quoted = format!("{title:?}");
+            let lookup = |name: &str| {
+                let matches = functions
+                    .iter()
+                    .filter_map(|(path, items)| items.get(name).map(|body| (path, body)))
+                    .collect::<Vec<_>>();
+                assert_eq!(matches.len(), 1, "expected one production function {name}");
+                matches[0]
+            };
+            let (path, body) = lookup(crumb);
             assert!(
-                source.contains(&format!("Crumb::detailed({quoted}"))
-                    || source.contains(&format!("Crumb::plain({quoted}")),
-                "no Crumb in views/code.rs is built from {quoted}, so the \
-                 window's bar has stopped calling a screen that"
+                body.tokens
+                    .contains(&format!("Crumb :: detailed ({title:?}"))
+                    || body.tokens.contains(&format!("Crumb :: plain ({title:?}")),
+                "{}:{}: {crumb} no longer names {title:?}",
+                path.display(),
+                body.line
             );
-            let heading = format!("h1 {{ class: \"title ellipsis\", {quoted} }}");
-            let labelled = format!("\"aria-label\": {quoted}");
+            let (path, body) = lookup(pane);
+            let heading = if pane == "CodeNewView" {
+                format!("\"aria-label\" : {title:?}")
+            } else {
+                format!("h1 {{ class : \"title ellipsis\" , {title:?} }}")
+            };
             assert!(
-                source.contains(&heading) || source.contains(&labelled),
-                "{quoted} is what the window's bar paints, and no screen in \
-                 views/code.rs carries it as `{heading}` or as `{labelled}` — \
-                 the bar calls a screen something the screen no longer calls \
-                 itself"
+                body.tokens.contains(&heading),
+                "{}:{}: {pane} lacks {heading}",
+                path.display(),
+                body.line
             );
         }
+        Ok(())
     }
 
     /// Both arms of the reviewed tooltip, which is the whole point of taking

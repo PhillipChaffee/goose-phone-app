@@ -1154,7 +1154,7 @@ pub(crate) fn AppShell() -> Element {
                 // which is the one thing it exists to say.
                 //
                 // No new class here either, and that is checked rather than
-                // hoped: `attribute_value` below walks BOTH arms of a
+                // hoped: `selfscan::attributes` walks BOTH arms of a
                 // `class: if … { "a" } else { "b" }` on purpose, so this
                 // yields the tokens `plane-badge` and `chat`, and the store's
                 // twenty `desktop-` states already carry both — `chat` as
@@ -2351,80 +2351,12 @@ mod tests {
     // what the app emits; the store is then measured against it, never the
     // other way round.
 
-    /// Every class name the four files of the desktop shell render, mapped to
-    /// the one that renders it.
-    ///
-    /// Through [`crate::selfscan::code_of`] for the reason its module comment
-    /// gives at length: `include_str!` of a file pulls in that file's own test
-    /// module, and a scan that reads its own assertions is a scan that cannot
-    /// fail. The allowlist below is written in this same file, so without the
-    /// cut every name on it would be its own evidence.
-    fn rendered_classes() -> std::collections::BTreeMap<String, &'static str> {
-        let mut out = std::collections::BTreeMap::new();
-        for (name, source) in [
-            ("mod.rs", include_str!("mod.rs")),
-            ("home.rs", include_str!("home.rs")),
-            ("inspector.rs", include_str!("inspector.rs")),
-            ("sidebar.rs", include_str!("sidebar.rs")),
-        ] {
-            let code = crate::selfscan::code_of(name, source);
-            for start in code.match_indices("class:").map(|(at, m)| at + m.len()) {
-                let value = attribute_value(&code[start..]);
-                // Odd `split('"')` fields are the string literals. No class
-                // value in this tree contains an escaped quote, which is the
-                // one thing that would fool both this and the scan below.
-                for literal in value.split('"').skip(1).step_by(2) {
-                    for token in literal.split_whitespace() {
-                        // `class: "{class}"` and `class: "insp-step-dot
-                        // {step.dot}"` interpolate: the name is decided at run
-                        // time, and asking the store about the literal
-                        // `{step.dot}` would be asking about a string no
-                        // browser ever sees.
-                        if token.contains('{') || token.contains('}') {
-                            continue;
-                        }
-                        out.entry(token.to_owned()).or_insert(name);
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    /// The source of one `rsx!` attribute value: from `rest` to the comma that
-    /// ends it.
-    ///
-    /// Not `split(',')`, because a dozen of the class attributes in this shell
-    /// are `class: if row.selected { "nav-row on" } else { "nav-row" },` and a
-    /// naive split takes the first branch and loses the second — along with
-    /// `on`, `active`, `off`, `seen` and every other state modifier, which are
-    /// exactly the names a capture is most likely never to have driven. Depth
-    /// counts both braces and parens so `class: value_class(fact.mono,
-    /// fact.accent),` is one value and not two.
-    fn attribute_value(rest: &str) -> &str {
-        let mut depth = 0_i32;
-        let mut quoted = false;
-        for (at, c) in rest.char_indices() {
-            if quoted {
-                quoted = c != '"';
-                continue;
-            }
-            match c {
-                '"' => quoted = true,
-                '{' | '(' => depth += 1,
-                '}' | ')' => {
-                    depth -= 1;
-                    // Out of the element this attribute is on: the value was
-                    // the last one and had no trailing comma.
-                    if depth < 0 {
-                        return &rest[..at];
-                    }
-                }
-                ',' if depth == 0 => return &rest[..at],
-                _ => {}
-            }
-        }
-        rest
+    fn rendered_classes() -> std::collections::BTreeMap<String, String> {
+        crate::selfscan::classes(
+            crate::selfscan::desktop()
+                .iter()
+                .filter(|(file, _)| file.starts_with("shell/desktop/")),
+        )
     }
 
     /// Every class name any captured DESKTOP state contains.
@@ -2544,7 +2476,7 @@ mod tests {
         // found something. A scan that matched nothing would pass forever.
         assert!(
             rendered.len() > 120,
-            "the class scan found only {} names across the four files of the \
+            "the class scan found only {} names across the files of the \
              desktop shell, which is fewer than the shell has — has `class:` \
              stopped being how an attribute is written?",
             rendered.len()

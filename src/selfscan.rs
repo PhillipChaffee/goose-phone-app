@@ -188,161 +188,505 @@ pub(crate) fn without_items_under(code: &str, marker: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::code_of;
+mod tests;
 
-    /// The bug, in miniature, on a fixture rather than on a real file.
-    ///
-    /// A source whose test module names a thing its code no longer does — the
-    /// exact shape `src/shell/desktop/mod.rs` shipped — and the assertion is that
-    /// the scan does not hand it back. Written as a fixture because the real
-    /// files are supposed to be correct, so a test that read one of them could
-    /// only ever say "still fine": this one can say "the mechanism works",
-    /// which is a different claim and the one that has to survive.
-    #[test]
-    fn the_scan_cannot_be_answered_by_the_test_module() {
-        let source = concat!(
-            "fn shell() {}\n",
-            "\n",
-            "#[cfg(test)]\n",
-            "mod tests {\n",
-            "    #[test]\n",
-            "    fn t() { assert!(s.contains(\"data-fullscreen\")); }\n",
-            "}\n",
-        );
-        assert!(source.contains("data-fullscreen"), "the fixture is the bug");
-        assert!(
-            !code_of("fixture.rs", source).contains("data-fullscreen"),
-            "the needle came back out of the test module, which is the whole \
-             defect this function exists to close"
-        );
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::{Path, PathBuf},
+};
+use syn::{
+    spanned::Spanned as _,
+    visit::{self, Visit},
+    Attribute, Item, Meta,
+};
+
+/// Follow the declarations in a crate or module directory. A test module
+/// can point anywhere with #[path], and its children need no test attributes.
+pub(crate) fn production_files(root: &Path) -> io::Result<Vec<PathBuf>> {
+    modules(root, false)
+}
+
+fn modules(root: &Path, desktop: bool) -> io::Result<Vec<PathBuf>> {
+    let mut pending = ["main.rs", "lib.rs", "mod.rs"]
+        .map(|name| root.join(name))
+        .into_iter()
+        .filter(|path| path.is_file())
+        .map(|path| (path, root.to_owned()))
+        .collect::<Vec<_>>();
+    if pending.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("no Rust root in {}", root.display()),
+        ));
+    }
+    let mut paths = BTreeSet::new();
+    while let Some((path, dir)) = pending.pop() {
+        if paths.contains(&path) {
+            continue;
+        }
+        let file = parse(&path, &read_source(&path)?)?;
+        if excluded(&file.attrs, desktop) {
+            continue;
+        }
+        paths.insert(path.clone());
+        let parent = path.parent().unwrap_or(root);
+        children(&file.items, &dir, parent, desktop, &mut pending);
+    }
+    Ok(paths.into_iter().collect())
+}
+
+fn children(
+    items: &[Item],
+    dir: &Path,
+    attr_dir: &Path,
+    desktop: bool,
+    pending: &mut Vec<(PathBuf, PathBuf)>,
+) {
+    for item in items {
+        let Item::Mod(module) = item else { continue };
+        if excluded(&module.attrs, desktop) {
+            continue;
+        }
+        let custom = module.attrs.iter().find_map(|attr| {
+            let Meta::NameValue(pair) = &attr.meta else {
+                return None;
+            };
+            let syn::Expr::Lit(value) = &pair.value else {
+                return None;
+            };
+            let syn::Lit::Str(path) = &value.lit else {
+                return None;
+            };
+            pair.path
+                .is_ident("path")
+                .then(|| attr_dir.join(path.value()))
+        });
+        let child = dir.join(module.ident.to_string());
+        if let Some((_, items)) = &module.content {
+            let sub = custom.unwrap_or(child);
+            children(items, &sub, &sub, desktop, pending);
+        } else {
+            let resolved = if let Some(path) = custom {
+                let base = path.parent().unwrap_or(attr_dir).to_owned();
+                (path, base)
+            } else {
+                let flat = child.with_extension("rs");
+                let source = if flat.is_file() {
+                    flat
+                } else {
+                    child.join("mod.rs")
+                };
+                (source, child)
+            };
+            pending.push(resolved);
+        }
+    }
+}
+
+// Treat unknown targets and features as possible. Only skip a branch if
+// its cfg cannot hold in the production build(s) under consideration.
+fn impossible(meta: &Meta, desktop: bool) -> bool {
+    if meta.path().is_ident("test") {
+        return true;
+    }
+    if let Meta::NameValue(pair) = meta {
+        if let syn::Expr::Lit(value) = &pair.value {
+            if let syn::Lit::Str(os) = &value.lit {
+                return desktop
+                    && pair.path.is_ident("target_os")
+                    && matches!(os.value().as_str(), "ios" | "android");
+            }
+        }
+    }
+    let Meta::List(list) = meta else { return false };
+    let Ok(args) =
+        list.parse_args_with(syn::punctuated::Punctuated::<Meta, syn::Token![,]>::parse_terminated)
+    else {
+        return false;
+    };
+    (list.path.is_ident("all") && args.iter().any(|arg| impossible(arg, desktop)))
+        || (list.path.is_ident("any") && args.iter().all(|arg| impossible(arg, desktop)))
+}
+
+fn excluded(attrs: &[Attribute], desktop: bool) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path()
+            .segments
+            .last()
+            .is_some_and(|s| s.ident == "test")
+            || (attr.path().is_ident("cfg")
+                && attr
+                    .parse_args::<Meta>()
+                    .is_ok_and(|meta| impossible(&meta, desktop)))
+    })
+}
+
+fn parse(path: &Path, source: &str) -> io::Result<syn::File> {
+    syn::parse_file(source).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{}: {error}", path.display()),
+        )
+    })
+}
+
+struct Mask {
+    bytes: Vec<u8>,
+    desktop: bool,
+}
+
+impl Mask {
+    fn blank(&mut self, span: proc_macro2::Span) {
+        for byte in &mut self.bytes[span.byte_range()] {
+            if *byte != b'\n' {
+                *byte = b' ';
+            }
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for Mask {
+    fn visit_item(&mut self, item: &'ast Item) {
+        let attrs = match item {
+            Item::Const(i) => &i.attrs,
+            Item::Enum(i) => &i.attrs,
+            Item::ExternCrate(i) => &i.attrs,
+            Item::Fn(i) => &i.attrs,
+            Item::ForeignMod(i) => &i.attrs,
+            Item::Impl(i) => &i.attrs,
+            Item::Macro(i) => &i.attrs,
+            Item::Mod(i) => &i.attrs,
+            Item::Static(i) => &i.attrs,
+            Item::Struct(i) => &i.attrs,
+            Item::Trait(i) => &i.attrs,
+            Item::TraitAlias(i) => &i.attrs,
+            Item::Type(i) => &i.attrs,
+            Item::Union(i) => &i.attrs,
+            Item::Use(i) => &i.attrs,
+            _ => return,
+        };
+        if excluded(attrs, self.desktop) {
+            self.blank(item.span());
+        } else {
+            visit::visit_item(self, item);
+        }
     }
 
-    /// Prose is not code. The doc comment above an attribute is about that
-    /// attribute and will quote it eventually; a scan that reads comments is a
-    /// scan a comment can satisfy.
-    #[test]
-    fn a_comment_cannot_answer_a_question_about_code() {
-        let source = "/// sets \"data-nav\" on the shell\nfn shell() {}\n";
-        assert!(!code_of("fixture.rs", source).contains("data-nav"));
+    fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+        if excluded(&item.attrs, self.desktop) {
+            self.blank(item.span());
+        } else {
+            visit::visit_impl_item_fn(self, item);
+        }
     }
+}
 
-    /// The cut is a heuristic; the post-condition is the guarantee. A file
-    /// that puts its tests first, or reaches them by an attribute this does
-    /// not split on, has to fail loudly here rather than quietly go back to
-    /// handing assertions their own source.
-    ///
-    /// `should_panic` on the MESSAGE and not on the panic alone, because the
-    /// two asserts in `code_of` fail for opposite reasons and a test that
-    /// accepted either would be satisfied by the wrong one.
-    #[test]
-    #[should_panic(expected = "supply its own needle")]
-    fn test_code_left_in_the_region_is_a_failure_and_not_a_scan() {
-        let _ = code_of("fixture.rs", "#[test]\nfn t() {}\nfn shell() {}\n");
-    }
+/// Retain original byte and line offsets, including after multiline tests.
+pub(crate) fn production_source(path: &Path) -> io::Result<String> {
+    masked(path, false)
+}
 
-    /// The other half of that: a cut that landed on nothing says so rather
-    /// than reporting a clean scan of an empty string. The floor is
-    /// `src/shell/mod.rs`'s `assert!(scanned > 10, …)` habit.
-    #[test]
-    #[should_panic(expected = "holds no function")]
-    fn a_region_with_no_code_in_it_is_not_a_clean_scan() {
-        let _ = code_of("fixture.rs", "// all prose\n#[cfg(test)]\nmod tests {}\n");
-    }
+fn read_source(path: &Path) -> io::Result<String> {
+    fs::read_to_string(path)
+        .map_err(|err| io::Error::new(err.kind(), format!("{}: {err}", path.display())))
+}
 
-    /// #225, on a fixture in the shape of the file it was found on.
-    ///
-    /// `src/views/mod.rs` declares `#[cfg(test)] pub(crate) mod press;` at
-    /// line 8 and its real test module at line 338, and the truncation this
-    /// replaces kept the seven lines above the first one — no `fn `, so the
-    /// floor fired and the file could not be scanned at all. What has to
-    /// survive is the code BETWEEN and AFTER the test items, which is where
-    /// `ScrollToBottom` lives, and with it `.scroll-bottom`: #209.
-    #[test]
-    fn a_test_only_item_above_the_code_does_not_take_the_code_with_it() {
-        let source = concat!(
-            "mod attach;\n",
-            "\n",
-            "#[cfg(test)]\n",
-            "pub(crate) mod press;\n",
-            "\n",
-            "fn scroll_to_bottom() -> &'static str { \"scroll-bottom\" }\n",
-            "\n",
-            "#[cfg(test)]\n",
-            "mod tests {\n",
-            "    #[test]\n",
-            "    fn t() { assert!(x.contains(\"never-shipped\")); }\n",
-            "}\n",
-        );
-        let code = code_of("fixture.rs", source);
-        assert!(
-            code.contains("scroll-bottom"),
-            "the code below a test-only `mod` declaration went with it, which \
-             is #225: {code}"
-        );
-        assert!(
-            !code.contains("press"),
-            "the test-only module declaration itself survived the cut: {code}"
-        );
-        assert!(
-            !code.contains("never-shipped"),
-            "the second test module came back, so an assertion in it could \
-             still answer a question about the shell: {code}"
-        );
-    }
+fn masked(path: &Path, desktop: bool) -> io::Result<String> {
+    mask_source(path, read_source(path)?, desktop)
+}
 
-    /// A `#[cfg(test)]` an `impl` block puts on one method is indented, so the
-    /// line walk cannot see where it ends — and everything under it would be
-    /// read as shipping code. Nothing in `src/` is written that way today;
-    /// this is what says so the day one is.
-    #[test]
-    #[should_panic(expected = "INDENTED")]
-    fn an_indented_test_attribute_is_a_cut_this_walk_cannot_make() {
-        let source = concat!(
-            "impl Shell {\n",
-            "    #[cfg(test)]\n",
-            "    fn only_for_tests() {}\n",
-            "}\n",
-        );
-        let _ = code_of("fixture.rs", source);
+pub(crate) fn mask_source(path: &Path, source: String, desktop: bool) -> io::Result<String> {
+    let file = parse(path, &source)?;
+    let mut mask = Mask {
+        bytes: source.into_bytes(),
+        desktop,
+    };
+    if excluded(&file.attrs, desktop) {
+        mask.blank(file.span());
+    } else {
+        mask.visit_file(&file);
     }
+    String::from_utf8(mask.bytes).map_err(io::Error::other)
+}
 
-    /// The cut takes an item's stacked attributes with it. `src/views/code.rs`
-    /// writes `#[cfg(test)]` and then a four-line `#[expect(…)]` above
-    /// `mod pressing`, and an attribute line ends no item — so the walk has to
-    /// run past all of them to the module's own closing brace.
-    #[test]
-    fn stacked_attributes_belong_to_the_item_under_them() {
-        let source = concat!(
-            "fn shipped() {}\n",
-            "#[cfg(test)]\n",
-            "#[expect(\n",
-            "    clippy::panic,\n",
-            "    reason = \"test scaffolding\"\n",
-            ")]\n",
-            "mod pressing {\n",
-            "    fn helper() {}\n",
-            "}\n",
-            "fn also_shipped() {}\n",
-        );
-        let code = code_of("fixture.rs", source);
-        assert!(
-            !code.contains("pressing") && !code.contains("scaffolding"),
-            "the walk stopped at one of the attribute lines and let the test \
-             module back in: {code}"
-        );
-        assert!(
-            code.contains("shipped") && code.contains("also_shipped"),
-            "the walk ran past the module's closing brace and ate the code \
-             after it: {code}"
-        );
-    }
+pub(crate) fn desktop_sources(root: &Path) -> io::Result<BTreeMap<String, String>> {
+    modules(root, true)?
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            Ok((name, masked(&path, true)?))
+        })
+        .collect()
+}
 
-    /// A file with no test module at all is not an error: the whole of it is
-    /// code, and the post-conditions are what decide whether that was true.
-    #[test]
-    fn a_file_with_no_tests_in_it_is_all_code() {
-        let source = "fn shell() {}\nfn other() {}\n";
-        assert_eq!(code_of("fixture.rs", source), source.trim_end());
+/// All desktop scans in this binary inspect the same immutable source tree.
+pub(crate) fn desktop() -> &'static BTreeMap<String, String> {
+    static SOURCES: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
+    SOURCES.get_or_init(|| {
+        let sources = desktop_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+        assert!(sources.is_ok(), "cannot read desktop sources: {sources:?}");
+        sources.unwrap_or_default()
+    })
+}
+
+/// Visit sibling tokens together so a comma in a nested call or quoted text
+/// cannot terminate an attribute on its parent element.
+fn groups(stream: proc_macro2::TokenStream, inspect: &mut impl FnMut(&[proc_macro2::TokenTree])) {
+    let tokens = stream.into_iter().collect::<Vec<_>>();
+    inspect(&tokens);
+    for token in tokens {
+        if let proc_macro2::TokenTree::Group(group) = token {
+            groups(group.stream(), inspect);
+        }
     }
+}
+
+fn punctuation(token: &proc_macro2::TokenTree, ch: char) -> bool {
+    matches!(token, proc_macro2::TokenTree::Punct(p) if p.as_char() == ch)
+}
+
+fn literal(token: &proc_macro2::TokenTree) -> Option<String> {
+    let proc_macro2::TokenTree::Literal(value) = token else {
+        return None;
+    };
+    syn::parse_str::<syn::LitStr>(&value.to_string())
+        .ok()
+        .map(|s| s.value())
+}
+
+pub(crate) fn attributes(source: &str, key: &str) -> Vec<(usize, String)> {
+    let stream = source.parse::<proc_macro2::TokenStream>();
+    assert!(stream.is_ok(), "invalid Rust tokens");
+    let mut out = Vec::new();
+    groups(stream.unwrap_or_default(), &mut |tokens| {
+        for (i, pair) in tokens.windows(2).enumerate() {
+            if !punctuation(&pair[1], ':') || pair[0].to_string() != key {
+                continue;
+            }
+            let value = tokens[i + 2..]
+                .iter()
+                .take_while(|t| !punctuation(t, ','))
+                .cloned()
+                .collect();
+            groups(value, &mut |parts| {
+                out.extend(
+                    parts.iter().filter_map(|part| {
+                        literal(part).map(|text| (part.span().start().line, text))
+                    }),
+                );
+            });
+        }
+    });
+    out
+}
+
+pub(crate) fn classes<'a>(
+    sources: impl Iterator<Item = (&'a String, &'a String)>,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (file, source) in sources {
+        for (line, value) in attributes(source, "class") {
+            for name in value.split_whitespace().filter(|s| !s.contains(['{', '}'])) {
+                out.entry(name.to_owned())
+                    .or_insert_with(|| format!("src/{file}:{line}"));
+            }
+        }
+    }
+    out
+}
+
+pub(crate) struct Function {
+    pub(crate) line: usize,
+    pub(crate) tokens: String,
+}
+
+/// Keep each pane's heading and crumb tied to the function defining it.
+/// Only real tokens survive here, even if a comment quotes an entire node.
+pub(crate) fn functions(path: &Path, source: &str) -> io::Result<BTreeMap<String, Function>> {
+    let file = parse(path, source)?;
+    let mut out = BTreeMap::new();
+    let mut items = file.items;
+    while let Some(item) = items.pop() {
+        if let Item::Mod(module) = item {
+            if let Some((_, nested)) = module.content {
+                items.extend(nested);
+            }
+        } else if let Item::Fn(function) = item {
+            let body = &source[function.block.span().byte_range()];
+            let tokens = body
+                .parse::<proc_macro2::TokenStream>()
+                .map_err(|e| io::Error::other(e.to_string()))?;
+            out.insert(
+                function.sig.ident.to_string(),
+                Function {
+                    line: function.sig.ident.span().start().line,
+                    tokens: tokens.to_string(),
+                },
+            );
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the character before `at` can be part of an identifier, which is how
+/// the `r` of `mirror` is told from the `r` of `r"…"`.
+fn preceded_by_word_char(chars: &[char], at: usize) -> bool {
+    at > 0
+        && chars
+            .get(at - 1)
+            .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+}
+
+/// From `open` to the closing quote: the text, and the index just past it.
+fn quoted_string(chars: &[char], open: usize) -> (String, usize) {
+    let mut text = String::new();
+    let mut i = open;
+    while let Some(&c) = chars.get(i) {
+        if c == '\\' {
+            text.push(c);
+            if let Some(&escaped) = chars.get(i + 1) {
+                text.push(escaped);
+            }
+            i += 2;
+            continue;
+        }
+        if c == chars[open - 1] {
+            return (text, i + 1);
+        }
+        text.push(c);
+        i += 1;
+    }
+    (text, chars.len())
+}
+
+/// The same for `r##"…"##`, which has no escapes at all: the close is a quote
+/// followed by exactly `hashes` hashes.
+fn raw_string(chars: &[char], open: usize, hashes: usize) -> (String, usize) {
+    let mut text = String::new();
+    let mut i = open;
+    while let Some(&c) = chars.get(i) {
+        if c == '"' && (0..hashes).all(|n| chars.get(i + 1 + n) == Some(&'#')) {
+            return (text, i + 1 + hashes);
+        }
+        text.push(c);
+        i += 1;
+    }
+    (text, chars.len())
+}
+
+/// Past the `'` at `at`, whichever of the two things it starts.
+///
+/// `'a` is a lifetime and one character long; `'x'`, `'\n'` and `'\''` are char
+/// literals and have to be stepped over whole, because the quote inside `'"'`
+/// would otherwise open a string that runs to the next one.
+fn past_char_or_lifetime(chars: &[char], at: usize) -> usize {
+    if chars.get(at + 1) == Some(&'\\') {
+        let mut i = at + 2;
+        while chars.get(i).is_some_and(|c| *c != '\'') {
+            i += 1;
+        }
+        return i + 1;
+    }
+    if chars.get(at + 2) == Some(&'\'') {
+        return at + 3;
+    }
+    at + 1
+}
+
+#[derive(Default)]
+pub(crate) struct Lexed {
+    pub(crate) comments: Vec<(usize, String)>,
+    strings: Vec<(usize, String)>,
+}
+
+pub(crate) fn literals(source: &str) -> Vec<(usize, String)> {
+    lex(source, Language::Rust).strings
+}
+
+fn block_end(chars: &[char], mut at: usize, nested: bool) -> usize {
+    let mut depth = 1;
+    while at < chars.len() {
+        match (chars.get(at), chars.get(at + 1)) {
+            (Some('/'), Some('*')) if nested => {
+                depth += 1;
+                at += 2;
+            }
+            (Some('*'), Some('/')) => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+                at += 2;
+            }
+            _ => at += 1,
+        }
+    }
+    at
+}
+
+fn string(chars: &[char], i: usize) -> Option<(String, usize)> {
+    if chars[i] == '"' {
+        return Some(quoted_string(chars, i + 1));
+    }
+    if chars[i] != 'r' || preceded_by_word_char(chars, i) {
+        return None;
+    }
+    let hashes = chars[i + 1..].iter().take_while(|c| **c == '#').count();
+    let quote = i + 1 + hashes;
+    (chars.get(quote) == Some(&'"')).then(|| raw_string(chars, quote + 1, hashes))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Language {
+    Rust,
+    JavaScript,
+    Css,
+}
+
+/// Track quoted delimiters and comment text in the same pass. Literal
+/// offsets are bytes, citation positions are one-based source lines.
+pub(crate) fn lex(source: &str, language: Language) -> Lexed {
+    let slashes = language != Language::Css;
+    let rust = language == Language::Rust;
+    let chars: Vec<_> = source.chars().collect();
+    let mut result = Lexed::default();
+    let (mut i, mut byte, mut line) = (0, 0, 1);
+    while let Some(&c) = chars.get(i) {
+        let start = i;
+        let next = chars.get(i + 1);
+        if c == '/' && (next == Some(&'*') || (slashes && next == Some(&'/'))) {
+            let block = next == Some(&'*');
+            let text = i + 2;
+            let end = if block {
+                block_end(&chars, text, rust)
+            } else {
+                text + chars[text..].iter().take_while(|c| **c != '\n').count()
+            };
+            for (n, part) in chars[text..end].split(|c| *c == '\n').enumerate() {
+                if !part.is_empty() {
+                    result.comments.push((line + n, part.iter().collect()));
+                }
+            }
+            i = if block { end + 2 } else { end };
+        } else if !rust && (c == '\'' || (c == '`' && language == Language::JavaScript)) {
+            i = quoted_string(&chars, i + 1).1;
+        } else if c == '\'' {
+            i = past_char_or_lifetime(&chars, i);
+        } else if let Some((value, end)) = string(&chars, i) {
+            result.strings.push((byte, value));
+            i = end;
+        } else {
+            i += 1;
+        }
+        for ch in &chars[start..i.min(chars.len())] {
+            byte += ch.len_utf8();
+            line += usize::from(*ch == '\n');
+        }
+    }
+    result
 }

@@ -1927,9 +1927,12 @@ dependencies = [
  "futures-util",
  "goose-acp-client",
  "opencode-client",
+ "proc-macro2",
  "pulldown-cmark",
  "serde",
  "serde_json",
+ "syn 2.0.119",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
 ]

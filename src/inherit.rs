@@ -19,11 +19,10 @@
 //!
 //! Nothing could ask it because nothing looked in the right place.
 //! `every_class_the_desktop_shell_renders_is_in_the_captured_store`
-//! (`src/shell/desktop/mod.rs`) scans four files — the shell's own — and
+//! (`src/shell/desktop/mod.rs`) scans the desktop files — the shell's own — and
 //! `src/views/` is not among them. 102 of the 107 are rendered from
 //! `src/views/`. That is the whole of why `.action-row` was invisible, and it
-//! is why the file list below is checked against the directory rather than
-//! written once and trusted.
+//! is why this check walks all modules reachable from the desktop.
 //!
 //! # The three sets
 //!
@@ -103,72 +102,6 @@
 //! allowlist below is what Phase 2 triages, and it is long enough.
 
 use std::collections::{BTreeMap, BTreeSet};
-
-use crate::selfscan::{without_items_under, TEST_ONLY};
-
-/// Every file under `src/` that writes a `class:` attribute, except the one
-/// named in [`NOT_SCANNED`].
-///
-/// `include_str!` rather than a path built out of `CARGO_MANIFEST_DIR`, for the
-/// reason [`crate::selfscan::code_of`] gives: `include_str!` resolves at
-/// compile time, so a file renamed out from under this list fails to BUILD,
-/// while a path composed at run time fails as "cannot read", one assertion
-/// deep, on a machine where the rest of the suite has already gone green.
-///
-/// The list is written down AND checked against the directory
-/// (`the_scan_reads_every_file_that_writes_a_class`), because a written list
-/// is exactly how the previous scan came to miss `src/views/` entirely.
-const SCANNED: &[(&str, &str)] = &[
-    ("src/app.rs", include_str!("app.rs")),
-    ("src/icons.rs", include_str!("icons.rs")),
-    ("src/scheduler.rs", include_str!("scheduler.rs")),
-    (
-        "src/shell/desktop/home.rs",
-        include_str!("shell/desktop/home.rs"),
-    ),
-    (
-        "src/shell/desktop/inspector.rs",
-        include_str!("shell/desktop/inspector.rs"),
-    ),
-    (
-        "src/shell/desktop/mod.rs",
-        include_str!("shell/desktop/mod.rs"),
-    ),
-    (
-        "src/shell/desktop/sidebar.rs",
-        include_str!("shell/desktop/sidebar.rs"),
-    ),
-    ("src/shell/mod.rs", include_str!("shell/mod.rs")),
-    ("src/views/attach.rs", include_str!("views/attach.rs")),
-    ("src/views/chat.rs", include_str!("views/chat.rs")),
-    ("src/views/chrome.rs", include_str!("views/chrome.rs")),
-    ("src/views/code.rs", include_str!("views/code.rs")),
-    (
-        "src/views/extensions.rs",
-        include_str!("views/extensions.rs"),
-    ),
-    ("src/views/mod.rs", include_str!("views/mod.rs")),
-    ("src/views/recipes.rs", include_str!("views/recipes.rs")),
-    ("src/views/scheduler.rs", include_str!("views/scheduler.rs")),
-    (
-        "src/views/session_settings.rs",
-        include_str!("views/session_settings.rs"),
-    ),
-    ("src/views/sessions.rs", include_str!("views/sessions.rs")),
-    ("src/views/settings.rs", include_str!("views/settings.rs")),
-    ("src/views/skills.rs", include_str!("views/skills.rs")),
-];
-
-/// The one file that writes classes and is not desktop surface.
-///
-/// `src/shell/mobile.rs` is declared `#[cfg(any(target_os = "ios", target_os =
-/// "android"))] mod mobile;` in `src/shell/mod.rs`, so no desktop binary
-/// contains a byte of it. Excluded by NAME rather than by the `cfg` scan below
-/// because the `cfg` is on the declaration in another file, and a scan that
-/// read the file itself would find nothing to exclude on.
-/// `the_scan_reads_every_file_that_writes_a_class` re-reads that declaration,
-/// so this exemption cannot outlive the `cfg` that justifies it.
-const NOT_SCANNED: &[&str] = &["src/shell/mobile.rs"];
 
 /// THE GAP, NAMED: every class `assets/shared.css` styles, the desktop
 /// renders, and `assets/desktop/` says nothing about.
@@ -324,122 +257,9 @@ const UNDECIDED: &[&str] = &[
     "open",
 ];
 
-/// The attribute that marks an item as the phone's alone.
-///
-/// Its counterpart — the one that marks an item as test code — is
-/// [`crate::selfscan::TEST_ONLY`], because that is the module the cut itself
-/// now lives in.
-const PHONE_ONLY: &str = "#[cfg(any(target_os = \"ios\", target_os = \"android\"))]";
-
-// ---- what the desktop can render ---------------------------------------
-
-/// Every class name the desktop can put in the DOM, mapped to the file that
-/// writes it.
-fn rendered_classes() -> BTreeMap<String, &'static str> {
-    let mut out = BTreeMap::new();
-    for &(name, source) in SCANNED {
-        let code = desktop_code(name, source);
-        for start in code.match_indices("class:").map(|(at, m)| at + m.len()) {
-            let value = attribute_value(code.get(start..).unwrap_or_default());
-            // Odd `split('"')` fields are the string literals — so both arms of
-            // `class: if on { "nav-row on" } else { "nav-row" }` are read, and
-            // the state modifiers, which are exactly the names least likely to
-            // have been considered, are not lost to the first branch.
-            for literal in value.split('"').skip(1).step_by(2) {
-                for token in literal.split_whitespace() {
-                    // `class: "insp-step-dot {step.dot}"` interpolates: the
-                    // name is decided at run time and the literal `{step.dot}`
-                    // is a string no browser ever sees.
-                    if token.contains('{') || token.contains('}') {
-                        continue;
-                    }
-                    out.entry(token.to_owned()).or_insert(name);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// The part of `source` a desktop binary compiles and no test wrote.
-///
-/// Comment lines go first, so that prose quoting an attribute cannot answer a
-/// question about code — and so that the two `cfg` cuts below cannot be
-/// triggered by a doc comment naming the attribute they look for.
-/// `src/shell/mod.rs:139` is exactly that: a doc comment containing
-/// `#[cfg(test)]`, 156 lines above the test module, which truncated an earlier
-/// draft of this scan at a third of the file.
-///
-/// Through [`crate::selfscan::code_of`] at the end for its post-condition,
-/// which is the guarantee the two cuts are only heuristics for: whatever
-/// arrangement of test modules a file grows, source that still holds a
-/// `#[test]` fails there, loudly, instead of quietly supplying a scan with
-/// class names no browser ever sees.
-fn desktop_code(name: &str, source: &str) -> String {
-    let prose_free: String = source
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let no_tests = without_items_under(&prose_free, TEST_ONLY);
-    let desktop = without_items_under(&no_tests, PHONE_ONLY);
-    // THE CUT'S OWN ASSUMPTION, CHECKED. `without_items_under` matches a whole
-    // LINE, so it only ever removes an item at column 0 — and an
-    // `#[cfg(test)]` or a phone `cfg` on a method inside an `impl` block is
-    // indented, would be left behind, and would put its class literals into a
-    // scan of what a desktop binary renders. None of the scanned files has one
-    // today; this is what says so when one arrives, rather than the gate
-    // quietly widening.
-    for marker in [TEST_ONLY, PHONE_ONLY] {
-        assert!(
-            !desktop.contains(marker),
-            "{name} still carries `{marker}` after the cut, which means it is \
-             INDENTED — on a method in an `impl`, or inside another item. The \
-             line-based cut cannot see that, so the code under it is about to \
-             be read as desktop surface."
-        );
-    }
-    crate::selfscan::code_of(name, &desktop)
-}
-
-/// The source of one `rsx!` attribute value: from `rest` to the comma that
-/// ends it.
-///
-/// Not `split(',')`: a dozen class attributes in this tree are
-/// `class: if row.selected { "nav-row on" } else { "nav-row" },` and a naive
-/// split takes the first branch and loses the second. Depth counts braces and
-/// parens together so `class: value_class(fact.mono, fact.accent),` is one
-/// value and not two.
-///
-/// A near-copy of the private helper of the same name in
-/// `src/shell/desktop/mod.rs`'s test module, and deliberately not shared with
-/// it: that module is `cfg`-gated to non-phone targets, this one is not, and
-/// hoisting a helper out of the file every other lane of this campaign is
-/// editing buys twenty lines at the price of a conflict in all of them.
-fn attribute_value(rest: &str) -> &str {
-    let mut depth = 0_i32;
-    let mut quoted = false;
-    for (at, c) in rest.char_indices() {
-        if quoted {
-            quoted = c != '"';
-            continue;
-        }
-        match c {
-            '"' => quoted = true,
-            '{' | '(' => depth += 1,
-            '}' | ')' => {
-                depth -= 1;
-                // Out of the element this attribute is on: the value was the
-                // last one and had no trailing comma.
-                if depth < 0 {
-                    return rest.get(..at).unwrap_or_default();
-                }
-            }
-            ',' if depth == 0 => return rest.get(..at).unwrap_or_default(),
-            _ => {}
-        }
-    }
-    rest
+/// The first production location of each class reachable on desktop.
+fn rendered_classes() -> BTreeMap<String, String> {
+    crate::selfscan::classes(crate::selfscan::desktop().iter())
 }
 
 // ---- what a stylesheet decides -----------------------------------------
@@ -459,7 +279,7 @@ fn decided_classes() -> BTreeSet<String> {
 }
 
 /// Every class on the SUBJECT of every rule in one sheet.
-fn subjects_of(css: &str) -> BTreeSet<String> {
+pub(crate) fn subjects_of(css: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for selector in selectors(css) {
         for one in split_top(&selector, ',') {
@@ -714,7 +534,7 @@ fn every_shared_class_the_desktop_renders_has_a_desktop_decision() {
         "the class scan found only {} names across the {} files of desktop \
          surface — has `class:` stopped being how an attribute is written?",
         rendered.len(),
-        SCANNED.len()
+        crate::selfscan::desktop().len()
     );
 
     let listed: BTreeSet<&str> = UNDECIDED.iter().copied().collect();
@@ -732,7 +552,7 @@ fn every_shared_class_the_desktop_renders_has_a_desktop_decision() {
         .iter()
         .filter(|(class, _)| styled.contains(class.as_str()))
         .filter(|(class, _)| !decided.contains(class.as_str()))
-        .map(|(class, file)| (class.as_str(), *file))
+        .map(|(class, file)| (class.as_str(), file.as_str()))
         .collect();
 
     let unlisted: Vec<String> = gap
@@ -780,91 +600,22 @@ fn every_shared_class_the_desktop_renders_has_a_desktop_decision() {
     );
 }
 
-/// [`SCANNED`] IS THE DIRECTORY, and this is the only thing that says so.
-///
-/// The gate above is exactly as wide as this list, and the list is written by
-/// hand. That is not a hypothetical failure:
-/// `every_class_the_desktop_shell_renders_is_in_the_captured_store` names four
-/// files and `src/views/` is not among them, which is why `.action-row` (#201)
-/// was invisible to it and to everything else in the repo. A new view file, or
-/// an old one that gains its first `class:`, must not be able to arrive
-/// unscanned.
-///
-/// The exemption is re-derived rather than trusted: `src/shell/mobile.rs` is
-/// excluded because `src/shell/mod.rs` declares it under the phone `cfg`, and
-/// this reads that declaration back. Un-gate the module and the exemption
-/// fails with it.
-///
-/// This file excludes ITSELF, through `file!()` rather than by name, and that
-/// is `src/selfscan.rs`'s lesson in its smallest form: the needle this walk
-/// looks for is `class:`, which is written sixteen times in the module you are
-/// reading. A scan that counted its own source would report the scanner as
-/// desktop surface — and `file!()` keeps saying which file that is when the
-/// module is renamed, where a literal would quietly stop matching and put the
-/// old name back in the diff.
+/// Check both halves of the desktop surface, including shared views.
 #[test]
 fn the_scan_reads_every_file_that_writes_a_class() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let itself = file!().replace('\\', "/");
-    let mut on_disk: BTreeSet<String> = BTreeSet::new();
-    let mut stack = vec![root.join("src")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-                continue;
-            }
-            let is_rust = path.extension().is_some_and(|ext| ext == "rs");
-            if is_rust
-                && std::fs::read_to_string(&path)
-                    .unwrap_or_default()
-                    .contains("class:")
-            {
-                if let Ok(relative) = path.strip_prefix(root) {
-                    let relative = relative.to_string_lossy().replace('\\', "/");
-                    if relative != itself {
-                        on_disk.insert(relative);
-                    }
-                }
-            }
-        }
-    }
-    assert!(
-        on_disk.len() > 15,
-        "only {} files under src/ write a `class:` attribute, which is fewer \
-         than this app has screens — the walk found nothing to read",
-        on_disk.len()
-    );
-
-    let mut listed: BTreeSet<String> = SCANNED.iter().map(|&(name, _)| name.to_owned()).collect();
-    listed.extend(NOT_SCANNED.iter().map(|&name| name.to_owned()));
-    assert_eq!(
-        listed, on_disk,
-        "SCANNED plus NOT_SCANNED is not the set of files under src/ that write \
-         a class. A file missing from both is desktop surface the inheritance \
-         gate cannot see, which is the exact shape of #201: `.action-row` lives \
-         in src/views/, the only other class scan in this repo reads four files \
-         in src/shell/desktop/, and nothing noticed for the life of the shell."
-    );
-
-    let shell = SCANNED
+    let sources = crate::selfscan::desktop();
+    let writers = sources
         .iter()
-        .find(|&&(name, _)| name == "src/shell/mod.rs")
-        .map_or("", |&(_, source)| source);
-    for name in NOT_SCANNED {
-        let file = name
-            .trim_start_matches("src/shell/")
-            .trim_end_matches(".rs");
+        .filter(|(_, source)| !crate::selfscan::attributes(source, "class").is_empty())
+        .collect::<Vec<_>>();
+    assert!(writers.len() > 15, "only {} class writers", writers.len());
+    for prefix in ["views/", "shell/desktop/"] {
         assert!(
-            shell.contains(&format!("{PHONE_ONLY}\nmod {file};")),
-            "{name} is exempt from the scan because src/shell/mod.rs declares \
-             it under the phone `cfg`, and that declaration is no longer there. \
-             Either the module is compiled into desktop binaries now — in which \
-             case it is desktop surface and belongs in SCANNED — or it moved, \
-             and this exemption is naming nothing."
+            writers.iter().any(|(name, _)| name.starts_with(prefix)),
+            "no class writers in {prefix}"
         );
     }
+    assert!(!sources.contains_key("shell/mobile.rs"));
 }
 
 /// THE PHONE CUT DOES SOMETHING, AND NOT TOO MUCH.
@@ -876,12 +627,12 @@ fn the_scan_reads_every_file_that_writes_a_class() {
 /// `class:` attribute at all, the drawer head comes from the un-compiled
 /// `src/shell/mobile.rs`, and `.drawer-group` comes from `render_group` in
 /// `src/shell/mod.rs`, which is `cfg`'d to phones inside a file the scan does
-/// read. Only the third exercises [`without_items_under`], and it is the one
+/// read. Only the third exercises the item mask, and it is the one
 /// that would fail silently: a cut that did nothing would put five classes the
 /// desktop cannot render into the gap, and 107 unreviewed names is not a number
 /// anyone would notice five wrong ones in.
 ///
-/// The other half is the danger the line-based cut actually has — ending LATE
+/// The other half is the opposite risk — ending LATE
 /// and eating real code. `render_destination` sits directly below
 /// `render_group` in the same file and is NOT `cfg`'d, because both shells
 /// render a nav row; `.drawer-item` is what it writes, and if the cut ran on
@@ -914,7 +665,10 @@ fn the_scan_agrees_with_the_sheet_about_what_is_the_phones_alone() {
         );
     }
     assert_eq!(
-        rendered.get("drawer-item").copied(),
+        rendered
+            .get("drawer-item")
+            .and_then(|s| s.split_once(':'))
+            .map(|(file, _)| file),
         Some("src/shell/mod.rs"),
         "src/shell/mod.rs no longer offers .drawer-item to the desktop. \
          `render_destination` writes it and is deliberately NOT `cfg`'d — the \
@@ -1005,8 +759,8 @@ fn only_the_subject_of_a_selector_is_a_decision_about_it() {
          does"
     );
     assert_eq!(
-        attribute_value("\"nav-row\""),
-        "\"nav-row\"",
+        crate::selfscan::attributes("class: \"nav-row\"", "class"),
+        [(1, "nav-row".to_owned())],
         "an attribute value with no comma after it is the rest of the source, \
          which is what a `class:` as the last thing in a file would give"
     );

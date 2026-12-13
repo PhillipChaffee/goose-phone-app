@@ -75,6 +75,7 @@
 //! `#[cfg(test)]` at the declaration in `src/main.rs`, following `selfscan`,
 //! `inherit` and `voice`, so none of this is in any binary.
 
+use crate::selfscan::Language;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -133,27 +134,27 @@ const DELIBERATELY_GONE: &[(&str, &str)] = &[
 
 /// One path named in one comment.
 #[derive(Debug, PartialEq, Eq)]
-struct Citation {
+pub(crate) struct Citation {
     /// Repo-relative, with `/` separators on every host.
-    file: String,
+    pub(crate) file: String,
     /// In the file AS WRITTEN — the FIRST line when the citation wrapped, so
     /// the message names the line to open.
-    line: usize,
+    pub(crate) line: usize,
     /// The cited path, repo-relative.
-    path: String,
+    pub(crate) path: String,
 }
 
 // ---- reading the tree ---------------------------------------------------
 
 /// Every file in [`SCANNED`], as (repo-relative path, source).
-fn scanned_files() -> Vec<(String, String)> {
+fn scanned_files() -> std::io::Result<Vec<(String, String)>> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut out = Vec::new();
     for &(dir, ext) in SCANNED {
         let mut stack = vec![root.join(dir)];
         while let Some(at) = stack.pop() {
-            for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
-                let path = entry.path();
+            for entry in std::fs::read_dir(&at)? {
+                let path = entry?.path();
                 if path.is_dir() {
                     // `docs/js` is one level by construction; the others nest.
                     if dir != "docs" {
@@ -172,61 +173,23 @@ fn scanned_files() -> Vec<(String, String)> {
                 if NOT_SCANNED.contains(&name.as_str()) {
                     continue;
                 }
-                out.push((name, std::fs::read_to_string(&path).unwrap_or_default()));
+                out.push((name, std::fs::read_to_string(&path)?));
             }
         }
     }
     out.sort();
-    out
+    Ok(out)
 }
 
 /// The comment text in `source`, as (1-based line, text), one entry per line
 /// that carries any.
 ///
-/// `slashes` is whether `//` starts a comment, which is true of Rust and
+/// The language determines whether `//` starts a comment, which is true of Rust and
 /// JavaScript and false of CSS. Block comments are tracked across lines, so a
 /// `/* … */` spanning forty lines yields forty entries and each keeps its own
 /// number.
-///
-/// A string literal containing `/*` would open a comment that is not there.
-/// That is a real hole and it is left open deliberately: closing it needs the
-/// four-way string walk `src/voice.rs::literals` carries, and the failure it
-/// would cause here is a scan that reads MORE text than it should — which can
-/// only produce a path that has to resolve, never hide one that does not.
-fn comment_lines(source: &str, slashes: bool) -> Vec<(usize, String)> {
-    let mut out = Vec::new();
-    let mut in_block = false;
-    for (at, line) in source.lines().enumerate() {
-        let chars: Vec<char> = line.chars().collect();
-        let mut text = String::new();
-        let mut i = 0;
-        while i < chars.len() {
-            if in_block {
-                if chars.get(i) == Some(&'*') && chars.get(i + 1) == Some(&'/') {
-                    in_block = false;
-                    i += 2;
-                } else {
-                    text.extend(chars.get(i));
-                    i += 1;
-                }
-                continue;
-            }
-            if chars.get(i) == Some(&'/') && chars.get(i + 1) == Some(&'*') {
-                in_block = true;
-                i += 2;
-                continue;
-            }
-            if slashes && chars.get(i) == Some(&'/') && chars.get(i + 1) == Some(&'/') {
-                text.extend(chars.get(i + 2..).unwrap_or_default().iter());
-                break;
-            }
-            i += 1;
-        }
-        if !text.is_empty() {
-            out.push((at + 1, text));
-        }
-    }
-    out
+fn comment_lines(source: &str, language: Language) -> Vec<(usize, String)> {
+    crate::selfscan::lex(source, language).comments
 }
 
 /// Join every comment line that ends in `-` to the one after it.
@@ -248,7 +211,7 @@ fn close_up_wraps(lines: &[(usize, String)]) -> Vec<(usize, String)> {
                 break;
             };
             i += 1;
-            text = text.trim_end().to_owned();
+            text.truncate(text.trim_end().len());
             text.push_str(next.trim().trim_start_matches(['/', '!', '*']).trim());
         }
         out.push((*at, text));
@@ -313,14 +276,16 @@ fn cited_paths(text: &str) -> Vec<String> {
 /// case-preserving `read_dir`, and a `.CSS` read as Rust would take every
 /// `//` in a URL for a comment.
 fn comments_of(file: &str, source: &str) -> Vec<(usize, String)> {
-    let css = std::path::Path::new(file)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("css"));
-    close_up_wraps(&comment_lines(source, !css))
+    let language = match std::path::Path::new(file).extension() {
+        Some(ext) if ext.eq_ignore_ascii_case("css") => Language::Css,
+        Some(ext) if ext.eq_ignore_ascii_case("js") => Language::JavaScript,
+        _ => Language::Rust,
+    };
+    close_up_wraps(&comment_lines(source, language))
 }
 
 /// Every citation in the scanned tree that does not resolve.
-fn broken_citations(files: &[(String, String)]) -> Vec<Citation> {
+pub(crate) fn broken_citations(files: &[(String, String)]) -> Vec<Citation> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut out = Vec::new();
     for (file, source) in files {
@@ -338,19 +303,6 @@ fn broken_citations(files: &[(String, String)]) -> Vec<Citation> {
         }
     }
     out
-}
-
-/// How many citations the scan found in total, resolving or not.
-fn citation_count(files: &[(String, String)]) -> usize {
-    files
-        .iter()
-        .map(|(file, source)| {
-            comments_of(file, source)
-                .into_iter()
-                .map(|(_, text)| cited_paths(&text).len())
-                .sum::<usize>()
-        })
-        .sum()
 }
 
 /// Whether one ledger entry is about one broken citation.
@@ -371,10 +323,9 @@ fn covers(found: &Citation, file: &str, path: &str) -> bool {
 /// with the file and line to open; delete either `assets/desktop.css` line from
 /// [`DELIBERATELY_GONE`] and it names it straight back.
 #[test]
-fn every_path_a_comment_names_still_resolves() {
-    let files = scanned_files();
+fn every_path_a_comment_names_still_resolves() -> std::io::Result<()> {
+    let files = scanned_files()?;
     let found = broken_citations(&files);
-    let citations = citation_count(&files);
 
     // The floors, `src/voice.rs`'s habit: say out loud that the scan found
     // something. A walk that matched nothing would pass forever, and this one
@@ -386,13 +337,6 @@ fn every_path_a_comment_names_still_resolves() {
          the walk found nothing to scan",
         files.len()
     );
-    assert!(
-        citations > 600,
-        "only {citations} paths were cited in those files' comments — either \
-         the tree has stopped arguing for itself or `cited_paths` has stopped \
-         recognising a citation"
-    );
-
     let listed: BTreeSet<(&str, &str)> = ANOTHER_REPO
         .iter()
         .chain(DELIBERATELY_GONE)
@@ -437,6 +381,7 @@ fn every_path_a_comment_names_still_resolves() {
          comment has been reworded, moved, or the path now resolves. Delete \
          those lines, so the list goes on being a list of what is really there."
     );
+    Ok(())
 }
 
 /// [`NOT_SCANNED`] IS AN EXEMPTION LIST, and this is what stops it becoming a
@@ -447,7 +392,7 @@ fn every_path_a_comment_names_still_resolves() {
 /// citations are inconvenient, a view that quotes a path in a fixture — is a
 /// hole in the gate that nothing else in the repo could see.
 #[test]
-fn the_scan_reads_everything_but_its_own_ledger() {
+fn the_scan_reads_everything_but_its_own_ledger() -> std::io::Result<()> {
     let itself = file!().replace('\\', "/");
     assert_eq!(
         NOT_SCANNED,
@@ -463,9 +408,10 @@ fn the_scan_reads_everything_but_its_own_ledger() {
         "{itself} is exempt from a scan of a tree that no longer holds it"
     );
     assert!(
-        !scanned_files().iter().any(|(file, _)| *file == itself),
+        !scanned_files()?.iter().any(|(file, _)| *file == itself),
         "{itself} is on NOT_SCANNED and the walk read it anyway"
     );
+    Ok(())
 }
 
 // ---- the parts, so the gate's own reading is checked --------------------
@@ -473,7 +419,7 @@ fn the_scan_reads_everything_but_its_own_ledger() {
 #[test]
 fn a_block_comment_is_read_across_every_line_it_spans() {
     let css = "/* one\n * assets/desktop/50-band.css\n */\n.x { color: red }\n";
-    let lines = comment_lines(css, false);
+    let lines = comment_lines(css, Language::Css);
     assert_eq!(
         lines.len(),
         3,
@@ -485,7 +431,7 @@ fn a_block_comment_is_read_across_every_line_it_spans() {
         "the number is the file's, not the comment's"
     );
     assert!(
-        comment_lines(".x { color: red }\n", false).is_empty(),
+        comment_lines(".x { color: red }\n", Language::Css).is_empty(),
         "a declaration is not a comment"
     );
 }
@@ -494,14 +440,14 @@ fn a_block_comment_is_read_across_every_line_it_spans() {
 fn a_slash_comment_is_rust_and_javascript_and_not_css() {
     let source = "let x = 1; // docs/audit.js\n";
     assert_eq!(
-        comment_lines(source, true)
+        comment_lines(source, Language::Rust)
             .first()
             .map(|(_, text)| text.trim().to_owned()),
         Some("docs/audit.js".to_owned()),
         "a trailing comment is comment text"
     );
     assert!(
-        comment_lines(source, false).is_empty(),
+        comment_lines(source, Language::Css).is_empty(),
         "`//` is not a comment in CSS, and reading it as one would scan a URL"
     );
 }

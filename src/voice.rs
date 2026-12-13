@@ -33,12 +33,8 @@
 //!
 //! # What this reads, and what it refuses to read
 //!
-//! **Every `.rs` file under `src/`**, minus [`NOT_SCANNED`] — and the list of
-//! files is the DIRECTORY rather than a table written by hand. The sketch in
-//! #196 proposed a hand-written list; `src/inherit.rs` is the repo's evidence
-//! against one, because the only other source scan in this tree names four
-//! files and `.action-row` was invisible to it for the life of the shell. A
-//! written list has exactly the failure mode this gate exists to close.
+//! Follow module declarations from the app root, including shared views
+//! and desktop code. Skip test-only and mobile-only items and subtrees.
 //!
 //! **String literals only**, and only ones that read as a sentence. A class
 //! attribute's value is a token list and so is a set of state modifiers, which
@@ -46,7 +42,7 @@
 //! `src/views/chrome.rs` — from tripping a gate about prose. A hyphen is a word
 //! boundary, so nothing weaker than [`is_prose`] holds that line.
 //!
-//! **Not test code**, through [`crate::selfscan::without_items_under`], and not
+//! **Not test code**, through [`crate::selfscan::desktop`], and not
 //! comments: an assertion may quote the sentence it is asserting about, and a
 //! doc comment above a string will eventually quote the string.
 //!
@@ -82,9 +78,8 @@
 //! `inherit`, so none of this is in any binary.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
-use crate::selfscan::{without_items_under, TEST_ONLY};
+use crate::selfscan::literals;
 
 /// The words that name a phone, or a way of touching one.
 ///
@@ -105,25 +100,6 @@ const DEVICE_WORDS: &[&str] = &[
 /// the product, which is right on both shells and needs no branch, so this
 /// belongs in a list of its own rather than among the words above.
 const AMBIGUOUS_PHRASES: &[&str] = &["your desktop"];
-
-/// The files under `src/` this scan does not read, and why.
-///
-/// Two reasons, and both are re-derived from the declaration that justifies
-/// them by [`the_scan_reads_every_file_that_ships_a_string`] rather than
-/// trusted: a module compiled only into a phone binary may say "phone", and a
-/// module compiled only into a test binary is not copy at all — its strings are
-/// fixtures and failure messages, several of which quote the very sentences
-/// this gate is about.
-const NOT_SCANNED: &[&str] = &[
-    "src/citations.rs",
-    "src/inherit.rs",
-    "src/selfscan.rs",
-    "src/serverkit.rs",
-    "src/shell/mobile.rs",
-    "src/testkit.rs",
-    "src/views/press.rs",
-    "src/voice.rs",
-];
 
 /// THE SITES, NAMED: shipping sentences that tell a desktop reader they are
 /// holding a phone.
@@ -166,73 +142,29 @@ struct Sighting {
 
 // ---- reading the tree ---------------------------------------------------
 
-/// Every `.rs` file under `src/` that ships in a binary, as (path, source).
-///
-/// From disk rather than from `include_str!`, which is the other way this repo
-/// reads source in tests. The trade is deliberate and it is the one
-/// `src/inherit.rs`'s directory check makes as well: `include_str!` resolves at
-/// compile time, so a renamed file fails to BUILD — but it can only do that for
-/// files somebody remembered to list, and the failure this gate exists for is a
-/// file nobody listed. The floor in
-/// [`no_shared_string_tells_a_desktop_reader_they_are_holding_a_phone`] stands
-/// in for the compiler here.
-fn shared_sources() -> Vec<(String, String)> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let skipped: BTreeSet<&str> = NOT_SCANNED.iter().copied().collect();
-    let mut out = Vec::new();
-    let mut stack = vec![root.join("src")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-                continue;
-            }
-            if path.extension().is_none_or(|ext| ext != "rs") {
-                continue;
-            }
-            let name = path
-                .strip_prefix(&root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            if skipped.contains(name.as_str()) {
-                continue;
-            }
-            out.push((name, std::fs::read_to_string(&path).unwrap_or_default()));
-        }
-    }
-    out.sort();
-    out
-}
-
 /// The sentences in one file that name a device outside a shell branch.
-fn phone_voice(file: &str, source: &str) -> Vec<Sighting> {
-    let prose_free: String = source
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let code = without_items_under(&prose_free, TEST_ONLY);
-    // The post-condition `crate::selfscan::code_of` carries, for its reason: a
-    // test module left in the region supplies its own needles, and the tests
-    // in this tree quote the very sentences this gate is about.
-    assert!(
-        !code.contains("#[test]"),
-        "{file}: the region this scan reads still contains test code, so an \
-         assertion quoting a sentence would be read as the sentence"
-    );
-
+fn phone_voice(file: &str, code: &str) -> Vec<Sighting> {
     let lines: Vec<&str> = code.lines().collect();
     let mut out = Vec::new();
-    for (at, raw) in literals(&code) {
+    for (at, raw) in literals(code) {
         let before = code.get(..at).unwrap_or_default();
         // `#[expect(…, reason = "…")]` is prose about the code, addressed to
         // whoever hits the lint. Nine of them in this tree say "phone".
         if before.trim_end().ends_with("reason =") {
             continue;
         }
-        let text = text_of(&raw);
+        // Scripts contain line comments about phone gestures. Preserve the
+        // original Rust offsets while ignoring those comments in copy.
+        let text = if raw.trim_start().starts_with("(() => {") {
+            text_of(
+                &raw.lines()
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+        } else {
+            text_of(&raw)
+        };
         if !is_prose(&text) {
             continue;
         }
@@ -244,172 +176,12 @@ fn phone_voice(file: &str, source: &str) -> Vec<Sighting> {
         }
         out.push(Sighting {
             file: file.to_owned(),
-            line: line_in(source, &raw),
+            line: before.matches('\n').count() + 1,
             word,
             text,
         });
     }
     out
-}
-
-/// Where `raw` starts in the file as written.
-///
-/// The scan runs over a copy with the comments and the test items taken out, so
-/// its own line numbers are not the file's. The literal itself is untouched by
-/// both cuts, so finding it again in the original is what puts a number in the
-/// message that an editor understands. First occurrence when a file writes one
-/// sentence twice — which #161 found two files doing, and the fix for both was
-/// to stop doing it.
-fn line_in(source: &str, raw: &str) -> usize {
-    source.find(raw).map_or(0, |at| {
-        source.get(..at).unwrap_or_default().matches('\n').count() + 1
-    })
-}
-
-// ---- reading Rust -------------------------------------------------------
-
-/// Every string literal in `code`, as (byte offset of its opening delimiter,
-/// the RAW text between the delimiters).
-///
-/// Raw rather than unescaped, because both halves are used to find the literal
-/// again — the offset in `code` for the `reason =` question and the line, the
-/// text in the original source for the line number.
-///
-/// A hand-rolled walk over four things Rust says with quotes in them, each of
-/// which desynchronises a naive scan for the rest of the file:
-///
-/// - `"…"` with `\"` inside (`src/icons.rs` writes SVG path data that way);
-/// - `r"…"` and `r#"…"#`, which have no escapes at all — `src/domdump.rs`'s
-///   `DUMP_JS` is a multi-line `r"` holding JavaScript;
-/// - `'"'`, a char literal whose content is a quote, which `src/inherit.rs`'s
-///   selector walk and `src/css.rs`'s comment stripper both contain, and which
-///   a scan that skipped every `'` would read as the start of a lifetime;
-/// - a trailing `// …` comment, which the line filter above does NOT remove
-///   because the line starts with code.
-fn literals(code: &str) -> Vec<(usize, String)> {
-    let chars: Vec<char> = code.chars().collect();
-    // Byte offsets, kept alongside the char walk so the result can index back
-    // into `code` without a second pass over it.
-    let mut offsets: Vec<usize> = Vec::with_capacity(chars.len() + 1);
-    let mut byte = 0;
-    for c in &chars {
-        offsets.push(byte);
-        byte += c.len_utf8();
-    }
-    offsets.push(byte);
-    let offset_at = |i: usize| offsets.get(i).copied().unwrap_or(byte);
-
-    let mut out = Vec::new();
-    let mut i = 0;
-    while let Some(&c) = chars.get(i) {
-        // A comment that starts after code on the same line.
-        if c == '/' && chars.get(i + 1) == Some(&'/') {
-            while chars.get(i).is_some_and(|c| *c != '\n') {
-                i += 1;
-            }
-            continue;
-        }
-        if c == '/' && chars.get(i + 1) == Some(&'*') {
-            i += 2;
-            while chars.get(i).is_some()
-                && !(chars.get(i) == Some(&'*') && chars.get(i + 1) == Some(&'/'))
-            {
-                i += 1;
-            }
-            i += 2;
-            continue;
-        }
-        // A raw string, and however many hashes it chose.
-        if c == 'r' && !preceded_by_word_char(&chars, i) {
-            let mut hashes = 0;
-            while chars.get(i + 1 + hashes) == Some(&'#') {
-                hashes += 1;
-            }
-            if chars.get(i + 1 + hashes) == Some(&'"') {
-                let (text, end) = raw_string(&chars, i + 2 + hashes, hashes);
-                out.push((offset_at(i), text));
-                i = end;
-                continue;
-            }
-        }
-        if c == '\'' {
-            i = past_char_or_lifetime(&chars, i);
-            continue;
-        }
-        if c == '"' {
-            let (text, end) = quoted_string(&chars, i + 1);
-            out.push((offset_at(i), text));
-            i = end;
-            continue;
-        }
-        i += 1;
-    }
-    out
-}
-
-/// Whether the character before `at` can be part of an identifier, which is how
-/// the `r` of `mirror` is told from the `r` of `r"…"`.
-fn preceded_by_word_char(chars: &[char], at: usize) -> bool {
-    at > 0
-        && chars
-            .get(at - 1)
-            .is_some_and(|c| c.is_alphanumeric() || *c == '_')
-}
-
-/// From `open` to the closing quote: the text, and the index just past it.
-fn quoted_string(chars: &[char], open: usize) -> (String, usize) {
-    let mut text = String::new();
-    let mut i = open;
-    while let Some(&c) = chars.get(i) {
-        if c == '\\' {
-            text.push(c);
-            if let Some(&escaped) = chars.get(i + 1) {
-                text.push(escaped);
-            }
-            i += 2;
-            continue;
-        }
-        if c == '"' {
-            return (text, i + 1);
-        }
-        text.push(c);
-        i += 1;
-    }
-    (text, chars.len())
-}
-
-/// The same for `r##"…"##`, which has no escapes at all: the close is a quote
-/// followed by exactly `hashes` hashes.
-fn raw_string(chars: &[char], open: usize, hashes: usize) -> (String, usize) {
-    let mut text = String::new();
-    let mut i = open;
-    while let Some(&c) = chars.get(i) {
-        if c == '"' && (0..hashes).all(|n| chars.get(i + 1 + n) == Some(&'#')) {
-            return (text, i + 1 + hashes);
-        }
-        text.push(c);
-        i += 1;
-    }
-    (text, chars.len())
-}
-
-/// Past the `'` at `at`, whichever of the two things it starts.
-///
-/// `'a` is a lifetime and one character long; `'x'`, `'\n'` and `'\''` are char
-/// literals and have to be stepped over whole, because the quote inside `'"'`
-/// would otherwise open a string that runs to the next one.
-fn past_char_or_lifetime(chars: &[char], at: usize) -> usize {
-    if chars.get(at + 1) == Some(&'\\') {
-        let mut i = at + 2;
-        while chars.get(i).is_some_and(|c| *c != '\'') {
-            i += 1;
-        }
-        return i + 1;
-    }
-    if chars.get(at + 2) == Some(&'\'') {
-        return at + 3;
-    }
-    at + 1
 }
 
 /// A literal's text as the compiler builds it.
@@ -587,11 +359,11 @@ fn covers(found: &Sighting, file: &str, fragment: &str) -> bool {
 /// and the third assertion says the entry has stopped matching.
 #[test]
 fn no_shared_string_tells_a_desktop_reader_they_are_holding_a_phone() {
-    let sources = shared_sources();
+    let sources = crate::selfscan::desktop();
     let mut sightings = Vec::new();
     let mut prose = 0_usize;
-    for (file, source) in &sources {
-        sightings.extend(phone_voice(file, source));
+    for (file, source) in sources {
+        sightings.extend(phone_voice(&format!("src/{file}"), source));
         prose += literals(source)
             .into_iter()
             .filter(|(_, raw)| is_prose(&text_of(raw)))
@@ -667,73 +439,15 @@ fn no_shared_string_tells_a_desktop_reader_they_are_holding_a_phone() {
     );
 }
 
-/// [`NOT_SCANNED`] IS AN EXEMPTION LIST, and this is what stops it becoming a
-/// place to put a file.
-///
-/// Every name on it is justified by a declaration in another file — either
-/// `#[cfg(test)]`, which means the module is in no shipping binary, or the
-/// phone `cfg`, which means it is in the one binary where "phone" is the right
-/// word. Both are re-read here rather than trusted, so un-gating a module takes
-/// its exemption with it: `src/shell/mobile.rs` compiled into a desktop binary
-/// is a file full of phone copy this gate has stopped reading.
-///
-/// This module exempts ITSELF, and has to: [`DEVICE_WORDS`] is a list of
-/// phone words and [`AMBIGUOUS_PHRASES`] is a sentence fragment about desktops,
-/// so a scan that read its own source would report the scanner. That was true
-/// when [`ADDRESSING_A_PHONE`] still quoted ten sentences and it stays true now
-/// that the ledger is empty — the needles are the exemption's reason, not the
-/// ledger. Through `file!()` rather than a literal, following
-/// `src/inherit.rs` — it keeps saying which file that is when the module is
-/// renamed, where a literal would quietly stop matching.
+/// Desktop sources include shared views and exclude the test ledger and phone shell.
 #[test]
 fn the_scan_reads_every_file_that_ships_a_string() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let itself = file!().replace('\\', "/");
-    assert!(
-        NOT_SCANNED.contains(&itself.as_str()),
-        "{itself} is not in NOT_SCANNED, so this module is about to scan its \
-         own ledger and report every sentence in it"
-    );
-
-    let phone_only = "#[cfg(any(target_os = \"ios\", target_os = \"android\"))]";
-    for name in NOT_SCANNED {
-        let path = root.join(name);
-        assert!(
-            path.exists(),
-            "{name} is exempt from a scan of a tree that no longer holds it"
-        );
-        // Where a module is declared: the `mod.rs` beside it, or `main.rs` for
-        // a file directly under `src/`.
-        let stem = name
-            .rsplit('/')
-            .next()
-            .unwrap_or_default()
-            .trim_end_matches(".rs");
-        let parent = path
-            .parent()
-            .map(|dir| dir.join("mod.rs"))
-            .filter(|beside| beside.exists())
-            .unwrap_or_else(|| root.join("src/main.rs"));
-        let declaration = std::fs::read_to_string(&parent).unwrap_or_default();
-        let lines: Vec<&str> = declaration.lines().collect();
-        let wanted = format!("mod {stem};");
-        let gated = lines.iter().enumerate().any(|(at, line)| {
-            line.trim_end().ends_with(&wanted)
-                && at > 0
-                && lines
-                    .get(at - 1)
-                    .is_some_and(|above| *above == TEST_ONLY || *above == phone_only)
-        });
-        assert!(
-            gated,
-            "{name} is exempt from this scan because {} declares it under \
-             `{TEST_ONLY}` or the phone `cfg`, and that declaration is no \
-             longer there. Either the module ships in a desktop binary now — in \
-             which case its copy is read in a 1440pt window and belongs in the \
-             scan — or it moved, and this exemption is naming nothing.",
-            parent.display()
-        );
-    }
+    let sources = crate::selfscan::desktop();
+    assert!(sources.contains_key("main.rs"));
+    assert!(sources.contains_key("shell/mod.rs"));
+    assert!(sources.keys().any(|name| name.starts_with("views/")));
+    assert!(!sources.contains_key("shell/mobile.rs"));
+    assert!(!sources.contains_key(file!().trim_start_matches("src/")));
 }
 
 // ---- the scanner's own machinery, on fixtures ----------------------------
@@ -787,7 +501,7 @@ fn the_gate_fires_on_a_sentence_and_not_on_a_shell_branch() {
 /// either — `src/nav.rs` and `src/state.rs` write nine `reason =` strings that
 /// say "phone" about the code rather than to the reader.
 #[test]
-fn prose_about_the_code_is_not_prose_the_reader_sees() {
+fn prose_about_the_code_is_not_prose_the_reader_sees() -> std::io::Result<()> {
     let source = concat!(
         "/// A tap on this phone opens it.\n",
         "#[expect(\n",
@@ -801,12 +515,16 @@ fn prose_about_the_code_is_not_prose_the_reader_sees() {
         "    fn t() { assert!(html.contains(\"Tap it, on this phone.\")); }\n",
         "}\n",
     );
-    let found = phone_voice("fixture.rs", source);
+    let found = phone_voice(
+        "fixture.rs",
+        &crate::selfscan::mask_source(std::path::Path::new("fixture.rs"), source.to_owned(), true)?,
+    );
     assert!(
         found.is_empty(),
         "a doc comment, a lint reason or a test assertion was read as shipping \
          copy: {found:?}"
     );
+    Ok(())
 }
 
 /// A word is a word. `-` is a boundary and `s` is not, which is why the

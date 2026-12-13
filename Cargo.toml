@@ -145,6 +145,10 @@ dioxus = { version = "0.7.10", features = ["mobile"] }
 # easily that detection is broken. A separate dev-dependency cannot reach it.
 # Checked after adding: `dx check` still resolves the desktop renderer.
 [dev-dependencies]
+# Test-only source checks need Rust item boundaries and original byte offsets.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit"] }
+tempfile = "3"
 dioxus-ssr = "0.7"
 
 # A runtime for the tests that touch code which constructs a `tokio` timer or

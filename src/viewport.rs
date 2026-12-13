@@ -533,40 +533,41 @@ mod tests {
     /// of its own has to claim its name here, and only a test on the base can
     /// tell all of them so.
     #[test]
-    fn every_scroller_that_names_a_refresh_has_an_arm_that_answers_to_it() {
+    fn every_scroller_that_names_a_refresh_has_an_arm_that_answers_to_it() -> std::io::Result<()> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/views");
-        let read = std::fs::read_dir(&dir);
-        assert!(read.is_ok(), "cannot read {}", dir.display());
-
-        // The arms live in this file, so it is its own fixture — matching on
-        // the source beats a hand-kept list that would go stale exactly when
-        // someone adds a destination and forgets this test exists.
-        let dispatch = include_str!("viewport.rs");
-        let mut found = 0;
-        for entry in read.into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.extension().is_none_or(|e| e != "rs") {
-                continue;
-            }
-            let source = std::fs::read_to_string(&path).unwrap_or_default();
-            for tail in source.split("\"data-refresh\": \"").skip(1) {
-                let Some(name) = tail.split('"').next() else {
-                    continue;
-                };
-                found += 1;
+        let path = dir.with_file_name("viewport.rs");
+        let dispatch =
+            crate::selfscan::functions(&path, &crate::selfscan::production_source(&path)?)?;
+        let mut names = Vec::new();
+        for path in crate::selfscan::production_files(&dir)? {
+            let source = crate::selfscan::production_source(&path)?;
+            for (line, name) in crate::selfscan::attributes(&source, "\"data-refresh\"") {
                 assert!(
-                    dispatch.contains(&format!("\"{name}\" =>")),
-                    "{} emits data-refresh=\"{name}\" but use_pull_to_refresh \
-                     has no arm for it, so pulling that list does nothing",
-                    path.display(),
+                    dispatch["refresh_named"]
+                        .tokens
+                        .contains(&format!("{name:?} =>")),
+                    "{}:{line} emits data-refresh={name:?} without a refresh_named arm",
+                    path.display()
                 );
+                names.push(name);
             }
         }
-        // A scan that silently matches nothing would pass forever. Four is
-        // what this branch alone guarantees — chats, and the three code
-        // screens — so a feature branch adding a fifth does not have to move
-        // the floor to stay honest.
-        assert!(found >= 4, "only found {found} data-refresh scrollers");
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "chats",
+                "code",
+                "diff",
+                "extensions",
+                "pulls",
+                "recipes",
+                "scheduler",
+                "scheduler",
+                "skills"
+            ]
+        );
+        Ok(())
     }
 
     // ------------------------------------------------ what the hooks install
