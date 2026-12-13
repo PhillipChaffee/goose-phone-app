@@ -963,3 +963,106 @@ fn unavailable_journal_does_not_disable_recovery_on_a_different_endpoint() {
     );
     drop(app);
 }
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "The saved journal must survive the next permission update"
+)]
+fn reconnect_preserves_a_journal_damaged_after_opening() {
+    let mut app = connected_goose();
+    let path = app.account_path("lost_asks");
+    interrupt_request(&mut app);
+    assert!(path.is_file());
+    app.open_settings();
+    std::fs::write(&path, UNREADABLE).expect("damage scoped journal");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("A chat"));
+    let warned = app.visible(UNAVAILABLE);
+    interrupt_request(&mut app);
+    assert_eq!(app.calls("A/session/prompt").len(), 2);
+    assert_eq!(
+        std::fs::read(path).expect("read scoped journal"),
+        UNREADABLE
+    );
+    assert!(warned);
+    drop(app);
+}
+
+fn interrupt_request(app: &mut Journey) {
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    app.round_trip();
+    let mut reload = app.hold("A/session/load");
+    app.type_text("Message goose…", "Read the notes");
+    app.tap("", "Send");
+    app.received(&mut reload);
+    reload.release();
+    assert!(app.wait_for("Dismiss"));
+    app.round_trip();
+}
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "An account switch cannot replace a damaged cache"
+)]
+fn switching_back_preserves_a_cache_damaged_after_opening() {
+    let mut app = Journey::goose();
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    let path = app.account_path("code_cache");
+    assert!(path.is_file());
+    change_manager(&mut app, &manager, "Reconnect");
+    std::fs::write(&path, UNREADABLE).expect("damage scoped cache");
+    app.visit_root("Settings");
+    app.tap("", "Use a different account for Code");
+    app.tap("", "Local account 1");
+    app.type_text(PASSWORD, "synthetic-a");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Quickstart"));
+    let warned = app.visible(UNAVAILABLE);
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    app.tap("", "Diff");
+    assert!(app.wait_for("0 of 2 files reviewed"));
+    app.tap("lib.rs", "Mark reviewed");
+    assert!(app.wait_for("1 of 2 files reviewed"));
+    app.relaunch();
+    assert_eq!(std::fs::read(path).expect("read scoped cache"), UNREADABLE);
+    assert!(warned);
+    drop(app);
+}
+
+#[test]
+#[expect(
+    clippy::expect_used,
+    reason = "Closing a request must preserve unreadable storage"
+)]
+fn reconnect_preserves_a_journal_damaged_while_a_permission_is_open() {
+    let mut app = connected_goose();
+    let path = app.account_path("lost_asks");
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    app.round_trip();
+    let mut interruption = app.hold("A/permission_sent");
+    app.type_text("Message goose…", "Read the notes");
+    app.tap("", "Send");
+    app.received(&mut interruption);
+    app.wait_for_saved_request("A-only request");
+    app.open_settings();
+    std::fs::write(&path, UNREADABLE).expect("damage open journal");
+    app.tap("", "Reconnect");
+    app.tap("", "Reconnect anyway");
+    assert!(app.wait_for("A chat"));
+    assert_eq!(
+        std::fs::read(path).expect("read scoped journal"),
+        UNREADABLE
+    );
+    assert!(app.visible(UNAVAILABLE));
+    drop(app);
+}

@@ -907,7 +907,11 @@ impl AppCtx {
         let before = journal.peek().clone();
         edit(&mut journal.write());
         if let Some((key, _)) = self.active_journal.peek().as_ref() {
-            if *journal.peek() != before {
+            // Disconnect can close an open request before the next bind
+            // checks its file. Only a journal mutation needs this check.
+            if *journal.peek() != before
+                && ownership::read_or_empty::<Vec<crate::ask_journal::AskRecord>>(key).is_ok()
+            {
                 crate::ask_journal::Backing::set(key.clone(), &*journal.peek());
             }
         }

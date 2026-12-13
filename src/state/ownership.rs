@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex};
 
 use dioxus::prelude::*;
 use dioxus_sdk_storage::{StorageBacking as _, StorageEntryTrait as _};
@@ -240,15 +241,7 @@ impl Accounts {
             return Err(());
         }
         if current != next {
-            let temporary = format!("{name}.{}.tmp", Uuid::new_v4().simple());
-            let source = storage_path(&temporary).ok_or(())?;
-            let target = storage_path(&name).ok_or(())?;
-            if std::panic::catch_unwind(|| Backing::set(temporary, &next)).is_err()
-                || std::fs::rename(&source, target).is_err()
-            {
-                let _ = std::fs::remove_file(source);
-                return Err(());
-            }
+            replace_file(&name, &next)?;
             self.profiles = next;
         }
         Ok(())
@@ -264,17 +257,15 @@ impl Accounts {
         let name = key.name();
         match backend {
             Backend::Goose => {
-                let loaded = if self.journals.contains_key(&key) {
-                    None
-                } else {
-                    Some(read_or_empty::<Vec<AskRecord>>(&name)?)
-                };
+                // Revalidate on every bind. Only the first open seeds the
+                // signal, so a valid disk snapshot never rolls back live work.
+                let loaded = read_or_empty::<Vec<AskRecord>>(&name)?;
                 self.commit(next)?;
                 let journal = self.journals.entry(key).or_insert_with(|| {
                     let entry =
                         dioxus_sdk_storage::SyncedStorageEntry::<Backing, Vec<AskRecord>>::new(
                             name.clone(),
-                            loaded.unwrap_or_default(),
+                            loaded,
                         );
                     entry.subscribe_to_storage();
                     let mut entries = *entry.data();
@@ -289,16 +280,11 @@ impl Accounts {
                 ctx.active_journal.clone().set(Some((name, *journal)));
             }
             Backend::Code => {
-                let loaded = if self.caches.contains_key(&key) {
-                    None
-                } else {
-                    Some(read_or_empty::<CodeCache>(&name)?)
-                };
+                let loaded = read_cache(&name)?;
                 self.commit(next)?;
                 let cache = self.caches.entry(key).or_insert_with(|| {
                     let entry = dioxus_sdk_storage::StorageEntry::<CacheBacking, CodeCache>::new(
-                        name,
-                        loaded.unwrap_or_default(),
+                        name, loaded,
                     );
                     entry.save_to_storage_on_change();
                     *entry.data()
@@ -308,6 +294,51 @@ impl Accounts {
         }
         Ok(())
     }
+}
+
+// The writer can already be serializing a review mark when a reconnect
+// finds its destination unreadable. Serialize the read with only the final
+// rename, keeping compression and queued work off the render thread.
+static UNREADABLE_CACHES: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+fn read_cache(name: &String) -> Result<CodeCache, ()> {
+    let mut unreadable = UNREADABLE_CACHES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let result = read_or_empty(name);
+    if result.is_ok() {
+        unreadable.remove(name);
+    } else {
+        unreadable.insert(name.clone());
+    }
+    drop(unreadable);
+    result
+}
+
+/// Stage the serialized value beside its destination. A rebind racing a
+/// cache write must see a complete snapshot, even if it is one mark behind.
+pub(crate) fn replace_file<T: Serialize + Send + Sync + Clone + 'static>(
+    name: &str,
+    value: &T,
+) -> Result<(), ()> {
+    let temporary = format!("{name}.{}.tmp", Uuid::new_v4().simple());
+    let source = storage_path(&temporary).ok_or(())?;
+    let target = storage_path(name).ok_or(())?;
+    let staged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Backing::set(temporary, value);
+    }));
+    let published = {
+        let unreadable = UNREADABLE_CACHES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        staged.is_ok() && !unreadable.contains(name) && std::fs::rename(&source, target).is_ok()
+    };
+    if !published {
+        let _ = std::fs::remove_file(source);
+        return Err(());
+    }
+    Ok(())
 }
 
 /// Same directory as the SDK's `set_dir!()` and the test harness's
@@ -328,7 +359,7 @@ pub(crate) fn storage_file_missing(key: &str) -> bool {
     })
 }
 
-fn read_or_empty<T: serde::de::DeserializeOwned + Clone + Default + 'static>(
+pub(super) fn read_or_empty<T: serde::de::DeserializeOwned + Clone + Default + 'static>(
     name: &String,
 ) -> Result<T, ()> {
     if storage_file_missing(name) {

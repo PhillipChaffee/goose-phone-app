@@ -2708,15 +2708,14 @@ pub(crate) fn initialize_cache(key: String) {
 /// level is hardcoded in the dependency (`lib.rs:557`) and a key per chat is a
 /// change to what is cached rather than to where it is written.
 ///
-/// # Last write wins, and nothing stronger is needed
+/// # Reopening while a write is pending
 ///
-/// Nothing in the app reads this file back inside a session. [`open_code_chat`]
-/// takes the cached transcript off the signal (`src/code.rs:1029`), not out of
-/// the store; the only read is the one `use_storage` does at mount. So the sole
-/// thing a deferred write can get wrong is WHICH value is on disk when the
-/// process ends, and one thread with one pending slot per key answers that
-/// exactly: a write still queued when the next one arrives is replaced rather
-/// than performed, and writes that do run, run in order.
+/// The first successful connection for a local account seeds its signal
+/// from disk. Later connections revalidate the file and keep the signal,
+/// which can already include another review mark. The writer stages each
+/// snapshot separately and publishes it by rename unless a reconnect found
+/// that destination unreadable. One pending slot per key lets a newer write
+/// supersede a queued one.
 ///
 /// The coalescing is not a bonus, it is the thing that makes deferral safe at
 /// the sizes above. A plain queue would have fifteen clicks in a review put
@@ -2741,21 +2740,15 @@ pub(crate) fn initialize_cache(key: String) {
 /// cache is the opposite kind of data and the only one whose size is
 /// unbounded-by-design.
 ///
-/// The store underneath is unchanged: this delegates to
-/// [`crate::ask_journal::Backing`], so all four persisted keys are still
-/// `LocalStorage` and still land in one directory. It is also not the wrapper
-/// backing that `crate::state::use_app_ctx_provider` argues against — that one
-/// would have had to read the test namespace at WRITE time, and this is handed
-/// a key that already carries it.
+/// [`crate::ask_journal::Backing`] handles serialization in the same directory
+/// as the journal. The target key carries its namespace into the writer.
 #[derive(Clone, Debug)]
 pub(crate) struct CacheBacking;
 
 impl dioxus_sdk_storage::StorageBacking for CacheBacking {
     type Key = String;
 
-    /// Straight through. The read happens once, at mount, on a screen nobody
-    /// is looking at yet; deferring it would mean the first paint could not
-    /// see the cache, which is the whole feature.
+    /// Reads are synchronous so the first paint can show cached history.
     fn get<T: serde::de::DeserializeOwned + Clone + 'static>(key: &String) -> Option<T> {
         <crate::ask_journal::Backing as dioxus_sdk_storage::StorageBacking>::get(key)
     }
@@ -2770,9 +2763,7 @@ impl dioxus_sdk_storage::StorageBacking for CacheBacking {
         queue_cache_write(
             key,
             Box::new(move || {
-                <crate::ask_journal::Backing as dioxus_sdk_storage::StorageBacking>::set(
-                    target, &value,
-                );
+                let _ = crate::state::ownership::replace_file(&target, &value);
             }),
         );
     }
@@ -2883,11 +2874,8 @@ fn writer_loop() {
 
 /// Block until every queued write has been performed.
 ///
-/// Tests only, and that is not a hedge: the app never needs it, because nothing
-/// in a session reads the file. A test that asserts on the FILE does need it,
-/// and the two that do — `the_transcript_cache_reaches_the_disk` and
-/// `the_cached_transcript_survives_the_backing_it_is_stored_through` — are the
-/// pair that catches a backing which has stopped persisting at all.
+/// Tests that inspect the file must wait for the writer. A reconnect
+/// checks the file and keeps the live signal without draining the queue.
 #[cfg(test)]
 #[expect(
     clippy::significant_drop_tightening,
@@ -2976,6 +2964,7 @@ pub(crate) fn status_label(
 
 #[cfg(test)]
 mod tests {
+    mod account_cache;
     use super::{
         checks_label, fold_part_into, merge_permission_report, mergeability_label, poll_tick,
         pull_state_label, row_checks_label, row_pull_word, status_label, sweep_due, sweep_wanted,
