@@ -2338,17 +2338,88 @@ const fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Unix seconds for an RFC3339 timestamp, or `None` if it is not one.
-/// Offsets are ignored — every timestamp the servers send is UTC, and an
-/// hour of drift cannot change which side of a "2h" boundary a row lands on
-/// in a way anybody would notice.
+/// Convert an RFC 3339 timestamp to its containing Unix second.
+/// A bare date means UTC midnight. The four-character signed year used in
+/// old fixtures is also supported.
 pub(crate) fn rfc3339_to_epoch(ts: &str) -> Option<i64> {
-    let num = |r: std::ops::Range<usize>| ts.get(r)?.parse::<i64>().ok();
-    let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
-    let (hh, mm) = (num(11..13).unwrap_or(0), num(14..16).unwrap_or(0));
-    let ss = num(17..19).unwrap_or(0);
-    Some(days_from_civil(y, m, d) * 86_400 + hh * 3_600 + mm * 60 + ss)
+    let (date, time) = ts.split_at_checked(10)?;
+    let (year, month_day) = date.split_at_checked(4)?;
+    let (month, day) = month_day.strip_prefix('-')?.split_at_checked(2)?;
+    let year = if let Some(digits) = year.strip_prefix('-') {
+        -timestamp_digits(digits)?
+    } else {
+        timestamp_digits(year)?
+    };
+    let month = timestamp_digits(month)?;
+    let day = timestamp_digits(day.strip_prefix('-')?)?;
+    let last_day = match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    if !(1..=last_day).contains(&day) {
+        return None;
+    }
+
+    let midnight = days_from_civil(year, month, day) * 86_400;
+    if time.is_empty() {
+        return Some(midnight);
+    }
+    Some(midnight + timestamp_time_to_utc(time)?)
 }
+
+fn timestamp_digits(field: &str) -> Option<i64> {
+    if !field.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    field.parse().ok()
+}
+
+fn timestamp_hours_minutes(text: &str) -> Option<(i64, &str)> {
+    let (hours, tail) = text.split_at_checked(2)?;
+    let (minutes, tail) = tail.strip_prefix(':')?.split_at_checked(2)?;
+    let hours = timestamp_digits(hours)?;
+    let minutes = timestamp_digits(minutes)?;
+    (hours < 24 && minutes < 60).then_some((hours * 3_600 + minutes * 60, tail))
+}
+
+fn timestamp_time_to_utc(time: &str) -> Option<i64> {
+    let (time_secs, tail) = timestamp_hours_minutes(time.strip_prefix(['T', 't'])?)?;
+    let (seconds, zone) = tail.strip_prefix(':')?.split_at_checked(2)?;
+    let seconds = timestamp_digits(seconds)?;
+    // A leap second has no distinct Unix second.
+    if seconds >= 60 {
+        return None;
+    }
+
+    let zone = if let Some(fraction) = zone.strip_prefix('.') {
+        let zone = fraction.trim_start_matches(|ch: char| ch.is_ascii_digit());
+        if zone.len() == fraction.len() {
+            return None;
+        }
+        zone
+    } else {
+        zone
+    };
+    let offset_secs = match zone {
+        "Z" | "z" => 0,
+        _ => {
+            let (sign, offset) = zone.split_at_checked(1)?;
+            let (offset_secs, tail) = timestamp_hours_minutes(offset)?;
+            match (sign, tail) {
+                ("+", "") => offset_secs,
+                ("-", "") => -offset_secs,
+                _ => return None,
+            }
+        }
+    };
+    Some(time_secs + seconds - offset_secs)
+}
+
+#[cfg(test)]
+mod date_tests;
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
