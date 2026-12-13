@@ -42,3 +42,27 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	state::date_tests::schedule_dates_follow_gregorian_leap_years	Phase 2A Task 8 schedule timestamp checks
 				goose-mobile	bin	goose-mobile	state::date_tests::schedule_offsets_are_instants	Phase 2A Task 8 schedule timestamp checks
 				goose-mobile	bin	goose-mobile	state::date_tests::schedule_timestamps_require_valid_fields	Phase 2A Task 8 schedule timestamp checks
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::clearing_both_code_fields_disables_code_independently	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::code_connection_completing_last_cannot_replace_a_newer_manager	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::code_file_pick_stays_with_its_manager	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::code_manager_restart_isolates_equal_chat_ids	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::code_password_change_isolates_live_work_at_the_same_url	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::code_replacement_retires_old_manager_polls	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::code_without_a_goose_connection_can_be_replaced	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::delayed_code_repository_list_cannot_replace_new_allowlist	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::edited_probe_draft_discards_the_old_response	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::explicit_disconnect_ends_the_live_scope_even_with_identical_settings	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::goose_file_pick_stays_with_its_account	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::interrupted_permission_stays_with_a_after_failed_replacement_then_b	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::invalid_pin_blocks_refresh_to_previous_account	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::leaving_settings_cancels_the_pending_probe	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::legacy_goose_settings_restore_without_credentials	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::older_connection_finishing_last_cannot_replace_newer_account	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::reconnect_in_the_same_login_preserves_the_live_draft	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::refused_code_replacement_blocks_old_manager_refresh	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::refused_replacement_does_not_commit_settings_or_refresh_a	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::replacement_never_exposes_previous_account	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::replacement_on_another_endpoint_loads_the_new_accounts_history	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::resubmitting_saved_code_after_a_refusal_only_reconnects_code	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::reverting_pending_code_replacement_keeps_a_and_does_not_reconnect_goose	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::testing_a_draft_endpoint_keeps_saved_and_active_settings	Phase 2A Task 2 connection replacement and restart controls
