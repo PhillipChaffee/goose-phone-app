@@ -320,6 +320,8 @@ MOCK_PILOT_LOG="$RUN_DIR/events.jsonl" cargo run --locked -p mock-goose-server -
 ```
 
 - [ ] **Step 2: Register and install the UI runner**
+  - [x] Build the shared scheme, install the clean reference and inspect the live WebView via [XCUITest and screenshots](../../refactor/platforms.md#installed-ios-pilot-ios-01-core-03).
+  - [ ] Repeat the inspection in the Accessibility Inspector GUI.
 
 Create the Xcode project, UI-testing target, shared scheme and both Swift file memberships. Use `XCUIApplication(bundleIdentifier: "com.goosemobile.app")`. Install the reference Simulator .app from Phase 0 with `xcrun simctl install "$UDID" "$APP_BUNDLE"` on a clean dedicated Simulator. Inspect the WebView in Accessibility Inspector. Implement the driver against actual unique labels. Use `launch()` for a fresh process and `activate()` for resume. Keep transport addresses in the driver. For Simulator use the loopback defaults below. For signed runs inject the equivalent authenticated private route to the same isolated fixtures through the local runner. Keep real credentials outside this scheme.
 
@@ -337,7 +339,7 @@ XCTAssertFalse(deletedRowExistsAfterRefresh)
 
 Use `rowExists` for both labels after cancelling and for the deleted row after confirmation. On reopening count `notool` and `What files are in my project?` with `transcriptCount`. Require the new response’s final text, excluding indicators and the seeded answer.
 
-- [ ] **Step 4: Run the pilot on the reference app**
+- [x] **Step 4: Run the pilot on the reference app**
 
 ```bash
 cargo run --locked -p mock-goose-server --example ios_sessions -- before "$RUN_DIR"
@@ -347,7 +349,9 @@ cargo run --locked -p mock-goose-server --example ios_sessions -- after "$RUN_DI
 
 Expected — One named test passes. Require zero deletes through the post-cancel refresh, one subsequent delete for the chosen ID, exactly the original IDs minus that ID across all pages, one prompt and a subsequent real load of the survivor after visiting the other chat. Reject a missing boundary. Before the first swipe explicitly refresh the list, then refresh after cancel. Capture the two distinct list completions in the driver. Require no delete between them. Check the prompt and later reload share the original seeded ID. Keep raw results local.
 
-- [ ] **Step 5: Prove sensitivity**
+- [x] **Step 5: Prove sensitivity**
+
+[Simulator evidence](../../refactor/platforms.md#installed-trial-results) covers both mock faults, a wrong app request, an extracted handler and the restored reference.
 
 Repeat Steps 1–4 with fresh directories, fixtures and app data. In separate disposable copies acknowledge deletion without removing anything and redirect deletion to the survivor. Require both negative controls to fail. Any inaccessible control gets a specific recorded gap and a separate label fix before rerunning the original check. Restore the clean reference and repeat the pilot.
 

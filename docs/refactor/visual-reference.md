@@ -113,7 +113,32 @@ Rust and Cargo `1.98.0` built the Linux desktop debug binary from the archived `
 
 The source-built desktop emitted all 21 checked-in desktop keys and three additional states (`desktop-code-chat-menu`, `desktop-code-list-compose`, and `desktop-code-list-picker-compose`). In the resting Code home, click Repository to open the picker with an expanded composer. That emits `desktop-code-list-picker-compose` with `data-open="true"`. Press Escape to dismiss the picker and collapse the composer while focus remains on Repository, then press Space. That emits the checked-in `desktop-code-list-picker` with `data-open="false"`. The checked-in markup had the same picker overlay and omitted the composer’s `data-open` attribute. This sequence reproduced the picker key absent during the earlier cached-binary pass. Evidence `desktop-key-comparison.log`, `desktop-code-picker.png`, and `desktop-code-picker-keyboard.png`.
 
-`python3 scripts/capture-gallery.py --only desktop- <desktop-log>` regenerated a scoped gallery in a separate archive and carried all 49 phone entries over byte-for-byte. Fresh phone capture remains **Unrun** because the Linux runner lacked Xcode tools, an Android SDK or emulator, and a connected phone. A fresh two-shell comparison remains **Blocked** by the phone gap. [Capture procedure](../design.md#how-to-check-your-work)
+`python3 scripts/capture-gallery.py --only desktop- <desktop-log>` regenerated a scoped gallery in a separate archive and carried all 49 phone entries over byte-for-byte. The Linux run could only reuse the phone gallery. The Mac capture below supplies a separate fresh phone key comparison. A combined pinned rerun remains open. [Capture procedure](../design.md#how-to-check-your-work)
+
+### Fresh iOS capture
+
+On 2026-12-13 a separate iPhone 17 Simulator on iOS 26.5 (23F77) ran the [unseeded reference bundle](platforms.md#mac-verification-2026-12-13) at `0641583`. The full synthetic mocks came from `0bbc20d`. This gallery run used both services, independently of the Goose-only pilot. The local gallery runner attached with `activate()` so the original process kept writing the DOM stream.
+
+From the harness worktree, build and start the two mocks in separate terminals. Run the capture from the scratch parent of the temporary runner checkout (`gallery`) and the reference export (`fresh`). The commands below record the temporary test name. To repeat without that local driver, follow the [manual capture procedure](../design.md#how-to-check-your-work) and visit the phone states above. Allow the DOM emitter to settle after each change.
+
+```bash
+cargo build --locked --offline -p mock-goose-server -p mock-opencode-server
+target/debug/mock-goose-server 13285
+target/debug/mock-opencode-server 14399
+
+xcrun simctl install "$UDID" "$APP_BUNDLE"
+xcrun simctl launch --console-pty "$UDID" com.goosemobile.app > phone.log 2> phone.err
+# Separate terminal in the same scratch directory
+xcodebuild build-for-testing -project gallery/tests/ios/GooseUITests.xcodeproj -scheme GooseUITests \
+  -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+  -only-testing:GooseUITests/Gallery/testCollect -derivedDataPath "$PWD/dd" -disableAutomaticPackageResolution
+xcodebuild test-without-building -project gallery/tests/ios/GooseUITests.xcodeproj -scheme GooseUITests \
+  -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+  -only-testing:GooseUITests/Gallery/testCollect -derivedDataPath "$PWD/dd" -disableAutomaticPackageResolution
+python3 fresh/scripts/capture-gallery.py "$PWD/phone.log"
+```
+
+The temporary driver passed once. All 59 DOM records were complete. The generator produced 50 distinct phone states, including all 49 checked-in phone keys and one extra, `code-list-ask`. The extra state showed the pending synthetic permission before Deny. The generated JSON matched the last complete record for each key. Its SHA-256 was `b24d25087fa0057404158c38ffbcd7375c51b1027ab660809be724c6a8f5adef`. The tracked gallery stayed unchanged. This verifies state coverage only. The earlier composer findings and pinned browser gap still stand.
 
 ## Gallery verification
 

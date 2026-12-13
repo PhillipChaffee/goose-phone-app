@@ -7,7 +7,7 @@ final class Phone {
     private let timeout: TimeInterval = 15
 
     private func wait(_ element: XCUIElement) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "Missing \(element)")
+        XCTAssertTrue(element.exists || element.waitForExistence(timeout: timeout), "Missing \(element)")
     }
 
     func text(_ label: String) -> XCUIElement {
@@ -24,6 +24,19 @@ final class Phone {
         ).element
     }
 
+    private func enter(_ value: String, in input: XCUIElement) {
+        input.tap()
+        // WebKit can redraw a controlled field between queued keystrokes.
+        for character in value {
+            input.typeText(String(character))
+        }
+        if input.elementType == .secureTextField {
+            XCTAssertEqual((input.value as? String)?.count, value.count)
+        } else {
+            XCTAssertEqual(input.value as? String, value)
+        }
+    }
+
     func connectGoose() throws {
         #if targetEnvironment(simulator)
         let url = "http://127.0.0.1:3285"
@@ -38,10 +51,18 @@ final class Phone {
         ] {
             let input = field(placeholder)
             wait(input)
-            input.tap()
-            input.typeText(value)
+            enter(value, in: input)
+            if app.keyboards.element.exists {
+                app.buttons["Done"].tap()
+                XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: timeout))
+            }
         }
-        button("Save & Connect").tap()
+        let save = button("Save & Connect")
+        if !save.isHittable {
+            web.otherElements["main"].swipeUp()
+        }
+        XCTAssertTrue(save.isHittable)
+        save.tap()
         wait(field("Search messages"))
         wait(button("Load more"))
     }
@@ -60,9 +81,7 @@ final class Phone {
     }
 
     func send(_ text: String) {
-        let composer = field("Message goose…")
-        composer.tap()
-        composer.typeText(text)
+        enter(text, in: field("Message goose…"))
         button("Send").tap()
     }
 
@@ -71,13 +90,12 @@ final class Phone {
     }
 
     private var transcriptLabels: XCUIElementQuery {
-        // Require ChatView's main element. A WebKit tree that omits its
-        // identifier cannot distinguish the transcript from the surrounding UI.
-        let container = web.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier == %@", "chat-scroll")
-        ).element
-        wait(container)
-        return container.staticTexts
+        // WKWebView exposes the main landmark without the DOM id. Require
+        // the chat composer and exactly one main before counting messages.
+        wait(field("Message goose…"))
+        let mains = web.otherElements.matching(NSPredicate(format: "label == 'main'"))
+        XCTAssertEqual(mains.count, 1)
+        return mains.element.staticTexts
     }
 
     private func transcript(_ text: String) -> XCUIElementQuery {
@@ -107,7 +125,7 @@ final class Phone {
     func returnToChats() {
         // ChatView's back chevron is aria-hidden. Refuse to pick a button
         // if WebKit exposes more than one unnamed control.
-        let back = web.buttons.matching(NSPredicate(format: "label == ''"))
+        let back = web.otherElements["banner"].buttons.matching(NSPredicate(format: "label == ''"))
         XCTAssertEqual(back.count, 1, "Inspect ChatView back button accessibility")
         back.element.tap()
         wait(field("Search messages"))
@@ -134,10 +152,8 @@ final class Phone {
         return completedSearch
     }
 
-    private func tapDelete() {
-        // Tray actions share a name with one another and the modal. Only
-        // the exposed tray or foreground confirmation should take a tap.
-        let controls = web.buttons.matching(NSPredicate(format: "label == 'Delete'"))
+    private func tapDelete(in buttons: XCUIElementQuery) {
+        let controls = buttons.matching(NSPredicate(format: "label == 'Delete'"))
         let visible = controls.allElementsBoundByIndex.filter { $0.isHittable }
         XCTAssertEqual(visible.count, 1, "Expected one exposed Delete control")
         guard visible.count == 1, let control = visible.first else { return }
@@ -147,7 +163,7 @@ final class Phone {
     func swipeDelete(_ title: String) {
         XCTAssertTrue(rowExists(title))
         text(title).swipeLeft()
-        tapDelete()
+        tapDelete(in: web.otherElements["main"].buttons)
         wait(text("Delete this chat?"))
         wait(button("Cancel"))
     }
@@ -158,7 +174,11 @@ final class Phone {
     }
 
     func confirmDelete() {
-        tapDelete()
+        // WebKit still reports the tray behind the sheet as hittable.
+        // Cancel and the confirmation are siblings outside the list landmark.
+        let actions = web.otherElements["Dioxus app"].children(matching: .button)
+        XCTAssertTrue(actions["Cancel"].isHittable)
+        tapDelete(in: actions)
         XCTAssertTrue(button("Cancel").waitForNonExistence(timeout: timeout))
     }
 }

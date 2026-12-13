@@ -302,7 +302,7 @@ git commit -m "record Cargo test inventory by package and target"
 - Consumes: `rust-toolchain.toml`, `Dioxus.toml`, `docs/iphone-setup.md`, Xcode, iOS SDK, Android SDK plus NDK.
 - Produces: `docs/refactor/platforms.md` rows for revision, SDK, target, build, shell observation, command, outcome and gap.
 
-- [ ] **Step 1: Run `mobile_build_uses_mobile_shell`**
+- [x] **Step 1: Run `mobile_build_uses_mobile_shell`**
 
 Use the command below to distinguish a mobile install from a desktop-only launch. Record the initial result before installation, then repeat after Step 3.
 
@@ -311,17 +311,21 @@ xcrun simctl get_app_container "$UDID" com.goosemobile.app app
 cargo check --locked -p goose-mobile --target aarch64-apple-ios
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `xcrun simctl get_app_container "$UDID" com.goosemobile.app app`
 
 Expected — An empty dedicated simulator has no app. A desktop-only run changes nothing.
 
 - [ ] **Step 3: Prove iOS first**
+  - [x] [Verify the installed Simulator shell on iOS 26.5](../../refactor/platforms.md#mac-verification-2026-12-13) with explicit bundle targeting. The same build failed to launch on 27.2.
+  - [ ] Repeat the signed iPhone check in an isolated installation.
 
 Run `dx serve --ios` on the dedicated simulator, then Step 1. Verify the mobile drawer and disconnected Settings. Follow `docs/iphone-setup.md` for `dx serve --ios --device` on a signed iPhone. Record SDK and build versions without personal identifiers.
 
 - [ ] **Step 4: Prove the other targets**
+  - [x] Observe the fast-profile macOS desktop shell separately.
+  - [ ] Verify the Android targets on their runner.
 
 On an NDK-configured runner with target installed execute the Android check below and `dx serve --android` on an emulator. For an ARM64 emulator use the aarch64 target. Use `adb reverse tcp:3285 tcp:3285` on a single dedicated emulator to reach the host’s loopback mock. Start `cargo run --locked -p mock-goose-server -- 3285` separately. Verify drawer, connect, open and send against the local mock. Run `dx serve --desktop --profile fast` separately for the in-development shell.
 
@@ -368,6 +372,8 @@ fc-list | LC_ALL=C sort | sha256sum
 ```
 
 - [ ] **Step 3: Measure the unchanged checkout**
+  - [x] Compare [fresh iOS captures](../../refactor/visual-reference.md#fresh-ios-capture) to the 49 original phone keys.
+  - [ ] Repeat the combined comparison on the pinned runner.
 
 Run individually and preserve exit status and raw output outside Git. Use the checked-in gallery first. Compare both state sets against fresh synthetic captures from the reference builds in a disposable checkout.
 
