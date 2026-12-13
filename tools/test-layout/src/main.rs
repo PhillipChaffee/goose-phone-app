@@ -67,6 +67,36 @@ fn test_attribute(meta: &Meta) -> bool {
     false
 }
 
+fn has_doctest(docs: &str) -> bool {
+    use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag};
+    Parser::new(docs).any(|event| match event {
+        Event::Start(Tag::CodeBlock(CodeBlockKind::Indented)) => true,
+        Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+            let mut tags = info.split([',', ' ', '\t']).filter(|tag| !tag.is_empty());
+            tags.all(|tag| {
+                matches!(
+                    tag,
+                    "rust"
+                        | "no_run"
+                        | "ignore"
+                        | "should_panic"
+                        | "compile_fail"
+                        | "test_harness"
+                        | "standalone_crate"
+                        | "edition2015"
+                        | "edition2018"
+                        | "edition2021"
+                        | "edition2024"
+                ) || tag.starts_with("ignore-")
+                    || (tag.len() == 5
+                        && tag.starts_with('E')
+                        && tag[1..].bytes().all(|b| b.is_ascii_digit()))
+            })
+        }
+        _ => false,
+    })
+}
+
 // Ordinary children of foo.rs live under foo/, while #[path] is relative
 // to the containing file. Inline modules shift both lookup directories.
 struct Module {
@@ -79,10 +109,39 @@ struct Scan {
     explicit: PathBuf,
     pending: Vec<Module>,
     mixed: bool,
+    docs: String,
     error: Option<String>,
 }
 
 impl<'ast> Visit<'ast> for Scan {
+    fn visit_item(&mut self, item: &'ast syn::Item) {
+        self.finish_docs();
+        visit::visit_item(self, item);
+    }
+
+    fn visit_ident(&mut self, _: &'ast syn::Ident) {
+        // Also separate associated items, variants and named fields.
+        self.finish_docs();
+    }
+
+    fn visit_attribute(&mut self, attr: &'ast Attribute) {
+        // Literal doc comments live here. include_str! documentation is
+        // already maintained in a dedicated file.
+        if attr.path().is_ident("doc") {
+            if let Meta::NameValue(value) = &attr.meta {
+                if let syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(lit),
+                    ..
+                }) = &value.value
+                {
+                    let line = lit.value();
+                    self.docs.push_str(line.strip_prefix(' ').unwrap_or(&line));
+                    self.docs.push('\n');
+                }
+            }
+        }
+    }
+
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
         self.mixed |= item.attrs.iter().any(|attr| test_attribute(&attr.meta));
         visit::visit_item_fn(self, item);
@@ -95,28 +154,10 @@ impl<'ast> Visit<'ast> for Scan {
         }
         let mut default_path = true;
         for attr in &item.attrs {
-            if attr.path().is_ident("path") {
-                self.explicit_path(item, &attr.meta);
-                default_path = false;
-            } else if attr.path().is_ident("cfg_attr") {
-                let Ok(args) =
-                    attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
-                else {
-                    self.error = Some(format!("invalid cfg_attr for {}", item.ident));
-                    return;
-                };
-                let Some(cfg) = args.first() else { continue };
-                if possible(cfg, false, true) {
-                    for meta in args
-                        .iter()
-                        .skip(1)
-                        .filter(|meta| meta.path().is_ident("path"))
-                    {
-                        self.explicit_path(item, meta);
-                        default_path &= possible(cfg, false, false);
-                    }
-                }
+            if item.content.is_none() {
+                self.visit_attribute(attr);
             }
+            default_path &= self.use_default_path(item, &attr.meta);
         }
         if default_path {
             self.module(item, None)
@@ -125,6 +166,42 @@ impl<'ast> Visit<'ast> for Scan {
 }
 
 impl Scan {
+    fn finish_docs(&mut self) {
+        if !self.docs.is_empty() {
+            self.mixed |= has_doctest(&self.docs);
+            self.docs.clear();
+        }
+    }
+
+    // Visit all possible overrides, even if another attribute rules out
+    // the default path. Nested cfg_attr predicates combine by conjunction.
+    fn use_default_path(&mut self, item: &syn::ItemMod, meta: &Meta) -> bool {
+        if meta.path().is_ident("path") {
+            self.explicit_path(item, meta);
+            return false;
+        }
+        if let Meta::List(list) = meta {
+            if list.path.is_ident("cfg_attr") {
+                let Ok(args) =
+                    list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+                else {
+                    self.error = Some(format!("invalid cfg_attr for {}", item.ident));
+                    return false;
+                };
+                if let Some(cfg) = args.first() {
+                    if possible(cfg, false, true) {
+                        let mut default_path = true;
+                        for nested in args.iter().skip(1) {
+                            default_path &= self.use_default_path(item, nested);
+                        }
+                        return default_path || possible(cfg, false, false);
+                    }
+                }
+            }
+        }
+        true
+    }
+
     fn explicit_path(&mut self, item: &syn::ItemMod, meta: &Meta) {
         if let Meta::NameValue(value) = meta {
             if let syn::Expr::Lit(syn::ExprLit {
@@ -227,12 +304,14 @@ fn inventory(root: &Path) -> Result<BTreeSet<String>> {
             explicit: module.file.parent().unwrap().to_owned(),
             pending: vec![],
             mixed: false,
+            docs: String::new(),
             error: None,
         };
         scan.visit_file(&syntax);
         if let Some(error) = scan.error {
             return Err(format!("{relative}: {error}").into());
         }
+        scan.finish_docs();
         if scan.mixed {
             mixed.insert(relative.replace(std::path::MAIN_SEPARATOR, "/"));
         }

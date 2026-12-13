@@ -162,3 +162,84 @@ fn checks_each_possible_production_path() {
         ["src/platform.rs", "src/shipped.rs", "src/unix.rs"]
     );
 }
+
+#[test]
+fn follows_nested_conditional_paths() {
+    let dir = fixture();
+    let root = dir.path();
+    write(
+        root,
+        "src/lib.rs",
+        r#"#[cfg_attr(unix, cfg_attr(target_os="linux", path="linux.rs"))] mod platform;"#,
+    );
+    write(root, "src/platform.rs", "");
+    write(root, "src/linux.rs", "#[test] fn linux_case() {}");
+    assert_eq!(check(root, "", 1), ["src/linux.rs"]);
+}
+
+#[test]
+fn retains_inline_doctests_after_ordinary_tests_leave() {
+    let dir = fixture();
+    let root = dir.path();
+    write(
+        root,
+        "src/lib.rs",
+        r#"//! ```no_run
+//! demo();
+//! ```
+mod plain; mod rust; mod decoys;
+#[cfg(test)] mod tests;
+"#,
+    );
+    write(root, "src/tests.rs", "#[test] fn moved(){}");
+    write(
+        root,
+        "src/plain.rs",
+        "/// ```\n/// assert!(true);\n/// ```\npub fn demo(){}",
+    );
+    write(
+        root,
+        "src/rust.rs",
+        r#"#[doc = "~~~rust,should_panic\npanic!();\n~~~"] pub fn demo(){}"#,
+    );
+    write(
+        root,
+        "src/decoys.rs",
+        r#"//! ```text
+//! #[test] fn quoted() {}
+//! ```
+//! ```sh
+//! cargo test
+//! ```
+/// ```bash
+/// echo demo
+/// ```
+pub fn demo(){}
+#[doc = include_str!("example.md")] pub fn external(){}
+"#,
+    );
+    write(root, "src/example.md", "```rust\nassert!(true);\n```");
+    assert_eq!(
+        check(root, "", 1),
+        ["src/lib.rs", "src/plain.rs", "src/rust.rs"]
+    );
+}
+
+#[test]
+fn keeps_markdown_scoped_to_its_item() {
+    let dir = fixture();
+    let root = dir.path();
+    write(
+        root,
+        "src/lib.rs",
+        r#"/// ```text
+/// a literal example
+pub fn first() {}
+/// ```rust
+/// assert!(true);
+/// ```
+pub fn second() {}
+"#,
+    );
+    assert_eq!(check(root, "", 1), ["src/lib.rs"]);
+}
