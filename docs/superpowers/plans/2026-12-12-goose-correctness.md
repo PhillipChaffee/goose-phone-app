@@ -139,7 +139,7 @@ assert!(same_account_cached_text_visible && same_account_mark_visible);
 assert!(goose_chat_still_usable);
 ```
 
-- [ ] **Step 3: Check the starting behavior**
+- [x] **Step 3: Check the starting behavior**
 
 Run independently.
 
