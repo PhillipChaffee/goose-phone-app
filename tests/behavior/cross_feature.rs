@@ -561,3 +561,36 @@ fn resubmitting_saved_code_after_a_refusal_only_reconnects_code() {
     assert_eq!(app.calls("session/list").len(), 1);
     drop(app);
 }
+
+#[test]
+fn code_manager_restart_isolates_equal_chat_ids() {
+    let mut app = Journey::goose();
+    let a = app.manager();
+    let b = app.manager();
+    pair_with_manager(&mut app, &a);
+    app.visit_root("Code");
+    assert!(app.wait_for("Deny"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    assert!(app.wait_for("Diff"));
+    app.tap("", "Diff");
+    assert!(app.wait_for("0 of 2 files reviewed"));
+    app.tap("lib.rs", "Mark reviewed");
+    assert!(app.wait_for("1 of 2 files reviewed"));
+    app.relaunch();
+    change_manager(&mut app, &b, "Save & Connect");
+    let previous_requests = a.requests();
+    let mut wake = b.hold("GET /chat/notes-1/session");
+    app.tap("", "Second chat");
+    app.received(&mut wake);
+    assert!(
+        !app.bubble_visible("A-only"),
+        "A transcript displayed while B wakes"
+    );
+    wake.release();
+    assert!(app.wait_for_bubble("B-only"));
+    assert_eq!(a.requests(), previous_requests);
+    app.tap("", "Diff");
+    assert!(app.wait_for("0 of 2 files reviewed"));
+    drop(app);
+}

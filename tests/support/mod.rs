@@ -75,6 +75,7 @@ impl Journey {
     }
 
     pub(crate) fn relaunch(&mut self) {
+        crate::code::drain_cache_writes();
         testkit::in_storage_scope(&self.prefix, || self.screen.remount());
     }
 
