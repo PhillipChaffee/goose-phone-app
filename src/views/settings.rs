@@ -1,11 +1,12 @@
 use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
-use goose_acp_client::{probe, ProbeOutcome};
+use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 
 use crate::nav::Crumb;
 use crate::shell::{this_device, Shell};
 use crate::state::{
-    disconnect, establish, refresh_sessions, show_toast, use_app_ctx, ConnState, Screen, Settings,
+    connect_config, disconnect, establish, refresh_sessions, show_toast, use_app_ctx, ConnState,
+    Screen, Settings,
 };
 use crate::views::chrome::TopBar;
 use crate::views::Confirm;
@@ -90,15 +91,17 @@ pub fn SettingsView() -> Element {
 
     let on_test = move |_| {
         save();
-        let s = ctx.settings.peek().clone();
+        let cfg = match connect_config(&ctx.settings.peek()) {
+            Ok(cfg) => cfg,
+            Err(reason) => {
+                show_toast(&ctx, reason);
+                return;
+            }
+        };
         spawn_forever(async move {
             let mut testing = testing;
             testing.set(true);
-            let pinned = goose_acp_client::parse_fingerprint(&s.fingerprint)
-                .ok()
-                .flatten()
-                .is_some();
-            let outcome = probe(&s.server_url, &s.secret_key, pinned).await;
+            let outcome = probe_with_fingerprint(&cfg.base_url, &cfg.secret, cfg.fingerprint).await;
             testing.set(false);
             match outcome {
                 ProbeOutcome::Ok => show_toast(&ctx, "Server reachable, secret accepted ✓"),
@@ -332,12 +335,8 @@ mod tests {
     /// the wrong signal shows up as a value in the wrong place rather than as
     /// nothing at all.
     ///
-    /// The fingerprint is a REAL one — 32 hex bytes — and that is load-bearing
-    /// twice over. `connect_config` refuses to build at all on a fingerprint it
-    /// cannot parse, so a decorative one would make every "the connection
-    /// failed" assertion below pass without a socket ever being opened; and
-    /// `on_test` reads the same value to decide whether the probe should skip
-    /// certificate validation, which is the arm a blank one never reaches.
+    /// The fingerprint must parse so the unavailable server cases reach
+    /// the socket. Plain HTTP fixtures clear it explicitly.
     fn saved() -> Settings {
         Settings {
             server_url: "https://goose-box.tailnet.ts.net".to_owned(),
@@ -421,7 +420,7 @@ mod tests {
 
     /// A port nothing is listening on, so a connection attempt is refused
     /// rather than left hanging on a name that has to be resolved first.
-    const NOWHERE: &str = "http://127.0.0.1:1";
+    const NOWHERE: &str = "https://127.0.0.1:1";
 
     fn head(html: &str) -> &str {
         &html[..html.len().min(600)]
@@ -708,6 +707,7 @@ mod tests {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let server = screen.serve(a_goose_with_one_chat);
         screen.type_into("https://goose-box.tailnet-name.ts.net", &server.base_url);
+        screen.type_into("AA:BB:CC:…", "");
 
         press_connect(&mut screen);
         screen.settle();
@@ -744,6 +744,7 @@ mod tests {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let probe = serve_probe(&screen, 406, Duration::ZERO);
         screen.type_into("https://goose-box.tailnet-name.ts.net", &probe.base_url);
+        screen.type_into("AA:BB:CC:…", "");
         screen.type_into("GOOSE_SERVER__SECRET_KEY value", "typed-secret");
 
         press_test(&mut screen);
@@ -770,6 +771,7 @@ mod tests {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let probe = serve_probe(&screen, 401, Duration::ZERO);
         screen.type_into("https://goose-box.tailnet-name.ts.net", &probe.base_url);
+        screen.type_into("AA:BB:CC:…", "");
 
         press_test(&mut screen);
         screen.settle();
@@ -821,6 +823,7 @@ mod tests {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let probe = serve_probe(&screen, 406, Duration::from_millis(400));
         screen.type_into("https://goose-box.tailnet-name.ts.net", &probe.base_url);
+        screen.type_into("AA:BB:CC:…", "");
 
         press_test(&mut screen);
         screen.settle_for(5);

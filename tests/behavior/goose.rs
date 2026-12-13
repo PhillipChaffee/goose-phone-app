@@ -1,4 +1,7 @@
-use crate::support::Journey;
+use crate::support::{
+    trust::{Origin, PIN},
+    Journey,
+};
 use serde_json::json;
 
 fn connect(mut app: Journey) -> Journey {
@@ -145,4 +148,116 @@ fn relaunch_keeps_the_endpoint_and_drops_the_open_chat() {
     app.tap("", "Save & Connect");
     assert!(app.wait_for("B"));
     assert_eq!(app.titles(), ["A", "B"]);
+}
+
+fn pair(app: &mut Journey, url: &str, pin: &str) {
+    app.type_text("https://goose-box.tailnet-name.ts.net", url);
+    app.type_text("GOOSE_SERVER__SECRET_KEY value", "synthetic-secret");
+    app.type_text("AA:BB:CC:…", pin);
+    app.type_text("/home/you/projects", "/demo");
+}
+
+fn accepted(mut app: Journey, server: &Origin) {
+    let before = server.credentials();
+    app.tap("", "Test connection");
+    assert!(app.wait_for("Server reachable, secret accepted ✓"));
+    assert_eq!(server.credentials(), before + 1);
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("B"));
+    assert_eq!(server.credentials(), before + 2);
+    assert_eq!(app.calls("session/list").len(), 1);
+}
+
+fn rejected(app: &mut Journey) -> (String, String) {
+    app.tap("", "Test connection");
+    let toast = app.connection_message("toast");
+    app.tap("", "Save & Connect");
+    let error = app.connection_message("error-box");
+    (toast, error)
+}
+
+#[test]
+fn settings_accepts_an_unpinned_http_server() {
+    let mut app = Journey::goose();
+    let server = app.origin(false, None);
+    pair(&mut app, &server.url, "");
+    accepted(app, &server);
+}
+
+#[test]
+fn settings_rejects_an_invalid_fingerprint_before_contacting_the_server() {
+    for (tls, pin) in [(true, "zz"), (false, ":"), (false, PIN)] {
+        let mut app = Journey::goose();
+        let server = app.origin(tls, None);
+        pair(&mut app, &server.url, pin);
+        let (toast, error) = rejected(&mut app);
+        assert!(app.calls("session/list").is_empty());
+        drop(app);
+        assert_eq!((server.connections(), server.credentials()), (0, 0));
+        assert!(toast.contains("fingerprint"), "{toast}");
+        assert!(error.contains("fingerprint"), "{error}");
+    }
+}
+
+#[test]
+fn settings_rejects_an_untrusted_certificate_and_recovers_with_the_matching_fingerprint() {
+    for pin in ["", &"00".repeat(32)] {
+        let mut app = Journey::goose();
+        let server = app.origin(true, None);
+        pair(&mut app, &server.url, pin);
+        let (toast, error) = rejected(&mut app);
+        assert_eq!(server.credentials(), 0);
+        assert!(server.connections() >= 2);
+        assert!(toast.starts_with("Unreachable:"), "{toast}");
+        assert!(error.contains("certificate"), "{error}");
+        if !pin.is_empty() {
+            assert!(toast.contains("fingerprint mismatch"), "{toast}");
+            assert!(error.contains("fingerprint mismatch"), "{error}");
+        }
+        app.type_text("AA:BB:CC:…", PIN);
+        accepted(app, &server);
+    }
+}
+
+#[test]
+fn settings_reports_a_rejected_secret_and_recovers_after_correction() {
+    for wrong in ["synthetic-unauthorized", "synthetic-forbidden"] {
+        let mut app = Journey::goose();
+        let server = app.origin(true, None);
+        pair(&mut app, &server.url, PIN);
+        app.type_text("GOOSE_SERVER__SECRET_KEY value", wrong);
+        let (toast, error) = rejected(&mut app);
+        assert_eq!(server.credentials(), 2);
+        assert!(toast.contains("secret key was rejected"), "{toast}");
+        assert!(error.contains("authentication failed"), "{error}");
+        app.type_text("GOOSE_SERVER__SECRET_KEY value", "synthetic-secret");
+        accepted(app, &server);
+    }
+}
+
+#[test]
+fn settings_recovers_after_an_unavailable_server() {
+    let mut app = Journey::goose();
+    let server = app.origin(true, None);
+    pair(&mut app, "https://127.0.0.1:1", PIN);
+    let (toast, error) = rejected(&mut app);
+    assert!(toast.starts_with("Unreachable:"), "{toast}");
+    assert!(error.starts_with("connection failed:"), "{error}");
+    app.type_text("https://goose-box.tailnet-name.ts.net", &server.url);
+    accepted(app, &server);
+}
+
+#[test]
+fn settings_refuses_to_follow_an_authenticated_redirect() {
+    let mut app = Journey::goose();
+    let target = app.origin(true, None);
+    let server = app.origin(true, Some(&target));
+    pair(&mut app, &server.url, PIN);
+    let (toast, error) = rejected(&mut app);
+    assert!(app.calls("session/list").is_empty());
+    drop(app);
+    assert_eq!(server.credentials(), 2);
+    assert_eq!((target.connections(), target.credentials()), (0, 0));
+    assert!(toast.contains("307"), "{toast}");
+    assert!(error.contains("307"), "{error}");
 }

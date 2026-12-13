@@ -1,5 +1,6 @@
 mod code;
 mod goose;
+pub(crate) mod trust;
 
 use crate::{
     nav,

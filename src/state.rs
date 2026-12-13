@@ -880,7 +880,9 @@ pub(crate) fn show_toast(ctx: &AppCtx, message: impl Into<String>) {
     });
 }
 
-fn connect_config(settings: &Settings) -> Result<ConnectConfig, String> {
+/// Both Settings actions must reject malformed input before starting a request.
+/// Blank input preserves the client's default certificate verification.
+pub(crate) fn connect_config(settings: &Settings) -> Result<ConnectConfig, String> {
     let fingerprint = goose_acp_client::parse_fingerprint(&settings.fingerprint)?;
     Ok(ConnectConfig {
         base_url: settings.server_url.clone(),

@@ -1934,6 +1934,7 @@ dependencies = [
  "syn 2.0.119",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
 ]
 
