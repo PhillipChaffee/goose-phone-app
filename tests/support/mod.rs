@@ -1,5 +1,9 @@
 mod code;
+mod code_ownership;
+pub(crate) use code_ownership::Manager;
 mod goose;
+mod ownership;
+pub(crate) use ownership::code_manager;
 pub(crate) mod trust;
 
 use crate::{

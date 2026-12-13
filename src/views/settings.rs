@@ -5,8 +5,8 @@ use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 use crate::nav::Crumb;
 use crate::shell::{this_device, Shell};
 use crate::state::{
-    connect_config, disconnect, establish, refresh_sessions, show_toast, use_app_ctx, ConnState,
-    Screen, Settings,
+    connect_config, disconnect, establish_with_settings, refresh_sessions, show_toast, use_app_ctx,
+    ConnState, Screen, Settings,
 };
 use crate::views::chrome::TopBar;
 use crate::views::Confirm;
@@ -33,7 +33,6 @@ pub(crate) fn crumb() -> Crumb {
 #[component]
 pub fn SettingsView() -> Element {
     let ctx = use_app_ctx();
-    let mut settings = ctx.settings;
     let saved = (ctx.settings)();
 
     // Local drafts so typing doesn't hammer persistent storage.
@@ -49,23 +48,48 @@ pub fn SettingsView() -> Element {
     let connected = conn.is_connected();
     let connecting = matches!(conn, ConnState::Connecting);
 
-    let mut save = move || {
-        settings.set(Settings {
-            server_url: server_url.peek().trim().to_string(),
-            secret_key: secret_key.peek().trim().to_string(),
-            fingerprint: fingerprint.peek().trim().to_string(),
-            working_dir: working_dir.peek().trim().to_string(),
-            code_server_url: code_server_url.peek().trim().to_string(),
-            code_password: code_password.peek().trim().to_string(),
-        });
+    let draft = move || Settings {
+        server_url: server_url.peek().trim().to_owned(),
+        secret_key: secret_key.peek().trim().to_owned(),
+        fingerprint: fingerprint.peek().trim().to_owned(),
+        working_dir: working_dir.peek().trim().to_owned(),
+        code_server_url: code_server_url.peek().trim().to_owned(),
+        code_password: code_password.peek().trim().to_owned(),
     };
-
-    let mut connect_now = move || {
-        save();
-        // Root-scope task: it navigates away from this screen and must
-        // survive the unmount.
+    let code_only = move |candidate: &Settings| {
+        let active = ctx.settings.peek();
+        let unchanged =
+            candidate.same_goose_login(&active) && candidate.working_dir == active.working_dir;
+        unchanged
+            && (candidate.code_server_url != active.code_server_url
+                || candidate.code_password != active.code_password
+                || candidate.server_url.is_empty() && !candidate.code_server_url.is_empty())
+    };
+    let connect_now = move || {
+        let candidate = draft();
+        let only_code = code_only(&candidate);
+        let update_code = {
+            let active = ctx.settings.peek();
+            only_code
+                || candidate.code_server_url != active.code_server_url
+                || candidate.code_password != active.code_password
+        };
         spawn_forever(async move {
-            if establish(&ctx).await {
+            if only_code {
+                if crate::code::replace_code(&ctx, &candidate).await {
+                    (crate::nav::primary(crate::nav::Plane::Code).go_root)(&ctx);
+                }
+                return;
+            }
+            if update_code {
+                let code = candidate.clone();
+                spawn_forever(async move {
+                    if !crate::code::replace_code(&ctx, &code).await {
+                        show_toast(&ctx, "Could not connect to Code. Check Settings.");
+                    }
+                });
+            }
+            if establish_with_settings(&ctx, candidate).await {
                 let mut screen = ctx.screen;
                 screen.set(Screen::Sessions);
                 refresh_sessions(&ctx, false).await;
@@ -82,7 +106,7 @@ pub fn SettingsView() -> Element {
     let mut confirm_reconnect = use_signal(|| false);
     let running = !ctx.running_sessions.read().is_empty();
     let on_connect = move |_| {
-        if running {
+        if running && !code_only(&draft()) {
             confirm_reconnect.set(true);
         } else {
             connect_now();
@@ -90,8 +114,7 @@ pub fn SettingsView() -> Element {
     };
 
     let on_test = move |_| {
-        save();
-        let cfg = match connect_config(&ctx.settings.peek()) {
+        let cfg = match connect_config(&draft()) {
             Ok(cfg) => cfg,
             Err(reason) => {
                 show_toast(&ctx, reason);
@@ -217,6 +240,9 @@ pub fn SettingsView() -> Element {
                 }
             }
 
+            if let ConnState::Failed(error) = (ctx.code_conn)() {
+                p { class: "error-box", "Code: {error}" }
+            }
             if let ConnState::Failed(error) = &conn {
                 p { class: "error-box", "{error}" }
             }
@@ -614,16 +640,18 @@ mod tests {
     #[test]
     fn what_is_typed_is_what_is_saved_and_it_is_saved_trimmed() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
+        let server = screen.serve(a_goose_with_one_chat);
+        let code = crate::support::code_manager(screen.runtime());
         screen.type_into(
             "https://goose-box.tailnet-name.ts.net",
-            "  http://127.0.0.1:1  ",
+            &format!("  {}  ", server.base_url),
         );
         screen.type_into("GOOSE_SERVER__SECRET_KEY value", "  typed-secret\n");
-        screen.type_into("AA:BB:CC:…", " AA:BB:CC:DD ");
+        screen.type_into("AA:BB:CC:…", "   ");
         screen.type_into("/home/you/projects", "  /srv/work  ");
         screen.type_into(
             "https://brain.tailnet-name.ts.net:4300",
-            "  https://brain:4300  ",
+            &format!("  {}  ", code.base_url),
         );
         screen.type_into("OPENCODE_SERVER_PASSWORD value", " typed-code-password ");
 
@@ -636,14 +664,18 @@ mod tests {
         // the field is what makes a crossed pair say which pair.
         let stored = screen.with(|ctx| ctx.settings.peek().clone());
         for (field, got, want) in [
-            ("the server URL", stored.server_url, "http://127.0.0.1:1"),
+            (
+                "the server URL",
+                stored.server_url,
+                server.base_url.as_str(),
+            ),
             ("the secret key", stored.secret_key, "typed-secret"),
-            ("the fingerprint", stored.fingerprint, "AA:BB:CC:DD"),
+            ("the fingerprint", stored.fingerprint, ""),
             ("the working directory", stored.working_dir, "/srv/work"),
             (
                 "the code server URL",
                 stored.code_server_url,
-                "https://brain:4300",
+                code.base_url.as_str(),
             ),
             (
                 "the code password",
@@ -651,8 +683,8 @@ mod tests {
                 "typed-code-password",
             ),
         ] {
-            assert_eq!(
-                got, want,
+            assert!(
+                got == want,
                 "{field} was saved as something else, so a field is bound to \
                  the wrong signal or the value was stored untrimmed"
             );

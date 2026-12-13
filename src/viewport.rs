@@ -427,7 +427,7 @@ pub(crate) fn refresh_named(ctx: &crate::state::AppCtx, which: &str) {
             spawn_forever(async move { crate::state::refresh_sessions(&ctx, false).await });
         }
         "code" => {
-            spawn_forever(async move {
+            crate::code::spawn_code(&ctx, async move {
                 crate::code::refresh_code_chats(&ctx).await;
                 // The asks are part of what this list says, so a pull
                 // refreshes them too rather than leaving the cards up to ten

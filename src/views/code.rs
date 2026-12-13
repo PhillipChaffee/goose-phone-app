@@ -113,17 +113,21 @@ pub fn CodeSessionsView() -> Element {
             "data-refreshing": "{loading}",
             if let ConnState::Failed(error) = &conn {
                 p { class: "error-box", "{error}" }
-                div { class: "btn-row",
-                    button {
-                        class: "btn primary grow",
-                        onclick: move |_| {
-                            spawn_forever(async move {
-                                if crate::code::code_connect(&ctx).await {
-                                    start_code_poll(&ctx);
-                                }
-                            });
-                        },
-                        "Retry"
+                if crate::code::needs_code_settings(&ctx) {
+                    p { class: "hint", "Check Code connection details in Settings." }
+                } else {
+                    div { class: "btn-row",
+                        button {
+                            class: "btn primary grow",
+                            onclick: move |_| {
+                                spawn_forever(async move {
+                                    if crate::code::code_connect(&ctx).await {
+                                        start_code_poll(&ctx);
+                                    }
+                                });
+                            },
+                            "Retry"
+                        }
                     }
                 }
             }
@@ -1513,7 +1517,7 @@ pub fn CodeChatView() -> Element {
                 onclick: move |_| {
                     let mut screen = ctx.code_screen;
                     screen.set(CodeScreen::List);
-                    spawn_forever(async move {
+                    crate::code::spawn_code(&ctx, async move {
                         refresh_code_chats(&ctx).await;
                         // The rows and the asks are one statement about the
                         // list. Refreshing half of it is how a chat that had

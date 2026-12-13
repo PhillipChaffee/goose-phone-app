@@ -648,7 +648,7 @@ fn render_lost_asks(ctx: &AppCtx, session_id: Option<&str>) -> Element {
     // `losses_in` hands back owned pairs, which is what lets the read guard
     // end on this line: holding it across the rsx! below would put a read
     // borrow of the journal underneath a button whose handler writes it.
-    let lost = crate::ask_journal::losses_in(&ctx.lost_asks.read(), session_id);
+    let lost = crate::ask_journal::losses_in(&ctx.journal().read(), session_id);
     let ctx = *ctx;
     rsx! {
         for (id, sentence) in lost {

@@ -368,7 +368,7 @@ pub(crate) fn chat_rows(ctx: &AppCtx, now: i64, open_chat: Option<&str>) -> Vec<
     // — so `asked_at` is an arrival time and not a render time. `is_open`
     // filters out asks that were answered or withdrawn, so an acknowledged
     // loss from last week cannot date a live row.
-    let asked_at: std::collections::HashMap<String, i64> = (ctx.lost_asks)()
+    let asked_at: std::collections::HashMap<String, i64> = (ctx.journal())()
         .iter()
         .filter(|record| record.is_open())
         .fold(std::collections::HashMap::new(), |mut acc, record| {

@@ -37,10 +37,20 @@ async fn handle(mut socket: TcpStream, log: Server) -> std::io::Result<()> {
         return Ok(());
     };
     let mut length = 0;
+    let mut second = false;
+    let mut refused = false;
     loop {
         let mut header = String::new();
         if input.read_line(&mut header).await? == 0 || header == "\r\n" {
             break;
+        }
+        // Synthetic Basic auth for opencode:synthetic-b and opencode:synthetic-refused.
+        // The log retains neither the Authorization header nor the account password.
+        if let Some((key, value)) = header.split_once(':') {
+            if key.eq_ignore_ascii_case("authorization") {
+                second = value.trim() == "Basic b3BlbmNvZGU6c3ludGhldGljLWI=";
+                refused = value.trim() == "Basic b3BlbmNvZGU6c3ludGhldGljLXJlZnVzZWQ=";
+            }
         }
         if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
             length = value.trim().parse().unwrap_or(0);
@@ -57,8 +67,51 @@ async fn handle(mut socket: TcpStream, log: Server) -> std::io::Result<()> {
     if !log.record_http(route, &body).await {
         return Ok(());
     }
-    let (status, answer) = match route.split('?').next().unwrap_or_default() {
+    let (status, answer) = answer(route.split('?').next().unwrap_or_default(), second, refused);
+    let body = answer.to_string();
+    let response = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
+    socket.write_all(response.as_bytes()).await
+}
+
+fn answer(route: &str, second: bool, refused: bool) -> (&'static str, Value) {
+    if refused {
+        return ("401 Unauthorized", json!({"error":"refused"}));
+    }
+    let pull = json!({"number": if second {22} else {11}, "title": if second {"Second change"} else {"First change"},
+        "state":"open","draft":false,"checks":"passing","base":"main","head":"agent/notes"});
+    match route {
+        "GET /api/pulls" => (
+            "200 OK",
+            json!({"pulls":{"notes-1":[pull]},"unreachable":[],"no_remote":[]}),
+        ),
+        "GET /api/chats/notes-1/pulls" => ("200 OK", json!({"pulls":[pull]})),
+        "GET /api/repos" if second => ("200 OK", json!({"repos":[{"name":"second"}]})),
+        "GET /chat/notes-1/config/providers" => (
+            "200 OK",
+            json!({"providers":[{"id":"opencode","models":{"model":{"name": if second {"Second model"} else {"First model"}}}}]}),
+        ),
+
         "GET /api/health" => ("200 OK", json!({"ok":true,"active":1})),
+        "GET /api/chats" if second => (
+            "200 OK",
+            json!({"chats":[{"id":"notes-1","title":"Second chat","repo":"second","status":"stopped","branch":"agent/notes","base":"main"}]}),
+        ),
+        "GET /api/permissions" if second => ("200 OK", json!({"permissions":[],"unreachable":[]})),
+        "GET /chat/notes-1/session" => (
+            "200 OK",
+            json!([{"id":if second {"ses_2"} else {"ses_1"},"title":"Notes","directory":"/chat/workspace","model":{"id":"model","providerID":"opencode"}}]),
+        ),
+        "GET /chat/notes-1/session/ses_1/message" | "GET /chat/notes-1/session/ses_2/message" => (
+            "200 OK",
+            json!([{
+                "info":{"id":"msg_1","role":"user","sessionID":if second {"ses_2"} else {"ses_1"}},
+                "parts":[{"id":"prt_1","messageID":"msg_1","type":"text","text":if second {"B-only"} else {"A-only"}}]
+            }]),
+        ),
+        "GET /chat/notes-1/session/ses_1/diff" | "GET /chat/notes-1/session/ses_2/diff" => (
+            "200 OK",
+            json!([{"path":"src/lib.rs","patch":"@@ -1 +1 @@\n-a\n+b\n","additions":1,"deletions":1,"status":"modified"},{"file":"logo.png","status":"added"}]),
+        ),
         "GET /api/chats" => (
             "200 OK",
             json!({"chats":[{"id":"notes-1","title":"Quickstart","repo":"notes","status":"running","branch":"agent/notes","base":"main"}]}),
@@ -71,8 +124,5 @@ async fn handle(mut socket: TcpStream, log: Server) -> std::io::Result<()> {
         "POST /chat/notes-1/session/ses_1/permissions/per_1" => ("200 OK", json!({})),
         "DELETE /api/chats/notes-1" => ("403 Forbidden", json!({"error":"read-only manager"})),
         _ => ("404 Not Found", json!({"error":"unknown fixture route"})),
-    };
-    let body = answer.to_string();
-    let response = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
-    socket.write_all(response.as_bytes()).await
+    }
 }

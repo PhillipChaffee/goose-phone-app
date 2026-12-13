@@ -339,6 +339,7 @@ const PICK_FILES: &str = r#"
 
   let target = 'goose';
   let conversation = '';
+  let owner = '';
   let seq = 0;
 
   document.addEventListener('click', (e) => {
@@ -349,6 +350,7 @@ const PICK_FILES: &str = r#"
     // and the tray it was picked for is emptied the moment you walk out of
     // the conversation.
     conversation = btn.dataset.conversation || '';
+    owner = btn.value || '';
     // Picking the same file twice in a row is a real thing to do, and without
     // this the second pick changes nothing and fires no event.
     input.value = '';
@@ -365,12 +367,13 @@ const PICK_FILES: &str = r#"
     // apart, so one finishing does not clear the other's progress row.
     const picked = target;
     const conv = conversation;
+    const scope = owner;
     const id = ++seq;
     // Reading and resizing several photos takes seconds. Say so, or the
     // composer simply sits there — but never promise to read more than one
     // message can carry.
     const reading = Math.min(chosen.length, MAX_FILES);
-    dioxus.send(JSON.stringify({ pick: id, target: picked, conversation: conv, reading }));
+    dioxus.send(JSON.stringify({ pick: id, target: picked, conversation: conv, owner: scope, reading }));
 
     const files = [];
     const rejected = [];
@@ -410,7 +413,7 @@ const PICK_FILES: &str = r#"
       total += weight;
       files.push(result.file);
     }
-    dioxus.send(JSON.stringify({ pick: id, target: picked, conversation: conv, files, rejected }));
+    dioxus.send(JSON.stringify({ pick: id, target: picked, conversation: conv, owner: scope, files, rejected }));
   });
 })();
 "#;
@@ -437,6 +440,7 @@ struct Picked {
     target: String,
     /// The conversation the button was tapped in — see [`conversation_key`].
     conversation: String,
+    owner: Option<String>,
     reading: Option<usize>,
     files: Vec<PickedFile>,
     rejected: Vec<PickedRejection>,
@@ -586,6 +590,24 @@ struct PickedRejection {
     mime: String,
 }
 
+/// The picker can remain open through a manager or account replacement.
+pub(crate) const fn picker_owner(
+    ctx: &AppCtx,
+    target: AttachTarget,
+) -> Signal<crate::state::ownership::Owner> {
+    match target {
+        AttachTarget::Goose => ctx.goose_owner,
+        AttachTarget::Code => ctx.code_owner,
+    }
+}
+
+pub(crate) fn clear_picks(ctx: &AppCtx, target: AttachTarget) {
+    ctx.attach_reading
+        .clone()
+        .write()
+        .retain(|pick| pick.target != target);
+}
+
 /// Fold one message from the picker into the composer it came from.
 pub(crate) fn receive(ctx: &AppCtx, payload: &str) {
     let Ok(msg) = serde_json::from_str::<Picked>(payload) else {
@@ -595,6 +617,16 @@ pub(crate) fn receive(ctx: &AppCtx, payload: &str) {
     let Some(target) = AttachTarget::parse(&msg.target) else {
         return;
     };
+
+    if let Some(owner) = &msg.owner {
+        if owner != picker_owner(ctx, target).peek().picker_tag() {
+            return;
+        }
+    } else if msg.reading.is_none() {
+        // Legacy progress messages contain no file content. A file result
+        // requires the scope captured when the sheet opened.
+        return;
+    }
 
     track(
         &mut ctx.attach_reading.clone().write(),

@@ -6,6 +6,8 @@
 //! `spawn_forever` onto the root scope — a plain `spawn` belongs to the
 //! current component and is cancelled when that screen unmounts.
 
+pub(crate) mod ownership;
+use ownership::{is_current, Owner, RequestId};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -383,8 +385,13 @@ pub(crate) async fn load_remote<T: 'static>(
     mut slot: Signal<Remote<T>>,
     fetch: impl std::future::Future<Output = Result<Vec<T>, AcpError>>,
 ) {
+    let owner = ctx.goose_owner.peek().clone();
     slot.write().begin();
-    match fetch.await {
+    let result = fetch.await;
+    if !ctx.owns_goose(&owner) {
+        return;
+    }
+    match result {
         Ok(items) => slot.write().settle(items),
         Err(e) => {
             // The guard is dropped before the toast: `show_toast` reads the
@@ -402,6 +409,11 @@ pub(crate) async fn load_remote<T: 'static>(
 pub(crate) struct AppCtx {
     pub screen: Signal<Screen>,
     pub settings: Signal<Settings>,
+    pub goose_owner: Signal<Owner>,
+    pub goose_attempt: Signal<RequestId>,
+    pub goose_login: Signal<bool>,
+    pub isolated_journal: Signal<bool>,
+    pub temporary_journal: Signal<Vec<crate::ask_journal::AskRecord>>,
     pub conn: Signal<ConnState>,
     pub client: Signal<Option<AcpClient>>,
     pub want_connected: Signal<bool>,
@@ -512,6 +524,9 @@ pub(crate) struct AppCtx {
     pub inspector_open: Signal<bool>,
     pub code_screen: Signal<crate::code::CodeScreen>,
     pub code_client: Signal<Option<opencode_client::CodeClient>>,
+    pub code_owner: Signal<ownership::Owner>,
+    pub code_connect_request: Signal<ownership::RequestId>,
+    pub code_requests: Signal<crate::code::CodeRequests>,
     pub code_conn: Signal<ConnState>,
     pub code_chats: Signal<Vec<opencode_client::ChatMeta>>,
     pub code_chats_loading: Signal<bool>,
@@ -799,6 +814,11 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         // Always start on Settings; connecting is an explicit user action.
         screen: use_signal(|| Screen::Settings),
         settings,
+        goose_owner: use_signal(Owner::fresh),
+        goose_attempt: use_signal(RequestId::default),
+        goose_login: use_signal(|| false),
+        isolated_journal: use_signal(|| false),
+        temporary_journal: use_signal(Vec::new),
         conn: use_signal(|| ConnState::Disconnected),
         client: use_signal(|| None),
         want_connected: use_signal(|| false),
@@ -822,6 +842,9 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         drawer_open: use_signal(|| false),
         code_screen: use_signal(|| crate::code::CodeScreen::List),
         code_client: use_signal(|| None),
+        code_owner: use_signal(Default::default),
+        code_connect_request: use_signal(Default::default),
+        code_requests: use_signal(Default::default),
         code_conn: use_signal(|| ConnState::Disconnected),
         code_chats: use_signal(Vec::new),
         code_chats_loading: use_signal(|| false),
@@ -891,13 +914,105 @@ pub(crate) fn connect_config(settings: &Settings) -> Result<ConnectConfig, Strin
     })
 }
 
-/// Connect (or reconnect) using the saved settings. Returns true on success.
+impl AppCtx {
+    pub(crate) fn journal(&self) -> Signal<Vec<crate::ask_journal::AskRecord>> {
+        if (self.isolated_journal)() {
+            self.temporary_journal
+        } else {
+            self.lost_asks
+        }
+    }
+
+    pub(crate) fn owns_goose(&self, owner: &Owner) -> bool {
+        is_current(&self.goose_owner.peek(), owner)
+    }
+}
+
+impl Settings {
+    pub(crate) fn same_goose_login(&self, other: &Self) -> bool {
+        self.server_url == other.server_url
+            && self.secret_key == other.secret_key
+            && self.fingerprint == other.fingerprint
+    }
+}
+
+/// Automatic retries stay in the existing login and advance the transport.
 pub(crate) async fn establish(ctx: &AppCtx) -> bool {
+    let saved = ctx.settings.peek().clone();
+    dial(ctx, saved, false).await
+}
+
+pub(crate) async fn establish_with_settings(ctx: &AppCtx, draft: Settings) -> bool {
+    dial(ctx, draft, true).await
+}
+
+fn invalidate_connection(ctx: &AppCtx) -> RequestId {
+    let next = ctx.goose_attempt.peek().next();
+    ctx.goose_attempt.clone().set(next);
+    let previous = ctx.client.peek().clone();
+    if let Some(client) = previous {
+        client.close();
+        ctx.client.clone().set(None);
+        crate::ask_journal::forget_open(&mut ctx.journal().write());
+    }
+    ctx.running_sessions.clone().write().clear();
+    ctx.chat.clone().write().running = false;
+    ctx.permission.clone().write().clear();
+    *ctx.sessions_epoch.clone().write() += 1;
+    ctx.sessions_loading.clone().set(false);
+    next
+}
+
+fn end_goose_login(ctx: &AppCtx) {
+    ctx.goose_login.clone().set(false);
+    ctx.goose_owner.clone().set(Owner::fresh());
+    ctx.sessions.clone().write().clear();
+    ctx.sessions_next.clone().set(None);
+    ctx.sessions_query.clone().write().clear();
+    ctx.chat.clone().set(ChatState::default());
+    ctx.chat_draft.clone().write().clear();
+    ctx.attachments.clone().write().clear();
+    ctx.usage.clone().set(None);
+    ctx.config_options.clone().write().clear();
+    // Retain the previous login's journal on disk. There is no verified
+    // durable account key with which to read or update it after a switch.
+    ctx.temporary_journal.clone().write().clear();
+    crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Goose);
+    ctx.isolated_journal.clone().set(true);
+    crate::recipes::close(ctx);
+    ctx.recipes.scheduler_off.clone().set(false);
+    crate::skills::close(ctx);
+    crate::scheduler::close(ctx);
+    ctx.scheduler.started_here.clone().write().clear();
+    *ctx.scheduler.poll.clone().write() += 1;
+    ctx.extensions.open.clone().set(None);
+    ctx.extensions
+        .sheet
+        .clone()
+        .set(crate::extensions::Sheet::Closed);
+    ctx.extensions
+        .screen
+        .clone()
+        .set(crate::extensions::Screen::List);
+    ctx.extensions.warnings.clone().write().clear();
+    ctx.extensions.toggle.clone().set(None);
+    ctx.extensions.busy.clone().set(false);
+    forget_server_lists(ctx);
+}
+
+async fn dial(ctx: &AppCtx, draft: Settings, manual: bool) -> bool {
     let mut conn = ctx.conn;
     let mut client_slot = ctx.client;
     let mut want = ctx.want_connected;
-
-    let cfg = match connect_config(&ctx.settings.peek()) {
+    let changed = *ctx.goose_login.peek() && !draft.same_goose_login(&ctx.settings.peek());
+    let attempt = invalidate_connection(ctx);
+    if changed {
+        end_goose_login(ctx);
+    } else {
+        let next = ctx.goose_owner.peek().reconnected();
+        ctx.goose_owner.clone().set(next);
+    }
+    let cfg = match connect_config(&draft) {
         Ok(cfg) => cfg,
         Err(e) => {
             conn.set(ConnState::Failed(e));
@@ -905,17 +1020,6 @@ pub(crate) async fn establish(ctx: &AppCtx) -> bool {
         }
     };
 
-    // Drop any previous connection first — and let go of the handle here,
-    // rather than leaving that to the event its close is about to raise. The
-    // pump now keeps its hands off `client` when a reconnect superseded it
-    // (see the `Disconnected` arm), so this is the only place that can clear
-    // it, and a replacement that fails must not leave a screen holding a
-    // socket that is already shut.
-    let previous = client_slot.peek().clone();
-    if let Some(old) = previous {
-        old.close();
-        client_slot.set(None);
-    }
     conn.set(ConnState::Connecting);
 
     // Around the connect rather than around the function, so the number is
@@ -924,10 +1028,26 @@ pub(crate) async fn establish(ctx: &AppCtx) -> bool {
     // connect is the wait a reader is most likely to complain about.
     #[cfg(debug_assertions)]
     let t = crate::timing::start();
-    match AcpClient::connect(&cfg).await {
+    let result = AcpClient::connect(&cfg).await;
+    if *ctx.goose_attempt.peek() != attempt {
+        if let Ok((stale, _, _)) = result {
+            stale.close();
+        }
+        return false;
+    }
+    match result {
         Ok((client, events, info)) => {
             #[cfg(debug_assertions)]
             crate::timing::done("establish", t);
+            if manual {
+                let mut settings = ctx.settings;
+                let mut saved = settings.write();
+                saved.server_url = draft.server_url;
+                saved.secret_key = draft.secret_key;
+                saved.fingerprint = draft.fingerprint;
+                saved.working_dir = draft.working_dir;
+            }
+            ctx.goose_login.clone().set(true);
             client_slot.set(Some(client));
             want.set(true);
             // Before the state says Connected, because every one of the four
@@ -941,7 +1061,8 @@ pub(crate) async fn establish(ctx: &AppCtx) -> bool {
             };
             conn.set(ConnState::Connected { agent });
             let ctx = *ctx;
-            spawn_forever(async move { pump(&ctx, events).await });
+            let owner = ctx.goose_owner.peek().clone();
+            spawn_forever(async move { pump_for(&ctx, events, &owner).await });
             // Beside the pump rather than awaited before the return, because
             // this is three round trips and `establish` is what the Save &
             // Connect button is waiting on. Nothing on screen depends on it
@@ -1043,10 +1164,11 @@ pub(crate) async fn learn_default_model(ctx: &AppCtx) {
     let Some(client) = ctx.client.peek().clone() else {
         return;
     };
+    let owner = ctx.goose_owner.peek().clone();
     let Ok(Some(option)) = client.default_model_option().await else {
         return;
     };
-    if ctx.config_options.peek().is_empty() {
+    if ctx.owns_goose(&owner) && ctx.config_options.peek().is_empty() {
         ctx.config_options.clone().set(vec![option]);
     }
 }
@@ -1054,13 +1176,13 @@ pub(crate) async fn learn_default_model(ctx: &AppCtx) {
 pub(crate) fn disconnect(ctx: &AppCtx) {
     let mut want = ctx.want_connected;
     want.set(false);
-    if let Some(client) = ctx.client.peek().clone() {
-        client.close();
-    }
+    invalidate_connection(ctx);
+    end_goose_login(ctx);
+    ctx.conn.clone().set(ConnState::Disconnected);
 }
 
 /// Read events off the connection and fold them into UI state.
-async fn pump(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>) {
+async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Owner) {
     let mut chat = ctx.chat;
     let mut permission = ctx.permission;
     let mut usage = ctx.usage;
@@ -1069,6 +1191,9 @@ async fn pump(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>) {
     let mut running_sessions = ctx.running_sessions;
 
     while let Some(event) = events.recv().await {
+        if !ctx.owns_goose(owner) {
+            break;
+        }
         match event {
             AcpEvent::Update { session_id, update } => {
                 apply_update(ctx, &session_id, update);
@@ -1092,7 +1217,7 @@ async fn pump(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>) {
                 // being killed, and nothing in this process runs at that
                 // moment. See `crate::ask_journal`.
                 let record = ask_record(ctx, &request);
-                let mut journal = ctx.lost_asks;
+                let mut journal = ctx.journal();
                 crate::ask_journal::note(&mut journal.write(), record, now_secs());
                 // Queue, never replace: every request must be answered or the
                 // agent's turn hangs.
@@ -1109,7 +1234,7 @@ async fn pump(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>) {
                     .map(|p| p.tool_call.tool_call_id.clone())
                     .collect();
                 permission.write().retain(|p| p.request_id != request_id);
-                let mut journal = ctx.lost_asks;
+                let mut journal = ctx.journal();
                 let mut entries = journal.write();
                 for id in &withdrawn {
                     crate::ask_journal::resolve(&mut entries, id);
@@ -1174,7 +1299,7 @@ async fn pump(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>) {
                 // whole bug.
                 permission.write().clear();
                 {
-                    let mut journal = ctx.lost_asks;
+                    let mut journal = ctx.journal();
                     let mut entries = journal.write();
                     match cause {
                         // The user pressed Disconnect, or pressed Connect over
@@ -1206,7 +1331,12 @@ async fn pump(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>) {
                     if *ctx.want_connected.peek() {
                         conn.set(ConnState::Failed(format!("Connection lost: {reason}")));
                         let ctx = *ctx;
-                        spawn_forever(async move { reconnect_loop(&ctx).await });
+                        let lost = owner.clone();
+                        spawn_forever(async move {
+                            if ctx.owns_goose(&lost) {
+                                reconnect_loop(&ctx).await;
+                            }
+                        });
                     } else {
                         conn.set(ConnState::Disconnected);
                     }
@@ -1255,7 +1385,7 @@ fn ask_record(ctx: &AppCtx, request: &PermissionRequest) -> crate::ask_journal::
 
 /// Stop reporting a loss the reader has read.
 pub(crate) fn dismiss_lost_ask(ctx: &AppCtx, tool_call_id: &str) {
-    let mut journal = ctx.lost_asks;
+    let mut journal = ctx.journal();
     crate::ask_journal::acknowledge(&mut journal.write(), tool_call_id, now_secs());
 }
 
@@ -1300,13 +1430,15 @@ pub(crate) fn dismiss_lost_ask(ctx: &AppCtx, tool_call_id: &str) {
 /// three platforms.
 async fn reconnect_loop(ctx: &AppCtx) {
     let mut ramp = [2u64, 4, 8, 15].into_iter();
+    let mut expected = *ctx.goose_attempt.peek();
     loop {
-        if !*ctx.want_connected.peek() {
+        if !*ctx.want_connected.peek() || *ctx.goose_attempt.peek() != expected {
             return;
         }
         if ctx.conn.peek().is_connected() {
             return;
         }
+        expected = expected.next();
         if establish(ctx).await {
             // Replay the open chat so the transcript is rebuilt.
             let (session_id, cwd) = {
@@ -1349,7 +1481,11 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     let t = crate::timing::start();
     #[cfg(debug_assertions)]
     crate::timing::watch_replay("session/load.reload.first-frame", &session_id, t);
+    let owner = ctx.goose_owner.peek().clone();
     let result = client.session_load(&session_id, &cwd).await;
+    if !ctx.owns_goose(&owner) {
+        return;
+    }
     #[cfg(debug_assertions)]
     crate::timing::done("session/load.reload.resolve", t);
     if chat.peek().session_id.as_deref() == Some(session_id.as_str()) {
@@ -1769,7 +1905,12 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
     let Some(client) = ctx.client.peek().clone() else {
         return;
     };
-    if let Err(e) = client.session_rename(session_id, title).await {
+    let owner = ctx.goose_owner.peek().clone();
+    let result = client.session_rename(session_id, title).await;
+    if !ctx.owns_goose(&owner) {
+        return;
+    }
+    if let Err(e) = result {
         show_toast(ctx, format!("Rename failed: {e}"));
         return;
     }
@@ -1897,7 +2038,11 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     screen.set(Screen::Chat);
 
     let ctx = *ctx;
+    let owner = ctx.goose_owner.peek().clone();
     spawn_forever(async move {
+        if !ctx.owns_goose(&owner) {
+            return;
+        }
         let Some(client) = ctx.client.peek().clone() else {
             let mut chat = ctx.chat;
             if chat.peek().session_id.as_deref() == Some(info.session_id.as_str()) {
@@ -1916,6 +2061,9 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         #[cfg(debug_assertions)]
         crate::timing::watch_replay("session/load.first-frame", &info.session_id, t);
         let result = client.session_load(&info.session_id, &cwd).await;
+        if !ctx.owns_goose(&owner) {
+            return;
+        }
         #[cfg(debug_assertions)]
         crate::timing::done("session/load.resolve", t);
         let mut chat = ctx.chat;
@@ -2046,14 +2194,22 @@ fn create_session(
         return;
     }
     let ctx = *ctx;
+    let owner = ctx.goose_owner.peek().clone();
     spawn_forever(async move {
+        if !ctx.owns_goose(&owner) {
+            return;
+        }
         let Some(client) = ctx.client.peek().clone() else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             give_back(composer, carried);
             return;
         };
         let meta = (!meta.is_null()).then_some(&meta);
-        match client.session_new_with(&working_dir, meta).await {
+        let result = client.session_new_with(&working_dir, meta).await;
+        if !ctx.owns_goose(&owner) {
+            return;
+        }
+        match result {
             Ok(resp) => {
                 let mut chat = ctx.chat;
                 let mut screen = ctx.screen;
@@ -2091,7 +2247,11 @@ fn create_session(
                 // it to a model the server would not take would be spending
                 // their message on the app's own bookkeeping.
                 if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
-                    match client.set_config_option(&session_id, "model", &model).await {
+                    let result = client.set_config_option(&session_id, "model", &model).await;
+                    if !ctx.owns_goose(&owner) {
+                        return;
+                    }
+                    match result {
                         Ok(opts) if !opts.is_empty() => ctx.config_options.clone().set(opts),
                         Ok(_) => {}
                         Err(e) => show_toast(&ctx, format!("Could not start on {model}: {e}")),
@@ -2169,8 +2329,15 @@ pub(crate) fn send_prompt(
     // is the price of not making a lost connection eat the photo.
     let carried = files.to_vec();
     let ctx = *ctx;
+    let owner = ctx.goose_owner.peek().clone();
     spawn_forever(async move {
+        if !ctx.owns_goose(&owner) {
+            return;
+        }
         let result = client.prompt(&session_id, &blocks).await;
+        if !ctx.owns_goose(&owner) {
+            return;
+        }
 
         let mut running_sessions = ctx.running_sessions;
         running_sessions.write().remove(&session_id);
@@ -2241,7 +2408,7 @@ pub(crate) fn stop_turn(ctx: &AppCtx) {
 /// [`abandon_pending_permissions`] for the other case.
 fn answer_pending_permissions(ctx: &AppCtx, client: &AcpClient, session_id: &str) {
     let mut permission = ctx.permission;
-    let mut journal = ctx.lost_asks;
+    let mut journal = ctx.journal();
     permission.write().retain(|req| {
         if req.session_id == session_id {
             client.respond_permission(req.request_id.clone(), None);
@@ -2292,7 +2459,7 @@ pub(crate) fn answer_permission(ctx: &AppCtx, request_id: &Value, option_id: Opt
     permission
         .write()
         .retain(|req| req.request_id != *request_id);
-    let mut journal = ctx.lost_asks;
+    let mut journal = ctx.journal();
     let mut entries = journal.write();
     for id in &answered {
         crate::ask_journal::resolve(&mut entries, id);
@@ -3076,7 +3243,8 @@ mod tests {
                 tx.try_send(event).expect("the test channel holds 64");
             }
             drop(tx);
-            pump(ctx, rx)
+            let owner = ctx.goose_owner.peek().clone();
+            pump_for(ctx, rx, &owner)
                 .now_or_never()
                 .expect("the pump parked on an event it should have taken from the buffer");
         });

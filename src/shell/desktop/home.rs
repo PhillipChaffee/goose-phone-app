@@ -2439,6 +2439,7 @@ fn HomeCompose(plane: Plane) -> Element {
                             class: "home-chip picker attach",
                             "data-attach": crate::attach::AttachTarget::Code.as_str(),
                             "data-conversation": crate::code::NEW_CONVERSATION,
+                            value: ctx.code_owner.read().picker_tag().to_owned(),
                             title: "Attach an image or a file",
                             "aria-label": "Attach an image or a file",
                             Icon { name: "plus" }

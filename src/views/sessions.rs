@@ -84,7 +84,7 @@ pub fn SessionsView() -> Element {
                             .map(relative_time),
                         selected: open_chat.read().as_deref() == Some(info.session_id.as_str()),
                         attention: crate::ask_journal::loss_count(
-                            &ctx.lost_asks.read(),
+                            &ctx.journal().read(),
                             &info.session_id,
                         ) > 0,
                         // Rename before Delete because the tray is a
@@ -132,7 +132,7 @@ pub fn SessionsView() -> Element {
                         // about that and silent about this.
                         if let Some(phrase) = lost_ask_phrase(
                             crate::ask_journal::loss_count(
-                                &ctx.lost_asks.read(),
+                                &ctx.journal().read(),
                                 &info.session_id,
                             ),
                         ) {
