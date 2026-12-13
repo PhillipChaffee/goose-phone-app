@@ -1,4 +1,5 @@
 /target
+/tools/test-layout/target
 /dist
 .DS_Store
 *.log

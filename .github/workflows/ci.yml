@@ -47,6 +47,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Rust test placement
+        run: |
+          cargo test --locked --manifest-path tools/test-layout/Cargo.toml
+          cargo run --locked --manifest-path tools/test-layout/Cargo.toml -- --root . --allow-file docs/refactor/mixed-files.txt
+
       - name: Tests
         run: cargo test --workspace
 
