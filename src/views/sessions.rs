@@ -429,7 +429,7 @@ pub(crate) mod pressing {
     use std::any::Any;
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
-    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::Duration;
 
     use dioxus::dioxus_core::{AttributeValue, ElementId, Event, Mutation, NoOpMutations};
@@ -438,14 +438,11 @@ pub(crate) mod pressing {
         SerializedMouseData,
     };
     use dioxus::prelude::*;
-    use futures_util::{SinkExt as _, StreamExt as _};
     use goose_acp_client::{
         AcpClient, AcpEvent, ConnectConfig, SessionInfo, SessionKind, SessionListResponse,
         SessionQuery,
     };
     use serde_json::{json, Value};
-    use tokio::net::TcpListener;
-    use tokio_tungstenite::tungstenite::Message;
 
     use crate::state::{AppCtx, ConnState, Screen};
 
@@ -569,22 +566,9 @@ pub(crate) mod pressing {
 
         /// A goose on a loopback port, answering `script`.
         pub(crate) fn serve(&self, script: Script) -> Server {
-            let listener = self
-                .rt
-                .block_on(async { TcpListener::bind("127.0.0.1:0").await.unwrap() });
-            let port = listener.local_addr().unwrap().port();
-            let calls: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
-            let log = Arc::clone(&calls);
-            self.rt.spawn(async move {
-                while let Ok((socket, _)) = listener.accept().await {
-                    let log = Arc::clone(&log);
-                    tokio::spawn(async move { session_loop(socket, log, script).await });
-                }
-            });
-            Server {
-                base_url: format!("http://127.0.0.1:{port}"),
-                calls,
-            }
+            crate::serverkit::serve(&self.rt, move |method, params| {
+                (Duration::ZERO, script(method, params))
+            })
         }
 
         /// The same, plus a live [`AcpClient`] on the context — the state the
@@ -875,88 +859,7 @@ pub(crate) mod pressing {
     /// so a test's whole script is one readable `match`.
     pub(crate) type Script = fn(&str, &Value) -> Result<Value, Value>;
 
-    pub(crate) struct Server {
-        pub(crate) base_url: String,
-        calls: Arc<Mutex<Vec<(String, Value)>>>,
-    }
-
-    impl Server {
-        /// Every request this server was sent, in order. The handshake is left
-        /// out: it is the harness's, not the screen's.
-        pub(crate) fn methods(&self) -> Vec<String> {
-            self.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|(method, _)| method.clone())
-                .filter(|method| method != "initialize")
-                .collect()
-        }
-
-        pub(crate) fn count(&self, method: &str) -> usize {
-            self.methods().iter().filter(|m| *m == method).count()
-        }
-
-        /// The params of the `n`th call to `method`.
-        pub(crate) fn params(&self, method: &str, n: usize) -> Value {
-            self.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|(m, _)| m == method)
-                .nth(n)
-                .map(|(_, params)| params.clone())
-                .expect("the call the assertion is about was never made")
-        }
-    }
-
-    async fn session_loop(
-        socket: tokio::net::TcpStream,
-        log: Arc<Mutex<Vec<(String, Value)>>>,
-        script: Script,
-    ) {
-        let Ok(ws) = tokio_tungstenite::accept_async(socket).await else {
-            return;
-        };
-        let (mut sink, mut stream) = ws.split();
-        let (out, mut outbox) = tokio::sync::mpsc::unbounded_channel::<String>();
-        tokio::spawn(async move {
-            while let Some(text) = outbox.recv().await {
-                if sink.send(Message::Text(text.into())).await.is_err() {
-                    break;
-                }
-            }
-        });
-        while let Some(Ok(msg)) = stream.next().await {
-            let Message::Text(text) = msg else { continue };
-            let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else {
-                continue;
-            };
-            let Some(id) = frame.get("id").cloned() else {
-                continue;
-            };
-            let method = frame
-                .get("method")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let params = frame.get("params").cloned().unwrap_or(Value::Null);
-            log.lock().unwrap().push((method.clone(), params.clone()));
-            let body = if method == "initialize" {
-                Ok(json!({
-                    "protocolVersion": 1,
-                    "agentInfo": { "name": "mock", "version": "0" },
-                }))
-            } else {
-                script(&method, &params)
-            };
-            let reply = match body {
-                Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-                Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": error }),
-            };
-            let _ = out.send(reply.to_string());
-        }
-    }
+    use crate::serverkit::Server;
 
     /// A goose that agrees to everything and has one chat.
     ///

@@ -77,6 +77,12 @@ fn Harness(props: Mount) -> Element {
     (props.view)()
 }
 
+/// Build a view with the same isolated storage as the synchronous renders.
+pub(crate) fn mounted_view(seed: fn(&AppCtx), view: fn() -> Element) -> VirtualDom {
+    let _ = storage_dir();
+    VirtualDom::new_with_props(Harness, Mount { seed, view })
+}
+
 /// Render a view with an untouched [`AppCtx`] and hand back its markup.
 ///
 /// The default context is the one the app launches with, which
@@ -95,8 +101,7 @@ pub(crate) fn render(view: fn() -> Element) -> String {
 /// reachable without seeding — so a suite without this would report the same
 /// handful of lines covered on every screen and call it coverage.
 pub(crate) fn render_seeded(seed: fn(&AppCtx), view: fn() -> Element) -> String {
-    let _ = storage_dir();
-    let mut dom = VirtualDom::new_with_props(Harness, Mount { seed, view });
+    let mut dom = mounted_view(seed, view);
     dom.rebuild_in_place();
     dioxus_ssr::render(&dom)
 }
@@ -123,8 +128,7 @@ pub(crate) fn render_settled(seed: fn(&AppCtx), view: fn() -> Element) -> String
     const SETTLE_PASSES: usize = 8;
     const SETTLE_SLICE: std::time::Duration = std::time::Duration::from_millis(20);
 
-    let _ = storage_dir();
-    let mut dom = VirtualDom::new_with_props(Harness, Mount { seed, view });
+    let mut dom = mounted_view(seed, view);
     dom.rebuild_in_place();
 
     let runtime = tokio::runtime::Builder::new_current_thread()

@@ -805,20 +805,9 @@ pub(crate) fn watch(ctx: &AppCtx, info: SessionInfo) {
 /// JSON-RPC listener per module would be re-typing the one part of this that
 /// is fiddly rather than the part that is interesting.
 #[cfg(test)]
-#[expect(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    reason = "test scaffolding: a harness that cannot start is the failing check"
-)]
-pub(crate) mod tests {
-    use std::cell::RefCell;
-    use std::sync::{Arc, Mutex};
-
-    use futures_util::{SinkExt as _, StreamExt as _};
-    use goose_acp_client::{AcpClient, ConnectConfig};
+mod tests {
+    use crate::serverkit::{ok, rpc_error, Harness, Reply};
     use serde_json::{json, Map, Value};
-    use tokio::net::TcpListener;
-    use tokio_tungstenite::tungstenite::Message;
 
     use super::*;
 
@@ -1224,129 +1213,6 @@ pub(crate) mod tests {
         );
     }
 
-    // ------------------------------------------------------------- harness
-    //
-    // Everything under "actions" above needs three things none of the checks
-    // so far needed: an `AppCtx` to write into, a Dioxus runtime to hold its
-    // signals and poll the tasks `spawn_forever` starts, and — for anything
-    // past the first `let Some(client)` — a live `AcpClient`.
-    //
-    // The third is why there is a socket in here. `AcpClient` has no
-    // constructor that is not `connect`, so the only way to drive the half of
-    // this module that talks to a server is to put a server in front of it:
-    // a plain-`ws://` JSON-RPC listener on a loopback port, answering the
-    // `_goose/unstable/schedules/*` methods and logging what it was asked.
-    // `ws_url` only reaches for TLS on an `https://` base, so `http://` here
-    // means no certificate and no fingerprint.
-
-    thread_local! {
-        /// The context `Probe` built, so a test can reach it.
-        static PUBLISHED: RefCell<Option<AppCtx>> = const { RefCell::new(None) };
-    }
-
-    /// One component holding one `AppCtx`, built field by field.
-    ///
-    /// Deliberately **not** `state::use_app_ctx_provider`. Two of its fields
-    /// are persistent, and the filesystem backing behind them *panics* unless
-    /// a process-wide `set_directory` has already run (`dioxus-sdk-storage`
-    /// `client_storage/fs.rs:44`). That `OnceLock` is claimed — and can only
-    /// be claimed once — by `ask_journal`'s
-    /// `the_journals_storage_backing_really_reaches_the_disk`, so a harness
-    /// that called the real provider would either panic or make *that* test
-    /// panic, depending on which of the two the test runner started first.
-    /// This one touches no disk at all.
-    ///
-    /// The cost is that a new field on `AppCtx` fails to compile here. That
-    /// is the intended trade: the alternative is a harness that silently
-    /// hands a screen a context the app never builds.
-    #[component]
-    fn Probe() -> Element {
-        let ctx = AppCtx {
-            screen: use_signal(|| HomeScreen::Settings),
-            settings: use_signal(crate::state::Settings::default),
-            conn: use_signal(|| crate::state::ConnState::Disconnected),
-            client: use_signal(|| None),
-            want_connected: use_signal(|| false),
-            sessions: use_signal(Vec::new),
-            sessions_next: use_signal(|| None),
-            sessions_loading: use_signal(|| false),
-            sessions_query: use_signal(String::new),
-            sessions_epoch: use_signal(|| 0),
-            chat: use_signal(crate::state::ChatState::default),
-            running_sessions: use_signal(HashSet::new),
-            permission: use_signal(Vec::new),
-            lost_asks: use_signal(Vec::new),
-            usage: use_signal(|| None),
-            config_options: use_signal(Vec::new),
-            chat_draft: use_signal(String::new),
-            toast: use_signal(|| None),
-            attachments: use_signal(Vec::new),
-            attach_reading: use_signal(Vec::new),
-            tab: use_signal(|| Tab::Home),
-            drawer_open: use_signal(|| false),
-            inspector_open: use_signal(|| true),
-            code_screen: use_signal(|| crate::code::CodeScreen::List),
-            code_client: use_signal(|| None),
-            code_conn: use_signal(|| crate::state::ConnState::Disconnected),
-            code_chats: use_signal(Vec::new),
-            code_chats_loading: use_signal(|| false),
-            code_repos: use_signal(Vec::new),
-            code_models: use_signal(Vec::new),
-            code_models_loading: use_signal(|| false),
-            code_agents: use_signal(Vec::new),
-            code_agents_from: use_signal(String::new),
-            code_agents_loading: use_signal(|| false),
-            code_branches: use_signal(crate::code::BranchList::default),
-            code_chat: use_signal(crate::code::CodeChatState::default),
-            code_permissions: use_signal(Vec::new),
-            code_answered: use_signal(HashSet::new),
-            code_cache: use_signal(crate::code::CodeCache::default),
-            code_epoch: use_signal(|| 0),
-            code_poll: use_signal(|| 0),
-            code_stream: use_signal(|| None),
-            code_diff: use_signal(crate::code::DiffState::default),
-            code_pulls: use_signal(crate::code::PullsState::default),
-            code_diff_wrap: use_signal(|| true),
-            code_draft: use_signal(String::new),
-            code_attachments: use_signal(Vec::new),
-            new_attachments: use_signal(Vec::new),
-            new_task: use_signal(String::new),
-            new_where: use_signal(crate::code::NewWhere::default),
-            extensions: crate::extensions::use_ctx(),
-            skills: crate::skills::use_ctx(),
-            recipes: crate::recipes::use_recipes(),
-            scheduler: use_ctx(),
-        };
-        use_context_provider(|| ctx);
-        PUBLISHED.with(|slot| *slot.borrow_mut() = Some(ctx));
-        rsx! { div {} }
-    }
-
-    /// The reply the mock server sends for one request: how long it sits on
-    /// it, then a JSON-RPC `result` or `error`.
-    ///
-    /// The delay is not decoration. Two of the rules in this module are about
-    /// *ordering* — a stale history answer must not overwrite a newer one, and
-    /// a second Run now while the first is still out must not start a second
-    /// run — and neither can be provoked on a server that answers in the order
-    /// it was asked.
-    pub(crate) type Reply = (Duration, Result<Value, Value>);
-
-    /// What a mock server answers, per method. A plain `fn` and never a
-    /// closure, so the whole script of a test is one readable `match`.
-    pub(crate) type Script = fn(&str, &Value) -> Reply;
-
-    pub(crate) fn ok(result: Value) -> Reply {
-        (Duration::ZERO, Ok(result))
-    }
-
-    pub(crate) fn rpc_error(code: i64, message: &str) -> Reply {
-        (
-            Duration::ZERO,
-            Err(json!({ "code": code, "message": message })),
-        )
-    }
-
     /// Not a reply at all: the server hangs up instead of answering.
     ///
     /// The only way to reach [`AcpError::Closed`], which `run_now` treats
@@ -1359,49 +1225,6 @@ pub(crate) mod tests {
     /// assertions below read.
     fn short(method: &str) -> &str {
         method.trim_start_matches("_goose/unstable/schedules/")
-    }
-
-    pub(crate) struct Server {
-        pub(crate) base_url: String,
-        calls: Arc<Mutex<Vec<(String, Value)>>>,
-    }
-
-    impl Server {
-        /// Every request this server was sent, in order, with its params and
-        /// its method spelled in full. The one accessor that does not assume
-        /// goose's scheduler namespace, so another feature's methods come back
-        /// readable.
-        pub(crate) fn log(&self) -> Vec<(String, Value)> {
-            self.calls.lock().unwrap().clone()
-        }
-
-        /// Every request this server was sent, in order, by short name. The
-        /// handshake is left out: it is the harness's, not the screen's.
-        fn methods(&self) -> Vec<String> {
-            self.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|(method, _)| short(method).to_owned())
-                .filter(|method| method != "initialize")
-                .collect()
-        }
-
-        fn count(&self, method: &str) -> usize {
-            self.methods().iter().filter(|m| *m == method).count()
-        }
-
-        /// The params of the `n`th call to `method`.
-        fn params(&self, method: &str, n: usize) -> Value {
-            self.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|(m, _)| short(m) == method)
-                .nth(n)
-                .map(|(_, params)| params.clone())
-                .expect("the call the assertion is about was never made")
-        }
     }
 
     /// A goose that answers everything happily, with one scheduled job.
@@ -1433,88 +1256,7 @@ pub(crate) mod tests {
         json!({ "sessionId": id, "cwd": "/home/demo", "title": null })
     }
 
-    struct Harness {
-        dom: VirtualDom,
-        rt: tokio::runtime::Runtime,
-        ctx: AppCtx,
-        /// The connection's event stream, parked here for its lifetime. The
-        /// client's actor gives up the socket when this end goes away, so a
-        /// harness that dropped it would have a connection that died between
-        /// the handshake and the first request.
-        events: Option<tokio::sync::mpsc::Receiver<goose_acp_client::AcpEvent>>,
-    }
-
     impl Harness {
-        /// A mounted app context with no connection: the offline half of every
-        /// action.
-        fn offline() -> Self {
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            let mut dom = VirtualDom::new(Probe);
-            dom.rebuild_in_place();
-            let ctx = PUBLISHED
-                .with(|slot| *slot.borrow())
-                .expect("the probe rendered, so it published its context");
-            Self {
-                dom,
-                rt,
-                ctx,
-                events: None,
-            }
-        }
-
-        /// The same, plus a live client talking to a server running `script`.
-        fn connected(script: Script) -> (Self, Server) {
-            let mut harness = Self::offline();
-            let server = harness.serve(script);
-            let cfg = ConnectConfig {
-                base_url: server.base_url.clone(),
-                secret: String::new(),
-                fingerprint: None,
-            };
-            let (client, events, _info) = harness
-                .rt
-                .block_on(AcpClient::connect(&cfg))
-                .expect("the mock server accepted the handshake");
-            harness.events = Some(events);
-            harness.with(|ctx| ctx.client.clone().set(Some(client)));
-            (harness, server)
-        }
-
-        fn serve(&self, script: Script) -> Server {
-            serve(&self.rt, script)
-        }
-
-        /// Read or write the context. Signals belong to the virtual DOM's
-        /// runtime and panic outside it, so every touch goes through here.
-        fn with<T>(&self, f: impl FnOnce(&AppCtx) -> T) -> T {
-            let ctx = self.ctx;
-            self.dom.in_runtime(|| f(&ctx))
-        }
-
-        /// Let the queued Dioxus tasks — and the socket under them — run.
-        ///
-        /// Dioxus polls a spawned task from its own executor, so nothing an
-        /// action started happens without this; the timeout is what lets the
-        /// tokio runtime carrying the WebSocket actor make progress while the
-        /// virtual DOM has nothing to do.
-        ///
-        /// The budget is 400 ms of *idle* — an iteration with work in it
-        /// returns at once — against a longest scripted delay of 60 ms, so a
-        /// loaded machine has room before this becomes a flake.
-        fn settle(&mut self) {
-            let dom = &mut self.dom;
-            self.rt.block_on(async {
-                for _ in 0..40 {
-                    let _ =
-                        tokio::time::timeout(Duration::from_millis(10), dom.wait_for_work()).await;
-                    dom.render_immediate_to_vec();
-                }
-            });
-        }
-
         /// One poll tick's fetch, run to completion. `poll_once` is an `async
         /// fn` on the context, so it has to go on the same executor the
         /// screen's `use_future` would put it on.
@@ -1526,10 +1268,6 @@ pub(crate) mod tests {
                 });
             });
             self.settle();
-        }
-
-        fn toast(&self) -> Option<String> {
-            self.with(|ctx| ctx.toast.peek().clone())
         }
 
         fn runs(&self) -> Vec<String> {
@@ -1554,92 +1292,6 @@ pub(crate) mod tests {
                     .map(|job| job.id.clone())
                     .collect()
             })
-        }
-    }
-
-    /// A goose that answers `script`, on a loopback port, over plain `ws://`.
-    ///
-    /// `http://` in the base URL is what keeps this certificate-free: `ws_url`
-    /// only reaches for TLS on an `https://` base, so there is no fingerprint
-    /// to pin and nothing to sign.
-    pub(crate) fn serve(rt: &tokio::runtime::Runtime, script: Script) -> Server {
-        let listener = rt.block_on(async { TcpListener::bind("127.0.0.1:0").await.unwrap() });
-        let port = listener.local_addr().unwrap().port();
-        let calls: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
-        let log = Arc::clone(&calls);
-        rt.spawn(async move {
-            while let Ok((socket, _)) = listener.accept().await {
-                let log = Arc::clone(&log);
-                tokio::spawn(async move { session_loop(socket, log, script).await });
-            }
-        });
-        Server {
-            base_url: format!("http://127.0.0.1:{port}"),
-            calls,
-        }
-    }
-
-    async fn session_loop(
-        socket: tokio::net::TcpStream,
-        log: Arc<Mutex<Vec<(String, Value)>>>,
-        script: Script,
-    ) {
-        let Ok(ws) = tokio_tungstenite::accept_async(socket).await else {
-            return;
-        };
-        let (mut sink, mut stream) = ws.split();
-        let (out, mut outbox) = tokio::sync::mpsc::unbounded_channel::<String>();
-        tokio::spawn(async move {
-            while let Some(text) = outbox.recv().await {
-                if text.is_empty() {
-                    // The hang-up: a close frame and no answer, which is what
-                    // reaches the client as `AcpError::Closed`.
-                    let _ = sink.send(Message::Close(None)).await;
-                    break;
-                }
-                if sink.send(Message::Text(text.into())).await.is_err() {
-                    break;
-                }
-            }
-        });
-        while let Some(Ok(msg)) = stream.next().await {
-            let Message::Text(text) = msg else { continue };
-            let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else {
-                continue;
-            };
-            let Some(id) = frame.get("id").cloned() else {
-                continue;
-            };
-            let method = frame
-                .get("method")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let params = frame.get("params").cloned().unwrap_or(Value::Null);
-            log.lock().unwrap().push((method.clone(), params.clone()));
-            let out = out.clone();
-            // Answered on a task of its own, so a scripted delay holds up one
-            // reply rather than the whole socket.
-            tokio::spawn(async move {
-                let (delay, body) = if method == "initialize" {
-                    ok(json!({
-                        "protocolVersion": 1,
-                        "agentInfo": { "name": "mock", "version": "0" },
-                    }))
-                } else {
-                    script(&method, &params)
-                };
-                tokio::time::sleep(delay).await;
-                let frame = match body {
-                    Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-                    Err(Value::Null) => {
-                        let _ = out.send(String::new());
-                        return;
-                    }
-                    Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": error }),
-                };
-                let _ = out.send(frame.to_string());
-            });
         }
     }
 
@@ -1854,7 +1506,7 @@ pub(crate) mod tests {
         h.with(ensure_loaded);
         h.settle();
         assert_eq!(
-            server.count("list"),
+            server.count("schedules/list"),
             1,
             "arriving at a list already in hand asked for it again"
         );
@@ -1862,7 +1514,7 @@ pub(crate) mod tests {
         h.with(refresh);
         h.settle();
         assert_eq!(
-            server.count("list"),
+            server.count("schedules/list"),
             2,
             "the pull gesture asked for nothing"
         );
@@ -1878,7 +1530,7 @@ pub(crate) mod tests {
         h.settle();
         assert_eq!(
             server.methods(),
-            ["list"],
+            ["schedules/list"],
             "a pull on the list fetched a history nothing is showing"
         );
 
@@ -1886,12 +1538,12 @@ pub(crate) mod tests {
         h.with(pull_refresh);
         h.settle();
         assert_eq!(
-            server.count("sessions/list"),
+            server.count("schedules/sessions/list"),
             1,
             "the runs were not re-read"
         );
         assert_eq!(
-            server.params("sessions/list", 0),
+            server.params("schedules/sessions/list", 0),
             json!({ "scheduleId": "nightly", "limit": RUN_HISTORY }),
         );
         assert_eq!(h.runs(), ["run-1"]);
@@ -1998,7 +1650,7 @@ pub(crate) mod tests {
             "the run that just ended is missing from the history until the \
              reader pulls"
         );
-        assert_eq!(server.count("sessions/list"), 1);
+        assert_eq!(server.count("schedules/sessions/list"), 1);
     }
 
     /// The other half of the same rule: a tick that changed nothing about the
@@ -2015,7 +1667,7 @@ pub(crate) mod tests {
         });
         h.poll();
         assert_eq!(
-            server.count("sessions/list"),
+            server.count("schedules/sessions/list"),
             0,
             "every tick refetches the history, at up to one request per five seconds"
         );
@@ -2027,26 +1679,20 @@ pub(crate) mod tests {
     /// put job A's runs under job B's title.
     #[test]
     fn a_history_answer_for_a_job_that_is_no_longer_open_is_dropped() {
-        fn slow_for_nightly(method: &str, params: &Value) -> Reply {
+        fn history(method: &str, params: &Value) -> Reply {
             if short(method) == "sessions/list" {
                 let id = params["scheduleId"].as_str().unwrap_or_default();
-                let delay = if id == "nightly" {
-                    Duration::from_millis(60)
-                } else {
-                    Duration::ZERO
-                };
-                return (
-                    delay,
-                    Ok(json!({ "sessions": [wire_session(&format!("run-of-{id}"))] })),
-                );
+                return ok(json!({ "sessions": [wire_session(&format!("run-of-{id}"))] }));
             }
             happy(method, params)
         }
-        let (mut h, _server) = Harness::connected(slow_for_nightly);
-        h.with(|ctx| {
-            load_history(ctx, "nightly");
-            load_history(ctx, "weekly");
-        });
+        let (mut h, server) = Harness::connected(history);
+        let mut nightly = server.hold("schedules/sessions/list");
+        h.with(|ctx| load_history(ctx, "nightly"));
+        assert_eq!(h.pump_until(nightly.received())["scheduleId"], "nightly");
+        h.act(|ctx| load_history(ctx, "weekly"));
+        assert_eq!(h.runs(), ["run-of-weekly"]);
+        nightly.release();
         h.settle();
         h.with(|ctx| {
             assert_eq!(ctx.scheduler.history_of.peek().as_deref(), Some("weekly"));
@@ -2118,12 +1764,12 @@ pub(crate) mod tests {
             "the sheet closed without saying what it saved"
         );
         assert_eq!(
-            server.params("update", 0),
+            server.params("schedules/update", 0),
             json!({ "scheduleId": "nightly", "cron": "0 30 9 * * 1-5" }),
         );
         assert_eq!(
             server.methods(),
-            ["update", "list"],
+            ["schedules/update", "schedules/list"],
             "the cadence was saved and the screen went on showing the old one"
         );
     }
@@ -2145,7 +1791,7 @@ pub(crate) mod tests {
             h.toast().as_deref(),
             Some("Cadence not saved: no such schedule")
         );
-        assert_eq!(server.methods(), ["update"]);
+        assert_eq!(server.methods(), ["schedules/update"]);
     }
 
     /// One control, two methods — and two sentences, because "Pause failed"
@@ -2171,7 +1817,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             server.methods(),
-            ["pause", "unpause"],
+            ["schedules/pause", "schedules/unpause"],
             "the toggle sent one method for both directions"
         );
     }
@@ -2184,7 +1830,7 @@ pub(crate) mod tests {
         let (mut h, server) = Harness::connected(happy);
         h.with(|ctx| set_paused(ctx, "nightly", true));
         h.settle();
-        assert_eq!(server.methods(), ["pause", "list"]);
+        assert_eq!(server.methods(), ["schedules/pause", "schedules/list"]);
         assert_eq!(h.jobs(), ["nightly"]);
         assert_eq!(
             h.toast(),
@@ -2279,10 +1925,13 @@ pub(crate) mod tests {
             Some("Stopped. The schedule is still on.")
         );
         assert_eq!(
-            server.params("running-job/kill", 0),
+            server.params("schedules/running-job/kill", 0),
             json!({ "jobId": "nightly" }),
         );
-        assert_eq!(server.methods(), ["running-job/kill", "list"]);
+        assert_eq!(
+            server.methods(),
+            ["schedules/running-job/kill", "schedules/list"]
+        );
     }
 
     #[test]
@@ -2306,7 +1955,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             server.methods(),
-            ["running-job/kill"],
+            ["schedules/running-job/kill"],
             "a kill that failed re-listed as though it had worked"
         );
     }
@@ -2327,7 +1976,11 @@ pub(crate) mod tests {
         h.settle();
         assert_eq!(
             server.methods(),
-            ["running-job/kill", "list", "sessions/list"]
+            [
+                "schedules/running-job/kill",
+                "schedules/list",
+                "schedules/sessions/list"
+            ]
         );
         assert_eq!(
             h.runs(),
@@ -2352,7 +2005,7 @@ pub(crate) mod tests {
         h.settle();
         assert_eq!(
             server.methods(),
-            ["running-job/kill"],
+            ["schedules/running-job/kill"],
             "a background mutation woke the socket for a screen nobody is looking at"
         );
     }
@@ -2370,7 +2023,7 @@ pub(crate) mod tests {
             kill(ctx, "nightly");
         });
         h.settle();
-        assert_eq!(server.count("sessions/list"), 0);
+        assert_eq!(server.count("schedules/sessions/list"), 0);
         h.with(|ctx| {
             assert_eq!(
                 ctx.scheduler.history_of.peek().as_deref(),
@@ -2389,16 +2042,8 @@ pub(crate) mod tests {
     /// idempotent on the server, so it would be a second run.
     #[test]
     fn run_now_lights_the_dot_at_once_and_a_second_tap_starts_nothing() {
-        fn slow_run(method: &str, params: &Value) -> Reply {
-            if short(method) == "run-now" {
-                return (
-                    Duration::from_millis(60),
-                    Ok(json!({ "status": "completed", "sessionId": "run-9" })),
-                );
-            }
-            happy(method, params)
-        }
-        let (mut h, server) = Harness::connected(slow_run);
+        let (mut h, server) = Harness::connected(happy);
+        let mut run = server.hold("schedules/run-now");
         h.with(|ctx| {
             let mut tab = ctx.tab;
             tab.set(Tab::Scheduler);
@@ -2416,10 +2061,12 @@ pub(crate) mod tests {
             Some("Started — it'll show up in this job's history")
         );
 
+        h.pump_until(run.received());
         h.with(|ctx| run_now(ctx, "nightly"));
+        run.release();
         h.settle();
         assert_eq!(
-            server.count("run-now"),
+            server.count("schedules/run-now"),
             1,
             "a second tap started a second run"
         );

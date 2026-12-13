@@ -1182,188 +1182,12 @@ mod tests {
     // half runs them against a real `AppCtx` inside a real `VirtualDom`, the
     // way `src/shell/desktop` drives its arrival effect.
     //
-    // The context is built here rather than by
-    // `crate::state::use_app_ctx_provider` deliberately. That hook opens the
-    // permission journal's real storage backing, whose directory is a
-    // process-wide `OnceLock` that `ask_journal`'s own test claims for the
-    // whole test binary — `set_directory` unwraps, so a second claimant
-    // panics whichever of the two loses the race. Nothing in this file reads
-    // the journal, so the struct is assembled here out of plain signals and
-    // touches no disk.
-    //
-    // The server's *answers* — a scan verdict, a delete that succeeded, a
-    // schedule refused as unsupported — used to be out of reach here, because
-    // `AcpClient` has no constructor but `connect` and connecting means
-    // completing a WebSocket handshake against something. So there is
-    // something: `crate::scheduler::tests::serve` puts a scripted JSON-RPC
-    // server on a loopback port over plain `ws://`, and [`Harness::connected`]
-    // points a real client at it. Everything below the "over the wire" rule
-    // runs the code that only exists after an `await`.
+    // The shared harness builds fresh signals without opening the permission
+    // journal. Its loopback socket lets each test script its own scan verdicts,
+    // delete responses and scheduling refusals.
 
-    use std::cell::RefCell;
-    use std::collections::HashSet;
+    use crate::serverkit::{ok, rpc_error, Harness, Reply, Server};
     use std::time::Duration;
-
-    use goose_acp_client::{AcpClient, ConnectConfig};
-
-    use crate::scheduler::tests::{ok, rpc_error, serve, Reply, Script, Server};
-    use crate::state::AppCtx;
-
-    thread_local! {
-        /// The context the probe built, published for the test driving it.
-        /// Per-thread, and the test harness gives every `#[test]` a thread of
-        /// its own, so two harnesses never see each other's.
-        static PROBE_CTX: RefCell<Option<AppCtx>> = const { RefCell::new(None) };
-    }
-
-    /// The app's whole context and no app: no shell, no screen, no storage.
-    #[component]
-    fn CtxProbe() -> Element {
-        let ctx = AppCtx {
-            screen: use_signal(|| crate::state::Screen::Settings),
-            settings: use_signal(crate::state::Settings::default),
-            conn: use_signal(|| crate::state::ConnState::Disconnected),
-            client: use_signal(|| None),
-            want_connected: use_signal(|| false),
-            sessions: use_signal(Vec::new),
-            sessions_next: use_signal(|| None),
-            sessions_loading: use_signal(|| false),
-            sessions_query: use_signal(String::new),
-            sessions_epoch: use_signal(|| 0),
-            chat: use_signal(crate::state::ChatState::default),
-            running_sessions: use_signal(HashSet::new),
-            permission: use_signal(Vec::new),
-            lost_asks: use_signal(Vec::new),
-            usage: use_signal(|| None),
-            config_options: use_signal(Vec::new),
-            chat_draft: use_signal(String::new),
-            toast: use_signal(|| None),
-            attachments: use_signal(Vec::new),
-            attach_reading: use_signal(Vec::new),
-            tab: use_signal(|| Tab::Home),
-            drawer_open: use_signal(|| false),
-            inspector_open: use_signal(|| true),
-            code_screen: use_signal(|| crate::code::CodeScreen::List),
-            code_client: use_signal(|| None),
-            code_conn: use_signal(|| crate::state::ConnState::Disconnected),
-            code_chats: use_signal(Vec::new),
-            code_chats_loading: use_signal(|| false),
-            code_repos: use_signal(Vec::new),
-            code_models: use_signal(Vec::new),
-            code_models_loading: use_signal(|| false),
-            code_agents: use_signal(Vec::new),
-            code_agents_from: use_signal(String::new),
-            code_agents_loading: use_signal(|| false),
-            code_branches: use_signal(crate::code::BranchList::default),
-            code_chat: use_signal(crate::code::CodeChatState::default),
-            code_permissions: use_signal(Vec::new),
-            code_answered: use_signal(HashSet::new),
-            code_cache: use_signal(crate::code::CodeCache::default),
-            code_epoch: use_signal(|| 0),
-            code_poll: use_signal(|| 0),
-            code_stream: use_signal(|| None),
-            code_diff: use_signal(crate::code::DiffState::default),
-            code_pulls: use_signal(crate::code::PullsState::default),
-            code_diff_wrap: use_signal(|| true),
-            code_draft: use_signal(String::new),
-            code_attachments: use_signal(Vec::new),
-            new_attachments: use_signal(Vec::new),
-            new_task: use_signal(String::new),
-            new_where: use_signal(crate::code::NewWhere::default),
-            recipes: use_recipes(),
-            skills: crate::skills::use_ctx(),
-            scheduler: crate::scheduler::use_ctx(),
-            extensions: crate::extensions::use_ctx(),
-        };
-        use_context_provider(|| ctx);
-        PROBE_CTX.with(|slot| *slot.borrow_mut() = Some(ctx));
-        rsx! { div {} }
-    }
-
-    struct Harness {
-        rt: tokio::runtime::Runtime,
-        dom: VirtualDom,
-        ctx: AppCtx,
-        /// The connection's event stream, parked for the harness's lifetime.
-        /// The client's actor gives up the socket when this end goes away, so
-        /// dropping it would leave a connection that died between the
-        /// handshake and the first request.
-        events: Option<tokio::sync::mpsc::Receiver<goose_acp_client::AcpEvent>>,
-    }
-
-    impl Harness {
-        fn new() -> Self {
-            // `enable_all` rather than `enable_time`: the timer is what the
-            // spawned halves need, and the IO driver is what the socket in
-            // `connected` needs.
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .expect("a current-thread tokio runtime for the spawned halves");
-            PROBE_CTX.with(|slot| *slot.borrow_mut() = None);
-            let mut dom = VirtualDom::new(CtxProbe);
-            dom.rebuild_in_place();
-            let ctx = PROBE_CTX
-                .with(|slot| *slot.borrow())
-                .expect("the probe rendered, so it published its context");
-            Self {
-                rt,
-                dom,
-                ctx,
-                events: None,
-            }
-        }
-
-        /// The same, with a real [`AcpClient`] on the context talking to a
-        /// goose that answers `script`.
-        fn connected(script: Script) -> (Self, Server) {
-            let mut harness = Self::new();
-            let server = serve(&harness.rt, script);
-            let cfg = ConnectConfig {
-                base_url: server.base_url.clone(),
-                secret: String::new(),
-                fingerprint: None,
-            };
-            let (client, events, _info) = harness
-                .rt
-                .block_on(AcpClient::connect(&cfg))
-                .expect("the mock server accepted the handshake");
-            harness.events = Some(events);
-            harness.with(|ctx| ctx.client.clone().set(Some(client)));
-            (harness, server)
-        }
-
-        /// Touch signals inside the Dioxus runtime without letting anything
-        /// the call spawned run yet — which is how the immediate half of an
-        /// action is told apart from the half that waits on the server.
-        fn with<R>(&self, body: impl FnOnce(&AppCtx) -> R) -> R {
-            let ctx = self.ctx;
-            self.dom.in_runtime(move || body(&ctx))
-        }
-
-        /// Let the spawned tasks run. Dioxus queues them and polls from an
-        /// executor, so nothing spawned makes a step without this.
-        ///
-        /// The budget is 400 ms of *idle* — a slice with work in it returns at
-        /// once — against a longest scripted delay of 60 ms, which is what
-        /// gives a loaded machine room before a socket round trip becomes a
-        /// flake.
-        fn settle(&mut self) {
-            let Self { rt, dom, .. } = self;
-            rt.block_on(async {
-                for _ in 0..40 {
-                    let _ =
-                        tokio::time::timeout(Duration::from_millis(10), dom.wait_for_work()).await;
-                    dom.render_immediate_to_vec();
-                }
-            });
-        }
-
-        fn act(&mut self, body: impl FnOnce(&AppCtx)) {
-            self.with(body);
-            self.settle();
-        }
-    }
 
     /// A recipes tab nobody has opened yet must not look like one that is
     /// mid-scan, or one whose server has already refused to schedule.
@@ -1375,7 +1199,7 @@ mod tests {
     /// row outright (rule 11) on a server that would happily have taken one.
     #[test]
     fn a_recipes_tab_starts_with_nothing_assumed_about_the_server() {
-        let h = Harness::new();
+        let h = Harness::offline();
         h.with(|ctx| {
             assert!(
                 *ctx.recipes.screen.peek() == Screen::List,
@@ -1411,7 +1235,7 @@ mod tests {
     /// screen still showing the deleted recipe — with a Run button on it.
     #[test]
     fn going_back_to_the_list_lets_go_of_the_recipe_it_was_showing() {
-        let mut h = Harness::new();
+        let mut h = Harness::offline();
         h.act(|ctx| open(ctx, entry(&plain(), &Value::Null)));
         h.with(|ctx| {
             close(ctx);
@@ -1436,7 +1260,7 @@ mod tests {
     /// change if a tap ever started doing double duty.
     #[test]
     fn opening_a_recipe_shows_it_and_starts_nothing() {
-        let h = Harness::new();
+        let h = Harness::offline();
         h.with(|ctx| {
             let (mut draft, mut tab) = (ctx.chat_draft, ctx.tab);
             draft.set("half a message to someone else".to_owned());
@@ -1483,7 +1307,7 @@ mod tests {
     /// perfectly usable.
     #[test]
     fn a_scan_that_cannot_be_asked_for_settles_instead_of_spinning() {
-        let mut h = Harness::new();
+        let mut h = Harness::offline();
         h.act(|ctx| open(ctx, entry(&plain(), &Value::Null)));
         h.with(|ctx| {
             assert_eq!(
@@ -1514,7 +1338,7 @@ mod tests {
     /// load failed.
     #[test]
     fn refreshing_with_no_connection_does_not_start_a_spinner_that_cannot_stop() {
-        let mut h = Harness::new();
+        let mut h = Harness::offline();
         h.with(|ctx| {
             let mut list = ctx.recipes.list;
             list.write().settle(vec![
@@ -1556,7 +1380,7 @@ mod tests {
     /// undone the delete.
     #[test]
     fn a_delete_that_never_reached_the_server_keeps_the_row() {
-        let mut h = Harness::new();
+        let mut h = Harness::offline();
         h.with(|ctx| {
             let mut list = ctx.recipes.list;
             list.write().settle(vec![
@@ -1597,7 +1421,7 @@ mod tests {
     /// something will run unattended, made on the strength of nothing.
     #[test]
     fn a_schedule_that_never_reached_the_server_is_not_shown_as_set() {
-        let mut h = Harness::new();
+        let mut h = Harness::offline();
         h.with(|ctx| {
             let (mut list, mut open) = (ctx.recipes.list, ctx.recipes.open);
             list.write()
@@ -1642,7 +1466,7 @@ mod tests {
     /// changes at all.
     #[test]
     fn an_accepted_schedule_lands_on_the_row_and_on_the_open_recipe() {
-        let h = Harness::new();
+        let h = Harness::offline();
         h.with(|ctx| {
             let (mut list, mut open) = (ctx.recipes.list, ctx.recipes.open);
             list.write().settle(vec![
@@ -1745,7 +1569,7 @@ mod tests {
     /// happened.
     #[test]
     fn running_a_recipe_pre_fills_the_composer_and_follows_the_chat() {
-        let mut h = Harness::new();
+        let mut h = Harness::offline();
         let entry = entry(
             &json!({
                 "title": "Draft release notes",
@@ -1783,7 +1607,7 @@ mod tests {
     /// put there — one tap from being sent to an agent.
     #[test]
     fn a_recipe_with_no_prompt_does_not_inherit_the_last_thing_you_typed() {
-        let mut h = Harness::new();
+        let mut h = Harness::offline();
         let entry = entry(&plain(), &Value::Null);
         h.with(|ctx| {
             let mut draft = ctx.chat_draft;
@@ -1945,25 +1769,27 @@ mod tests {
     /// a recipe goose flagged. The reader has no way to tell either happened.
     #[test]
     fn a_verdict_for_a_recipe_the_reader_has_left_never_lands_on_the_open_one() {
-        fn slow_for_the_flagged_one(method: &str, params: &Value) -> Reply {
+        fn verdict(method: &str, params: &Value) -> Reply {
             if short(method) == "scan" {
-                if params["recipe"]["title"] == json!("Flagged") {
-                    return (
-                        Duration::from_millis(60),
-                        Ok(json!({ "has_security_warnings": true })),
-                    );
-                }
-                return ok(json!({ "has_security_warnings": false }));
+                return ok(
+                    json!({ "has_security_warnings": params["recipe"]["title"] == "Flagged" }),
+                );
             }
             ok(json!({}))
         }
-        let (mut h, _server) = Harness::connected(slow_for_the_flagged_one);
+        let (mut h, server) = Harness::connected(verdict);
+        let mut scan = server.hold("recipes/scan");
         h.with(|ctx| {
             let flagged = json!({ "title": "Flagged", "description": "D" });
-            let clean = json!({ "title": "Clean", "description": "D" });
             open(ctx, entry_id("flagged", &flagged, &Value::Null));
+        });
+        assert_eq!(h.pump_until(scan.received())["recipe"]["title"], "Flagged");
+        h.act(|ctx| {
+            let clean = json!({ "title": "Clean", "description": "D" });
             open(ctx, entry_id("clean", &clean, &Value::Null));
         });
+        h.with(|ctx| assert_eq!(*ctx.recipes.scan.peek(), ScanState::Clean));
+        scan.release();
         h.settle();
         h.with(|ctx| {
             assert_eq!(

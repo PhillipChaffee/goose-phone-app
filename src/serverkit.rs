@@ -40,7 +40,7 @@
 //! builds.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -50,9 +50,56 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use goose_acp_client::{AcpClient, ConnectConfig};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::state::{AppCtx, Tab};
+
+mod tests;
+
+/// A single response, reserved before the next matching request arrives.
+pub(crate) struct ReplyGate {
+    receipt: oneshot::Receiver<Value>,
+    release: oneshot::Sender<()>,
+}
+
+impl ReplyGate {
+    #[expect(clippy::expect_used, reason = "missing receipt fails the scenario")]
+    pub(crate) async fn received(&mut self) -> Value {
+        tokio::time::timeout(Duration::from_secs(5), &mut self.receipt)
+            .await
+            .expect("no matching request within five seconds")
+            .expect("server stopped before receipt")
+    }
+
+    pub(crate) fn release(self) {
+        let _ = self.release.send(());
+    }
+}
+
+struct Pending {
+    receipt: oneshot::Sender<Value>,
+    release: oneshot::Receiver<()>,
+}
+
+#[derive(Default)]
+struct Requests {
+    calls: Vec<(String, Value)>,
+    holds: HashMap<String, VecDeque<Pending>>,
+}
+
+impl Requests {
+    fn record(&mut self, method: &str, params: &Value) -> Option<oneshot::Receiver<()>> {
+        self.calls.push((method.to_owned(), params.clone()));
+        let queue = self.holds.get_mut(short(method))?;
+        while let Some(gate) = queue.pop_front() {
+            if gate.receipt.send(params.clone()).is_ok() {
+                return Some(gate.release);
+            }
+        }
+        None
+    }
+}
 
 thread_local! {
     /// Where [`Probe`] leaves the context it built, for [`Harness::offline`]
@@ -69,7 +116,15 @@ thread_local! {
     reason = "a Dioxus component is named like a component, not like a fn"
 )]
 fn Probe() -> Element {
-    let ctx = AppCtx {
+    let ctx = memory_ctx();
+    use_context_provider(|| ctx);
+    PUBLISHED.with(|slot| *slot.borrow_mut() = Some(ctx));
+    rsx! { div {} }
+}
+
+/// Build fresh in-memory signals inside a mounted scope.
+pub(crate) fn memory_ctx() -> AppCtx {
+    AppCtx {
         screen: use_signal(|| crate::state::Screen::Settings),
         settings: use_signal(crate::state::Settings::default),
         conn: use_signal(|| crate::state::ConnState::Disconnected),
@@ -124,10 +179,7 @@ fn Probe() -> Element {
         skills: crate::skills::use_ctx(),
         recipes: crate::recipes::use_recipes(),
         scheduler: crate::scheduler::use_ctx(),
-    };
-    use_context_provider(|| ctx);
-    PUBLISHED.with(|slot| *slot.borrow_mut() = Some(ctx));
-    rsx! { div {} }
+    }
 }
 
 /// The reply the mock server sends for one request: how long it sits on it,
@@ -161,8 +213,8 @@ pub(crate) fn short(method: &str) -> &str {
 
 /// A handle on the mock server: its address, and everything it was asked.
 pub(crate) struct Server {
-    base_url: String,
-    calls: Arc<Mutex<Vec<(String, Value)>>>,
+    requests: Arc<Mutex<Requests>>,
+    pub(crate) base_url: String,
 }
 
 #[expect(
@@ -171,10 +223,30 @@ pub(crate) struct Server {
               message names it"
 )]
 impl Server {
+    /// Reserve the next matching request in FIFO order. Accept the full
+    /// wire method or its short form, just like the request log.
+    pub(crate) fn hold(&self, method: &str) -> ReplyGate {
+        let (receipt, received) = oneshot::channel();
+        let (release, wait) = oneshot::channel();
+        self.requests()
+            .holds
+            .entry(short(method).to_owned())
+            .or_default()
+            .push_back(Pending {
+                receipt,
+                release: wait,
+            });
+        ReplyGate {
+            receipt: received,
+            release,
+        }
+    }
+
     /// Every request this server was sent, in order, by short name. The
     /// handshake is left out: it is the harness's, not the feature's.
     pub(crate) fn methods(&self) -> Vec<String> {
-        self.log()
+        self.requests()
+            .calls
             .iter()
             .map(|(method, _)| short(method).to_owned())
             .filter(|method| method != "initialize")
@@ -182,14 +254,19 @@ impl Server {
     }
 
     pub(crate) fn count(&self, method: &str) -> usize {
-        self.methods().iter().filter(|m| *m == method).count()
+        self.requests()
+            .calls
+            .iter()
+            .filter(|(m, _)| m != "initialize" && (m == method || short(m) == method))
+            .count()
     }
 
     /// The params of the `n`th call to `method`.
     pub(crate) fn params(&self, method: &str, n: usize) -> Value {
-        self.log()
+        self.requests()
+            .calls
             .iter()
-            .filter(|(m, _)| short(m) == method)
+            .filter(|(m, _)| m == method || short(m) == method)
             .nth(n)
             .map(|(_, params)| params.clone())
             .expect("the call the assertion is about was never made")
@@ -201,15 +278,20 @@ impl Server {
     /// typed appears in exactly one frame and nowhere else.
     pub(crate) fn frames(&self) -> Value {
         Value::Array(
-            self.log()
+            self.requests()
+                .calls
                 .iter()
                 .map(|(method, params)| json!({ "method": method, "params": params }))
                 .collect(),
         )
     }
 
-    fn log(&self) -> std::sync::MutexGuard<'_, Vec<(String, Value)>> {
-        self.calls
+    pub(crate) fn log(&self) -> Vec<(String, Value)> {
+        self.requests().calls.clone()
+    }
+
+    fn requests(&self) -> std::sync::MutexGuard<'_, Requests> {
+        self.requests
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -236,14 +318,25 @@ impl Harness {
     /// A mounted app context with no connection: the offline half of every
     /// action.
     pub(crate) fn offline() -> Self {
+        Self::mount(VirtualDom::new(Probe))
+    }
+
+    pub(crate) fn screen(view: fn() -> Element) -> Self {
+        Self::mount(crate::testkit::mounted_view(
+            |ctx| PUBLISHED.with(|slot| *slot.borrow_mut() = Some(*ctx)),
+            view,
+        ))
+    }
+
+    fn mount(mut dom: VirtualDom) -> Self {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
-        let mut dom = VirtualDom::new(Probe);
-        dom.rebuild_in_place();
+        PUBLISHED.with(|slot| slot.take());
+        rt.block_on(async { dom.rebuild_in_place() });
         let ctx = PUBLISHED
-            .with(|slot| *slot.borrow())
+            .with(|slot| slot.take())
             .expect("the probe rendered, so it published its context");
         Self {
             dom,
@@ -256,38 +349,41 @@ impl Harness {
     /// The same, plus a live client talking to a server running `script`.
     pub(crate) fn connected(script: Script) -> (Self, Server) {
         let mut harness = Self::offline();
-        let server = harness.serve(script);
+        let server = harness.attach(script);
+        (harness, server)
+    }
+
+    fn attach(&mut self, script: Script) -> Server {
+        let server = serve(&self.rt, script);
         let cfg = ConnectConfig {
             base_url: server.base_url.clone(),
             secret: String::new(),
             fingerprint: None,
         };
-        let (client, events, _info) = harness
-            .rt
-            .block_on(AcpClient::connect(&cfg))
-            .expect("the mock server accepted the handshake");
-        harness.events = Some(events);
-        harness.with(|ctx| ctx.client.clone().set(Some(client)));
-        (harness, server)
+        let (client, events, _info) = self.rt.block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), AcpClient::connect(&cfg))
+                .await
+                .expect("mock handshake timed out")
+                .expect("the mock server accepted the handshake")
+        });
+        self.events = Some(events);
+        self.with(|ctx| ctx.client.clone().set(Some(client)));
+        server
     }
 
-    fn serve(&self, script: Script) -> Server {
-        let listener = self
-            .rt
-            .block_on(async { TcpListener::bind("127.0.0.1:0").await.unwrap() });
-        let port = listener.local_addr().unwrap().port();
-        let calls: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
-        let log = Arc::clone(&calls);
-        self.rt.spawn(async move {
-            while let Ok((socket, _)) = listener.accept().await {
-                let log = Arc::clone(&log);
-                tokio::spawn(async move { session_loop(socket, log, script).await });
-            }
+    /// Bring a real socket up under a screen that has already rendered.
+    pub(crate) fn connect(&mut self, script: Script) {
+        self.attach(script);
+        self.act(|ctx| {
+            let mut conn = ctx.conn;
+            conn.set(crate::state::ConnState::Connected {
+                agent: "goose".to_owned(),
+            });
         });
-        Server {
-            base_url: format!("http://127.0.0.1:{port}"),
-            calls,
-        }
+    }
+
+    pub(crate) fn markup(&self) -> String {
+        dioxus_ssr::render(&self.dom)
     }
 
     /// Read or write the context. Signals belong to the virtual DOM's runtime
@@ -333,6 +429,25 @@ impl Harness {
         });
     }
 
+    /// Await a receipt or completion while polling both Dioxus and Tokio.
+    /// The live socket's deadline uses wall time, even when the DOM is idle.
+    pub(crate) fn pump_until<F: std::future::Future>(&mut self, future: F) -> F::Output {
+        let dom = &mut self.dom;
+        self.rt.block_on(async {
+            tokio::pin!(future);
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    tokio::select! {
+                        result = &mut future => return result,
+                        _ = dom.wait_for_work() => { dom.render_immediate_to_vec(); }
+                    }
+                }
+            })
+            .await
+            .expect("mounted operation timed out")
+        })
+    }
+
     pub(crate) fn toast(&self) -> Option<String> {
         self.with(|ctx| ctx.toast.peek().clone())
     }
@@ -348,19 +463,41 @@ impl Harness {
     }
 }
 
+#[expect(clippy::unwrap_used, reason = "test server requires a loopback socket")]
+pub(crate) fn serve(
+    rt: &tokio::runtime::Runtime,
+    script: impl Fn(&str, &Value) -> Reply + Copy + Send + 'static,
+) -> Server {
+    let listener = rt.block_on(async { TcpListener::bind("127.0.0.1:0").await.unwrap() });
+    let port = listener.local_addr().unwrap().port();
+    let requests = Arc::new(Mutex::new(Requests::default()));
+    let log = Arc::clone(&requests);
+    rt.spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let log = Arc::clone(&log);
+            tokio::spawn(async move { session_loop(socket, log, script).await });
+        }
+    });
+    Server {
+        base_url: format!("http://127.0.0.1:{port}"),
+        requests,
+    }
+}
+
 async fn session_loop(
     socket: tokio::net::TcpStream,
-    log: Arc<Mutex<Vec<(String, Value)>>>,
-    script: Script,
+    log: Arc<Mutex<Requests>>,
+    script: impl Fn(&str, &Value) -> Reply + Copy + Send + 'static,
 ) {
     let Ok(ws) = tokio_tungstenite::accept_async(socket).await else {
         return;
     };
     let (mut sink, mut stream) = ws.split();
-    let (out, mut outbox) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let (out, mut outbox) = tokio::sync::mpsc::unbounded_channel::<Message>();
     tokio::spawn(async move {
-        while let Some(text) = outbox.recv().await {
-            if sink.send(Message::Text(text.into())).await.is_err() {
+        while let Some(message) = outbox.recv().await {
+            let closing = message.is_close();
+            if sink.send(message).await.is_err() || closing {
                 break;
             }
         }
@@ -379,9 +516,11 @@ async fn session_loop(
             .unwrap_or_default()
             .to_owned();
         let params = frame.get("params").cloned().unwrap_or(Value::Null);
-        log.lock()
+        // Reserve in arrival order before spawning independent reply tasks.
+        let release = log
+            .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push((method.clone(), params.clone()));
+            .record(&method, &params);
         let out = out.clone();
         // Answered on a task of its own, so a scripted delay holds up one
         // reply rather than the whole socket.
@@ -394,12 +533,25 @@ async fn session_loop(
             } else {
                 script(&method, &params)
             };
-            tokio::time::sleep(delay).await;
+            if let Some(release) = release {
+                // Dropping the gate cancels this reply. Only release sends it.
+                if release.await.is_err() {
+                    return;
+                }
+            }
+            if !delay.is_zero() {
+                tokio::time::sleep(delay).await;
+            }
             let frame = match body {
                 Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+                // Scheduler scripts use a null error to simulate a disconnect.
+                Err(Value::Null) => {
+                    let _ = out.send(Message::Close(None));
+                    return;
+                }
                 Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": error }),
             };
-            let _ = out.send(frame.to_string());
+            let _ = out.send(Message::Text(frame.to_string().into()));
         });
     }
 }

@@ -3383,7 +3383,7 @@ pub(crate) mod pressing {
     use serde_json::{json, Value};
 
     use super::tests::{lost, mode_option, model_option, permission_ask};
-    use crate::scheduler::tests::{ok, rpc_error, serve, Reply, Script, Server};
+    use crate::serverkit::{ok, rpc_error, serve, Reply, Script, Server};
     use crate::state::{AppCtx, ChatItem, ChatState, Screen};
 
     /// The two process-wide things a press needs, set up exactly once, and
