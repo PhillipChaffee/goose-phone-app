@@ -1,4 +1,4 @@
-use dioxus::dioxus_core::spawn_forever;
+use dioxus::dioxus_core::{spawn_forever, Task};
 use dioxus::prelude::*;
 use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 
@@ -36,13 +36,27 @@ pub fn SettingsView() -> Element {
     let saved = (ctx.settings)();
 
     // Local drafts so typing doesn't hammer persistent storage.
-    let mut server_url = use_signal(|| saved.server_url.clone());
-    let mut secret_key = use_signal(|| saved.secret_key.clone());
-    let mut fingerprint = use_signal(|| saved.fingerprint.clone());
-    let mut working_dir = use_signal(|| saved.working_dir.clone());
-    let mut code_server_url = use_signal(|| saved.code_server_url.clone());
-    let mut code_password = use_signal(|| saved.code_password.clone());
-    let testing = use_signal(|| false);
+    let server_url = use_signal(|| saved.server_url.clone());
+    let secret_key = use_signal(|| saved.secret_key.clone());
+    let fingerprint = use_signal(|| saved.fingerprint.clone());
+    let working_dir = use_signal(|| saved.working_dir.clone());
+    let code_server_url = use_signal(|| saved.code_server_url.clone());
+    let code_password = use_signal(|| saved.code_password.clone());
+    // A probe belongs to the form that launched it. Editing even one field
+    // retires the result, including when the original text is typed again.
+    let probe = use_signal(|| None::<Task>);
+    let testing = probe.read().is_some();
+    let cancel_probe = move || {
+        let pending = *probe.peek();
+        if let Some(task) = pending {
+            task.cancel();
+            probe.clone().set(None);
+        }
+    };
+    let edit = move |mut field: Signal<String>, value: String| {
+        cancel_probe();
+        field.set(value);
+    };
 
     let conn = (ctx.conn)();
     let connected = conn.is_connected();
@@ -56,24 +70,29 @@ pub fn SettingsView() -> Element {
         code_server_url: code_server_url.peek().trim().to_owned(),
         code_password: code_password.peek().trim().to_owned(),
     };
+    // While B is connecting the saved fields still describe A. Submitting
+    // A again must supersede B even though those fields compare equal.
+    let update_code = move |candidate: &Settings| {
+        let active = ctx.settings.peek();
+        matches!(*ctx.code_conn.peek(), ConnState::Connecting)
+            || candidate.code_server_url != active.code_server_url
+            || candidate.code_password != active.code_password
+    };
     let code_only = move |candidate: &Settings| {
         let active = ctx.settings.peek();
-        let unchanged =
-            candidate.same_goose_login(&active) && candidate.working_dir == active.working_dir;
-        unchanged
-            && (candidate.code_server_url != active.code_server_url
-                || candidate.code_password != active.code_password
-                || candidate.server_url.is_empty() && !candidate.code_server_url.is_empty())
+        // A refused change blocks automatic Code retries. Explicitly
+        // submitting the saved manager again is the way out of that state.
+        let retry_code = !candidate.code_server_url.is_empty()
+            && (candidate.server_url.is_empty() || crate::code::needs_code_settings(&ctx));
+        candidate.same_goose_login(&active)
+            && candidate.working_dir == active.working_dir
+            && (update_code(candidate) || retry_code)
     };
     let connect_now = move || {
+        cancel_probe();
         let candidate = draft();
         let only_code = code_only(&candidate);
-        let update_code = {
-            let active = ctx.settings.peek();
-            only_code
-                || candidate.code_server_url != active.code_server_url
-                || candidate.code_password != active.code_password
-        };
+        let update_code = update_code(&candidate);
         spawn_forever(async move {
             if only_code {
                 if crate::code::replace_code(&ctx, &candidate).await {
@@ -84,7 +103,9 @@ pub fn SettingsView() -> Element {
             if update_code {
                 let code = candidate.clone();
                 spawn_forever(async move {
-                    if !crate::code::replace_code(&ctx, &code).await {
+                    if !crate::code::replace_code(&ctx, &code).await
+                        && matches!(*ctx.code_conn.peek(), ConnState::Failed(_))
+                    {
                         show_toast(&ctx, "Could not connect to Code. Check Settings.");
                     }
                 });
@@ -121,11 +142,9 @@ pub fn SettingsView() -> Element {
                 return;
             }
         };
-        spawn_forever(async move {
-            let mut testing = testing;
-            testing.set(true);
+        let task = spawn(async move {
             let outcome = probe_with_fingerprint(&cfg.base_url, &cfg.secret, cfg.fingerprint).await;
-            testing.set(false);
+            probe.clone().set(None);
             match outcome {
                 ProbeOutcome::Ok => show_toast(&ctx, "Server reachable, secret accepted ✓"),
                 ProbeOutcome::AuthFailed => {
@@ -134,6 +153,7 @@ pub fn SettingsView() -> Element {
                 ProbeOutcome::Unreachable(e) => show_toast(&ctx, format!("Unreachable: {e}")),
             }
         });
+        probe.clone().set(Some(task));
     };
 
     rsx! {
@@ -155,7 +175,7 @@ pub fn SettingsView() -> Element {
                     autocomplete: "off",
                     spellcheck: "false",
                     value: "{server_url}",
-                    oninput: move |e| server_url.set(e.value()),
+                    oninput: move |e| edit(server_url, e.value()),
                 }
                 p { class: "hint",
                     "Over Tailscale: use your server's MagicDNS name. With "
@@ -173,7 +193,7 @@ pub fn SettingsView() -> Element {
                     autocapitalize: "off",
                     autocomplete: "off",
                     value: "{secret_key}",
-                    oninput: move |e| secret_key.set(e.value()),
+                    oninput: move |e| edit(secret_key, e.value()),
                 }
 
                 label { class: "field-label", "TLS certificate fingerprint (optional)" }
@@ -185,7 +205,7 @@ pub fn SettingsView() -> Element {
                     autocomplete: "off",
                     spellcheck: "false",
                     value: "{fingerprint}",
-                    oninput: move |e| fingerprint.set(e.value()),
+                    oninput: move |e| edit(fingerprint, e.value()),
                 }
                 p { class: "hint",
                     "Paste the GOOSED_CERT_FINGERPRINT line goose prints at startup to pin a "
@@ -204,7 +224,7 @@ pub fn SettingsView() -> Element {
                     autocomplete: "off",
                     spellcheck: "false",
                     value: "{working_dir}",
-                    oninput: move |e| working_dir.set(e.value()),
+                    oninput: move |e| edit(working_dir, e.value()),
                 }
                 p { class: "hint",
                     "Absolute path on the goose server; new chats start here."
@@ -222,7 +242,7 @@ pub fn SettingsView() -> Element {
                     autocomplete: "off",
                     spellcheck: "false",
                     value: "{code_server_url}",
-                    oninput: move |e| code_server_url.set(e.value()),
+                    oninput: move |e| edit(code_server_url, e.value()),
                 }
                 label { class: "field-label", "Code server password" }
                 input {
@@ -232,7 +252,7 @@ pub fn SettingsView() -> Element {
                     autocapitalize: "off",
                     autocomplete: "off",
                     value: "{code_password}",
-                    oninput: move |e| code_password.set(e.value()),
+                    oninput: move |e| edit(code_password, e.value()),
                 }
                 p { class: "hint",
                     "The code-agent gateway on the brain (docs/setup/70-code-agents.md). "
@@ -250,9 +270,9 @@ pub fn SettingsView() -> Element {
             div { class: "btn-row",
                 button {
                     class: "btn secondary",
-                    disabled: testing() || connecting,
+                    disabled: testing || connecting,
                     onclick: on_test,
-                    if testing() { "Testing…" } else { "Test connection" }
+                    if testing { "Testing…" } else { "Test connection" }
                 }
                 button {
                     class: "btn primary",
@@ -268,6 +288,7 @@ pub fn SettingsView() -> Element {
                     button {
                         class: "btn danger-outline",
                         onclick: move |_| {
+                            cancel_probe();
                             disconnect(&ctx);
                         },
                         "Disconnect"

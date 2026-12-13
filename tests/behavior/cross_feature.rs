@@ -468,3 +468,96 @@ fn code_without_a_goose_connection_can_be_replaced() {
     assert!(app.calls("session/list").is_empty());
     drop(app);
 }
+
+#[test]
+fn reverting_pending_code_replacement_keeps_a_and_does_not_reconnect_goose() {
+    let mut app = Journey::goose();
+    let first = app.manager();
+    let late = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    let mut pending = late.hold("GET /api/health");
+    let url = "https://brain.tailnet-name.ts.net:4300";
+    app.type_text(url, late.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-b");
+    app.tap("", "Reconnect");
+    app.received(&mut pending);
+    app.type_text(url, first.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-a");
+    app.tap("", "Reconnect");
+    pending.release();
+    assert!(app.wait_for("Quickstart"));
+    app.round_trip();
+    assert_eq!(app.calls("session/list").len(), 1);
+    assert_eq!(late.calls("GET /api/chats"), 0);
+    assert!(app
+        .saved_settings()
+        .is_some_and(|settings| settings["code_server_url"] == first.url()));
+    drop(app);
+}
+
+#[test]
+fn edited_probe_draft_discards_the_old_response() {
+    let mut app = Journey::goose();
+    let probe = app.goose_probe();
+    let mut pending = probe.hold("GET /acp");
+    app.type_text(URL, &probe.base_url);
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Test connection");
+    app.received(&mut pending);
+    app.type_text(KEY, "other");
+    pending.release();
+    assert!(app.wait_for("Test connection"));
+    assert!(!app.visible("Server reachable, secret accepted ✓"));
+    drop(app);
+}
+
+#[test]
+fn leaving_settings_cancels_the_pending_probe() {
+    let mut app = connected_goose();
+    app.open_settings();
+    let probe = app.goose_probe();
+    let mut pending = probe.hold("GET /acp");
+    let mut closed = probe.hold("probe/closed");
+    app.type_text(URL, &probe.base_url);
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Test connection");
+    app.received(&mut pending);
+    app.open_chats();
+    app.received(&mut closed);
+    closed.release();
+    pending.release();
+    app.round_trip();
+    assert!(app.visible("A chat"));
+    assert!(!app.visible("Server reachable, secret accepted ✓"));
+    drop(app);
+}
+
+#[test]
+fn resubmitting_saved_code_after_a_refusal_only_reconnects_code() {
+    let mut app = Journey::goose();
+    let first = app.manager();
+    let refused = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    app.type_text("https://brain.tailnet-name.ts.net:4300", refused.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-refused");
+    let mut denied = refused.hold("GET /api/health");
+    app.tap("", "Reconnect");
+    app.received(&mut denied);
+    denied.release();
+    app.visit_root("Code");
+    assert!(app.wait_for("Check Code connection details in Settings."));
+    assert_eq!(first.calls("GET /api/health"), 1);
+    app.visit_root("Settings");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Quickstart"));
+    app.round_trip();
+    assert_eq!(first.calls("GET /api/health"), 2);
+    assert_eq!(app.calls("session/list").len(), 1);
+    drop(app);
+}

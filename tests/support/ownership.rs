@@ -60,6 +60,10 @@ impl Journey {
     }
 
     pub(crate) fn probe_target_b(&self) -> String {
+        self.goose_probe().base_url
+    }
+
+    pub(crate) fn goose_probe(&self) -> crate::serverkit::Server {
         goose::probe_b(self.screen.runtime())
     }
     pub(crate) fn open_chats(&mut self) {

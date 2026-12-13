@@ -144,12 +144,14 @@ async fn account(socket: TcpStream, log: Server) {
     clippy::expect_used,
     reason = "the probe needs a distinct reachable endpoint"
 )]
-pub(super) fn probe_b(rt: &Runtime) -> String {
+pub(super) fn probe_b(rt: &Runtime) -> Server {
     use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
     let listener = rt
         .block_on(TcpListener::bind("127.0.0.1:0"))
         .expect("probe listener");
     let address = listener.local_addr().expect("probe address");
+    let probe = Server::new(format!("http://{address}"));
+    let log = probe.clone();
     rt.spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
             let mut lines = BufReader::new(&mut socket).lines();
@@ -172,10 +174,19 @@ pub(super) fn probe_b(rt: &Runtime) -> String {
                 Some("/acp") if key_matches => 406,
                 _ => 401,
             };
+            if status == 406 {
+                tokio::select! {
+                    _ = lines.next_line() => {
+                        log.record_http("probe/closed", &Value::Null).await;
+                        continue;
+                    }
+                    _ = log.record_http("GET /acp", &Value::Null) => {}
+                }
+            }
             let response =
                 format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             let _ = socket.write_all(response.as_bytes()).await;
         }
     });
-    format!("http://{address}")
+    probe
 }
