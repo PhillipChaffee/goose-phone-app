@@ -208,9 +208,15 @@ pub(crate) fn production_files(root: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 fn modules(root: &Path, desktop: bool) -> io::Result<Vec<PathBuf>> {
-    let mut pending = ["main.rs", "lib.rs", "mod.rs"]
+    // A file named main.rs or lib.rs next to mod.rs is just a child.
+    let roots: &[&str] = if root.join("mod.rs").is_file() {
+        &["mod.rs"]
+    } else {
+        &["main.rs", "lib.rs"]
+    };
+    let mut pending = roots
+        .iter()
         .map(|name| root.join(name))
-        .into_iter()
         .filter(|path| path.is_file())
         .map(|path| (path, root.to_owned()))
         .collect::<Vec<_>>();
@@ -231,7 +237,18 @@ fn modules(root: &Path, desktop: bool) -> io::Result<Vec<PathBuf>> {
         }
         paths.insert(path.clone());
         let parent = path.parent().unwrap_or(root);
-        children(&file.items, &dir, parent, desktop, &mut pending);
+        children(
+            &file.items,
+            &dir,
+            parent,
+            desktop,
+            false,
+            &mut |path, dir, hidden| {
+                if !hidden {
+                    pending.push((path, dir));
+                }
+            },
+        );
     }
     Ok(paths.into_iter().collect())
 }
@@ -241,13 +258,12 @@ fn children(
     dir: &Path,
     attr_dir: &Path,
     desktop: bool,
-    pending: &mut Vec<(PathBuf, PathBuf)>,
+    hidden: bool,
+    emit: &mut impl FnMut(PathBuf, PathBuf, bool),
 ) {
     for item in items {
         let Item::Mod(module) = item else { continue };
-        if excluded(&module.attrs, desktop) {
-            continue;
-        }
+        let hidden = hidden || excluded(&module.attrs, desktop);
         let custom = module.attrs.iter().find_map(|attr| {
             let Meta::NameValue(pair) = &attr.meta else {
                 return None;
@@ -265,7 +281,7 @@ fn children(
         let child = dir.join(module.ident.to_string());
         if let Some((_, items)) = &module.content {
             let sub = custom.unwrap_or(child);
-            children(items, &sub, &sub, desktop, pending);
+            children(items, &sub, &sub, desktop, hidden, emit);
         } else {
             let resolved = if let Some(path) = custom {
                 let base = path.parent().unwrap_or(attr_dir).to_owned();
@@ -279,9 +295,51 @@ fn children(
                 };
                 (source, child)
             };
-            pending.push(resolved);
+            emit(resolved.0, resolved.1, hidden);
         }
     }
+}
+
+/// An on-disk file may be absent from the desktop inventory only when
+/// a declaration explicitly excludes it or one of its ancestors. Build the
+/// exemption set from disk, independently of the reachable-file walk.
+pub(crate) fn desktop_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathBuf>> {
+    let mut excluded_files = BTreeSet::new();
+    let mut descendants = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
+    for path in files {
+        let source = read_source(path)?;
+        let file = parse(path, &source)?;
+        if excluded(&file.attrs, true) {
+            excluded_files.insert(path.clone());
+        }
+        let parent = path.parent().unwrap_or(path);
+        let dir = match path.file_stem().and_then(|name| name.to_str()) {
+            Some("main" | "lib" | "mod") => parent.to_owned(),
+            _ => path.with_extension(""),
+        };
+        children(
+            &file.items,
+            &dir,
+            parent,
+            true,
+            false,
+            &mut |child, _, hidden| {
+                if hidden {
+                    excluded_files.insert(child.clone());
+                }
+                descendants.entry(path.clone()).or_default().push(child);
+            },
+        );
+    }
+    let mut pending = excluded_files.iter().cloned().collect::<Vec<_>>();
+    while let Some(parent) = pending.pop() {
+        for child in descendants.remove(&parent).unwrap_or_default() {
+            if excluded_files.insert(child.clone()) {
+                pending.push(child);
+            }
+        }
+    }
+    Ok(excluded_files)
 }
 
 // Treat unknown targets and features as possible. Only skip a branch if
@@ -332,6 +390,7 @@ fn parse(path: &Path, source: &str) -> io::Result<syn::File> {
 }
 
 struct Mask {
+    unsupported: Option<usize>,
     bytes: Vec<u8>,
     desktop: bool,
 }
@@ -347,6 +406,28 @@ impl Mask {
 }
 
 impl<'ast> Visit<'ast> for Mask {
+    fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
+        let attrs = match stmt {
+            syn::Stmt::Local(local) => &local.attrs,
+            syn::Stmt::Macro(stmt) => &stmt.attrs,
+            syn::Stmt::Expr(syn::Expr::Block(block), _) => &block.attrs,
+            _ => return visit::visit_stmt(self, stmt),
+        };
+        if excluded(attrs, self.desktop) {
+            self.blank(stmt.span());
+        } else {
+            visit::visit_stmt(self, stmt);
+        }
+    }
+
+    // An excluded attribute left on any unsupported syntax must never
+    // quietly let that syntax supply a class, heading, or sentence.
+    fn visit_attribute(&mut self, attr: &'ast Attribute) {
+        if excluded(std::slice::from_ref(attr), self.desktop) {
+            self.unsupported = Some(attr.span().start().line);
+        }
+    }
+
     fn visit_item(&mut self, item: &'ast Item) {
         let attrs = match item {
             Item::Const(i) => &i.attrs,
@@ -399,6 +480,7 @@ fn masked(path: &Path, desktop: bool) -> io::Result<String> {
 pub(crate) fn mask_source(path: &Path, source: String, desktop: bool) -> io::Result<String> {
     let file = parse(path, &source)?;
     let mut mask = Mask {
+        unsupported: None,
         bytes: source.into_bytes(),
         desktop,
     };
@@ -406,6 +488,12 @@ pub(crate) fn mask_source(path: &Path, source: String, desktop: bool) -> io::Res
         mask.blank(file.span());
     } else {
         mask.visit_file(&file);
+    }
+    if let Some(line) = mask.unsupported {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{}:{line}: unmasked conditional syntax", path.display()),
+        ));
     }
     String::from_utf8(mask.bytes).map_err(io::Error::other)
 }

@@ -360,3 +360,64 @@ fn quoted_comment_delimiters_do_not_create_citations() {
     ];
     assert!(crate::citations::broken_citations(&files).is_empty());
 }
+
+#[test]
+fn module_directory_does_not_promote_test_only_crate_names() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    fs::write(
+        root.join("mod.rs"),
+        "#[cfg(test)] mod main; #[cfg(test)] mod lib;",
+    )?;
+    for name in ["main.rs", "lib.rs"] {
+        fs::write(
+            root.join(name),
+            r#"fn fake() { rsx! { div { class: "only-in-tests" } } }"#,
+        )?;
+    }
+    assert_eq!(super::production_files(root)?, [root.join("mod.rs")]);
+    Ok(())
+}
+
+#[test]
+fn gated_statements_do_not_supply_production_classes() -> io::Result<()> {
+    let source = r#"fn shipped() {
+    #[cfg(test)] let fixture = rsx! { div { class: "only-in-tests" } };
+    #[cfg(test)] rsx! { div { class: "test-macro" } }
+    #[cfg(test)] { rsx! { div { class: "test-block" } } }
+    rsx! { div { class: "shipped" } }
+}"#;
+    let code = super::mask_source(Path::new("view.rs"), source.to_owned(), false)?;
+    assert_eq!(
+        super::attributes(&code, "class"),
+        [(5, "shipped".to_owned())]
+    );
+    Ok(())
+}
+
+#[test]
+fn every_class_writer_must_be_accounted_for() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    fs::create_dir(root.join("views"))?;
+    fs::create_dir_all(root.join("shell/desktop"))?;
+    fs::write(root.join("main.rs"), "mod views; mod shell;")?;
+    fs::write(root.join("shell/mod.rs"), "mod desktop;")?;
+    let writer = r#"fn render() { rsx! { div { class: "shared" } } }"#;
+    fs::write(root.join("shell/desktop/mod.rs"), writer)?;
+    let mut declarations = vec![String::from("#[cfg(test)] mod fixture;")];
+    fs::write(root.join("views/fixture.rs"), writer)?;
+    for i in 0..17 {
+        declarations.push(format!("mod view{i};"));
+        fs::write(root.join(format!("views/view{i}.rs")), writer)?;
+    }
+    fs::write(root.join("views/mod.rs"), declarations.join("\n"))?;
+    let mut sources = super::desktop_sources(root)?;
+    assert!(crate::inherit::missing_writers(root, &sources)?.is_empty());
+    sources.remove("views/view8.rs");
+    assert_eq!(
+        crate::inherit::missing_writers(root, &sources)?,
+        BTreeSet::from(["views/view8.rs".to_owned()])
+    );
+    Ok(())
+}

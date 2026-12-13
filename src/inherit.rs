@@ -600,10 +600,51 @@ fn every_shared_class_the_desktop_renders_has_a_desktop_decision() {
     );
 }
 
+/// Independently inventory the files on disk. Even if discovery drops a
+/// single production writer, its source still requires an explanation.
+pub(crate) fn missing_writers(
+    root: &std::path::Path,
+    sources: &BTreeMap<String, String>,
+) -> std::io::Result<BTreeSet<String>> {
+    let mut dirs = vec![root.to_owned()];
+    let mut files = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    let excluded = crate::selfscan::desktop_exclusions(&files)?;
+    let mut missing = BTreeSet::new();
+    for path in files {
+        let name = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if !sources.contains_key(&name)
+            && !excluded.contains(&path)
+            && std::fs::read_to_string(&path)?.contains("class:")
+        {
+            missing.insert(name);
+        }
+    }
+    Ok(missing)
+}
+
 /// Check both halves of the desktop surface, including shared views.
 #[test]
-fn the_scan_reads_every_file_that_writes_a_class() {
+fn the_scan_reads_every_file_that_writes_a_class() -> std::io::Result<()> {
     let sources = crate::selfscan::desktop();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let missing = missing_writers(&root, sources)?;
+    assert!(missing.is_empty(), "unscanned class writers: {missing:?}");
     let writers = sources
         .iter()
         .filter(|(_, source)| !crate::selfscan::attributes(source, "class").is_empty())
@@ -616,6 +657,7 @@ fn the_scan_reads_every_file_that_writes_a_class() {
         );
     }
     assert!(!sources.contains_key("shell/mobile.rs"));
+    Ok(())
 }
 
 /// THE PHONE CUT DOES SOMETHING, AND NOT TOO MUCH.
