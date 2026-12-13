@@ -2867,7 +2867,7 @@ mod tests {
         /// started happens without this; the timeout is what lets the tokio
         /// runtime carrying the WebSocket actor make progress while the virtual
         /// DOM has nothing to do.
-        fn settle_until(&mut self, budget: Duration, done: fn(&AppCtx) -> bool) {
+        fn settle_until(&mut self, budget: Duration, done: impl Fn(&AppCtx) -> bool) {
             let ctx = self.ctx;
             let dom = &mut self.dom;
             tokio_rt().block_on(async {
@@ -5004,6 +5004,15 @@ mod tests {
 
     /// Stand a goose up on a loopback port, answering from `script`.
     fn serve(script: Script) -> Server {
+        serve_with(move |method, params| std::future::ready(script(&method, &params)))
+    }
+
+    /// An asynchronous script can hold a logged request while the socket keeps reading.
+    fn serve_with<F, Fut>(script: F) -> Server
+    where
+        F: Fn(String, Value) -> Fut + Clone + Send + 'static,
+        Fut: std::future::Future<Output = Reply> + Send + 'static,
+    {
         let listener = tokio_rt()
             .block_on(TcpListener::bind("127.0.0.1:0"))
             .expect("a loopback port for the mock server");
@@ -5016,7 +5025,7 @@ mod tests {
         tokio_rt().spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
                 let log = Arc::clone(&log);
-                tokio::spawn(session_loop(socket, log, script));
+                tokio::spawn(session_loop(socket, log, script.clone()));
             }
         });
         Server {
@@ -5025,11 +5034,14 @@ mod tests {
         }
     }
 
-    async fn session_loop(
+    async fn session_loop<F, Fut>(
         socket: tokio::net::TcpStream,
         log: Arc<Mutex<Vec<Value>>>,
-        script: Script,
-    ) {
+        script: F,
+    ) where
+        F: Fn(String, Value) -> Fut + Clone + Send + 'static,
+        Fut: std::future::Future<Output = Reply> + Send + 'static,
+    {
         let Ok(ws) = tokio_tungstenite::accept_async(socket).await else {
             return;
         };
@@ -5072,8 +5084,9 @@ mod tests {
             let out = out.clone();
             // Answered on a task of its own, so a scripted delay holds up one
             // reply rather than the whole socket.
+            let script = script.clone();
             tokio::spawn(async move {
-                let (delay, body) = script(&method, &params);
+                let (delay, body) = script(method, params).await;
                 tokio::time::sleep(delay).await;
                 let reply = match body {
                     Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
