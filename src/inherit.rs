@@ -609,10 +609,17 @@ fn writes_class(stream: proc_macro2::TokenStream) -> bool {
         match token {
             TokenTree::Group(group) if writes_class(group.stream()) => return true,
             TokenTree::Ident(key) if key == "class" => {
-                if let Some(TokenTree::Punct(p)) = tokens.peek() {
-                    if p.as_char() == ':' && p.spacing() == proc_macro2::Spacing::Alone {
-                        return true;
-                    }
+                let Some(TokenTree::Punct(colon)) = tokens
+                    .next_if(|token| matches!(token, TokenTree::Punct(p) if p.as_char() == ':'))
+                else {
+                    continue;
+                };
+                // Joint punctuation also occurs in class:*name. Only a
+                // second colon makes this a path instead of an attribute.
+                let is_path = colon.spacing() == proc_macro2::Spacing::Joint
+                    && matches!(tokens.peek(), Some(TokenTree::Punct(p)) if p.as_char() == ':');
+                if !is_path {
+                    return true;
                 }
             }
             _ => {}

@@ -461,3 +461,22 @@ fn production_paths_override_test_aliases_in_the_class_inventory() -> io::Result
     );
     Ok(())
 }
+
+#[test]
+fn class_writer_inventory_distinguishes_dereferences_from_paths() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    fs::write(root.join("main.rs"), "mod view; mod other;")?;
+    fs::write(
+        root.join("view.rs"),
+        "fn render(name: &&str) { rsx! { div { class:*name } } }",
+    )?;
+    fs::write(
+        root.join("other.rs"),
+        "fn render() { let _ = class::lookup(); }",
+    )?;
+    let missing = crate::inherit::missing_writers(root, &std::collections::BTreeMap::new())?;
+    assert!(!missing.contains("other.rs"));
+    assert!(missing.contains("view.rs"), "missed class:*name");
+    Ok(())
+}
