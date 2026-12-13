@@ -259,4 +259,4 @@ The five canonical triage roles use their default label strings. See `docs/agent
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` + `docs/adr/` at the repo root, created lazily. See `docs/agents/domain.md`.
+Read [Goose Mobile vocabulary and naming](CONTEXT.md) before naming code, tests, UI or documentation. Reuse the established term for each concept. See [domain documentation](docs/agents/domain.md) for how to check applicable decisions in `docs/adr/`.

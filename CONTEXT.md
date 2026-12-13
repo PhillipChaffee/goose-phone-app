@@ -1,51 +1,111 @@
-# goose-phone-app
+# Goose Mobile vocabulary and naming
 
-Terms of the goose phone client's domain — a phone client for a user-hosted goose agent. A glossary and nothing else: decisions live on the tracker, implementation in the code.
+Use this reference for code, files, UI copy, tests, issues and documentation in `goose-phone-app`. Each term appears alongside the names to use in code.
+
+[Product and navigation](#product-and-navigation) · [Connection and trust](#connection-and-trust) · [Chats and sessions](#chats-sessions-and-turns) · [Permissions](#tool-permissions) · [Goose features](#goose-features) · [Naming conventions](#naming-conventions) · [Before a rename](#before-a-rename)
+
+**Before introducing a name**, search this document, the owning module and its callers. Reuse the established term when the meaning and scope match. Call existing APIs by their current names, even where the preferred spelling differs. Avoid creating a wrapper just to introduce a synonym.
+
+The examples guide new work. The [naming audit](docs/review-findings.md#naming) records proposals for existing code. The [keeper terminology](#the-keeper-and-its-notifications) belongs to a proposed architecture.
 
 ## Language
 
+### Product and navigation
+
+| Term | Meaning | Naming guidance |
+| --- | --- | --- |
+| Goose Mobile | The app. | `goose-phone-app` is the repository, `goose-mobile` the Rust package and binary, and `com.goosemobile.app` the bundle ID. |
+| Goose | The primary agent backend. The **Goose server** runs `goose serve`. The phone is the **ACP client**. | Use `goose` for the executable and preserve the lowercase spelling in existing product copy. |
+| Code | The secondary area for code agents. The **Code server** is the endpoint in Settings. Its **manager** owns Code chats and routes requests to each chat’s **OpenCode server**. | Use `OpenCode` for the per-chat service. The **host** is the machine running services. Avoid “brain” as a new service name. |
+| Shell | The platform-specific UI around shared views. The mobile shell runs on iOS and Android. The desktop shell is in development. | Qualify shell-specific behavior with `mobile` or `desktop`. |
+| Destination | A named place in the [navigation registry](src/nav.rs#L576). | Use **Chats**, **Code**, **Recipes**, **Skills**, **Scheduler**, **Extensions** and **Settings** as displayed. |
+| Screen | A particular view within a destination, such as the chat list or a chat detail. | A **tab** retains navigation state. Reserve `Plane` for the desktop grouping of destinations under Chat or Code. Neither term names a server. |
+| Composer | The controls for writing and sending a message. | The **draft** is unsent text. The **attachment tray** holds pending files. |
+| Attachment | A file associated with a message. A picker request, a pending file, a sent attachment and a thumbnail have different lifetimes. | Reuse `PendingAttachment` for a file ready to send and `Attachment` for a transcript record. Keep the [conversation key](src/attach.rs#L507) separate from a server ID. |
+
 ### Connection and trust
 
-**Connect surface**:
-The phone screen holding the connection fields — server URL, secret key, working directory, optional fingerprint — plus connect/test controls. An unconfigured device opens here.
-_Avoid_: Settings screen, login screen
+| Term | Meaning | Naming guidance |
+| --- | --- | --- |
+| Connect surface | The connection fields and Test connection / Save & Connect controls within **Settings**. | Use Settings for the destination and connect surface for the form. Avoid “login screen” and “Settings screen” as names for the form. |
+| Pairing | First-time manual entry of the Goose server URL and secret key. Subsequent connections are reconnects. | Avoid “login”, “sign-in” and “provisioning”. |
+| Goose connection | The ACP connection authenticated with the Goose **secret key**. Existing `AppCtx.client`, `conn` and `Settings.server_url` refer to Goose. | Use `connect_goose`, `goose_client`, `goose_connection`, `goose_server_url` and `goose_secret_key` in mixed code. Within a Goose-only module, `client` is clear. |
+| Code connection | The connection to the Code server using the separate **Code password**. | Use `connect_code`, `code_client`, `code_connection`, `code_server_url` and `code_password`. Keep the two backends’ credentials distinct. |
+| Fingerprint pin | The expected SHA-256 fingerprint of the server’s TLS certificate. On the pinned WebSocket path the fingerprint replaces chain and hostname validation. | Distinguish `expected_fingerprint` from `fingerprint_verified`. A configured pin alone gives no proof of verification. Avoid “TOFU” or “cert pinning” as names for the value. |
+| Tailscale-blind | The client accepts a server URL and credentials. Tailscale is a common route to the host. | Describe the private route in setup instructions. The app does not configure the network. |
 
-**Pairing**:
-First-time entry of the server URL and secret on the phone. Manual entry with clipboard paste; no QR or deep link (those would need a server affordance).
-_Avoid_: Login, sign-in, provisioning
+### Chats, sessions and turns
 
-**Fingerprint pin**:
-The SHA-256 of the server's TLS certificate, entered on the connect surface. It is the trust decision for the `goose serve --tls` path and replaces certificate-chain and hostname validation.
-_Avoid_: Cert pinning, TOFU
+| Term | Meaning | Naming guidance |
+| --- | --- | --- |
+| Chat | A conversation the user can open. The **transcript** is its ordered content. | Use **Goose chat** or **Code chat** when both backends are in scope. |
+| Goose session | The server-side ACP record behind a Goose chat. The phone [connects directly over ACP](src/state.rs#L925) and loads history from the server. | Use `session_id` within Goose and `goose_session_id` when both backends are in scope. |
+| Code chat | The manager’s record for a repository, branch and workspace. Some controls currently call it a “session”. Deleting the chat can also delete its workspace. | Use `chat_id` for the manager record. For a new chat, use `NewCodeChatSpec`, `repo`, `base_branch` for the starting ref, `branch` for the working branch and `initial_prompt` for the first input. |
+| OpenCode session | An agent conversation inside a Code chat. A chat may exist before its session does. Sending a prompt requires [both IDs](crates/opencode-client/src/lib.rs#L1913). | Keep `session_id` distinct from `chat_id`. Use `opencode_session_id` alongside Goose sessions. Avoid `sid` and unqualified `id` when multiple IDs are present. |
+| Container | The runtime hosting a chat’s OpenCode server. It can be awake with no turn in progress. | Use `is_container_running`, `wake_container` or `stop_container` for availability. |
+| Message / prompt | A message is a transcript entry. A prompt is the input submitted to start a turn, including attachments. | Use `send_prompt` for submission. A draft can exist before a chat or session has an ID. |
+| Turn | One agent response to a submitted prompt, including tool calls and permission requests. **Prompt run** refers to the lifetime of this work on the server, owned by one connection in the Goose flow. | Use `turn_in_progress` and `stop_turn` for agent work. Keep cancelling a turn separate from stopping a container. See [what happens on disconnect](docs/permission-durability.md#L112). |
+| Model / effort / mode | A **model** belongs to a provider. **Thinking effort** is the model’s effort setting. **Mode** is the composer control for a Goose mode or an OpenCode agent. | Use `model_id` and `provider_id` separately, or `model_ref` for a combined `provider/model`. Use `mode` for Goose or the shared control, `agent` for OpenCode and `effort` in the app. Preserve `variant` in OpenCode requests. |
+| Diff / review | A diff shows file changes. **Reviewed** means the user marked that version reviewed. Opening a file only changes whether it is expanded. A **pull request** is the separate proposed branch merge. | Use `is_reviewed`, `reviewed_file_count`, `reviewed_fingerprint`, `pull_request` and `pull_number`. A reviewed patch can change. Preserve `pulls` in API routes. |
 
-**Tailscale-blind**:
-The app takes a plain server URL and a secret; no network technology is a concept inside the app. Tailscale is how the phone typically reaches that URL, not an app feature.
+### Tool permissions
+
+| Term | Meaning | Naming guidance |
+| --- | --- | --- |
+| Tool call | An agent’s invocation of a tool. A tool call may require a permission decision. | Use `tool_call_id` to identify the invocation. |
+| Permission request | A pending question from a backend. Existing code also says “ask”. A **decision** is the answer. Reserve `approval` for an affirmative decision. | Use `permission_request`, `permission_decision` and `pending_permissions`. Prefix shared fields with the backend, such as `goose_pending_permissions`. |
+| Permission journal | The phone’s local record of Goose requests. A record can be open, lost or acknowledged. Acknowledging a loss dismisses a notice and grants no permission. | Use `permission_journal` in code and preserve the storage key `lost_asks`. A journal entry (`AskRecord`) can outlive a request. Code’s `PendingAsk` represents a pending decision. |
+| Request ID / tool call ID | ACP replies target a [live request](crates/goose-acp-client/src/types/mod.rs#L541). The [journal](src/ask_journal.rs#L93) tracks tool calls across connection loss. | Use `request_id` for the ACP reply and `tool_call_id` in the journal. For a Code decision use `chat_id` and the [OpenCode permission ID](crates/opencode-client/src/lib.rs#L624), `permission_id`. |
+
+### Goose features
+
+| Term | Meaning | Naming guidance |
+| --- | --- | --- |
+| Recipe | A reusable workflow that can include instructions, parameters and an initial draft. | Starting a chat from a recipe and sending its draft are separate actions. |
+| Skill | A named capability. Selecting one prepares an editable invocation in the current chat or starts one if needed. | Use an action name such as `prepare_skill_draft`. |
+| Schedule / scheduled job / run | A schedule defines when a recipe runs. The scheduled job is the server record. A run is one execution with its own history. | Use `schedule_id`, `scheduled_job` and `run_history`. Give the run’s session ID a separate name. Distinguish `stop_run`, `set_paused` and deleting the job. |
+| Extension | A configured integration that can expose tools. | Distinguish server support, configuration, enabled state and a successful connection. |
+| Canned prompt | The request for a reusable prompt snippet. | Use **recipe** for this feature. Goose’s `config/prompts` edits registered system templates and cannot create a snippet library. |
 
 ### The keeper and its notifications
 
-**Keeper**:
-The host-side daemon that owns the prompt connection to the goose server on the user's host, parks permission asks durably, and computes notification events. The phone speaks the keeper's HTTP API, never ACP directly.
+These terms belong to the [notification design](docs/push-notifications.md#L459). The current app uses the direct ACP connection described above.
 
-**Prompt run**:
-One turn of agent work on the server, owned by exactly one connection; on current goose it dies when that connection does.
+- **Keeper** is a proposed host-side daemon that would own the prompt connection, keep permission requests durable and expose an HTTP API to the phone.
+- **Single prompt path** means exactly one connection owns a session’s prompt path at a time. Concurrent owners can interleave one transcript.
+- **Parked ask** is a permission request the keeper would hold until answered. The phone’s journal alone cannot keep the server’s pending request alive.
+- **Turn finished** is the notification for completed work with no pending decision.
+- **Blocked on ask** is the notification for work waiting on a permission decision.
+- **Content-free payload** carries only a count and kind. Details would be fetched after opening the app.
 
-**Single prompt path**:
-Invariant: only one owner of a session's prompt path at a time. Two owners interleave one transcript with no diagnostic anywhere.
+## Naming conventions
 
-**Parked ask**:
-A permission request the keeper holds as durable server-side state until the user answers. Contrast: goose's native pending ask is an in-flight request that self-cancels when the transport fails, silently denying the tool.
+### Choose verbs by effect
 
-**Turn finished**:
-The ordinary notification event: a run ended and nothing is waiting on the user.
+| Use | Meaning at a call site |
+| --- | --- |
+| `use_*` | A Dioxus hook called during render. Use `feature::use_ctx()` for a feature context. Name event actions by their effect, such as `prepare_skill_draft`. |
+| `open_*` / `close_*` | Navigate to or dismiss a view. Include the destination when the function also initiates a load. |
+| `fetch_*` / `load_*` | Fetch returns data from a source. Load puts data into feature state. Use `ensure_*_loaded` when an existing result can satisfy the request. |
+| `refresh_*` / `apply_*` | Refresh requests current data again. Apply updates state from a known result. A background poll should say what it polls. |
+| `create_*` / `send_*` | Create allocates a record. Send transmits a message. Name both effects when combined, such as `create_session_and_send_prompt`. A prepared draft has not been sent. |
+| `is_*`, `has_*`, `can_*`, `should_*` | State, presence, capability and a policy decision, respectively. A count ends in `_count`. Use an explicit state when a boolean would hide “unknown”. |
 
-**Blocked on ask**:
-The urgent notification event: a run has stopped and stays stopped until a permission decision arrives.
+Name the result a caller actually gets. For example, `request_started` describes a boolean returned after queuing a request. `delivered` would promise a server acknowledgement. At a consequential call such as deleting a workspace, prefer an explicit operation or named option over an unexplained `true`.
 
-**Content-free payload**:
-A notification carries only a count and a kind; the truth is fetched from the keeper after the app opens. The lock screen is the exposure bar the payload must clear.
+### Keep names readable in context
 
-### Feature wants vs. goose primitives
+- **Rust.** Use `snake_case` for modules, files, fields, methods and locals, `UpperCamelCase` for types, variants and Dioxus components, and `SCREAMING_SNAKE_CASE` for constants and statics. Follow established spellings such as `AcpClient`, `CodeClient`, `AppCtx` and `session_id`. Keep protocol initialisms uppercase in prose, including ACP, TLS and SSE.
+- **Scope.** Prefer `recipes::Ctx` and `scheduler::Screen` when qualified. Use a descriptive import alias if both are needed locally. A shared struct needs enough context to distinguish its fields. Keep the subject in long functions, closures that outlive a screen and values used after an `await`. Short names such as `ctx`, `i` and `err` work in small, obvious scopes.
+- **Time and ownership.** Include units on raw numbers, such as `elapsed_ms`, `updated_at_secs` and `size_bytes`. Prefer `Duration` for intervals. Use `_generation` for stale-response checks, `_id` for identity and `_index` for position. A timestamp, request generation and stream owner can all be integers with different meanings.
+- **Files and folders.** Match the feature name, as in `src/skills.rs` and `src/views/skills.rs`. Keep shared logic under the feature, views under `views/`, platform UI under `shell/` and independent clients and mocks under `crates/`. Choose the subject over `misc`, `helpers` or `common` for a new module. Cargo’s existing `tests/common/mod.rs` is intentional shared test setup.
+- **Components and CSS.** Match the existing component family, such as `SkillsView` and `SkillDetailView`. Use lowercase hyphenated CSS names that identify the element or state, such as `.session-title`. Preserve the [ordered desktop stylesheet prefixes](AGENTS.md#L202). In shared copy, use the displayed destination label and avoid platform-specific gestures.
+- **Tooling.** Use descriptive hyphenated script filenames, `snake_case` Python and shell functions, `lowerCamelCase` JavaScript bindings and uppercase environment keys. Prefer `readScrollState(page)` over `look(p)`. Expand unfamiliar abbreviations in filenames.
+- **Tests.** Name the behavior and the condition that changes it, such as `failed_session_creation_restores_draft`. A failure should be recognizable in a test runner. Use the same nouns in the fixture, test and failure message.
 
-**Canned prompt**:
-The user's term for a reusable prompt snippet created by telling the agent in chat ("make me a reusable prompt that…") and fired into any later session. Goose has no such primitive: `config/prompts` edits only its nine registered system templates and rejects new names; the want is fulfilled by recipes — the agent proposes parameters mid-conversation and saves a reusable workflow.
-_Avoid_: `config/prompts` as a snippet library; "prompts" for the recipes flow
+### Before a rename
+
+1. Follow the identifier across the app, clients, mocks, tests, scripts and docs. Check string-based consumers too. The [scroll measurement](docs/measure-scroll-bottom.js#L83) even finds Rust functions by source text.
+2. Preserve public APIs, ACP methods, routes, JSON spelling, persisted data, environment keys, bundle IDs, gallery keys and CSS/DOM hooks. For example, ACP `sessionId` and OpenCode `sessionID` can both map to Rust `session_id`. An internal rename must still read existing `lost_asks` and `code_cache` data. Use explicit serialization names or a compatible migration when needed.
+3. Keep pure renames separate from behavior and UI changes. Preserve the [frozen test cases](docs/review-findings.md#when-refactoring-can-start). A changed label needs separate review and an accessibility check.
+4. For a genuinely new concept, define it under [Language](#language) and distinguish it from similar terms. If two meanings are plausible, record the ambiguity in the review log for the owner. Avoid creating a competing alias.
