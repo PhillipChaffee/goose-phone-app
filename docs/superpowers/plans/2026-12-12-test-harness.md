@@ -311,7 +311,7 @@ git commit -m "protect session actions with observable request assertions"
 - Produces: Functional-only `GooseUITests` shared scheme and target, `Phone.app: XCUIApplication` and driver methods `connectGoose()`, `open(_ title: String)`, `send(_ text: String)`, `text(_ label: String) -> XCUIElement`, `rowExists(_ title: String) -> Bool` and `transcriptCount(_ text: String) -> Int`. Keep selectors, swipe, confirmation and scoped transcript queries in `Phone.swift`.
 - Produces: `ios_sessions before DIR` stores synthetic IDs by title. `ios_sessions after DIR` checks the new list and `DIR/events.jsonl`. Both use loopback 3285, mock-secret and a fresh ACP connection. Exit nonzero on an incomplete or ambiguous observation.
 
-- [ ] **Step 1: Install the independent observer**
+- [x] **Step 1: Install the independent observer**
 
 Implement the example using `SessionQuery::new(&SessionKind::ALL, None)` and `query.next_page(&page)` until exhausted. Reject repeated IDs, cursors or titles and require all seven starting IDs. In the mock, only when `MOCK_PILOT_LOG` is set, append method and synthetic session ID in receive order for list, load, prompt and delete. Record no text, headers or credentials. Start a fresh process on the Mac in a separate terminal with the same absolute RUN_DIR for each trial.
 
@@ -323,7 +323,7 @@ MOCK_PILOT_LOG="$RUN_DIR/events.jsonl" cargo run --locked -p mock-goose-server -
 
 Create the Xcode project, UI-testing target, shared scheme and both Swift file memberships. Use `XCUIApplication(bundleIdentifier: "com.goosemobile.app")`. Install the reference Simulator .app from Phase 0 with `xcrun simctl install "$UDID" "$APP_BUNDLE"` on a clean dedicated Simulator. Inspect the WebView in Accessibility Inspector. Implement the driver against actual unique labels. Use `launch()` for a fresh process and `activate()` for resume. Keep transport addresses in the driver. For Simulator use the loopback defaults below. For signed runs inject the equivalent authenticated private route to the same isolated fixtures through the local runner. Keep real credentials outside this scheme.
 
-- [ ] **Step 3: Write `testConnectSendReplayAndSwipe`**
+- [x] **Step 3: Write `testConnectSendReplayAndSwipe`**
 
 On Simulator use `http://127.0.0.1:3285`, `mock-secret` and `/home/demo`. Require both rows below before acting. Open Seeded example chat, send `notool` once and wait for the completed assistant answer. Open Tailscale certificate rotation, return to the list, swipe that row and cancel. Refresh to create a list-request boundary. Require both rows before swiping the same row again to confirm. Refresh, reopen the survivor and verify its transcript. Use fixture titles on the first page. Keep the three-page case in the independent observer.
 
@@ -351,7 +351,7 @@ Expected — One named test passes. Require zero deletes through the post-cancel
 
 Repeat Steps 1–4 with fresh directories, fixtures and app data. In separate disposable copies acknowledge deletion without removing anything and redirect deletion to the survivor. Require both negative controls to fail. Any inaccessible control gets a specific recorded gap and a separate label fix before rerunning the original check. Restore the clean reference and repeat the pilot.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- tests/ios/GooseUITests.xcodeproj/project.pbxproj tests/ios/GooseUITests.xcodeproj/xcshareddata/xcschemes/GooseUITests.xcscheme tests/ios/Driver/Phone.swift tests/ios/Cases/GooseTests.swift docs/refactor/platforms.md crates/mock-goose-server/examples/ios_sessions.rs crates/mock-goose-server/src/main.rs

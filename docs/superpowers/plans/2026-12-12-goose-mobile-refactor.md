@@ -236,7 +236,7 @@ git commit -m "preserve Goose Mobile review and reference revision"
 - Produces: `python3 scripts/test-inventory.py` writes sorted TSV on stdout with `package, target-kind, target, full-name` and fails on missing headings or nonzero Cargo status. `parse_listing(lines: list[str], package: str) -> list[tuple[str, str, str, str]]` receives one package at a time.
 - Produces: In the same script `select_one(names: list[str], requested: str) -> str` and `check_one(name: str, results: list[tuple[str, str]]) -> None`. `one NAME` defaults to `-p goose-mobile --bin goose-mobile`. `one NAME --package PKG --test TARGET` selects an integration binary. Discovery and execution must use the same locked target.
 
-- [ ] **Step 1: Write `test_inventory_retains_targets`**
+- [x] **Step 1: Write `test_inventory_retains_targets`**
 
 Create the importable parser and selectors with empty results first. In Python unittest pass synthetic Cargo headings for binary a, integration b and Doc-tests demo with names same, same and docs. Parse in one stream per package. Assert the sorted rows and compare again with the doctest omitted.
 
@@ -254,23 +254,23 @@ for rows in ([], [("a::x", "ignored")], [("b::x", "ok")], [("a::x", "ok")] * 2):
 self.assertIsNone(check_one("a::x", [("a::x", "ok")]))
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 -m unittest discover -s scripts/tests -p test_inventory.py`
 
 Expected — The synthetic assertion fails on lost targets or invalid selections that were accepted. Import and discovery must succeed.
 
-- [ ] **Step 3: Implement the inventory**
+- [x] **Step 3: Implement the inventory**
 
 Use metadata to enumerate each package and target, then run `cargo test --locked -p "$package" -- --list` with stdout and stderr merged for each metadata package name. Import the hyphenated scripts in unittest via `importlib.util.spec_from_file_location`. Resolve headings from target paths and executable names, including criterion-free doctest output. Preserve duplicates. Normalize only executable hashes and checkout prefixes.
 
 For `one` list test names in the selected binary with `-- --list`. Resolve an exact name or unique whole-component suffix. Reject ambiguous and empty matches. Run the full name with `-- --exact FULL_NAME --test-threads=1`, parse actual result lines and require only that name once with status `ok`. Preserve a failed test’s output and exit nonzero on any Cargo failure or mismatch. Print the fully qualified name on success.
 
-- [ ] **Step 4: Record the untouched run**
+- [x] **Step 4: Record the untouched run**
 
 Capture `cargo test --locked --workspace -- --list` and `cargo test --locked --workspace` separately. Compare workspace and per-package counts and explain differences before saving `python3 scripts/test-inventory.py > docs/refactor/original-tests.tsv`. Record the known intermittent refusal without discarding failures.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -282,7 +282,7 @@ if python3 scripts/test-inventory.py one missing_case_for_inventory_check; then 
 
 Expected — Three synthetic rows, no inventory diff. The nonexistent selection fails with a zero-match diagnostic. Exercise `one` on an actual full name from the app inventory and require one pass. The reviewed Linux run reported 1,394 tests including one ACP doctest. Investigate drift by target and revision.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- scripts/test-inventory.py docs/refactor/original-tests.tsv scripts/tests/test_inventory.py docs/refactor/results.md
