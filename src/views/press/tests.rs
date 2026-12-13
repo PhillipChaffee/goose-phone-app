@@ -11,7 +11,7 @@ struct Events {
 fn Row(name: String) -> Element {
     let events = use_context::<Rc<RefCell<Events>>>();
     rsx! {
-        div {
+        div { role: "row",
             span { "{name}" }
             div {
                 button {
@@ -124,4 +124,22 @@ fn nested_duplicate_buttons_require_scope() {
         control(&dom, "A", "button", "Delete").expect("A"),
         control(&dom, "B", "button", "Delete").expect("B")
     );
+}
+
+#[test]
+fn a_row_without_controls_cannot_borrow_a_siblings_delete() {
+    let mut dom = VirtualDom::new(|| {
+        rsx! {
+            ul {
+                li { span { "A" } }
+                li {
+                    span { "B" }
+                    button { onclick: move |_| {}, "Delete" }
+                }
+            }
+        }
+    });
+    dom.rebuild_in_place();
+    assert!(control(&dom, "B", "button", "Delete").is_ok());
+    assert!(control(&dom, "A", "button", "Delete").is_err());
 }

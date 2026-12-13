@@ -335,10 +335,9 @@ impl Node {
 
     fn has_label(&self, label: &str) -> bool {
         self.named(label)
-            || self
-                .children
-                .iter()
-                .any(|child| child.listeners.is_empty() && child.has_label(label))
+            || self.children.iter().any(|child| {
+                !child.is_region() && child.listeners.is_empty() && child.has_label(label)
+            })
     }
 
     fn matches(&self, role: &str, label: &str) -> bool {
@@ -378,25 +377,28 @@ impl Node {
         }
     }
 
-    /// Choose the smallest subtree containing the scope label and its controls.
-    /// Never search a sibling once a labelled region has claimed the scope.
-    fn scoped(&self, scope: &str, role: &str, label: &str, found: &mut Vec<ElementId>) -> bool {
-        let mut claimed = false;
-        for child in &self.children {
-            claimed |= child.scoped(scope, role, label, found);
-        }
-        if claimed {
-            return true;
-        }
-        if self.has_label(scope) && self.interactive() {
-            self.collect(role, label, found);
-            return true;
-        }
-        false
+    /// A region exists even if it has no controls. The app uses a summary for
+    /// each diff row and a modal container for its confirmation dialogs.
+    fn is_region(&self) -> bool {
+        matches!(self.tag, "li" | "tr" | "summary" | "dialog")
+            || self.attrs.iter().any(|(name, value)| match *name {
+                "role" => matches!(
+                    value.as_str(),
+                    "row" | "listitem" | "dialog" | "alertdialog"
+                ),
+                "class" => value.split_whitespace().any(|class| class == "modal"),
+                _ => false,
+            })
     }
 
-    fn interactive(&self) -> bool {
-        !self.listeners.is_empty() || self.children.iter().any(Self::interactive)
+    fn scoped(&self, scope: &str, role: &str, label: &str, found: &mut Vec<ElementId>) {
+        if self.is_region() && self.has_label(scope) {
+            self.collect(role, label, found);
+        } else {
+            for child in &self.children {
+                child.scoped(scope, role, label, found);
+            }
+        }
     }
 }
 
