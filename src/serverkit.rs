@@ -337,10 +337,10 @@ impl Harness {
             .enable_all()
             .build()
             .unwrap();
-        PUBLISHED.with(|slot| slot.take());
+        PUBLISHED.take();
         rt.block_on(async { dom.rebuild_in_place() });
         let ctx = PUBLISHED
-            .with(|slot| slot.take())
+            .take()
             .expect("the probe rendered, so it published its context");
         Self {
             dom,
@@ -443,7 +443,7 @@ impl Harness {
                 loop {
                     tokio::select! {
                         result = &mut future => return result,
-                        _ = dom.wait_for_work() => { dom.render_immediate_to_vec(); }
+                        () = dom.wait_for_work() => { dom.render_immediate_to_vec(); }
                     }
                 }
             })
