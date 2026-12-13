@@ -4,6 +4,7 @@ use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 
 use crate::nav::Crumb;
 use crate::shell::{this_device, Shell};
+use crate::state::ownership::{AccountChoice, Backend};
 use crate::state::{
     connect_config, disconnect, establish_with_settings, refresh_sessions, show_toast, use_app_ctx,
     ConnState, Screen, Settings,
@@ -20,6 +21,70 @@ use crate::views::Confirm;
 /// end up calling the same screen two different things.
 pub(crate) fn crumb() -> Crumb {
     Crumb::plain("Settings")
+}
+
+/// A selection belongs to this form until its connection succeeds. Each
+/// service has an independent choice, even when both use the same host.
+#[component]
+fn AccountPicker(
+    service: &'static str,
+    accounts: Vec<(u64, bool)>,
+    choice: AccountChoice,
+    on_select: EventHandler<AccountChoice>,
+) -> Element {
+    let mut expanded = use_signal(|| false);
+    let Some(&(current, _)) = accounts.iter().find(|(_, selected)| *selected) else {
+        return rsx! {};
+    };
+    let selected = match choice {
+        AccountChoice::Reconnect => Some(current),
+        AccountChoice::Saved(number) => Some(number),
+        AccountChoice::New => None,
+    };
+    let mut choose = move |choice| {
+        expanded.set(false);
+        on_select.call(choice);
+    };
+    rsx! {
+        div { class: "btn-row",
+            button {
+                class: "btn secondary",
+                aria_label: "Use a different account for {service}",
+                aria_expanded: "{expanded}",
+                onclick: move |_| expanded.toggle(),
+                "Use a different account"
+            }
+        }
+        if expanded() {
+            p { class: "hint",
+                "Choose a saved account for this server, or start fresh. Connect to apply the change."
+            }
+            div { class: "btn-row", role: "group", aria_label: "{service} accounts",
+                for (number, _) in accounts {
+                    button {
+                        key: "{number}",
+                        class: "btn secondary",
+                        aria_pressed: (selected == Some(number)).to_string(),
+                        onclick: move |_| choose(AccountChoice::Saved(number)),
+                        "Local account {number}"
+                    }
+                }
+                button {
+                    class: "btn secondary",
+                    aria_pressed: selected.is_none().to_string(),
+                    onclick: move |_| choose(AccountChoice::New),
+                    "New account"
+                }
+            }
+        }
+        p { class: "hint", aria_live: "polite",
+            if let Some(number) = selected {
+                "Local account {number}"
+            } else {
+                "New account"
+            }
+        }
+    }
 }
 
 // The machine the Tailscale client has to be running on is named by
@@ -42,6 +107,8 @@ pub fn SettingsView() -> Element {
     let working_dir = use_signal(|| saved.working_dir.clone());
     let code_server_url = use_signal(|| saved.code_server_url.clone());
     let code_password = use_signal(|| saved.code_password.clone());
+    let mut goose_account = use_signal(|| AccountChoice::Reconnect);
+    let mut code_account = use_signal(|| AccountChoice::Reconnect);
     // A probe belongs to the form that launched it. Editing even one field
     // retires the result, including when the original text is typed again.
     let probe = use_signal(|| None::<Task>);
@@ -58,6 +125,22 @@ pub fn SettingsView() -> Element {
         field.set(value);
     };
 
+    let edit_endpoint = move |field: Signal<String>,
+                              value: String,
+                              mut choice: Signal<AccountChoice>,
+                              mut credential: Signal<String>| {
+        // A credential must not follow a URL edit to another server. The
+        // optional pin comes after the key in first-time pairing, but changing
+        // it also invalidates an explicit local account choice.
+        if field.peek().trim() != value.trim()
+            && (field != fingerprint || *choice.peek() != AccountChoice::Reconnect)
+        {
+            choice.set(AccountChoice::Reconnect);
+            credential.set(String::new());
+        }
+        edit(field, value);
+    };
+
     let conn = (ctx.conn)();
     let connected = conn.is_connected();
     let connecting = matches!(conn, ConnState::Connecting);
@@ -70,11 +153,16 @@ pub fn SettingsView() -> Element {
         code_server_url: code_server_url.peek().trim().to_owned(),
         code_password: code_password.peek().trim().to_owned(),
     };
+    let form = draft();
+    let goose_accounts = ctx.saved_accounts(Backend::Goose, &form);
+    let code_accounts = ctx.saved_accounts(Backend::Code, &form);
+
     // While B is connecting the saved fields still describe A. Submitting
     // A again must supersede B even though those fields compare equal.
     let update_code = move |candidate: &Settings| {
         let active = ctx.settings.peek();
-        matches!(*ctx.code_conn.peek(), ConnState::Connecting)
+        *code_account.peek() != AccountChoice::Reconnect
+            || matches!(*ctx.code_conn.peek(), ConnState::Connecting)
             || candidate.code_server_url != active.code_server_url
             || candidate.code_password != active.code_password
     };
@@ -84,18 +172,21 @@ pub fn SettingsView() -> Element {
         // submitting the saved manager again is the way out of that state.
         let retry_code = !candidate.code_server_url.is_empty()
             && (candidate.server_url.is_empty() || crate::code::needs_code_settings(&ctx));
-        candidate.same_goose_login(&active)
+        *goose_account.peek() == AccountChoice::Reconnect
+            && candidate.same_goose_login(&active)
             && candidate.working_dir == active.working_dir
             && (update_code(candidate) || retry_code)
     };
     let connect_now = move || {
         cancel_probe();
         let candidate = draft();
+        let goose_choice = *goose_account.peek();
+        let code_choice = *code_account.peek();
         let only_code = code_only(&candidate);
         let update_code = update_code(&candidate);
         spawn_forever(async move {
             if only_code {
-                if crate::code::replace_code(&ctx, &candidate).await {
+                if crate::code::replace_code(&ctx, &candidate, code_choice).await {
                     (crate::nav::primary(crate::nav::Plane::Code).go_root)(&ctx);
                 }
                 return;
@@ -103,14 +194,20 @@ pub fn SettingsView() -> Element {
             if update_code {
                 let code = candidate.clone();
                 spawn_forever(async move {
-                    if !crate::code::replace_code(&ctx, &code).await
-                        && matches!(*ctx.code_conn.peek(), ConnState::Failed(_))
-                    {
+                    if crate::code::replace_code(&ctx, &code, code_choice).await {
+                        // Goose can fail independently and leave the form mounted.
+                        // Retrying it must not create another Code account.
+                        if let Ok(mut pending) = code_account.try_write() {
+                            if *pending == code_choice {
+                                *pending = AccountChoice::Reconnect;
+                            }
+                        }
+                    } else if matches!(*ctx.code_conn.peek(), ConnState::Failed(_)) {
                         show_toast(&ctx, "Could not connect to Code. Check Settings.");
                     }
                 });
             }
-            if establish_with_settings(&ctx, candidate).await {
+            if establish_with_settings(&ctx, candidate, goose_choice).await {
                 let mut screen = ctx.screen;
                 screen.set(Screen::Sessions);
                 refresh_sessions(&ctx, false).await;
@@ -175,7 +272,7 @@ pub fn SettingsView() -> Element {
                     autocomplete: "off",
                     spellcheck: "false",
                     value: "{server_url}",
-                    oninput: move |e| edit(server_url, e.value()),
+                    oninput: move |e| edit_endpoint(server_url, e.value(), goose_account, secret_key),
                 }
                 p { class: "hint",
                     "Over Tailscale: use your server's MagicDNS name. With "
@@ -185,10 +282,20 @@ pub fn SettingsView() -> Element {
                     " on the tailnet is http://host:3284."
                 }
 
-                label { class: "field-label", "Secret key" }
+                AccountPicker {
+                    service: "Goose",
+                    accounts: goose_accounts,
+                    choice: ctx.account_choice(Backend::Goose, &form, goose_account()),
+                    on_select: move |choice| {
+                        edit(secret_key, String::new());
+                        goose_account.set(choice);
+                    },
+                }
+                label { class: "field-label", r#for: "goose-credential", "Secret key" }
                 input {
                     class: "field",
                     r#type: "password",
+                    id: "goose-credential",
                     placeholder: "GOOSE_SERVER__SECRET_KEY value",
                     autocapitalize: "off",
                     autocomplete: "off",
@@ -205,7 +312,7 @@ pub fn SettingsView() -> Element {
                     autocomplete: "off",
                     spellcheck: "false",
                     value: "{fingerprint}",
-                    oninput: move |e| edit(fingerprint, e.value()),
+                    oninput: move |e| edit_endpoint(fingerprint, e.value(), goose_account, secret_key),
                 }
                 p { class: "hint",
                     "Paste the GOOSED_CERT_FINGERPRINT line goose prints at startup to pin a "
@@ -242,12 +349,22 @@ pub fn SettingsView() -> Element {
                     autocomplete: "off",
                     spellcheck: "false",
                     value: "{code_server_url}",
-                    oninput: move |e| edit(code_server_url, e.value()),
+                    oninput: move |e| edit_endpoint(code_server_url, e.value(), code_account, code_password),
                 }
-                label { class: "field-label", "Code server password" }
+                AccountPicker {
+                    service: "Code",
+                    accounts: code_accounts,
+                    choice: ctx.account_choice(Backend::Code, &form, code_account()),
+                    on_select: move |choice| {
+                        edit(code_password, String::new());
+                        code_account.set(choice);
+                    },
+                }
+                label { class: "field-label", r#for: "code-credential", "Code server password" }
                 input {
                     class: "field",
                     r#type: "password",
+                    id: "code-credential",
                     placeholder: "OPENCODE_SERVER_PASSWORD value",
                     autocapitalize: "off",
                     autocomplete: "off",

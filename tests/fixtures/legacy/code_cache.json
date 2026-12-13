@@ -1,0 +1,13 @@
+{
+  "chats": {
+    "notes-1": {
+      "title": "Unassigned chat",
+      "session_id": "ses_legacy",
+      "items": [
+        { "User": { "text": "Unassigned transcript" } }
+      ],
+      "diff_seen": { "src/lib.rs": 37 },
+      "updated": 1700000000
+    }
+  }
+}

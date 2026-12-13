@@ -1924,6 +1924,7 @@ dependencies = [
  "dioxus",
  "dioxus-sdk-storage",
  "dioxus-ssr",
+ "directories",
  "futures-util",
  "goose-acp-client",
  "opencode-client",
@@ -1936,6 +1937,8 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "url",
+ "uuid",
 ]
 
 [[package]]
@@ -5276,7 +5279,9 @@ version = "1.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cefc03fd367c0c6d4305de1b312cf00248c4114f4a0418ce6a6af769e3b0bd9"
 dependencies = [
+ "getrandom 0.4.3",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

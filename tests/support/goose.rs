@@ -109,6 +109,8 @@ async fn account(socket: TcpStream, log: Server) {
                     .await
                     .is_ok()
                 {
+                    log.record_http(&format!("{name}/permission_sent"), &Value::Null)
+                        .await;
                     let _ = ws.send(Message::Close(None)).await;
                 }
                 return;

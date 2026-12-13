@@ -86,3 +86,29 @@ impl Journey {
         self.screen.settle_for(1);
     }
 }
+
+impl Journey {
+    #[expect(
+        clippy::expect_used,
+        reason = "A malformed legacy fixture invalidates the scenario"
+    )]
+    pub(crate) fn seed_legacy_code_cache(&self) -> Vec<u8> {
+        use dioxus_sdk_storage::{LocalStorage, StorageBacking as _};
+        let cache: serde_json::Value =
+            serde_json::from_str(include_str!("../fixtures/legacy/code_cache.json"))
+                .expect("synthetic cache");
+        crate::code::drain_cache_writes();
+        LocalStorage::set(format!("{}code_cache", self.prefix), &cache);
+        self.saved_code_cache()
+    }
+
+    #[expect(
+        clippy::expect_used,
+        reason = "The old cache file must remain readable"
+    )]
+    pub(crate) fn saved_code_cache(&self) -> Vec<u8> {
+        crate::code::drain_cache_writes();
+        std::fs::read(crate::testkit::storage_dir().join(format!("{}code_cache", self.prefix)))
+            .expect("legacy cache file")
+    }
+}

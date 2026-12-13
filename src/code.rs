@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::diff::{DiffLine, Gap};
-use crate::state::ownership::{is_current, Owner, RequestId};
+use crate::state::ownership::{is_current, AccountChoice, Backend, Owner, RequestId};
 use crate::state::{show_toast, AppCtx, ChatItem, ConnState, Settings, Tab};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -479,7 +479,6 @@ enum Read {
 pub(crate) struct CodeRequests {
     retired: tokio::sync::watch::Sender<()>,
     reads: HashMap<Read, tokio::sync::watch::Sender<RequestId>>,
-    isolated_cache: Option<CodeCache>,
     blocked: bool,
 }
 
@@ -531,16 +530,7 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code_poll
         .clone()
         .with_mut(|id| *id = id.wrapping_add(1));
-    let mut requests = ctx.code_requests;
-    let isolated_cache = if changed {
-        Some(CodeCache::default())
-    } else {
-        requests.write().isolated_cache.take()
-    };
-    requests.set(CodeRequests {
-        isolated_cache,
-        ..CodeRequests::default()
-    });
+    ctx.code_requests.clone().set(CodeRequests::default());
     ctx.code_stream.clone().set(None);
     ctx.code_chats_loading.clone().set(false);
     ctx.code_models_loading.clone().set(false);
@@ -548,6 +538,7 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     if !changed {
         return;
     }
+    ctx.code_cache.clone().set(None);
     crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Code);
     ctx.code_screen.clone().set(CodeScreen::List);
     ctx.code_chats.clone().set(Vec::new());
@@ -579,11 +570,11 @@ pub(crate) async fn code_connect(ctx: &AppCtx) -> bool {
         return false;
     }
     let settings = ctx.settings.peek().clone();
-    connect_manager(ctx, &settings, false).await
+    connect_manager(ctx, &settings, false, AccountChoice::Reconnect).await
 }
 
-pub(crate) async fn replace_code(ctx: &AppCtx, draft: &Settings) -> bool {
-    let changed = {
+pub(crate) async fn replace_code(ctx: &AppCtx, draft: &Settings, choice: AccountChoice) -> bool {
+    let changed = choice != AccountChoice::Reconnect || {
         let saved = ctx.settings.peek();
         saved.code_server_url != draft.code_server_url || saved.code_password != draft.code_password
     };
@@ -601,20 +592,25 @@ pub(crate) async fn replace_code(ctx: &AppCtx, draft: &Settings) -> bool {
     if !changed && ctx.code_client.peek().is_some() {
         return true;
     }
-    let connected = connect_manager(ctx, draft, changed).await;
+    let connected = connect_manager(ctx, draft, changed, choice).await;
     if connected {
         start_code_poll(ctx);
     }
     connected
 }
 
-async fn connect_manager(ctx: &AppCtx, draft: &Settings, changed: bool) -> bool {
+async fn connect_manager(
+    ctx: &AppCtx,
+    draft: &Settings,
+    changed: bool,
+    choice: AccountChoice,
+) -> bool {
     let attempt = ctx.code_connect_request.peek().next();
     ctx.code_connect_request.clone().set(attempt);
     let replacing = changed
         && (!ctx.settings.peek().code_server_url.is_empty()
             || ctx.code_client.peek().is_some()
-            || ctx.code_requests.peek().isolated_cache.is_some()
+            || ctx.code_cache.peek().is_some()
             || matches!(*ctx.code_conn.peek(), ConnState::Connecting));
     retire_manager(ctx, replacing);
     let owner = ctx.code_owner.peek().clone();
@@ -640,6 +636,11 @@ async fn connect_manager(ctx: &AppCtx, draft: &Settings, changed: bool) -> bool 
             return false;
         }
     };
+    if let Err(reason) = ctx.bind_account(Backend::Code, draft, choice) {
+        ctx.code_requests.clone().write().blocked = true;
+        conn.set(ConnState::Failed(reason));
+        return false;
+    }
     if changed {
         let mut settings = ctx.settings;
         let mut saved = settings.write();
@@ -1194,11 +1195,11 @@ pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
     ctx.code_agents.clone().set(Vec::new());
     ctx.code_agents_from.clone().set(String::new());
 
-    let cached = if let Some(cache) = &ctx.code_requests.peek().isolated_cache {
-        cache.chats.get(&meta.id).cloned()
-    } else {
-        ctx.code_cache.peek().chats.get(&meta.id).cloned()
-    };
+    let cached = ctx
+        .code_cache
+        .peek()
+        .as_ref()
+        .and_then(|cache| cache.peek().chats.get(&meta.id).cloned());
     let waking = !meta.is_running();
     // The review starts empty (the diff is fetched on demand) but not
     // forgetful: the marks come back off the cache.
@@ -2633,6 +2634,28 @@ pub(crate) fn delete_code_chat(ctx: &AppCtx, chat_id: String) {
 
 // ----------------------------------------------------------------- cache
 
+/// Keep the initial empty cache readable by earlier app versions. The SDK
+/// cannot distinguish an absent file from a decode failure, so only a
+/// confirmed missing path at its configured directory permits creation.
+pub(crate) fn initialize_cache(key: String) {
+    use dioxus_sdk_storage::StorageBacking as _;
+    #[cfg(test)]
+    let directory = crate::testkit::storage_dir();
+    #[cfg(not(test))]
+    let Some(directory) =
+        directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join(env!("CARGO_PKG_NAME")))
+    else {
+        return;
+    };
+    if directory
+        .join(&key)
+        .symlink_metadata()
+        .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+    {
+        CacheBacking::set(key, &CodeCache::default());
+    }
+}
+
 /// The store the `code_cache` signal is written through: the same files
 /// [`crate::ask_journal::Backing`] writes, on a thread that is not the one
 /// drawing the screen.
@@ -2925,12 +2948,9 @@ pub(crate) fn write_cache(ctx: &AppCtx) {
 }
 
 fn update_cache(ctx: &AppCtx, update: impl FnOnce(&mut CodeCache)) {
-    let mut requests = ctx.code_requests;
-    if let Some(cache) = requests.write().isolated_cache.as_mut() {
-        update(cache);
-    } else {
-        update(&mut ctx.code_cache.clone().write());
-    };
+    if let Some(mut cache) = *ctx.code_cache.peek() {
+        update(&mut cache.write());
+    }
 }
 
 /// Human label for a chat's lifecycle status in the list.

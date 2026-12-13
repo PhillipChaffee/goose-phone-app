@@ -49,7 +49,14 @@ impl Journey {
             settings.server_url = self.url();
             settings.secret_key = key.to_owned();
             dioxus::dioxus_core::spawn_forever(async move {
-                let _ = send.send(state::establish_with_settings(&ctx, settings).await);
+                let _ = send.send(
+                    state::establish_with_settings(
+                        &ctx,
+                        settings,
+                        crate::state::ownership::AccountChoice::Reconnect,
+                    )
+                    .await,
+                );
             });
         });
         done
@@ -94,19 +101,108 @@ impl Journey {
 impl Journey {
     #[expect(
         clippy::expect_used,
-        reason = "a missing fixture invalidates the storage check"
+        reason = "a missing fixture or backing file invalidates the storage check"
     )]
-    pub(crate) fn legacy_goose() -> Self {
+    pub(crate) fn legacy_goose() -> (Self, Vec<u8>) {
         use crate::testkit;
         let _scope = testkit::StorageScope::fresh();
         let settings: Value =
             serde_json::from_str(include_str!("../fixtures/legacy/settings.json"))
                 .expect("legacy settings");
+        let journal: Value =
+            serde_json::from_str(include_str!("../fixtures/legacy/lost_asks.json"))
+                .expect("legacy journal");
         Backing::set(testkit::storage_key("settings"), &settings);
-        Self::goose_accounts()
+        let key = testkit::storage_key("lost_asks");
+        Backing::set(key.clone(), &journal);
+        let bytes = std::fs::read(testkit::storage_dir().join(key)).expect("journal on disk");
+        (Self::goose_accounts(), bytes)
+    }
+
+    pub(crate) fn journal_matches(&self, bytes: &[u8]) -> bool {
+        let key = format!("{}lost_asks", self.prefix);
+        std::fs::read(crate::testkit::storage_dir().join(key)).is_ok_and(|saved| saved == bytes)
     }
 }
 
 pub(crate) fn code_manager(rt: &tokio::runtime::Runtime) -> crate::serverkit::Server {
     super::code::serve(rt)
+}
+
+impl Journey {
+    #[expect(
+        clippy::expect_used,
+        reason = "Every storage file in this mount must decode"
+    )]
+    pub(crate) fn assert_no_saved_credentials(&self) {
+        crate::code::drain_cache_writes();
+        let files = std::fs::read_dir(crate::testkit::storage_dir()).expect("storage directory");
+        let mut found_settings = false;
+        for file in files {
+            let key = file
+                .expect("storage file")
+                .file_name()
+                .into_string()
+                .expect("storage key");
+            if !key.starts_with(&self.prefix) {
+                continue;
+            }
+            found_settings |= key == format!("{}settings", self.prefix);
+            let value: Value = Backing::get(&key).expect("decoded storage file");
+            assert!(!key.contains("synthetic-"));
+            let decoded = value.to_string();
+            assert!(!decoded.contains("synthetic-"));
+            assert!(!decoded.contains("secret_key"));
+            assert!(!decoded.contains("code_password"));
+        }
+        assert!(found_settings);
+    }
+}
+
+impl Journey {
+    #[expect(
+        clippy::expect_used,
+        reason = "The permission journal must be readable on disk"
+    )]
+    pub(crate) fn wait_for_saved_request(&mut self, title: &str) {
+        let started = std::time::Instant::now();
+        loop {
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(5),
+                "the open permission did not reach disk"
+            );
+            self.screen.settle_for(1);
+            for file in std::fs::read_dir(crate::testkit::storage_dir()).expect("storage directory")
+            {
+                let key = file
+                    .expect("file")
+                    .file_name()
+                    .into_string()
+                    .expect("storage key");
+                if key.starts_with(&format!("{}lost_asks", self.prefix)) {
+                    let records: Vec<Value> = Backing::get(&key).expect("journal entries");
+                    if records
+                        .iter()
+                        .any(|r| r["title"] == title && r["state"] == "Open")
+                    {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Journey {
+    #[expect(
+        clippy::expect_used,
+        reason = "The original unassigned cache must exist before launch"
+    )]
+    pub(crate) fn with_unreadable_cache(bytes: &[u8]) -> Self {
+        let _scope = crate::testkit::StorageScope::fresh();
+        let key = crate::testkit::storage_key("code_cache");
+        std::fs::write(crate::testkit::storage_dir().join(key), bytes)
+            .expect("write unassigned cache");
+        Self::goose()
+    }
 }

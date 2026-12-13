@@ -120,7 +120,7 @@ fn testing_a_draft_endpoint_keeps_saved_and_active_settings() {
 
 #[test]
 fn legacy_goose_settings_restore_without_credentials() {
-    let mut app = Journey::legacy_goose();
+    let (mut app, _) = Journey::legacy_goose();
     app.type_text(URL, &app.url());
     app.type_text(KEY, "synthetic-b");
     app.tap("", "Save & Connect");
@@ -139,6 +139,20 @@ fn legacy_goose_settings_restore_without_credentials() {
             && settings.get("code_password").is_none()
             && !settings.to_string().contains("synthetic-")));
     drop(app);
+}
+
+#[test]
+fn restart_preserves_unowned_journal_without_reporting_it_on_b() {
+    let (mut app, bytes) = Journey::legacy_goose();
+    app.type_text(URL, &app.url());
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("B chat"));
+    app.tap("", "B chat");
+    assert!(app.wait_for_history("B-only"));
+    let notices = app.visible_count("", "Dismiss");
+    app.relaunch();
+    assert_eq!((notices, app.journal_matches(&bytes)), (0, true));
 }
 
 #[test]
@@ -592,5 +606,109 @@ fn code_manager_restart_isolates_equal_chat_ids() {
     assert_eq!(a.requests(), previous_requests);
     app.tap("", "Diff");
     assert!(app.wait_for("0 of 2 files reviewed"));
+    drop(app);
+}
+
+#[test]
+fn unknown_code_cache_stays_unassigned_and_intact() {
+    let mut app = crate::support::Journey::goose();
+    let original = app.seed_legacy_code_cache();
+    app.relaunch();
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    let mut wake = manager.hold("GET /chat/notes-1/session");
+    app.tap("", "Quickstart");
+    app.received(&mut wake);
+    assert!(!app.bubble_visible("Unassigned transcript"));
+    wake.release();
+    assert!(app.wait_for_bubble("A-only"));
+    app.relaunch();
+    assert_eq!(app.saved_code_cache(), original);
+    drop(app);
+}
+
+#[test]
+fn goose_reconnect_after_relaunch_recovers_and_dismisses_interrupted_permission() {
+    let mut app = connected_goose();
+    app.open_settings();
+    app.type_text(KEY, "synthetic-refused");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Save & Connect"));
+    app.type_text(KEY, "synthetic-a");
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("A chat"));
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    app.round_trip();
+    let mut interruption = app.hold("A/permission_sent");
+    app.type_text("Message goose…", "Read the notes");
+    app.tap("", "Send");
+    app.received(&mut interruption);
+    app.wait_for_saved_request("A-only request");
+    for expected in [1, 0] {
+        app.relaunch();
+        app.assert_no_saved_credentials();
+        app.type_text(KEY, "synthetic-a");
+        app.tap("", "Save & Connect");
+        assert!(app.wait_for("A chat"));
+        app.tap("", "A chat");
+        assert!(app.wait_for_history("A-only"));
+        assert_eq!(app.visible_count("", "Dismiss"), expected);
+        if expected == 1 {
+            assert!(app.visible("A-only request was waiting on your answer while the app was closed. goose discarded the reply it was working on — your message is still above. Ask again to retry."));
+            app.tap("", "Dismiss");
+            app.round_trip();
+        }
+    }
+    assert_eq!(app.calls("A/session/prompt").len(), 1);
+}
+
+#[test]
+fn code_reconnect_after_relaunch_restores_waking_transcript_and_reviewed_patch() {
+    let mut app = Journey::goose();
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    assert!(app.wait_for("Diff"));
+    app.tap("", "Diff");
+    assert!(app.wait_for("0 of 2 files reviewed"));
+    app.tap("lib.rs", "Mark reviewed");
+    assert!(app.wait_for("1 of 2 files reviewed"));
+    app.relaunch();
+    app.assert_no_saved_credentials();
+    app.type_text(KEY, "synthetic-secret");
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-a");
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("B"));
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    let mut wake = manager.hold("GET /chat/notes-1/session");
+    app.tap("", "Quickstart");
+    app.received(&mut wake);
+    assert!(app.bubble_visible("A-only"));
+    wake.release();
+    assert!(app.wait_for("Diff"));
+    app.tap("", "Diff");
+    assert!(app.wait_for("1 of 2 files reviewed"));
+    drop(app);
+}
+
+#[test]
+fn unreadable_unassigned_code_cache_is_never_reinitialized() {
+    let original = b"partial-cache-file";
+    let mut app = Journey::with_unreadable_cache(original);
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    app.relaunch();
+    assert_eq!(app.saved_code_cache(), original);
     drop(app);
 }

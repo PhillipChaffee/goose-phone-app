@@ -7,7 +7,8 @@
 //! current component and is cancelled when that screen unmounts.
 
 pub(crate) mod ownership;
-use ownership::{is_current, Owner, RequestId};
+use dioxus_sdk_storage::StorageBacking as _;
+use ownership::{is_current, AccountChoice, Accounts, Backend, GooseSessionId, Owner, RequestId};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -412,8 +413,8 @@ pub(crate) struct AppCtx {
     pub goose_owner: Signal<Owner>,
     pub goose_attempt: Signal<RequestId>,
     pub goose_login: Signal<bool>,
-    pub isolated_journal: Signal<bool>,
-    pub temporary_journal: Signal<Vec<crate::ask_journal::AskRecord>>,
+    pub accounts: Signal<Accounts>,
+    pub active_journal: Signal<Option<(String, Journal)>>,
     pub conn: Signal<ConnState>,
     pub client: Signal<Option<AcpClient>>,
     pub want_connected: Signal<bool>,
@@ -580,7 +581,7 @@ pub(crate) struct AppCtx {
     pub code_answered: Signal<HashSet<(String, String)>>,
     /// On-device transcript cache — instant open while a chat's container
     /// wakes, read-only offline. Server history stays authoritative.
-    pub code_cache: Signal<crate::code::CodeCache>,
+    pub code_cache: Signal<Option<Signal<crate::code::CodeCache>>>,
     /// Bumped whenever a different code chat is opened; stale SSE pumps
     /// observe the change and exit.
     ///
@@ -771,45 +772,20 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
     let prefix: String = use_hook(crate::testkit::mount_prefix);
     #[cfg(not(test))]
     let prefix = String::new();
+    let accounts = use_signal(|| Accounts::load(prefix.clone()));
     let key = move |name: &str| format!("{prefix}{name}");
 
     let settings = dioxus_sdk_storage::use_storage::<crate::ask_journal::Backing, Settings>(
         key("settings"),
         Settings::default,
     );
-    // The odd one out, and only in WHICH THREAD: `crate::code::CacheBacking`
-    // writes the same `LocalStorage` files through the same functions, from a
-    // thread of its own. It earns that on two counts no other key here has.
-    // Its size is unbounded by design — `CACHE_MAX_CHATS` x `CACHE_MAX_ITEMS`
-    // — and two of the six things that write it are a click in the diff
-    // review, so the cost landed on the reader's hand rather than on an event
-    // (#310). Its own doc carries the measurement, and the argument for why
-    // `lost_asks` must not follow it.
-    let code_cache = dioxus_sdk_storage::use_storage::<
-        crate::code::CacheBacking,
-        crate::code::CodeCache,
-    >(key("code_cache"), crate::code::CodeCache::default);
-    // The same fs-backed store, subscribed rather than plain, because the
-    // desktop shell can hold two windows on one process and these two are
-    // shell state rather than a plane's — see the field's own note.
+    use_hook(|| crate::code::initialize_cache(key("code_cache")));
+    let code_cache = use_signal(|| None);
     let inspector_open = dioxus_sdk_storage::use_synced_storage::<crate::ask_journal::Backing, bool>(
         key("inspector_open"),
         || true,
     );
-    let lost_asks = dioxus_sdk_storage::use_synced_storage::<
-        crate::ask_journal::Backing,
-        Vec<crate::ask_journal::AskRecord>,
-    >(key("lost_asks"), Vec::new);
-    // An entry still `Open` here was written by a process that never got to
-    // say what happened to it — the app was killed, so the `Disconnected` arm
-    // below never ran. That is the measured case, and this is the only thing
-    // that catches it.
-    use_hook(move || {
-        let mut entries = lost_asks.peek().clone();
-        if crate::ask_journal::reconcile_at_startup(&mut entries, now_secs()) {
-            lost_asks.clone().set(entries);
-        }
-    });
+    let lost_asks = use_signal(|| crate::ask_journal::unassigned(&key("lost_asks"), now_secs()));
     let ctx = AppCtx {
         // Always start on Settings; connecting is an explicit user action.
         screen: use_signal(|| Screen::Settings),
@@ -817,8 +793,8 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         goose_owner: use_signal(Owner::fresh),
         goose_attempt: use_signal(RequestId::default),
         goose_login: use_signal(|| false),
-        isolated_journal: use_signal(|| false),
-        temporary_journal: use_signal(Vec::new),
+        accounts,
+        active_journal: use_signal(|| None),
         conn: use_signal(|| ConnState::Disconnected),
         client: use_signal(|| None),
         want_connected: use_signal(|| false),
@@ -914,12 +890,26 @@ pub(crate) fn connect_config(settings: &Settings) -> Result<ConnectConfig, Strin
     })
 }
 
+type Journal = Signal<Vec<crate::ask_journal::AskRecord>>;
+
 impl AppCtx {
-    pub(crate) fn journal(&self) -> Signal<Vec<crate::ask_journal::AskRecord>> {
-        if (self.isolated_journal)() {
-            self.temporary_journal
-        } else {
-            self.lost_asks
+    pub(crate) fn journal(&self) -> Journal {
+        self.active_journal
+            .read()
+            .as_ref()
+            .map_or(self.lost_asks, |(_, journal)| *journal)
+    }
+
+    // The app can be killed before the next render. Write synchronously,
+    // including for changes that remove or acknowledge an open request.
+    fn update_journal(&self, edit: impl FnOnce(&mut Vec<crate::ask_journal::AskRecord>)) {
+        let mut journal = self.journal();
+        let before = journal.peek().clone();
+        edit(&mut journal.write());
+        if let Some((key, _)) = self.active_journal.peek().as_ref() {
+            if *journal.peek() != before {
+                crate::ask_journal::Backing::set(key.clone(), &*journal.peek());
+            }
         }
     }
 
@@ -939,11 +929,15 @@ impl Settings {
 /// Automatic retries stay in the existing login and advance the transport.
 pub(crate) async fn establish(ctx: &AppCtx) -> bool {
     let saved = ctx.settings.peek().clone();
-    dial(ctx, saved, false).await
+    dial(ctx, saved, false, AccountChoice::Reconnect).await
 }
 
-pub(crate) async fn establish_with_settings(ctx: &AppCtx, draft: Settings) -> bool {
-    dial(ctx, draft, true).await
+pub(crate) async fn establish_with_settings(
+    ctx: &AppCtx,
+    draft: Settings,
+    choice: AccountChoice,
+) -> bool {
+    dial(ctx, draft, true, choice).await
 }
 
 fn invalidate_connection(ctx: &AppCtx) -> RequestId {
@@ -953,7 +947,7 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
     if let Some(client) = previous {
         client.close();
         ctx.client.clone().set(None);
-        crate::ask_journal::forget_open(&mut ctx.journal().write());
+        ctx.update_journal(crate::ask_journal::forget_open);
     }
     ctx.running_sessions.clone().write().clear();
     ctx.chat.clone().write().running = false;
@@ -974,11 +968,9 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.attachments.clone().write().clear();
     ctx.usage.clone().set(None);
     ctx.config_options.clone().write().clear();
-    // Retain the previous login's journal on disk. There is no verified
-    // durable account key with which to read or update it after a switch.
-    ctx.temporary_journal.clone().write().clear();
+    ctx.active_journal.clone().set(None);
+    ctx.lost_asks.clone().write().clear();
     crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Goose);
-    ctx.isolated_journal.clone().set(true);
     crate::recipes::close(ctx);
     ctx.recipes.scheduler_off.clone().set(false);
     crate::skills::close(ctx);
@@ -1000,11 +992,12 @@ fn end_goose_login(ctx: &AppCtx) {
     forget_server_lists(ctx);
 }
 
-async fn dial(ctx: &AppCtx, draft: Settings, manual: bool) -> bool {
+async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice) -> bool {
     let mut conn = ctx.conn;
     let mut client_slot = ctx.client;
     let mut want = ctx.want_connected;
-    let changed = *ctx.goose_login.peek() && !draft.same_goose_login(&ctx.settings.peek());
+    let changed = *ctx.goose_login.peek()
+        && (choice != AccountChoice::Reconnect || !draft.same_goose_login(&ctx.settings.peek()));
     let attempt = invalidate_connection(ctx);
     if changed {
         end_goose_login(ctx);
@@ -1039,6 +1032,11 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool) -> bool {
         Ok((client, events, info)) => {
             #[cfg(debug_assertions)]
             crate::timing::done("establish", t);
+            if let Err(error) = ctx.bind_account(Backend::Goose, &draft, choice) {
+                client.close();
+                conn.set(ConnState::Failed(error));
+                return false;
+            }
             if manual {
                 let mut settings = ctx.settings;
                 let mut saved = settings.write();
@@ -1217,8 +1215,7 @@ async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Ow
                 // being killed, and nothing in this process runs at that
                 // moment. See `crate::ask_journal`.
                 let record = ask_record(ctx, &request);
-                let mut journal = ctx.journal();
-                crate::ask_journal::note(&mut journal.write(), record, now_secs());
+                ctx.update_journal(|entries| crate::ask_journal::note(entries, record, now_secs()));
                 // Queue, never replace: every request must be answered or the
                 // agent's turn hangs.
                 permission.write().push(request);
@@ -1234,11 +1231,11 @@ async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Ow
                     .map(|p| p.tool_call.tool_call_id.clone())
                     .collect();
                 permission.write().retain(|p| p.request_id != request_id);
-                let mut journal = ctx.journal();
-                let mut entries = journal.write();
-                for id in &withdrawn {
-                    crate::ask_journal::resolve(&mut entries, id);
-                }
+                ctx.update_journal(|entries| {
+                    for id in &withdrawn {
+                        crate::ask_journal::resolve(entries, id);
+                    }
+                });
             }
             AcpEvent::Disconnected { reason, cause } => {
                 // A SOCKET THIS SIDE CLOSED IS NOT A CONNECTION THAT WAS LOST,
@@ -1298,22 +1295,20 @@ async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Ow
                 // in the single-session, turn-in-flight case, which is the
                 // whole bug.
                 permission.write().clear();
-                {
-                    let mut journal = ctx.journal();
-                    let mut entries = journal.write();
+                ctx.update_journal(|entries| {
                     match cause {
                         // The user pressed Disconnect, or pressed Connect over
                         // a live connection. They chose it; nothing to narrate.
                         DisconnectCause::Local => {
-                            crate::ask_journal::forget_open(&mut entries);
+                            crate::ask_journal::forget_open(entries);
                         }
                         DisconnectCause::Transport => crate::ask_journal::lose_open(
-                            &mut entries,
+                            entries,
                             crate::ask_journal::LostCause::Connection,
                             now_secs(),
                         ),
                     }
-                }
+                });
                 // The turns, the asks and the journal above are all statements
                 // about the socket that died, and they are true whichever kind
                 // of death it was. The badge and the dialler are statements
@@ -1385,8 +1380,9 @@ fn ask_record(ctx: &AppCtx, request: &PermissionRequest) -> crate::ask_journal::
 
 /// Stop reporting a loss the reader has read.
 pub(crate) fn dismiss_lost_ask(ctx: &AppCtx, tool_call_id: &str) {
-    let mut journal = ctx.journal();
-    crate::ask_journal::acknowledge(&mut journal.write(), tool_call_id, now_secs());
+    ctx.update_journal(|entries| {
+        crate::ask_journal::acknowledge(entries, tool_call_id, now_secs());
+    });
 }
 
 /// Retry until connected or the user disconnects: try at once, then a quick
@@ -2038,6 +2034,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     screen.set(Screen::Chat);
 
     let ctx = *ctx;
+    let session = GooseSessionId(info.session_id);
     let owner = ctx.goose_owner.peek().clone();
     spawn_forever(async move {
         if !ctx.owns_goose(&owner) {
@@ -2045,7 +2042,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         }
         let Some(client) = ctx.client.peek().clone() else {
             let mut chat = ctx.chat;
-            if chat.peek().session_id.as_deref() == Some(info.session_id.as_str()) {
+            if session.is_open(&ctx) {
                 chat.write().loading = false;
             }
             show_toast(&ctx, "Not connected — reconnect in Settings");
@@ -2059,15 +2056,15 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         #[cfg(debug_assertions)]
         let t = crate::timing::start();
         #[cfg(debug_assertions)]
-        crate::timing::watch_replay("session/load.first-frame", &info.session_id, t);
-        let result = client.session_load(&info.session_id, &cwd).await;
+        crate::timing::watch_replay("session/load.first-frame", &session.0, t);
+        let result = client.session_load(&session.0, &cwd).await;
         if !ctx.owns_goose(&owner) {
             return;
         }
         #[cfg(debug_assertions)]
         crate::timing::done("session/load.resolve", t);
         let mut chat = ctx.chat;
-        if chat.peek().session_id.as_deref() == Some(info.session_id.as_str()) {
+        if session.is_open(&ctx) {
             chat.write().loading = false;
             match result {
                 Ok(raw) => {
@@ -2408,15 +2405,16 @@ pub(crate) fn stop_turn(ctx: &AppCtx) {
 /// [`abandon_pending_permissions`] for the other case.
 fn answer_pending_permissions(ctx: &AppCtx, client: &AcpClient, session_id: &str) {
     let mut permission = ctx.permission;
-    let mut journal = ctx.journal();
-    permission.write().retain(|req| {
-        if req.session_id == session_id {
-            client.respond_permission(req.request_id.clone(), None);
-            crate::ask_journal::resolve(&mut journal.write(), &req.tool_call.tool_call_id);
-            false
-        } else {
-            true
-        }
+    ctx.update_journal(|entries| {
+        permission.write().retain(|req| {
+            if req.session_id == session_id {
+                client.respond_permission(req.request_id.clone(), None);
+                crate::ask_journal::resolve(entries, &req.tool_call.tool_call_id);
+                false
+            } else {
+                true
+            }
+        });
     });
 }
 
@@ -2459,11 +2457,11 @@ pub(crate) fn answer_permission(ctx: &AppCtx, request_id: &Value, option_id: Opt
     permission
         .write()
         .retain(|req| req.request_id != *request_id);
-    let mut journal = ctx.journal();
-    let mut entries = journal.write();
-    for id in &answered {
-        crate::ask_journal::resolve(&mut entries, id);
-    }
+    ctx.update_journal(|entries| {
+        for id in &answered {
+            crate::ask_journal::resolve(entries, id);
+        }
+    });
 }
 
 /// A pause long enough that the reader wants to know when things resumed.
@@ -2690,6 +2688,7 @@ pub(crate) fn set_config_option(ctx: &AppCtx, config_id: &str, value: &str) {
               not happen, and the test's last line is where its turn ends"
 )]
 mod tests {
+    mod accounts;
     mod refusal;
 
     use super::*;

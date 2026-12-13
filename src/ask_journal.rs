@@ -99,6 +99,10 @@ pub(crate) struct AskRecord {
     pub title: String,
     pub asked_at: i64,
     pub state: AskState,
+    /// Recovery can interpret an older journal without assigning it to
+    /// anyone. Only a bound journal can supply notices.
+    #[serde(skip)]
+    unassigned: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +145,7 @@ impl AskRecord {
             title,
             asked_at,
             state: AskState::Open,
+            unassigned: false,
         }
     }
 
@@ -150,7 +155,7 @@ impl AskRecord {
 
     /// Whether this is a loss the reader has not yet been shown.
     pub(crate) const fn is_unreported_loss(&self) -> bool {
-        matches!(self.state, AskState::Lost { .. })
+        !self.unassigned && matches!(self.state, AskState::Lost { .. })
     }
 
     /// When this entry last changed, for ageing it out.
@@ -209,6 +214,17 @@ pub(crate) fn acknowledge(journal: &mut [AskRecord], tool_call_id: &str, now: i6
     {
         entry.state = AskState::Acknowledged { at: now };
     }
+}
+
+/// Read unassigned records without publishing notices or changing the file.
+pub(crate) fn unassigned(key: &String, now: i64) -> Vec<AskRecord> {
+    use dioxus_sdk_storage::StorageBacking as _;
+    let mut records = Backing::get(key).unwrap_or_default();
+    reconcile_at_startup(&mut records, now);
+    for record in &mut records {
+        record.unassigned = true;
+    }
+    records
 }
 
 /// What the app makes of the journal it finds on disk at startup.
