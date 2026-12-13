@@ -200,7 +200,7 @@ Treat these as additions to the [functional inventory](#functional-test-inventor
 
 ## Refactoring sequence and full-lint
 
-[Implementation plan](superpowers/plans/2026-12-12-goose-mobile-refactor.md) · Start with the phase sequence and task index. Each task points back to the finding and test IDs here. All implementation work is pending.
+[Implementation plan](superpowers/plans/2026-12-12-goose-mobile-refactor.md) · Start with the phase sequence and task index. Each task points back to the finding and test IDs here. See the [execution record](refactor/results.md) for completed checks, failed controls and outstanding device evidence.
 
 **Adopt [full-lint](https://github.com/PhillipChaffee/full-lint) for Rust. Measure early and make it required near the end.** The owner selected the tool. The order below is proposed. The reviewed upstream revision is [`8b2d924`](https://github.com/PhillipChaffee/full-lint/tree/8b2d924b2381f85a6477b34df284528cc8d1b5c3). Of the upstream checks, this review ran the line counter, Arborist and the task-marker search. Installation, full enforcement and CI changes remain planned.
 

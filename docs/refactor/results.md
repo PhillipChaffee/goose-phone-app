@@ -1,5 +1,13 @@
 # Goose Mobile refactor results
 
+## Current status
+
+The shared Linux test harness passed 1,418 workspace tests at `7658664`. The [test placement check](mixed-files.txt) now guards 55 existing files. The [test ledger](test-moves.tsv) tracks the refusal split and each addition since the original inventory. The product refactor and test migration batches remain pending.
+
+**Next on a Mac** — Build the reference app from `0641583` with no development seeds. Use this branch for the mock server, observer and Xcode runner. Follow [platform checks and the installed iOS pilot](platforms.md#installed-ios-pilot-ios-01-core-03), then [the negative controls and handler move](../superpowers/plans/2026-12-12-test-harness.md#task-6-drive-the-installed-ios-application). Use fresh synthetic fixtures for every run. Record one named UI test pass, the independent observer outcome, Accessibility Inspector observations and the manual message-role check. Verify the installed journey before proceeding to Phase 2A.
+
+**Other open evidence** — The signed iPhone and Android checks remain unrun. The [visual reference](visual-reference.md) records 84 reproducible composer failures and the missing pinned runner and fresh phone capture. The new source-built desktop capture supersedes the cached smoke for build provenance. The Dioxus fast-profile launch is outstanding. No private service was contacted. Run private checks only after the trust tests pass. Baseline collection, owner decisions, feature cuts and performance work retain their [planned order](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#how-to-execute).
+
 ## Reviewed reference
 
 - Source revision from `git rev-parse HEAD` before the checkpoint was `06415837a9694b4267baf38b2a5d5a2e557c3716`.
