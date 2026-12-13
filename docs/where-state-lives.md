@@ -22,9 +22,30 @@ re-audited — re-deriving §2 against a pinned gateway is its own piece of work
 
 # Where chats and sessions actually live
 
-**Current refactor status** · See the [connection and restart results](refactor/results.md#account-identity). The measurements below describe the earlier build. In the current branch each backend owns its live connection independently. Testing a Goose draft leaves the saved connection alone. After switching logins, the new session keeps Code cache updates or Goose interruption notices in memory while the older records remain on disk. Do not rely on recovery across such a switch yet.
+## Reconnecting on this phone
 
-The app omits passwords and secret keys from saved Settings. Re-entering a Code password after a restart can look like a change of account and leave even a valid cache unused. Conversely, opening older records with no known owner can show the wrong history or interruption notice. The app still needs a durable way to connect a server and account to its local records.
+Goose and Code each remember a local account for each server. After reopening the app, enter the credential for the selected account in Settings and connect as usual. **Test connection** only tests the Goose form. It leaves both saved selections alone.
+
+- To change accounts at the same address, choose **Use a different account** under the relevant service. Pick **New account** or a numbered account you have used before, enter its credential and connect. The selection takes effect after that service accepts the connection.
+- During a live session, changing credentials or returning to a server you left can default to **New account**. Select the previous numbered account explicitly if you are rotating its credential. Editing a server URL clears the credential for that service.
+- If the server was rebuilt or now represents a different account, choose **New account** even when the address is unchanged. Neither service can confirm the local selection. After an app restart, using the ordinary reconnect path for a different account could associate saved history with the wrong user.
+
+### What survives a restart
+
+| Local data | What the phone does |
+| --- | --- |
+| `settings` | Saves the connection addresses, working directory and optional certificate fingerprint. Credentials are omitted. |
+| `accounts` | Tracks local account identifiers and the current selection by service, normalized endpoint and applicable certificate pin. An account number is meaningful within that list. The phone assigns it locally. |
+| `lost_asks.<id>` | Keeps Goose permission requests for the selected account. An interrupted request produces a notice when you return. Dismissing it persists. No tool action is replayed. |
+| `code_cache.<id>` | Stores Code chat history and review marks by chat inside that account. A cached transcript can appear while the chat wakes. Server history remains authoritative. |
+| `inspector_open` | Remembers the desktop inspector preference across accounts. |
+| Drafts and pending files | Stay in memory and do not follow an account switch. |
+
+The file suffix is a random local identifier. Account keys contain no password, secret or credential hash. The app leaves earlier unassigned `lost_asks` and `code_cache` records intact and does not display them as another account’s data. When it cannot read an account file, the app warns that local recovery is unavailable and keeps the affected connection’s new data in memory. See the [connection and restart tests](refactor/results.md#account-identity).
+
+## Historical measurements
+
+The following measurements describe the earlier build. Use the current storage rules above for the refactor branch.
 
 Two backends, two different answers. This is the model, with citations, and with the places where the obvious reading of the code turns out to be wrong.
 
