@@ -97,6 +97,8 @@ enum PromptBehavior {
     /// has the feature switched off does: `-32601` with the explanation in
     /// `data`, not in `message`.
     RenameUnsupported,
+    /// Hold the first rename until after accepting the second on this socket.
+    LateRenameUnsupported,
     /// Send the `prompt` array straight back as assistant text. The outbound
     /// frame is otherwise unobservable from a test, and the whole point of an
     /// attachment is what it puts on the wire.
@@ -198,6 +200,7 @@ async fn handle_ws(sock: TcpStream, behavior: PromptBehavior, renames: Arc<Atomi
         return;
     };
     let (mut tx, mut rx) = ws.split();
+    let mut delayed = None;
 
     while let Some(Ok(msg)) = rx.next().await {
         let Message::Text(text) = msg else { continue };
@@ -275,17 +278,7 @@ async fn handle_ws(sock: TcpStream, behavior: PromptBehavior, renames: Arc<Atomi
                 send(&mut tx, json!({"jsonrpc":"2.0","id":id,"result":{}})).await;
             }
             "_goose/unstable/session/rename" => {
-                renames.fetch_add(1, Ordering::SeqCst);
-                let out = if behavior == PromptBehavior::RenameUnsupported {
-                    // goose puts the sentence in `data`; `message` is the
-                    // canned JSON-RPC text.
-                    json!({"jsonrpc":"2.0","id":id,
-                           "error":{"code":-32601,"message":"Method not found",
-                                    "data":"Session renaming is not enabled"}})
-                } else {
-                    json!({"jsonrpc":"2.0","id":id,"result":{}})
-                };
-                send(&mut tx, out).await;
+                serve_rename(&mut tx, id, behavior, &renames, &mut delayed).await;
             }
             "unknown/method" => {
                 send(
@@ -297,6 +290,29 @@ async fn handle_ws(sock: TcpStream, behavior: PromptBehavior, renames: Arc<Atomi
             }
             _ => {}
         }
+    }
+}
+
+async fn serve_rename(
+    tx: &mut WsTx,
+    id: Option<Value>,
+    behavior: PromptBehavior,
+    renames: &AtomicUsize,
+    delayed: &mut Option<Value>,
+) {
+    let previous = renames.fetch_add(1, Ordering::SeqCst);
+    if behavior == PromptBehavior::LateRenameUnsupported && previous == 0 {
+        *delayed = id;
+        return;
+    }
+    let out = if behavior == PromptBehavior::RenameUnsupported {
+        error_frame(id.as_ref(), -32601, "Session renaming is not enabled")
+    } else {
+        json!({"jsonrpc":"2.0","id":id,"result":{}})
+    };
+    send(tx, out).await;
+    if let Some(old) = delayed.take() {
+        send(tx, error_frame(Some(&old), -32601, "Old refusal")).await;
     }
 }
 
@@ -863,6 +879,23 @@ async fn an_unsupported_goose_method_is_reported_once_and_then_cached() {
         "the second call should not have reached the socket"
     );
 
+    client.close();
+}
+
+#[tokio::test]
+async fn late_unsupported_method_cannot_poison_a_newer_success_across_clones() {
+    let (addr, renames) = spawn_counting_ws_stub(PromptBehavior::LateRenameUnsupported).await;
+    let (client, _events, _) = AcpClient::connect(&config(addr, SECRET)).await.unwrap();
+    let other = client.clone();
+    let (old, new) = tokio::join!(
+        biased;
+        client.session_rename("20260821_1", "First"),
+        other.session_rename("20260821_1", "Second"),
+    );
+    assert!(old.unwrap_err().is_unsupported());
+    new.unwrap();
+    client.session_rename("20260821_1", "Third").await.unwrap();
+    assert_eq!(renames.load(Ordering::SeqCst), 3);
     client.close();
 }
 

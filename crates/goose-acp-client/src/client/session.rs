@@ -413,7 +413,7 @@ mod tests {
         (
             AcpClient {
                 tx,
-                unsupported: Arc::default(),
+                methods: Arc::default(),
             },
             rx,
         )

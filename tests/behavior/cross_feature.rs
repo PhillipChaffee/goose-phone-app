@@ -1448,3 +1448,66 @@ fn reconnect_retires_an_active_pull_before_the_new_handshake_finishes() {
     assert!(app.wait_for("B extension"));
     drop(app);
 }
+
+#[test]
+fn scheduler_pause_supersedes_a_pull_with_a_pre_edit_snapshot() {
+    let mut app = feature_app();
+    app.visit_root("Scheduler");
+    assert!(app.wait_for("B job"));
+    let mut before = app.hold("schedules/list");
+    app.refresh_feature("scheduler");
+    app.received(&mut before);
+    assert!(app.refreshing());
+    app.poll_scheduler();
+    app.round_trip();
+    assert_eq!(app.calls("_goose/unstable/schedules/list").len(), 2);
+
+    let mut pause = app.hold("schedules/pause");
+    let mut after = app.hold("schedules/list");
+    app.tap("B job", "Pause");
+    assert_eq!(app.received(&mut pause)["scheduleId"], "B job");
+    app.release_and_wait(pause);
+    app.round_trip();
+    assert_eq!(app.calls("_goose/unstable/schedules/list").len(), 3);
+    app.received(&mut after);
+    app.reply(after, Ok(json!({"jobs":[{
+        "id":"B job","source":"/demo/r1.yaml","cron":"0 0 2 * * *","currentlyRunning":false,"paused":true
+    }]})));
+    assert_eq!(app.visible_count("B job", "Resume"), 1);
+    app.release_and_wait(before);
+    assert!(!app.refreshing());
+    assert_eq!(app.visible_count("B job", "Resume"), 1);
+    assert_eq!(app.visible_count("B job", "Pause"), 0);
+    drop(app);
+}
+
+#[test]
+fn scheduler_stale_unsupported_poll_cannot_disable_the_next_pull() {
+    let mut app = feature_app();
+    app.visit_root("Scheduler");
+    assert!(app.wait_for("B job"));
+    let mut poll = app.hold("schedules/list");
+    app.poll_scheduler();
+    app.received(&mut poll);
+    let mut foreground = app.hold("schedules/list");
+    app.refresh_feature("scheduler");
+    app.received(&mut foreground);
+    app.release_and_wait(foreground);
+    assert!(app.visible("B job"));
+    app.reply(
+        poll,
+        Err(json!({"code":-32601,"message":"Method not found"})),
+    );
+    assert!(app.visible("B job"));
+
+    let mut next = app.hold("schedules/list");
+    app.refresh_feature("scheduler");
+    app.round_trip();
+    app.round_trip();
+    assert_eq!(app.calls("_goose/unstable/schedules/list").len(), 4);
+    app.received(&mut next);
+    app.release_and_wait(next);
+    assert!(app.visible("B job"));
+    assert!(!app.refreshing());
+    drop(app);
+}

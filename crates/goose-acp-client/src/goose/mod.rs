@@ -71,7 +71,7 @@ pub use providers::*;
 
 // session history — PR 7 replaces this line
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -82,7 +82,7 @@ pub use recipes::{
     RecipeRequirement, RecipeSettings,
 };
 
-use crate::client::AcpClient;
+use crate::client::{AcpClient, MethodState};
 use crate::error::{string_data, AcpError, Feature};
 
 // One module per feature area, alphabetical, each re-exported flat so the
@@ -106,11 +106,28 @@ pub(crate) const LIST_TIMEOUT: Duration = Duration::from_secs(30);
 /// and anything slower than a list is already wrong.
 pub(crate) const MUTATE_TIMEOUT: Duration = Duration::from_secs(30);
 
+impl MethodState {
+    const fn begin(&mut self) -> Option<u64> {
+        let Self::Requested(latest) = self else {
+            return None;
+        };
+        *latest = latest.wrapping_add(1);
+        Some(*latest)
+    }
+
+    fn mark_unsupported(&mut self, request_generation: u64) {
+        if *self == Self::Requested(request_generation) {
+            *self = Self::Unsupported;
+        }
+    }
+}
+
 impl AcpClient {
     /// The funnel every `_goose/unstable/*` wrapper goes through.
     ///
     /// Sends `method` and, on a `-32601`, converts goose's "no such method"
-    /// into [`AcpError::Unsupported`] and remembers it. `-32601` is goose's
+    /// into [`AcpError::Unsupported`]. Only the latest request can cache a
+    /// refusal for this method. `-32601` is goose's
     /// own signal for "this feature is absent", not merely "this server is
     /// old": `require_scheduler` answers every schedule method with
     /// `method_not_found().data("Scheduled recipe execution is not enabled")`
@@ -129,22 +146,28 @@ impl AcpClient {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, AcpError> {
-        // Bound the guard to this statement: nothing may hold the lock across
-        // the await below.
-        let known_missing = self.unsupported_methods().contains(method);
-        if known_missing {
+        // Order requests at dispatch, since a slow refusal can arrive after
+        // a newer success. Never hold the shared lock across the await.
+        let Some(request_generation) = self
+            .method_states()
+            .entry(method)
+            .or_insert(MethodState::Requested(0))
+            .begin()
+        else {
             return Err(AcpError::Unsupported {
                 feature: Feature::of_method(method),
                 method: method.to_string(),
                 reason: None,
             });
-        }
+        };
 
         match self.request_with_timeout(method, params, timeout).await {
             Err(AcpError::Rpc {
                 code: -32601, data, ..
             }) => {
-                self.unsupported_methods().insert(method);
+                if let Some(state) = self.method_states().get_mut(method) {
+                    state.mark_unsupported(request_generation);
+                }
                 Err(AcpError::Unsupported {
                     feature: Feature::of_method(method),
                     method: method.to_string(),
@@ -155,14 +178,7 @@ impl AcpClient {
         }
     }
 
-    /// The per-connection set of methods this server has already refused.
-    ///
-    /// A poisoned lock means some other task panicked mid-update; the set is
-    /// a cache of refusals, so the worst a recovered guard can hold is a
-    /// half-inserted entry — recovering beats taking the app down with it.
-    fn unsupported_methods(&self) -> MutexGuard<'_, HashSet<&'static str>> {
-        self.unsupported
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    fn method_states(&self) -> MutexGuard<'_, HashMap<&'static str, MethodState>> {
+        self.methods.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

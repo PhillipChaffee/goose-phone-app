@@ -476,8 +476,8 @@ pub(crate) fn ensure_loaded(ctx: &AppCtx) {
 
 /// Fetch the list loudly: the spinner arms, a failure sticks or toasts.
 ///
-/// The first load and the pull gesture, and nothing else. Every other fetch on
-/// this screen is [`poll_once`], which is quiet.
+/// A successful edit can supersede an outstanding pull. Other follow-up
+/// fetches and timer ticks use the quiet [`poll_once`].
 pub(crate) fn refresh(ctx: &AppCtx) {
     let Some(client) = ctx.client.peek().clone() else {
         return;
@@ -596,6 +596,17 @@ pub(crate) fn load_history(ctx: &AppCtx, id: &str) {
     ));
 }
 
+/// A pull already in flight can still describe the job before this edit.
+/// Supersede it with another foreground request so it still has a spinner
+/// and an error path. Otherwise the ordinary quiet poll is enough.
+async fn refresh_after_edit(ctx: &AppCtx) {
+    if ctx.scheduler.list.peek().loading() {
+        refresh(ctx);
+    } else {
+        poll_once(ctx).await;
+    }
+}
+
 /// Move a job to a different cadence.
 ///
 /// `cron` is already built by `crate::cron`, so there is nothing here to
@@ -614,7 +625,7 @@ pub(crate) fn set_cadence(ctx: &AppCtx, id: &str, cron: &str) {
             // nearly free — the poll is already doing it.
             Ok(_) => {
                 show_toast(&ctx, cron::summary(&cron));
-                poll_once(&ctx).await;
+                refresh_after_edit(&ctx).await;
             }
             Err(e) => show_toast(&ctx, format!("Cadence not saved: {e}")),
         }
@@ -630,7 +641,7 @@ pub(crate) fn set_paused(ctx: &AppCtx, id: &str, paused: bool) {
             return;
         };
         match client.schedules_set_paused(&id, paused).await {
-            Ok(()) => poll_once(&ctx).await,
+            Ok(()) => refresh_after_edit(&ctx).await,
             Err(e) => show_toast(
                 &ctx,
                 format!("{} failed: {e}", if paused { "Pause" } else { "Resume" }),
@@ -653,7 +664,7 @@ pub(crate) fn delete(ctx: &AppCtx, id: &str) {
                 if ctx.scheduler.open.peek().as_deref() == Some(id.as_str()) {
                     close(&ctx);
                 }
-                poll_once(&ctx).await;
+                refresh_after_edit(&ctx).await;
             }
             Err(e) => show_toast(&ctx, format!("Delete failed: {e}")),
         }
@@ -679,7 +690,7 @@ async fn refetch(ctx: &AppCtx, id: &str) {
     if *ctx.tab.peek() != Tab::Scheduler {
         return;
     }
-    poll_once(ctx).await;
+    refresh_after_edit(ctx).await;
     if ctx.scheduler.open.peek().as_deref() == Some(id) {
         load_history(ctx, id);
     }

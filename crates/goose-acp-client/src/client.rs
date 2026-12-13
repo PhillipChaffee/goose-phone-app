@@ -13,7 +13,7 @@
 
 mod session;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -141,21 +141,20 @@ enum Cmd {
     Close,
 }
 
+/// Only the newest request for a method can mark it unsupported.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum MethodState {
+    Requested(u64),
+    Unsupported,
+}
+
 /// Cloneable handle to a live ACP connection.
 #[derive(Clone, Debug)]
 pub struct AcpClient {
     tx: mpsc::UnboundedSender<Cmd>,
-    /// Methods this server answered with `-32601`, so the next call can fail
-    /// without a round trip. Shared behind an `Arc` so every clone of the
-    /// handle learns from every other one, and so cloning stays cheap; a
-    /// fresh [`AcpClient::connect`] starts empty, which is what we want —
-    /// the user may have just restarted goose with the flag that switches the
-    /// feature on.
-    ///
-    /// Keyed by method, deliberately not by feature. `session/rename` has
-    /// shipped far longer than `session/share/nostr`, so one absent method
-    /// under a per-feature key would darken a whole screen that mostly works.
-    pub(crate) unsupported: Arc<Mutex<HashSet<&'static str>>>,
+    /// Clones share one connection's capabilities. A refusal applies only
+    /// to that method, since servers can implement part of a feature.
+    pub(crate) methods: Arc<Mutex<HashMap<&'static str, MethodState>>>,
 }
 
 impl AcpClient {
@@ -197,7 +196,7 @@ impl AcpClient {
 
         let client = Self {
             tx: cmd_tx,
-            unsupported: Arc::default(),
+            methods: Arc::default(),
         };
         let init = client
             .request_with_timeout(
@@ -1314,7 +1313,7 @@ mod tests {
         (
             AcpClient {
                 tx,
-                unsupported: Arc::default(),
+                methods: Arc::default(),
             },
             rx,
         )
