@@ -421,3 +421,43 @@ fn every_class_writer_must_be_accounted_for() -> io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn class_writer_inventory_reads_spaced_attributes() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    fs::write(root.join("main.rs"), "mod view; mod decoy;")?;
+    fs::write(
+        root.join("view.rs"),
+        r#"fn render() { rsx! { div { class : "shared" } } }"#,
+    )?;
+    fs::write(
+        root.join("decoy.rs"),
+        r#"fn other() { let _ = "class : quoted"; }"#,
+    )?;
+    let missing = crate::inherit::missing_writers(root, &std::collections::BTreeMap::new())?;
+    assert_eq!(missing, BTreeSet::from(["view.rs".to_owned()]));
+    Ok(())
+}
+
+#[test]
+fn production_paths_override_test_aliases_in_the_class_inventory() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    fs::create_dir(root.join("shared"))?;
+    fs::write(
+        root.join("main.rs"),
+        r#"#[cfg(test)] #[path="shared.rs"] mod fixture; mod shared;"#,
+    )?;
+    let writer = r#"fn render() { rsx! { div { class: "shared" } } }"#;
+    fs::write(root.join("shared.rs"), format!("mod child; {writer}"))?;
+    fs::write(root.join("shared/child.rs"), writer)?;
+    let mut sources = super::desktop_sources(root)?;
+    sources.remove("shared.rs");
+    sources.remove("shared/child.rs");
+    assert_eq!(
+        crate::inherit::missing_writers(root, &sources)?,
+        BTreeSet::from(["shared.rs".to_owned(), "shared/child.rs".to_owned()])
+    );
+    Ok(())
+}

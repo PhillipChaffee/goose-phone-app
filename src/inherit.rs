@@ -600,6 +600,27 @@ fn every_shared_class_the_desktop_renders_has_a_desktop_decision() {
     );
 }
 
+/// Inspect attribute keys independently of the class-value extractor.
+/// Literal text and comments cannot supply the identifier and punctuation.
+fn writes_class(stream: proc_macro2::TokenStream) -> bool {
+    use proc_macro2::TokenTree;
+    let mut tokens = stream.into_iter().peekable();
+    while let Some(token) = tokens.next() {
+        match token {
+            TokenTree::Group(group) if writes_class(group.stream()) => return true,
+            TokenTree::Ident(key) if key == "class" => {
+                if let Some(TokenTree::Punct(p)) = tokens.peek() {
+                    if p.as_char() == ':' && p.spacing() == proc_macro2::Spacing::Alone {
+                        return true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Independently inventory the files on disk. Even if discovery drops a
 /// single production writer, its source still requires an explanation.
 pub(crate) fn missing_writers(
@@ -628,10 +649,14 @@ pub(crate) fn missing_writers(
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        if !sources.contains_key(&name)
-            && !excluded.contains(&path)
-            && std::fs::read_to_string(&path)?.contains("class:")
-        {
+        if sources.contains_key(&name) || excluded.contains(&path) {
+            continue;
+        }
+        let source = crate::selfscan::mask_source(&path, std::fs::read_to_string(&path)?, true)?;
+        let tokens = source
+            .parse()
+            .map_err(|e: proc_macro2::LexError| std::io::Error::other(e.to_string()))?;
+        if writes_class(tokens) {
             missing.insert(name);
         }
     }

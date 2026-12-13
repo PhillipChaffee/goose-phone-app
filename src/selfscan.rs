@@ -305,7 +305,7 @@ fn children(
 /// exemption set from disk, independently of the reachable-file walk.
 pub(crate) fn desktop_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathBuf>> {
     let mut excluded_files = BTreeSet::new();
-    let mut descendants = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
+    let mut parents = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
     for path in files {
         let source = read_source(path)?;
         let file = parse(path, &source)?;
@@ -324,19 +324,27 @@ pub(crate) fn desktop_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathB
             true,
             false,
             &mut |child, _, hidden| {
-                if hidden {
-                    excluded_files.insert(child.clone());
+                let incoming = parents.entry(child).or_default();
+                if !hidden {
+                    incoming.push(path.clone());
                 }
-                descendants.entry(path.clone()).or_default().push(child);
             },
         );
     }
-    let mut pending = excluded_files.iter().cloned().collect::<Vec<_>>();
-    while let Some(parent) = pending.pop() {
-        for child in descendants.remove(&parent).unwrap_or_default() {
-            if excluded_files.insert(child.clone()) {
-                pending.push(child);
+    // An alias behind cfg(test) cannot exempt the module's other paths.
+    // Propagate exclusion only when all ungated parents are excluded too.
+    loop {
+        let before = excluded_files.len();
+        for (child, incoming) in &parents {
+            if incoming
+                .iter()
+                .all(|parent| excluded_files.contains(parent))
+            {
+                excluded_files.insert(child.clone());
             }
+        }
+        if excluded_files.len() == before {
+            break;
         }
     }
     Ok(excluded_files)
