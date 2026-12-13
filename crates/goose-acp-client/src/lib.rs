@@ -48,7 +48,7 @@ use serde_json::Value;
 pub use client::{normalize_base_url, ws_url, AcpClient, ConnectConfig, CLIENT_NAME};
 pub use error::{AcpError, Feature};
 pub use goose::*;
-pub use probe::{probe, ProbeOutcome};
+pub use probe::{probe, probe_with_fingerprint, ProbeOutcome};
 pub use tls::{ensure_crypto_provider, format_fingerprint, parse_fingerprint};
 pub use types::*;
 

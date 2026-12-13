@@ -1,6 +1,9 @@
 //! Protocol smoke test against a running server:
 //!   cargo run -p goose-acp-client --example smoke -- <http://127.0.0.1:3284> SECRET [--prompt]
 //!
+//! Set `GOOSED_CERT_FINGERPRINT` to verify a self-signed TLS certificate
+//! for the probe and all WebSocket modes.
+//!
 //! `--config` instead opens a session, prints every `configOptions` entry it
 //! arrived with, and sets one — the path the composer's session settings
 //! sheet runs on. It also shows the refreshed set afterwards, including the
@@ -23,8 +26,8 @@
 use std::time::Instant;
 
 use goose_acp_client::{
-    probe, AcpClient, AcpEvent, ConnectConfig, ContentBlock, SessionKind, SessionQuery,
-    SessionUpdate,
+    parse_fingerprint, probe_with_fingerprint, AcpClient, AcpEvent, ConnectConfig, ContentBlock,
+    SessionKind, SessionQuery, SessionUpdate,
 };
 
 #[tokio::main]
@@ -38,18 +41,23 @@ async fn main() {
     let run_prompt = mode.as_deref() == Some("--prompt");
     let run_config = mode.as_deref() == Some("--config");
 
-    if mode.as_deref() == Some("--watch") {
-        watch(base_url, secret).await;
-        return;
-    }
-
-    println!("probe: {:?}", probe(&base_url, &secret, false).await);
-
+    let fingerprint = std::env::var_os("GOOSED_CERT_FINGERPRINT").unwrap_or_default();
     let cfg = ConnectConfig {
         base_url,
         secret,
-        fingerprint: None,
+        fingerprint: parse_fingerprint(&fingerprint.to_string_lossy())
+            .expect("invalid fingerprint"),
     };
+
+    if mode.as_deref() == Some("--watch") {
+        watch(&cfg).await;
+        return;
+    }
+
+    println!(
+        "probe: {:?}",
+        probe_with_fingerprint(&cfg.base_url, &cfg.secret, cfg.fingerprint).await
+    );
     let (client, mut events, info) = AcpClient::connect(&cfg).await.expect("connect");
     println!("connected: {} {}", info.agent_name, info.agent_version);
 
@@ -134,14 +142,9 @@ async fn main() {
 
 /// Connect and idle, reporting how long the connection survives — the
 /// ping-timeout check.
-async fn watch(base_url: String, secret: String) {
-    let cfg = ConnectConfig {
-        base_url,
-        secret,
-        fingerprint: None,
-    };
+async fn watch(cfg: &ConnectConfig) {
     let started = Instant::now();
-    let (_client, mut events, info) = AcpClient::connect(&cfg).await.expect("connect");
+    let (_client, mut events, info) = AcpClient::connect(cfg).await.expect("connect");
     println!("connected to {} — idling", info.agent_name);
     while let Some(event) = events.recv().await {
         if let AcpEvent::Disconnected { reason, .. } = event {

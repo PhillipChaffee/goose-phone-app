@@ -15,33 +15,60 @@ pub enum ProbeOutcome {
     Ok,
     /// Server reachable but the secret was rejected (401/403).
     AuthFailed,
-    /// Could not reach the server at all.
+    /// Configuration, transport, trust or unexpected HTTP response failure.
     Unreachable(String),
 }
 
-/// Check the server.
+/// Compatibility entry point for servers using default trust.
 ///
-/// `pinned` should be true when connecting to a `goose serve --tls`
-/// self-signed certificate: the probe then skips certificate validation and
-/// leaves the real trust decision to the fingerprint-pinned WebSocket
-/// connection.
+/// `true` cannot identify a certificate, so it returns
+/// [`ProbeOutcome::Unreachable`] without connecting. Use
+/// [`probe_with_fingerprint`] to verify a specific certificate.
 pub async fn probe(base_url: &str, secret: &str, pinned: bool) -> ProbeOutcome {
+    if pinned {
+        return ProbeOutcome::Unreachable("a pinned probe requires fingerprint bytes".into());
+    }
+    probe_with_fingerprint(base_url, secret, None).await
+}
+
+/// Check server health and authentication without following redirects.
+///
+/// A SHA-256 fingerprint requires TLS and replaces chain and hostname
+/// verification, exactly as for [`crate::AcpClient::connect`]. Without a
+/// fingerprint, HTTPS uses Mozilla roots. Plain HTTP sends the secret in clear.
+/// Connection attempts have a 10 s limit. Both requests share 15 s overall.
+pub async fn probe_with_fingerprint(
+    base_url: &str,
+    secret: &str,
+    expected_fingerprint: Option<[u8; 32]>,
+) -> ProbeOutcome {
     let base = match normalize_base_url(base_url) {
         Ok(b) => b,
         Err(e) => return ProbeOutcome::Unreachable(e.to_string()),
     };
 
-    let mut builder = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(15));
-    if pinned {
-        builder = builder.danger_accept_invalid_certs(true);
+    if let Err(error) = crate::client::validate_transport(&base, expected_fingerprint) {
+        return ProbeOutcome::Unreachable(error.to_string());
     }
+    let builder = reqwest::Client::builder()
+        .use_preconfigured_tls(crate::tls::client_config(expected_fingerprint))
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10));
     let client = match builder.build() {
         Ok(c) => c,
         Err(e) => return ProbeOutcome::Unreachable(e.to_string()),
     };
 
+    // reqwest's timeout starts over for every request.
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        check_server(&client, &base, secret),
+    )
+    .await
+    .unwrap_or_else(|_| ProbeOutcome::Unreachable("connection test timed out".into()))
+}
+
+async fn check_server(client: &reqwest::Client, base: &str, secret: &str) -> ProbeOutcome {
     match client.get(format!("{base}/status")).send().await {
         Ok(resp) if resp.status().is_success() => {}
         Ok(resp) => {
@@ -50,7 +77,7 @@ pub async fn probe(base_url: &str, secret: &str, pinned: bool) -> ProbeOutcome {
                 resp.status().as_u16()
             ))
         }
-        Err(e) => return ProbeOutcome::Unreachable(e.to_string()),
+        Err(e) => return transport_error(&e),
     }
 
     let mut req = client.get(format!("{base}/acp"));
@@ -67,8 +94,29 @@ pub async fn probe(base_url: &str, secret: &str, pinned: bool) -> ProbeOutcome {
                 "GET /acp returned HTTP {status}, expected 406 — is this a goose server?"
             )),
         },
-        Err(e) => ProbeOutcome::Unreachable(e.to_string()),
+        Err(e) => transport_error(&e),
     }
+}
+
+// reqwest's display text omits the TLS cause. Only surface the verifier's
+// diagnostic, since arbitrary nested errors can include request data.
+fn transport_error(error: &reqwest::Error) -> ProbeOutcome {
+    let mut cause = std::error::Error::source(error);
+    while let Some(err) = cause {
+        if let Some(rustls::Error::General(message)) = err.downcast_ref::<rustls::Error>() {
+            if message.starts_with("server certificate fingerprint mismatch") {
+                return ProbeOutcome::Unreachable(message.clone());
+            }
+        }
+        cause = match err
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+        {
+            Some(inner) => Some(inner),
+            None => err.source(),
+        };
+    }
+    ProbeOutcome::Unreachable(error.to_string())
 }
 
 #[cfg(test)]
@@ -82,6 +130,7 @@ mod tests {
     use std::sync::Arc;
 
     use rustls_pki_types::PrivatePkcs8KeyDer;
+    use sha2::{Digest, Sha256};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -243,17 +292,15 @@ mod tests {
         }
     }
 
-    /// The `pinned` flag is the whole reason a self-signed `goose serve --tls`
-    /// is usable at all: without it the pre-flight rejects the certificate and
-    /// the user never gets as far as the WebSocket that would have accepted
-    /// the pin.
     #[tokio::test]
     async fn pinning_lets_the_probe_past_a_self_signed_certificate() {
         let base = spawn_tls_stub(GOOSE);
+        let expected_fingerprint =
+            Sha256::digest(include_bytes!("../tests/fixtures/pinned-cert.der")).into();
         assert_eq!(
-            probe(&base, "secret", true).await,
+            super::probe_with_fingerprint(&base, "secret", Some(expected_fingerprint)).await,
             ProbeOutcome::Ok,
-            "a pinned probe must not validate the chain it was told to skip"
+            "the exact leaf certificate is sufficient for a pinned probe"
         );
         match probe(&base, "secret", false).await {
             ProbeOutcome::Unreachable(msg) => assert!(

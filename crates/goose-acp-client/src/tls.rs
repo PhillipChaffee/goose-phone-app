@@ -1,4 +1,4 @@
-//! TLS setup for the WebSocket connection.
+//! TLS setup shared by the HTTP probe and WebSocket connection.
 //!
 //! Two modes:
 //! - Normal `WebPKI` validation (Mozilla roots) — works out of the box with
@@ -29,7 +29,7 @@ pub fn parse_fingerprint(input: &str) -> Result<Option<[u8; 32]>, String> {
         .chars()
         .filter(|c| !c.is_whitespace() && *c != ':')
         .collect();
-    if cleaned.is_empty() {
+    if input.trim().is_empty() {
         return Ok(None);
     }
     if cleaned.len() != 64 || !cleaned.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -124,14 +124,18 @@ pub fn ensure_crypto_provider() {
 }
 
 /// Build the tungstenite TLS connector: pinned when a fingerprint is given,
-/// `WebPKI` (Mozilla roots) otherwise. Ignored for plain `ws://` URLs.
+/// `WebPKI` (Mozilla roots) otherwise.
 pub(crate) fn build_connector(fingerprint: Option<[u8; 32]>) -> Connector {
+    Connector::Rustls(Arc::new(client_config(fingerprint)))
+}
+
+pub(crate) fn client_config(expected_fingerprint: Option<[u8; 32]>) -> rustls::ClientConfig {
     ensure_crypto_provider();
     let provider = CryptoProvider::get_default()
         .cloned()
         .unwrap_or_else(|| Arc::new(rustls::crypto::ring::default_provider()));
 
-    let config = if let Some(fp) = fingerprint {
+    if let Some(fp) = expected_fingerprint {
         rustls::ClientConfig::builder()
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(FingerprintVerifier {
@@ -140,13 +144,18 @@ pub(crate) fn build_connector(fingerprint: Option<[u8; 32]>) -> Connector {
             }))
             .with_no_client_auth()
     } else {
-        let mut roots = rustls::RootCertStore::empty();
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        rustls::ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth()
-    };
-    Connector::Rustls(Arc::new(config))
+        webpki_config(default_roots())
+    }
+}
+
+fn default_roots() -> rustls::RootCertStore {
+    webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect()
+}
+
+fn webpki_config(roots: rustls::RootCertStore) -> rustls::ClientConfig {
+    rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth()
 }
 
 #[cfg(test)]
@@ -156,6 +165,8 @@ pub(crate) fn build_connector(fingerprint: Option<[u8; 32]>) -> Connector {
     reason = "test assertions: a failing unwrap or a wrong-variant panic is the failing check"
 )]
 mod tests {
+    mod roots;
+
     use super::*;
 
     use rustls_pki_types::PrivatePkcs8KeyDer;

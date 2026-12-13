@@ -97,6 +97,21 @@ pub fn normalize_base_url(input: &str) -> Result<String, AcpError> {
     Ok(format!("{scheme}://{host}"))
 }
 
+/// Both URL helpers emit canonical schemes. A pin on a plaintext route
+/// would be silently ignored by either transport.
+pub(crate) fn validate_transport(
+    url: &str,
+    expected_fingerprint: Option<[u8; 32]>,
+) -> Result<(), AcpError> {
+    if expected_fingerprint.is_some() && !(url.starts_with("https://") || url.starts_with("wss://"))
+    {
+        return Err(AcpError::Config(
+            "a certificate fingerprint requires https:// or wss://".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Derive the ACP WebSocket URL from a normalized base URL.
 ///
 /// # Errors
@@ -149,7 +164,8 @@ impl AcpClient {
     ///
     /// # Errors
     ///
-    /// [`AcpError::Config`] if `base_url` is unusable or the secret cannot go
+    /// [`AcpError::Config`] if `base_url` is unusable, a pin is supplied
+    /// without TLS, or the secret cannot go
     /// in an HTTP header; [`AcpError::Timeout`] if the socket is not up within
     /// 20 s or `initialize` is unanswered for 15 s; [`AcpError::Connect`] if
     /// the server refuses the upgrade — a 401/403 there means the secret was
@@ -158,6 +174,7 @@ impl AcpClient {
         cfg: &ConnectConfig,
     ) -> Result<(Self, mpsc::Receiver<AcpEvent>, InitializeInfo), AcpError> {
         let url = ws_url(&cfg.base_url)?;
+        validate_transport(&url, cfg.fingerprint)?;
         let mut request = url
             .into_client_request()
             .map_err(|e| AcpError::Config(e.to_string()))?;
