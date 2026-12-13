@@ -29,7 +29,7 @@
 
 ---
 
-**Entry.** Start in `goose-phone-app`. Verify `git rev-parse --show-toplevel` and `git status --short --branch`. The phase order is proposed. Review it with the owner before implementation. No implementation step is marked complete.
+**Entry.** Start in `goose-phone-app`. Verify `git rev-parse --show-toplevel` and `git status --short --branch`. The phase order is proposed. Review it with the owner before implementation. Only verified steps are checked off.
 
 ## File map
 
@@ -40,7 +40,7 @@
 
 ## How to execute
 
-Read the plan for the next unblocked row and the linked spec before work. All 67 tasks are pending. A repeated migration or cleanup task represents one review cycle per unit, so the total number of commits will be larger. Use this sequence for execution. All examples refer to the checkout root. Complete the registration and test step before attempting to reproduce a defect. The [five-stage overview](../../review-findings.md#refactoring-sequence-and-full-lint) and [organization order](../../review-findings.md#refactoring-order) explain intent. Their overlapping work is scheduled once here. The original code is `06415837a9694b4267baf38b2a5d5a2e557c3716`. Resolve historical source citations with `git show 0641583:src/state.rs` and equivalent paths. Keep active references current as files move.
+Read the plan for the next unblocked row and the linked spec before work. Follow the 67 tasks below. See the [execution record](../../refactor/results.md) for verified results and gaps. A repeated migration or cleanup task represents one review cycle per unit, so the total number of commits will be larger. Use this sequence for execution. All examples refer to the checkout root. Complete the registration and test step before attempting to reproduce a defect. The [five-stage overview](../../review-findings.md#refactoring-sequence-and-full-lint) and [organization order](../../review-findings.md#refactoring-order) explain intent. Their overlapping work is scheduled once here. The original code is `06415837a9694b4267baf38b2a5d5a2e557c3716`. Resolve historical source citations with `git show 0641583:src/state.rs` and equivalent paths. Keep active references current as files move.
 
 | Phase | Work and task numbers | Depends on | Evidence to finish |
 | --- | --- | --- | --- |
@@ -183,7 +183,7 @@ xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests \
 - Consumes: `git rev-parse HEAD` and the existing working tree, including untracked documents.
 - Produces: A documentation-only checkpoint. Record the original 40-character SHA in `docs/refactor/results.md`.
 
-- [ ] **Step 1: Check `fresh_checkout_has_the_review`**
+- [x] **Step 1: Check `fresh_checkout_has_the_review`**
 
 Run the following against the staged tree from the repository root.
 
@@ -195,27 +195,27 @@ done
 test "$(git ls-files 'docs/superpowers/plans/2026-12-12-*.md' | wc -l)" -eq 9
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `git ls-files --error-unmatch docs/review-findings.md docs/review-format.md`
 
 Expected — The review docs must exist and be tracked. If they are untracked, Step 1 fails as expected. Inspect their content before staging.
 
-- [ ] **Step 3: Document the reference**
+- [x] **Step 3: Document the reference**
 
 Record the SHA, clean/dirty status, `rustc -Vv`, `cargo -V`, `dx --version`, `git hash-object Cargo.lock` and the five packages. Include the results columns above. Preserve the prepared edits in the four guides.
 
-- [ ] **Step 4: Stage the documentation**
+- [x] **Step 4: Stage the documentation**
 
 Run the task’s `git add` line. Confirm `git diff --cached --name-only` lists only these docs.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `git diff --cached --check`
 
 Expected — Exit 0. Run the Step 1 loop and require every file listed. Confirm the fresh-tree check again after committing.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/results.md AGENTS.md CONTEXT.md docs/review-findings.md docs/review-format.md docs/superpowers/plans
@@ -331,7 +331,7 @@ Run `cargo check --locked -p goose-mobile --target aarch64-linux-android`
 
 Expected — Android check exits 0 with emulator observations recorded. Record any unavailable SDK or device explicitly as Unrun. Preserve that gap for affected verification.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/platforms.md docs/refactor/results.md
