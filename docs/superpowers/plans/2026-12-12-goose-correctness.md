@@ -58,7 +58,7 @@ The following internal signatures are proposed. Preserve existing public client 
 - Consumes: `parse_fingerprint` and the existing rustls verifier accepting `Option<[u8; 32]>`. Reuse the loopback certificate setup in the current TLS and probe tests.
 - Produces: `pub async fn probe_with_fingerprint(base_url: &str, secret: &str, expected_fingerprint: Option<[u8; 32]>) -> ProbeOutcome` exported in lib.rs. `fn client_config(expected_fingerprint: Option<[u8; 32]>) -> rustls::ClientConfig` in tls.rs.
 
-- [ ] **Step 1: Write `mismatch_never_transmits_a_secret`**
+- [x] **Step 1: Write `mismatch_never_transmits_a_secret`**
 
 Register the client case against the existing boolean probe. Separately exercise both Settings actions against a disposable server, counting credential-bearing requests on original and redirect origins. Exercise malformed hex, valid mismatch, pin on plaintext, matching pin, valid default roots, untrusted roots, 401/403, unavailable server and recovery.
 
@@ -68,7 +68,7 @@ assert_eq!(matching_probe, ProbeOutcome::Ok);
 assert_eq!(wrong_secret, ProbeOutcome::AuthFailed);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one mismatch_never_transmits_a_secret --package goose-acp-client --test trust`
 
@@ -76,15 +76,15 @@ Run `cargo test --locked -p goose-mobile --bin goose-mobile behavior::goose` sep
 
 Expected — The old true flag can send the synthetic secret despite a mismatch. Capture that failing case before changing the API.
 
-- [ ] **Step 3: Share trust configuration**
+- [x] **Step 3: Share trust configuration**
 
 Pass the validated fingerprint bytes to both connectors. Use the existing rustls verifier for pinned HTTPS and WSS. Keep default verification with no pin. Disable redirects for the probe, reject invalid pins and pins without TLS before opening a socket. Require status success and authenticated 406. Preserve the 10 s connect and 15 s total probe timeouts.
 
-- [ ] **Step 4: Migrate callers**
+- [x] **Step 4: Migrate callers**
 
 Remove the certificate bypass. Keep legacy `probe(base_url: &str, secret: &str, pinned: bool)` safe by failing closed for true without bytes. Move the old positive self-signed case to the typed method. Update examples, documented errors and Settings.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -95,7 +95,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::goose
 
 Expected — Both paths block mismatches before credentials and still authenticate correctly. Run `cargo check --locked -p goose-acp-client --examples`.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- crates/goose-acp-client/tests/trust.rs crates/goose-acp-client/src/probe.rs crates/goose-acp-client/src/tls.rs crates/goose-acp-client/src/client.rs crates/goose-acp-client/src/lib.rs crates/goose-acp-client/examples/smoke.rs src/views/settings.rs src/state.rs tests/behavior/goose.rs
@@ -474,13 +474,13 @@ assert!(rfc3339_to_epoch("2024-02-29").is_some());
 assert_eq!(rfc3339_to_epoch("2026-10-01T00:00:00Z"), Some(1_790_812_800));
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one schedule_offsets_are_instants`
 
 Expected — The current parser differs by 7,200 seconds and accepts invalid input.
 
-- [ ] **Step 3: Validate instants**
+- [x] **Step 3: Validate instants**
 
 Reject invalid dates and times, subtract signed offsets and retain supported bare dates, missing timestamps and fractional seconds. Check leap-day boundaries and UTC values independently.
 
