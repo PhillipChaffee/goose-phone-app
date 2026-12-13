@@ -190,13 +190,18 @@ fn retrying_goose_after_a_combined_switch_does_not_create_another_code_account()
     app.tap("", "New account");
     app.type_text(PASSWORD, "synthetic-a");
     app.type_text(KEY, "synthetic-refused");
+    let mut chats = manager.hold("GET /api/chats");
     app.tap("", "Reconnect");
+    app.received(&mut chats);
     assert!(app.wait_for("Save & Connect"));
-    assert!(app.wait_for("Local account 2"));
     app.type_text(KEY, "synthetic-a");
     app.tap("", "Save & Connect");
     assert!(app.wait_for("A chat"));
+    chats.release();
+    app.round_trip();
     assert_eq!(manager.calls("GET /api/health"), 2);
+    app.open_settings();
+    assert!(app.visible("Local account 2"));
     drop(app);
 }
 
@@ -216,5 +221,82 @@ fn changed_live_goose_key_previews_a_new_account_unless_one_is_chosen() {
     assert!(app.wait_for("B chat"));
     app.open_settings();
     assert!(app.visible("Local account 1"));
+    drop(app);
+}
+
+#[test]
+fn code_finishing_after_leaving_settings_keeps_the_open_goose_chat() {
+    let mut app = paired_goose();
+    let manager = app.manager();
+    app.open_settings();
+    app.type_text("https://brain.tailnet-name.ts.net:4300", manager.url());
+    app.type_text(PASSWORD, "synthetic-a");
+    let mut health = manager.hold("GET /api/health");
+    let mut permissions = manager.hold("GET /api/permissions");
+    app.tap("", "Reconnect");
+    app.received(&mut health);
+    app.open_chats();
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    health.release();
+    app.received(&mut permissions);
+    permissions.release();
+    app.round_trip();
+    assert!(app.history_visible("A-only"));
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    assert_eq!(manager.calls("GET /api/health"), 1);
+    drop(app);
+}
+
+#[test]
+fn goose_finishing_after_settings_reopens_keeps_the_new_form() {
+    let mut app = paired_goose();
+    app.open_settings();
+    let mut initialize = app.hold("A/initialize");
+    let mut list = app.hold("A/session/list");
+    app.tap("", "Reconnect");
+    app.received(&mut initialize);
+    app.open_chats();
+    app.open_settings();
+    app.type_text("/home/you/projects", "/draft");
+    initialize.release();
+    app.received(&mut list);
+    list.release();
+    app.round_trip();
+    assert!(app.visible("Reconnect"));
+    assert_eq!(app.visible_count("", "value=\"/draft\""), 1);
+}
+
+#[test]
+fn selecting_new_again_during_code_health_preserves_the_newer_choice() {
+    let mut app = paired_goose();
+    let manager = app.manager();
+    app.open_settings();
+    app.type_text("https://brain.tailnet-name.ts.net:4300", manager.url());
+    app.type_text(PASSWORD, "synthetic-a");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    let mut health = manager.hold("GET /api/health");
+    let mut permissions = manager.hold("GET /api/permissions");
+    app.tap("", SWITCH_CODE);
+    app.tap("", "New account");
+    app.type_text(PASSWORD, "synthetic-a");
+    app.tap("", "Reconnect");
+    app.received(&mut health);
+    app.tap("", SWITCH_CODE);
+    app.tap("", "New account");
+    app.type_text(PASSWORD, "synthetic-a");
+    health.release();
+    app.received(&mut permissions);
+    permissions.release();
+    app.round_trip();
+    assert!(app.visible("New account"));
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    assert!(app.visible("Local account 3"));
+    assert_eq!(manager.calls("GET /api/health"), 3);
     drop(app);
 }

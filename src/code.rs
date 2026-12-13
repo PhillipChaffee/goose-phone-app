@@ -570,10 +570,15 @@ pub(crate) async fn code_connect(ctx: &AppCtx) -> bool {
         return false;
     }
     let settings = ctx.settings.peek().clone();
-    connect_manager(ctx, &settings, false, AccountChoice::Reconnect).await
+    connect_manager(ctx, &settings, false, AccountChoice::Reconnect, || {}).await
 }
 
-pub(crate) async fn replace_code(ctx: &AppCtx, draft: &Settings, choice: AccountChoice) -> bool {
+pub(crate) async fn replace_code(
+    ctx: &AppCtx,
+    draft: &Settings,
+    choice: AccountChoice,
+    on_bound: impl FnOnce(),
+) -> bool {
     let changed = choice != AccountChoice::Reconnect || {
         let saved = ctx.settings.peek();
         saved.code_server_url != draft.code_server_url || saved.code_password != draft.code_password
@@ -592,7 +597,7 @@ pub(crate) async fn replace_code(ctx: &AppCtx, draft: &Settings, choice: Account
     if !changed && ctx.code_client.peek().is_some() {
         return true;
     }
-    let connected = connect_manager(ctx, draft, changed, choice).await;
+    let connected = connect_manager(ctx, draft, changed, choice, on_bound).await;
     if connected {
         start_code_poll(ctx);
     }
@@ -604,6 +609,7 @@ async fn connect_manager(
     draft: &Settings,
     changed: bool,
     choice: AccountChoice,
+    on_bound: impl FnOnce(),
 ) -> bool {
     let attempt = ctx.code_connect_request.peek().next();
     ctx.code_connect_request.clone().set(attempt);
@@ -652,6 +658,8 @@ async fn connect_manager(
     conn.set(ConnState::Connected {
         agent: format!("code agents ({active} active)"),
     });
+    // The choice has already taken effect even if a refresh later stalls.
+    on_bound();
     refresh_code_chats(ctx).await;
     if !is_current(&ctx.code_owner.peek(), &owner) {
         return false;

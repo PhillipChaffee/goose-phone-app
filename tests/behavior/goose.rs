@@ -243,7 +243,12 @@ fn settings_recovers_after_an_unavailable_server() {
     let (toast, error) = rejected(&mut app);
     assert!(toast.starts_with("Unreachable:"), "{toast}");
     assert!(error.starts_with("connection failed:"), "{error}");
+    let empty_fields = app.visible_count("", "value=\"\"");
+    assert_eq!(app.visible_count("", "value=\"synthetic-secret\""), 1);
     app.type_text("https://goose-box.tailnet-name.ts.net", &server.url);
+    assert_eq!(app.visible_count("", "value=\"synthetic-secret\""), 0);
+    assert_eq!(app.visible_count("", "value=\"\""), empty_fields + 1);
+    app.type_text("GOOSE_SERVER__SECRET_KEY value", "synthetic-secret");
     accepted(app, &server);
 }
 

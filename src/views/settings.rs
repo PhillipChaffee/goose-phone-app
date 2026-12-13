@@ -4,10 +4,10 @@ use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 
 use crate::nav::Crumb;
 use crate::shell::{this_device, Shell};
-use crate::state::ownership::{AccountChoice, Backend};
+use crate::state::ownership::{AccountChoice, Backend, RequestId};
 use crate::state::{
     connect_config, disconnect, establish_with_settings, refresh_sessions, show_toast, use_app_ctx,
-    ConnState, Screen, Settings,
+    ConnState, Screen, Settings, Tab,
 };
 use crate::views::chrome::TopBar;
 use crate::views::Confirm;
@@ -21,6 +21,24 @@ use crate::views::Confirm;
 /// end up calling the same screen two different things.
 pub(crate) fn crumb() -> Crumb {
     Crumb::plain("Settings")
+}
+
+// The same choice can be made twice while the first connection is pending.
+// Tag it with the revision that selected it, independent of later field edits.
+type Selection = Option<(RequestId, AccountChoice)>;
+
+fn account_choice(selection: Selection) -> AccountChoice {
+    selection.map_or(AccountChoice::Reconnect, |(_, choice)| choice)
+}
+
+fn consume_selection(mut pending: Signal<Selection>, submitted: Selection) {
+    if submitted.is_some()
+        && pending
+            .try_peek()
+            .is_ok_and(|current| *current == submitted)
+    {
+        pending.set(None);
+    }
 }
 
 /// A selection belongs to this form until its connection succeeds. Each
@@ -107,8 +125,14 @@ pub fn SettingsView() -> Element {
     let working_dir = use_signal(|| saved.working_dir.clone());
     let code_server_url = use_signal(|| saved.code_server_url.clone());
     let code_password = use_signal(|| saved.code_password.clone());
-    let mut goose_account = use_signal(|| AccountChoice::Reconnect);
-    let mut code_account = use_signal(|| AccountChoice::Reconnect);
+    let mut goose_account = use_signal(|| None::<(RequestId, AccountChoice)>);
+    let mut code_account = use_signal(|| None::<(RequestId, AccountChoice)>);
+    let revision = use_signal(RequestId::default);
+    let advance = move || {
+        let next = revision.peek().next();
+        revision.clone().set(next);
+        next
+    };
     // A probe belongs to the form that launched it. Editing even one field
     // retires the result, including when the original text is typed again.
     let probe = use_signal(|| None::<Task>);
@@ -122,20 +146,20 @@ pub fn SettingsView() -> Element {
     };
     let edit = move |mut field: Signal<String>, value: String| {
         cancel_probe();
+        advance();
         field.set(value);
     };
 
     let edit_endpoint = move |field: Signal<String>,
                               value: String,
-                              mut choice: Signal<AccountChoice>,
+                              mut choice: Signal<Selection>,
                               mut credential: Signal<String>| {
         // A credential must not follow a URL edit to another server. The
         // optional pin comes after the key in first-time pairing, but changing
         // it also invalidates an explicit local account choice.
-        if field.peek().trim() != value.trim()
-            && (field != fingerprint || *choice.peek() != AccountChoice::Reconnect)
+        if field.peek().trim() != value.trim() && (field != fingerprint || choice.peek().is_some())
         {
-            choice.set(AccountChoice::Reconnect);
+            choice.set(None);
             credential.set(String::new());
         }
         edit(field, value);
@@ -161,7 +185,7 @@ pub fn SettingsView() -> Element {
     // A again must supersede B even though those fields compare equal.
     let update_code = move |candidate: &Settings| {
         let active = ctx.settings.peek();
-        *code_account.peek() != AccountChoice::Reconnect
+        code_account.peek().is_some()
             || matches!(*ctx.code_conn.peek(), ConnState::Connecting)
             || candidate.code_server_url != active.code_server_url
             || candidate.code_password != active.code_password
@@ -172,7 +196,7 @@ pub fn SettingsView() -> Element {
         // submitting the saved manager again is the way out of that state.
         let retry_code = !candidate.code_server_url.is_empty()
             && (candidate.server_url.is_empty() || crate::code::needs_code_settings(&ctx));
-        *goose_account.peek() == AccountChoice::Reconnect
+        goose_account.peek().is_none()
             && candidate.same_goose_login(&active)
             && candidate.working_dir == active.working_dir
             && (update_code(candidate) || retry_code)
@@ -180,13 +204,27 @@ pub fn SettingsView() -> Element {
     let connect_now = move || {
         cancel_probe();
         let candidate = draft();
-        let goose_choice = *goose_account.peek();
-        let code_choice = *code_account.peek();
+        let submitted = advance();
+        // The connection outlives Settings. Navigation belongs to this
+        // mounted form and expires on edit, resubmission or departure.
+        let current_form = move || {
+            revision
+                .try_peek()
+                .is_ok_and(|current| *current == submitted)
+                && *ctx.tab.peek() == Tab::Home
+                && *ctx.screen.peek() == Screen::Settings
+        };
+        let goose_selection = *goose_account.peek();
+        let code_selection = *code_account.peek();
+        let code_choice = account_choice(code_selection);
+        let code_bound = move || consume_selection(code_account, code_selection);
         let only_code = code_only(&candidate);
         let update_code = update_code(&candidate);
         spawn_forever(async move {
             if only_code {
-                if crate::code::replace_code(&ctx, &candidate, code_choice).await {
+                if crate::code::replace_code(&ctx, &candidate, code_choice, code_bound).await
+                    && current_form()
+                {
                     (crate::nav::primary(crate::nav::Plane::Code).go_root)(&ctx);
                 }
                 return;
@@ -194,22 +232,19 @@ pub fn SettingsView() -> Element {
             if update_code {
                 let code = candidate.clone();
                 spawn_forever(async move {
-                    if crate::code::replace_code(&ctx, &code, code_choice).await {
-                        // Goose can fail independently and leave the form mounted.
-                        // Retrying it must not create another Code account.
-                        if let Ok(mut pending) = code_account.try_write() {
-                            if *pending == code_choice {
-                                *pending = AccountChoice::Reconnect;
-                            }
-                        }
-                    } else if matches!(*ctx.code_conn.peek(), ConnState::Failed(_)) {
+                    if !crate::code::replace_code(&ctx, &code, code_choice, code_bound).await
+                        && matches!(*ctx.code_conn.peek(), ConnState::Failed(_))
+                    {
                         show_toast(&ctx, "Could not connect to Code. Check Settings.");
                     }
                 });
             }
-            if establish_with_settings(&ctx, candidate, goose_choice).await {
-                let mut screen = ctx.screen;
-                screen.set(Screen::Sessions);
+            if establish_with_settings(&ctx, candidate, account_choice(goose_selection)).await {
+                consume_selection(goose_account, goose_selection);
+                if current_form() {
+                    let mut screen = ctx.screen;
+                    screen.set(Screen::Sessions);
+                }
                 refresh_sessions(&ctx, false).await;
             }
         });
@@ -285,10 +320,10 @@ pub fn SettingsView() -> Element {
                 AccountPicker {
                     service: "Goose",
                     accounts: goose_accounts,
-                    choice: ctx.account_choice(Backend::Goose, &form, goose_account()),
+                    choice: ctx.account_choice(Backend::Goose, &form, account_choice(goose_account())),
                     on_select: move |choice| {
                         edit(secret_key, String::new());
-                        goose_account.set(choice);
+                        goose_account.set(Some((*revision.peek(), choice)));
                     },
                 }
                 label { class: "field-label", r#for: "goose-credential", "Secret key" }
@@ -354,10 +389,10 @@ pub fn SettingsView() -> Element {
                 AccountPicker {
                     service: "Code",
                     accounts: code_accounts,
-                    choice: ctx.account_choice(Backend::Code, &form, code_account()),
+                    choice: ctx.account_choice(Backend::Code, &form, account_choice(code_account())),
                     on_select: move |choice| {
                         edit(code_password, String::new());
-                        code_account.set(choice);
+                        code_account.set(Some((*revision.peek(), choice)));
                     },
                 }
                 label { class: "field-label", r#for: "code-credential", "Code server password" }
