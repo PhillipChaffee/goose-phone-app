@@ -429,25 +429,12 @@ mod tests {
 
     // --------------------------------------------------------- the buttons
 
-    // Neither of the two buttons at the foot of the form can be pressed by its
-    // word. Both words are chosen by an `if` inside the button, and a literal
-    // in either arm of an `if` compiles to a template of its own — so "Test
-    // connection" and "Save & Connect" never appear in the mutation stream at
-    // all, and neither does any class or `title` that would tell the two apart.
-    //
-    // What does tell them apart is the one attribute each of them binds:
-    // `disabled`, first on the secondary and then on the primary, in the order
-    // the form declares them. That is document order and nothing else — so
-    // every assertion below is about what the press DID (a probe request, a
-    // handshake, a question) rather than about which button was found, and a
-    // press that landed on the other one fails rather than passing quietly.
-
     fn press_test(screen: &mut Mounted) {
-        screen.press_with_attribute("disabled", 0);
+        screen.press("Test connection");
     }
 
     fn press_connect(screen: &mut Mounted) {
-        screen.press_with_attribute("disabled", 1);
+        screen.press("Save & Connect");
     }
 
     // ------------------------------------------------------- what it shows
@@ -628,19 +615,18 @@ mod tests {
     #[test]
     fn what_is_typed_is_what_is_saved_and_it_is_saved_trimmed() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
-        for (nth, typed) in [
+        screen.type_into(
+            "https://goose-box.tailnet-name.ts.net",
             "  http://127.0.0.1:1  ",
-            "  typed-secret\n",
-            " AA:BB:CC:DD ",
-            "  /srv/work  ",
+        );
+        screen.type_into("GOOSE_SERVER__SECRET_KEY value", "  typed-secret\n");
+        screen.type_into("AA:BB:CC:…", " AA:BB:CC:DD ");
+        screen.type_into("/home/you/projects", "  /srv/work  ");
+        screen.type_into(
+            "https://brain.tailnet-name.ts.net:4300",
             "  https://brain:4300  ",
-            " typed-code-password ",
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            screen.type_into_nth(nth, typed);
-        }
+        );
+        screen.type_into("OPENCODE_SERVER_PASSWORD value", " typed-code-password ");
 
         press_connect(&mut screen);
         screen.settle();
@@ -680,7 +666,7 @@ mod tests {
     #[test]
     fn a_connection_that_fails_stays_on_the_screen_that_can_fix_it() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
-        screen.type_into_nth(0, NOWHERE);
+        screen.type_into("https://goose-box.tailnet-name.ts.net", NOWHERE);
         press_connect(&mut screen);
         screen.settle();
 
@@ -721,7 +707,7 @@ mod tests {
     fn save_and_connect_uses_what_was_typed_and_ends_on_the_chats_list() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let server = screen.serve(a_goose_with_one_chat);
-        screen.type_into_nth(0, &server.base_url);
+        screen.type_into("https://goose-box.tailnet-name.ts.net", &server.base_url);
 
         press_connect(&mut screen);
         screen.settle();
@@ -757,8 +743,8 @@ mod tests {
     fn a_reachable_server_that_takes_the_secret_is_reported_as_both() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let probe = serve_probe(&screen, 406, Duration::ZERO);
-        screen.type_into_nth(0, &probe.base_url);
-        screen.type_into_nth(1, "typed-secret");
+        screen.type_into("https://goose-box.tailnet-name.ts.net", &probe.base_url);
+        screen.type_into("GOOSE_SERVER__SECRET_KEY value", "typed-secret");
 
         press_test(&mut screen);
         screen.settle();
@@ -783,7 +769,7 @@ mod tests {
     fn a_rejected_secret_is_not_reported_as_an_unreachable_server() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let probe = serve_probe(&screen, 401, Duration::ZERO);
-        screen.type_into_nth(0, &probe.base_url);
+        screen.type_into("https://goose-box.tailnet-name.ts.net", &probe.base_url);
 
         press_test(&mut screen);
         screen.settle();
@@ -807,7 +793,7 @@ mod tests {
     #[test]
     fn a_server_that_is_not_there_is_reported_with_what_went_wrong() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
-        screen.type_into_nth(0, NOWHERE);
+        screen.type_into("https://goose-box.tailnet-name.ts.net", NOWHERE);
 
         press_test(&mut screen);
         screen.settle();
@@ -834,7 +820,7 @@ mod tests {
     fn the_test_button_says_it_is_working_and_will_not_be_pressed_twice() {
         let mut screen = Mounted::mount(a_saved_server, settings_view);
         let probe = serve_probe(&screen, 406, Duration::from_millis(400));
-        screen.type_into_nth(0, &probe.base_url);
+        screen.type_into("https://goose-box.tailnet-name.ts.net", &probe.base_url);
 
         press_test(&mut screen);
         screen.settle_for(5);
@@ -871,8 +857,8 @@ mod tests {
     #[test]
     fn a_running_turn_is_asked_about_before_the_reconnect_throws_it_away() {
         let mut screen = Mounted::mount(connected_with_a_turn_running, settings_view);
-        screen.type_into_nth(0, NOWHERE);
-        press_connect(&mut screen);
+        screen.type_into("https://goose-box.tailnet-name.ts.net", NOWHERE);
+        screen.press("Reconnect");
 
         let html = screen.html();
         assert!(
@@ -914,13 +900,13 @@ mod tests {
     #[test]
     fn declining_the_reconnect_leaves_the_connection_alone() {
         let mut screen = Mounted::mount(connected_with_a_turn_running, settings_view);
-        press_connect(&mut screen);
+        screen.press("Reconnect");
         assert!(
             screen.html().contains("A turn is still running"),
             "the question never opened, so there is nothing to decline"
         );
 
-        screen.press_first();
+        screen.press("Cancel");
         screen.settle();
 
         assert!(
@@ -945,8 +931,8 @@ mod tests {
     #[test]
     fn a_reconnect_with_nothing_running_asks_nothing() {
         let mut screen = Mounted::mount(connected_and_wanted, settings_view);
-        screen.type_into_nth(0, NOWHERE);
-        press_connect(&mut screen);
+        screen.type_into("https://goose-box.tailnet-name.ts.net", NOWHERE);
+        screen.press("Reconnect");
 
         assert!(
             !screen.html().contains("A turn is still running"),

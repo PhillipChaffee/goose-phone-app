@@ -8,23 +8,11 @@
 //! button that navigated nowhere, a Delete that stopped calling its handler
 //! and a rename that saved the old title would all render identically.
 //!
-//! WHICH ELEMENT. `dioxus_ssr::pre_render` numbers every element it writes
-//! with `data-node-hydration="N,click:…"`, and the walk below pairs those
-//! numbers with the live `ElementId`s in the same order — it is
-//! `dioxus-web`'s own `rehydrate`, minus suspense and `onmounted`. So a test
-//! names a control the way a reader would ("the one with this title"), and
-//! the press lands on the element the markup it asserted about came from.
-//!
 //! WHICH PAYLOAD. `dioxus-html` routes every listener through a process-global
 //! `HtmlEventConverter` that a renderer installs at launch, and without one
 //! the `.unwrap()` inside `ListenerCallback` panics.
 //! `SerializedHtmlEventConverter` is the converter `dioxus-desktop` installs,
 //! so a press here is converted by the code the shipped app uses.
-//!
-//! A second copy of the same idea already lives in `views/chat.rs`, private to
-//! that module and wired to that screen's seeds. This is the one three modules
-//! share; merging them is a tidy-up for a pass that owns both files.
-
 #![expect(
     clippy::expect_used,
     clippy::panic,
@@ -38,7 +26,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll};
 
 use dioxus::dioxus_core::{
-    DynamicNode, ElementId, NoOpMutations, ScopeState, TemplateAttribute, TemplateNode, VNode,
+    AttributeValue, DynamicNode, ElementId, NoOpMutations, TemplateAttribute, TemplateNode, VNode,
 };
 use dioxus::html::{
     Code, Key, Location, Modifiers, PlatformEventData, SerializedFormData,
@@ -252,93 +240,186 @@ fn Harness(props: Mount) -> Element {
 pub(crate) struct Pressable {
     dom: VirtualDom,
     ctx: AppCtx,
-    /// The render with `data-node-hydration` left in, and the elements it
-    /// numbers, in the same order. Recomputed after every event, because an
-    /// event that opens a sheet creates elements.
-    hydrated: String,
-    ids: Vec<ElementId>,
 }
 
-/// The element behind each `data-node-hydration` number, in that order.
-fn hydration_ids(dom: &VirtualDom) -> Vec<ElementId> {
-    let mut ids = Vec::new();
-    walk_scope(dom, dom.base_scope(), &mut ids);
-    ids
+/// Creation order differs from document order. Follow the mounted template
+/// and keep text with its ancestors so a row label can scope sibling buttons.
+#[derive(Default)]
+struct Node {
+    tag: &'static str,
+    id: Option<ElementId>,
+    attrs: Vec<(&'static str, String)>,
+    listeners: Vec<&'static str>,
+    text: Vec<String>,
+    children: Vec<Self>,
 }
 
-fn walk_scope(dom: &VirtualDom, scope: &ScopeState, ids: &mut Vec<ElementId>) {
-    walk_vnode(dom, scope.root_node(), ids);
-}
-
-fn walk_vnode(dom: &VirtualDom, vnode: &VNode, ids: &mut Vec<ElementId>) {
-    for (index, root) in vnode.template.roots.iter().enumerate() {
-        walk_template_node(dom, vnode, root, ids, vnode.mounted_root(index, dom));
+impl Node {
+    fn visit(&mut self, dom: &VirtualDom, vnode: &VNode) {
+        for (index, root) in vnode.template.roots.iter().enumerate() {
+            self.walk(dom, vnode, root, vnode.mounted_root(index, dom));
+        }
     }
-}
 
-fn walk_template_node(
-    dom: &VirtualDom,
-    vnode: &VNode,
-    node: &TemplateNode,
-    ids: &mut Vec<ElementId>,
-    root_id: Option<ElementId>,
-) {
-    match node {
-        TemplateNode::Element {
-            children, attrs, ..
-        } => {
-            // An element is numbered when it is a template root or carries a
-            // dynamic attribute, which is exactly when the SSR renderer writes
-            // `data-node-hydration` on it.
-            let mut mounted = root_id;
-            for attr in *attrs {
-                if let TemplateAttribute::Dynamic { id } = attr {
-                    if let Some(id) = vnode.mounted_dynamic_attribute(*id, dom) {
-                        mounted = Some(id);
+    fn walk(
+        &mut self,
+        dom: &VirtualDom,
+        vnode: &VNode,
+        node: &TemplateNode,
+        root: Option<ElementId>,
+    ) {
+        match node {
+            TemplateNode::Element {
+                tag,
+                attrs,
+                children,
+                ..
+            } => {
+                let mut child = Self {
+                    tag,
+                    id: root,
+                    ..Self::default()
+                };
+                for attr in *attrs {
+                    child.attribute(dom, vnode, attr);
+                }
+                for nested in *children {
+                    child.walk(dom, vnode, nested, None);
+                }
+                self.children.push(child);
+            }
+            TemplateNode::Text { text } => self.text.push((*text).to_owned()),
+            TemplateNode::Dynamic { id } => match &vnode.dynamic_nodes[*id] {
+                DynamicNode::Text(value) => self.text.push(value.value.clone()),
+                DynamicNode::Component(component) => {
+                    if let Some(scope) = component.mounted_scope(*id, vnode, dom) {
+                        self.visit(dom, scope.root_node());
+                    }
+                }
+                DynamicNode::Fragment(nodes) => {
+                    for child in nodes {
+                        self.visit(dom, child);
+                    }
+                }
+                DynamicNode::Placeholder(_) => {}
+            },
+        }
+    }
+
+    fn attribute(&mut self, dom: &VirtualDom, vnode: &VNode, attr: &TemplateAttribute) {
+        match attr {
+            TemplateAttribute::Static { name, value, .. } => {
+                self.attrs.push((name, (*value).to_owned()));
+            }
+            TemplateAttribute::Dynamic { id } => {
+                self.id = vnode.mounted_dynamic_attribute(*id, dom).or(self.id);
+                for attr in &*vnode.dynamic_attrs[*id] {
+                    match &attr.value {
+                        AttributeValue::Listener(_) => {
+                            self.listeners.push(attr.name.trim_start_matches("on"));
+                        }
+                        AttributeValue::Text(text) => self.attrs.push((attr.name, text.clone())),
+                        _ => {}
                     }
                 }
             }
-            if let Some(id) = mounted {
-                ids.push(id);
-            }
-            for child in *children {
-                walk_template_node(dom, vnode, child, ids, None);
-            }
         }
-        TemplateNode::Dynamic { id } => {
-            walk_dynamic_node(dom, vnode, &vnode.dynamic_nodes[*id], *id, ids);
-        }
-        TemplateNode::Text { .. } => {
-            if let Some(id) = root_id {
-                ids.push(id);
+    }
+
+    fn named(&self, label: &str) -> bool {
+        self.text.iter().any(|text| text.trim() == label)
+            || self.attrs.iter().any(|(name, value)| {
+                matches!(*name, "title" | "aria-label" | "placeholder") && value == label
+            })
+    }
+
+    fn has_label(&self, label: &str) -> bool {
+        self.named(label)
+            || self
+                .children
+                .iter()
+                .any(|child| child.listeners.is_empty() && child.has_label(label))
+    }
+
+    fn matches(&self, role: &str, label: &str) -> bool {
+        let actionable = match role {
+            "button" => {
+                (self.tag == "button"
+                    || self
+                        .attrs
+                        .iter()
+                        .any(|(key, value)| *key == "role" && value == "button"))
+                    && self.listeners.contains(&"click")
             }
+            "textbox" => {
+                matches!(self.tag, "input" | "textarea") && self.listeners.contains(&"input")
+            }
+            event => self.listeners.contains(&event),
+        };
+        if !actionable {
+            return false;
         }
+        // Older view tests identify listeners by an opening-tag fragment.
+        if label.contains("=\"") {
+            return self
+                .attrs
+                .iter()
+                .any(|(key, value)| format!("{key}=\"{value}\"").contains(label));
+        }
+        self.has_label(label)
+    }
+
+    fn collect(&self, role: &str, label: &str, found: &mut Vec<ElementId>) {
+        if let Some(id) = self.id.filter(|_| self.matches(role, label)) {
+            found.push(id);
+        }
+        for child in &self.children {
+            child.collect(role, label, found);
+        }
+    }
+
+    /// Choose the smallest subtree containing the scope label and its controls.
+    /// Never search a sibling once a labelled region has claimed the scope.
+    fn scoped(&self, scope: &str, role: &str, label: &str, found: &mut Vec<ElementId>) -> bool {
+        let mut claimed = false;
+        for child in &self.children {
+            claimed |= child.scoped(scope, role, label, found);
+        }
+        if claimed {
+            return true;
+        }
+        if self.has_label(scope) && self.interactive() {
+            self.collect(role, label, found);
+            return true;
+        }
+        false
+    }
+
+    fn interactive(&self) -> bool {
+        !self.listeners.is_empty() || self.children.iter().any(Self::interactive)
     }
 }
 
-fn walk_dynamic_node(
+pub(crate) fn control(
     dom: &VirtualDom,
-    vnode: &VNode,
-    dynamic: &DynamicNode,
-    index: usize,
-    ids: &mut Vec<ElementId>,
-) {
-    match dynamic {
-        DynamicNode::Text(_) | DynamicNode::Placeholder(_) => {
-            if let Some(id) = vnode.mounted_dynamic_node(index, dom) {
-                ids.push(id);
-            }
-        }
-        DynamicNode::Component(component) => {
-            if let Some(scope) = component.mounted_scope(index, vnode, dom) {
-                walk_scope(dom, scope, ids);
-            }
-        }
-        DynamicNode::Fragment(fragment) => {
-            for node in fragment {
-                walk_vnode(dom, node, ids);
-            }
-        }
+    scope: &str,
+    role: &str,
+    label: &str,
+) -> Result<ElementId, String> {
+    let mut root = Node::default();
+    root.visit(dom, dom.base_scope().root_node());
+    let mut found = Vec::new();
+    if scope.is_empty() {
+        root.collect(role, label, &mut found);
+    } else {
+        root.scoped(scope, role, label, &mut found);
+    }
+    match found.as_slice() {
+        [id] => Ok(*id),
+        _ => Err(format!(
+            "expected one {role} {label:?} within {scope:?}, found {}",
+            found.len()
+        )),
     }
 }
 
@@ -354,19 +435,7 @@ impl Pressable {
             "the harness never published a context — Dioxus swallows a panic \
              thrown during render, so the provider itself failed",
         );
-        let mut screen = Self {
-            dom,
-            ctx,
-            hydrated: String::new(),
-            ids: Vec::new(),
-        };
-        screen.reread();
-        screen
-    }
-
-    fn reread(&mut self) {
-        self.hydrated = dioxus_ssr::pre_render(&self.dom);
-        self.ids = hydration_ids(&self.dom);
+        Self { dom, ctx }
     }
 
     /// What the screen says right now.
@@ -391,7 +460,6 @@ impl Pressable {
                 dom.render_immediate_to_vec();
             }
         });
-        self.reread();
     }
 
     /// Read or write the context the view is mounted over. Signals belong to
@@ -402,42 +470,9 @@ impl Pressable {
         self.dom.in_runtime(|| f(&ctx))
     }
 
-    /// The `ElementId` of the first element whose opening tag contains
-    /// `needle` and which carries an `event` listener.
-    fn locate(&self, event: &str, needle: &str) -> ElementId {
-        const MARK: &str = " data-node-hydration=\"";
-        let mut at = 0;
-        while let Some(rel) = self.hydrated[at..].find(MARK) {
-            let start = at + rel;
-            let value = start + MARK.len();
-            let end = value
-                + self.hydrated[value..]
-                    .find('"')
-                    .expect("an unterminated data-node-hydration attribute");
-            let tag_start = self.hydrated[..start].rfind('<').unwrap_or(0);
-            let tag = &self.hydrated[tag_start..start];
-            let mut parts = self.hydrated[value..end].split(',');
-            let number: usize = parts
-                .next()
-                .and_then(|n| n.parse().ok())
-                .expect("a data-node-hydration number that is not a number");
-            if parts.any(|l| l.split(':').next() == Some(event)) && tag.contains(needle) {
-                return *self.ids.get(number).expect(
-                    "the markup numbers an element the hydration walk never \
-                     reached, so the two are out of step and a press would \
-                     land somewhere else entirely",
-                );
-            }
-            at = end;
-        }
-        panic!(
-            "nothing matching {needle:?} carries an {event} listener:\n{}",
-            self.hydrated
-        )
-    }
-
     fn dispatch(&mut self, event: &str, needle: &str, data: Box<dyn Any>) {
-        let id = self.locate(event, needle);
+        let id = crate::views::press::control(&self.dom, "", event, needle)
+            .unwrap_or_else(|error| panic!("{error}"));
         let payload: Rc<dyn Any> = Rc::new(PlatformEventData::new(data));
         {
             let _timers = install_once().enter();
@@ -446,15 +481,14 @@ impl Pressable {
                 .handle_event(event, Event::new(payload, true), id);
             self.dom.render_immediate(&mut NoOpMutations);
         }
-        self.reread();
     }
 
-    /// Tap the first control whose opening tag contains `needle`.
+    /// Tap the control whose opening tag contains `needle`.
     pub(crate) fn press(&mut self, needle: &str) {
         self.dispatch("click", needle, Box::new(SerializedMouseData::default()));
     }
 
-    /// Type into the first field whose opening tag contains `needle`, exactly
+    /// Type into the field whose opening tag contains `needle`, exactly
     /// as a `WebView` reports it: the field's whole new value.
     pub(crate) fn type_into(&mut self, needle: &str, value: &str) {
         self.dispatch(
@@ -464,7 +498,7 @@ impl Pressable {
         );
     }
 
-    /// Press Enter in the first field whose opening tag contains `needle`.
+    /// Press Enter in the field whose opening tag contains `needle`.
     pub(crate) fn enter(&mut self, needle: &str) {
         self.dispatch(
             "keydown",
@@ -480,3 +514,5 @@ impl Pressable {
         );
     }
 }
+
+mod tests;

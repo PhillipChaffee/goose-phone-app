@@ -5921,21 +5921,6 @@ mod tests {
 /// they were.
 ///
 /// So this dispatches real events into a live `VirtualDom` and renders again.
-/// The two problems that has to solve are solved the way
-/// `crate::views::chat`'s `pressing` module solves them, and the long-form
-/// account of WHY each half is shaped this way is written there:
-/// `dioxus_ssr::pre_render` numbers the hydratable elements, [`hydration_ids`]
-/// is `dioxus-web`'s own rehydration walk over public `dioxus-core` API, and
-/// the k-th element that walk visits is the element the renderer numbered k.
-/// Taking `rebuild_to_vec`'s listener order instead is measurably wrong — it
-/// lands a press on a different button — so it is not done here either.
-///
-/// It is a second copy rather than a shared one because that module is a
-/// private `#[cfg(test)]` module of another file, and widening test
-/// scaffolding into `pub(crate)` to reach it would put a third file's markup
-/// in this file's blast radius. When a third screen wants it, that is when it
-/// earns a home in `crate::testkit`.
-///
 /// WHAT A PRESS IS ALLOWED TO REACH. Every handler here ends in
 /// `crate::code`, and every one of those functions goes through
 /// `ctx.code_client`. Left `None`, each has a documented refusal — a toast, an
@@ -5958,9 +5943,7 @@ mod pressing {
     use std::rc::Rc;
     use std::time::Duration;
 
-    use dioxus::dioxus_core::{
-        DynamicNode, ElementId, NoOpMutations, ScopeState, TemplateAttribute, TemplateNode, VNode,
-    };
+    use dioxus::dioxus_core::NoOpMutations;
     use dioxus::html::{
         Code, Key, Location, Modifiers, PlatformEventData, SerializedFormData,
         SerializedHtmlEventConverter, SerializedKeyboardData, SerializedMouseData,
@@ -6043,94 +6026,9 @@ mod pressing {
         (props.view)()
     }
 
-    /// The element behind each `data-node-hydration` number, in that order.
-    fn hydration_ids(dom: &VirtualDom) -> Vec<ElementId> {
-        let mut ids = Vec::new();
-        walk_scope(dom, dom.base_scope(), &mut ids);
-        ids
-    }
-
-    fn walk_scope(dom: &VirtualDom, scope: &ScopeState, ids: &mut Vec<ElementId>) {
-        walk_vnode(dom, scope.root_node(), ids);
-    }
-
-    fn walk_vnode(dom: &VirtualDom, vnode: &VNode, ids: &mut Vec<ElementId>) {
-        for (index, root) in vnode.template.roots.iter().enumerate() {
-            walk_template_node(dom, vnode, root, ids, vnode.mounted_root(index, dom));
-        }
-    }
-
-    fn walk_template_node(
-        dom: &VirtualDom,
-        vnode: &VNode,
-        node: &TemplateNode,
-        ids: &mut Vec<ElementId>,
-        root_id: Option<ElementId>,
-    ) {
-        match node {
-            TemplateNode::Element {
-                children, attrs, ..
-            } => {
-                let mut mounted = root_id;
-                for attr in *attrs {
-                    if let TemplateAttribute::Dynamic { id } = attr {
-                        if let Some(id) = vnode.mounted_dynamic_attribute(*id, dom) {
-                            mounted = Some(id);
-                        }
-                    }
-                }
-                if let Some(id) = mounted {
-                    ids.push(id);
-                }
-                for child in *children {
-                    walk_template_node(dom, vnode, child, ids, None);
-                }
-            }
-            TemplateNode::Dynamic { id } => {
-                walk_dynamic_node(dom, vnode, &vnode.dynamic_nodes[*id], *id, ids);
-            }
-            TemplateNode::Text { .. } => {
-                if let Some(id) = root_id {
-                    ids.push(id);
-                }
-            }
-        }
-    }
-
-    fn walk_dynamic_node(
-        dom: &VirtualDom,
-        vnode: &VNode,
-        dynamic: &DynamicNode,
-        index: usize,
-        ids: &mut Vec<ElementId>,
-    ) {
-        match dynamic {
-            DynamicNode::Text(_) | DynamicNode::Placeholder(_) => {
-                if let Some(id) = vnode.mounted_dynamic_node(index, dom) {
-                    ids.push(id);
-                }
-            }
-            DynamicNode::Component(component) => {
-                if let Some(scope) = component.mounted_scope(index, vnode, dom) {
-                    walk_scope(dom, scope, ids);
-                }
-            }
-            DynamicNode::Fragment(fragment) => {
-                for node in fragment {
-                    walk_vnode(dom, node, ids);
-                }
-            }
-        }
-    }
-
     /// A mounted view with a way in.
     struct Pressable {
         dom: VirtualDom,
-        /// The render with `data-node-hydration` left in, and the elements it
-        /// numbers, in the same order. Recomputed after every event, because
-        /// an event that opens a sheet creates elements.
-        hydrated: String,
-        ids: Vec<ElementId>,
     }
 
     impl Pressable {
@@ -6141,18 +6039,7 @@ mod pressing {
             let _ = install_once();
             let mut dom = VirtualDom::new_with_props(Harness, Mount { seed, view });
             dom.rebuild_in_place();
-            let mut screen = Self {
-                dom,
-                hydrated: String::new(),
-                ids: Vec::new(),
-            };
-            screen.reread();
-            screen
-        }
-
-        fn reread(&mut self) {
-            self.hydrated = dioxus_ssr::pre_render(&self.dom);
-            self.ids = hydration_ids(&self.dom);
+            Self { dom }
         }
 
         /// What the screen says right now, with the escapes `dioxus_ssr`
@@ -6179,50 +6066,11 @@ mod pressing {
                     self.dom.render_immediate(&mut NoOpMutations);
                 }
             });
-            self.reread();
         }
 
-        /// The `ElementId` of the `nth` element whose opening tag contains
-        /// `needle` and which carries an `event` listener.
-        fn locate(&self, event: &str, needle: &str, nth: usize) -> ElementId {
-            const MARK: &str = " data-node-hydration=\"";
-            let mut at = 0;
-            let mut seen = 0;
-            while let Some(rel) = self.hydrated[at..].find(MARK) {
-                let start = at + rel;
-                let value = start + MARK.len();
-                let end = value
-                    + self.hydrated[value..]
-                        .find('"')
-                        .expect("an unterminated data-node-hydration attribute");
-                let tag_start = self.hydrated[..start].rfind('<').unwrap_or(0);
-                let tag = &self.hydrated[tag_start..start];
-                let mut parts = self.hydrated[value..end].split(',');
-                let number: usize = parts
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .expect("a data-node-hydration number that is not a number");
-                if parts.any(|l| l.split(':').next() == Some(event)) && tag.contains(needle) {
-                    if seen == nth {
-                        return *self.ids.get(number).expect(
-                            "the markup numbers an element the hydration walk never \
-                             reached, so the two are out of step and a press would \
-                             land somewhere else entirely",
-                        );
-                    }
-                    seen += 1;
-                }
-                at = end;
-            }
-            panic!(
-                "there is no #{nth} element matching {needle:?} with an {event} \
-                 listener:\n{}",
-                self.hydrated
-            )
-        }
-
-        fn dispatch(&mut self, event: &str, needle: &str, nth: usize, data: Box<dyn Any>) {
-            let id = self.locate(event, needle, nth);
+        fn dispatch(&mut self, scope: &str, event: &str, needle: &str, data: Box<dyn Any>) {
+            let id = crate::views::press::control(&self.dom, scope, event, needle)
+                .unwrap_or_else(|error| panic!("{error}"));
             let payload: Rc<dyn Any> = Rc::new(PlatformEventData::new(data));
             {
                 let _timers = install_once().enter();
@@ -6231,46 +6079,41 @@ mod pressing {
                     .handle_event(event, Event::new(payload, true), id);
                 self.dom.render_immediate(&mut NoOpMutations);
             }
-            self.reread();
         }
 
-        /// Tap the first control whose opening tag contains `needle`.
+        /// Tap the control whose opening tag contains `needle`.
         fn press(&mut self, needle: &str) {
-            self.press_nth(needle, 0);
+            self.press_in("", needle);
         }
 
-        /// Tap the `nth`, for the lists whose rows are indistinguishable from
-        /// their markup — a picker's choices carry their label as a child, not
-        /// as an attribute, so "the second model offered" is the only way to
-        /// name one.
-        fn press_nth(&mut self, needle: &str, nth: usize) {
+        fn press_in(&mut self, scope: &str, needle: &str) {
             self.dispatch(
+                scope,
                 "click",
                 needle,
-                nth,
                 Box::new(SerializedMouseData::default()),
             );
         }
 
-        /// Type into the first field whose opening tag contains `needle`,
+        /// Type into the field whose opening tag contains `needle`,
         /// exactly as a `WebView` reports it: the field's whole new value.
         fn type_into(&mut self, needle: &str, value: &str) {
             self.dispatch(
+                "",
                 "input",
                 needle,
-                0,
                 Box::new(SerializedFormData::new(value.to_owned(), Vec::new())),
             );
         }
 
-        /// Press Return in the first field whose opening tag contains
+        /// Press Return in the field whose opening tag contains
         /// `needle`. The physical key is given as well as the logical one
         /// because a browser sends both.
         fn enter(&mut self, needle: &str, modifiers: Modifiers) {
             self.dispatch(
+                "",
                 "keydown",
                 needle,
-                0,
                 Box::new(SerializedKeyboardData::new(
                     Key::Enter,
                     Code::Enter,
@@ -6610,7 +6453,7 @@ mod pressing {
         let _alone = alone();
         let mut screen = Pressable::mount(seed_list, sessions_probe);
 
-        screen.press_nth("class=\"session-item\"", 1);
+        screen.press("Tidy the audit");
         let html = screen.markup();
         assert!(
             html.contains("probe\">chat|"),
@@ -6634,7 +6477,7 @@ mod pressing {
             "the confirm is up before the row action was pressed"
         );
 
-        screen.press("class=\"row-action danger\"");
+        screen.press_in("Rotate the cert", "Delete");
         let asked = screen.markup();
         assert!(
             asked.contains("Delete this session?"),
@@ -6672,7 +6515,7 @@ mod pressing {
             sessions_probe,
         );
 
-        screen.press("class=\"row-action danger\"");
+        screen.press_in("Rotate the cert", "Delete");
         screen.press("class=\"btn danger\"");
         let html = screen.markup();
         assert!(
@@ -6750,18 +6593,14 @@ mod pressing {
     #[test]
     fn the_modal_answers_one_ask_at_a_time_whichever_button_is_pressed() {
         let _alone = alone();
-        for (nth, needle, answer) in [
-            (0, "class=\"btn primary\"", "Allow once"),
-            (1, "class=\"btn primary\"", "Always allow"),
-            (0, "class=\"btn danger-outline\"", "Reject"),
-        ] {
+        for answer in ["Allow once", "Always allow", "Reject"] {
             let mut screen = Pressable::mount(seed_modal, modal_probe);
             assert!(
                 screen.markup().contains("modal-tool\">Write a file<"),
                 "{answer}: the modal starts on the front of the queue"
             );
 
-            screen.press_nth(needle, nth);
+            screen.press(answer);
             let html = screen.markup();
             assert!(
                 html.contains("modal-tool\">Run cargo test<"),
@@ -6831,7 +6670,7 @@ mod pressing {
         );
 
         screen.press("title=\"Repository\"");
-        screen.press_nth("class=\"choice", 1);
+        screen.press("scratch");
         let html = screen.markup();
         assert!(
             html.contains("Start a task in PhillipChaffee/scratch\u{2026}"),
@@ -6856,7 +6695,7 @@ mod pressing {
         let mut screen = Pressable::mount(seed_new, new_probe);
 
         screen.press("title=\"Base branch\"");
-        screen.press_nth("class=\"choice", 1);
+        screen.press("release/2.x");
         let html = screen.markup();
         assert!(
             html.contains("on branch release/2.x\u{2026}"),
@@ -6895,7 +6734,7 @@ mod pressing {
         );
 
         screen.press("title=\"Model");
-        screen.press_nth("class=\"choice", 0);
+        screen.press("Claude Sonnet 4.5");
         let picked = screen.markup();
         assert!(
             picked.contains("chip-model\">Claude Sonnet 4.5<"),
@@ -6930,7 +6769,7 @@ mod pressing {
         );
 
         screen.press("title=\"Mode\"");
-        screen.press_nth("class=\"choice", 1);
+        screen.press("Plan");
         let html = screen.markup();
         assert!(
             html.contains("chip-label\">Plan<"),
@@ -7324,26 +7163,22 @@ mod pressing {
             "the sheet does not say which backend it is about: {sheet:.400}"
         );
 
-        screen.press_nth("class=\"setting-row\"", 0);
+        screen.press("Model");
         let said = screen.markup();
         assert!(
             said.contains("Claude Sonnet 4.5"),
             "the Model row does not drill into the catalogue: {said:.400}",
         );
 
-        screen.press_nth("class=\"choice", 0);
+        screen.press("Claude Sonnet 4.5");
         let said = screen.markup();
         assert!(
             said.contains("chip-model\">Claude Sonnet 4.5<"),
             "the picked model never reached the composer's chip: {said:.400}",
         );
 
-        // Row 1 is Thinking effort — the model row above it is 0, and Context
-        // length below is a fact with nothing to press. Choice 1 is the
-        // model's first real tier; choice 0 is `Default`, which is already
-        // ticked and would prove nothing.
-        screen.press_nth("class=\"setting-row\"", 1);
-        screen.press_nth("class=\"choice", 1);
+        screen.press("Thinking effort");
+        screen.press("Low");
         let said = screen.markup();
         assert!(
             said.contains("chip-effort\">Low<"),
@@ -7377,7 +7212,7 @@ mod pressing {
             "the mode chip did not open its picker: {said:.400}",
         );
 
-        screen.press_nth("class=\"choice", 1);
+        screen.press("Plan");
         let html = screen.markup();
         assert!(
             html.contains("chip-label\">Plan<"),
@@ -7581,7 +7416,7 @@ mod pressing {
             "the reviewed file starts folded and the other two open"
         );
 
-        screen.press_nth("class=\"diff-file-head\"", 0);
+        screen.press("a.rs");
         let said = screen.markup();
         assert_eq!(
             said.matches("diff-body").count(),
@@ -7589,7 +7424,7 @@ mod pressing {
             "the reviewed file's head did not unfold it: {said:.400}",
         );
 
-        screen.press_nth("class=\"diff-file-head\"", 0);
+        screen.press("a.rs");
         let said = screen.markup();
         assert_eq!(
             said.matches("diff-body").count(),
@@ -7606,7 +7441,7 @@ mod pressing {
         let _alone = alone();
         let mut screen = Pressable::mount(seed_review, diff_probe);
 
-        screen.press_nth("class=\"diff-seen\"", 1);
+        screen.press_in("b.rs", "class=\"diff-seen\"");
         let html = screen.markup();
         assert!(
             html.contains("2 of 3 files reviewed"),

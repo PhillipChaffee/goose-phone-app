@@ -3322,43 +3322,12 @@ mod tests {
 /// by borrowing what the framework already does rather than by inventing
 /// something.
 ///
-/// WHICH ELEMENT. `Runtime::handle_event` takes an `ElementId`, and nothing
-/// in the rendered HTML is one. `dioxus_ssr::pre_render` does write a
-/// `data-node-hydration` attribute naming each hydratable element and the
-/// events it carries — but those numbers are the SSR renderer's own counter,
-/// not `ElementId`s. Pairing the two is exactly the job of hydration, so
-/// [`hydration_ids`] is `dioxus-web`'s `rehydrate` walk
-/// (`dioxus-web-0.7.10/src/hydration/hydrate.rs`) over public `dioxus-core`
-/// API: the k-th element that walk visits is the element the SSR renderer
-/// numbered k.
-///
-/// The obvious cheaper pairing is WRONG, and was measured to be wrong before
-/// this was written. `VirtualDom::rebuild_to_vec` also hands back one
-/// `NewEventListener` per listener, and taking the k-th of those to be the
-/// k-th listener in the markup put Send's press on the settings chip:
-/// creation order is not document order, because `create` writes a template
-/// root's dynamic ATTRIBUTES first and then instantiates its dynamic NODES in
-/// reverse (`dioxus-core-0.7.10/src/diff/node.rs`, `load_placeholders`), and
-/// the composer's chip and its send button are both dynamic nodes. A press
-/// landing on the wrong control is the worst failure available here: it is
-/// silent, and the test that "passes" is asserting about a button nobody
-/// pressed.
-///
 /// WHICH PAYLOAD. `dioxus-html` routes every listener through a process-global
 /// `HtmlEventConverter` that a renderer installs at launch, and without one
 /// the `.unwrap()` inside `ListenerCallback` panics.
 /// `SerializedHtmlEventConverter` is the converter `dioxus-desktop` itself
 /// installs, so a press here is converted by the code the shipped app uses.
 ///
-/// It is `pub(crate)` because it is the only thing in the suite that can press
-/// a button, and this is not the only file made of them: `views/scheduler.rs`
-/// hangs eleven handlers off rows, sheets and confirms, and
-/// `views/chrome.rs`'s `SearchField` is a debounce that only a keystroke
-/// starts. Duplicating the hydration walk per file would be duplicating the
-/// one piece of this harness that was measured WRONG the obvious way — so
-/// there is one of it, and [`alone`] is shared with it, because the storage
-/// hazard the lock exists for is process-wide and does not care which file a
-/// mount was written in.
 #[cfg(test)]
 #[expect(
     clippy::expect_used,
@@ -3371,9 +3340,7 @@ pub(crate) mod pressing {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use dioxus::dioxus_core::{
-        DynamicNode, ElementId, NoOpMutations, ScopeState, TemplateAttribute, TemplateNode, VNode,
-    };
+    use dioxus::dioxus_core::NoOpMutations;
     use dioxus::html::{
         Code, Key, Location, Modifiers, PlatformEventData, SerializedFormData,
         SerializedHtmlEventConverter, SerializedKeyboardData, SerializedMouseData,
@@ -3417,11 +3384,6 @@ pub(crate) mod pressing {
     /// A mounted view with a way in.
     pub(crate) struct Pressable {
         dom: VirtualDom,
-        /// The render with `data-node-hydration` left in, and the elements it
-        /// numbers, in the same order. Recomputed after every event, because
-        /// an event that opens a sheet creates elements.
-        hydrated: String,
-        ids: Vec<ElementId>,
     }
 
     #[derive(Clone, Copy)]
@@ -3448,95 +3410,6 @@ pub(crate) mod pressing {
         (props.view)()
     }
 
-    /// The element behind each `data-node-hydration` number, in that order.
-    ///
-    /// `dioxus-web`'s `rehydrate`, minus the parts about suspense and
-    /// `onmounted` that only a real renderer needs. It is the framework's own
-    /// definition of the pairing rather than a guess at it, and it walks the
-    /// live `VirtualDom` rather than a log of edits — so it can be redone
-    /// after an event has changed the tree.
-    fn hydration_ids(dom: &VirtualDom) -> Vec<ElementId> {
-        let mut ids = Vec::new();
-        walk_scope(dom, dom.base_scope(), &mut ids);
-        ids
-    }
-
-    fn walk_scope(dom: &VirtualDom, scope: &ScopeState, ids: &mut Vec<ElementId>) {
-        walk_vnode(dom, scope.root_node(), ids);
-    }
-
-    fn walk_vnode(dom: &VirtualDom, vnode: &VNode, ids: &mut Vec<ElementId>) {
-        for (index, root) in vnode.template.roots.iter().enumerate() {
-            walk_template_node(dom, vnode, root, ids, vnode.mounted_root(index, dom));
-        }
-    }
-
-    fn walk_template_node(
-        dom: &VirtualDom,
-        vnode: &VNode,
-        node: &TemplateNode,
-        ids: &mut Vec<ElementId>,
-        root_id: Option<ElementId>,
-    ) {
-        match node {
-            TemplateNode::Element {
-                children, attrs, ..
-            } => {
-                // An element is numbered when it is a template root or
-                // carries a dynamic attribute, which is exactly when the SSR
-                // renderer writes `data-node-hydration` on it.
-                let mut mounted = root_id;
-                for attr in *attrs {
-                    if let TemplateAttribute::Dynamic { id } = attr {
-                        if let Some(id) = vnode.mounted_dynamic_attribute(*id, dom) {
-                            mounted = Some(id);
-                        }
-                    }
-                }
-                if let Some(id) = mounted {
-                    ids.push(id);
-                }
-                for child in *children {
-                    walk_template_node(dom, vnode, child, ids, None);
-                }
-            }
-            TemplateNode::Dynamic { id } => {
-                walk_dynamic_node(dom, vnode, &vnode.dynamic_nodes[*id], *id, ids);
-            }
-            TemplateNode::Text { .. } => {
-                if let Some(id) = root_id {
-                    ids.push(id);
-                }
-            }
-        }
-    }
-
-    fn walk_dynamic_node(
-        dom: &VirtualDom,
-        vnode: &VNode,
-        dynamic: &DynamicNode,
-        index: usize,
-        ids: &mut Vec<ElementId>,
-    ) {
-        match dynamic {
-            DynamicNode::Text(_) | DynamicNode::Placeholder(_) => {
-                if let Some(id) = vnode.mounted_dynamic_node(index, dom) {
-                    ids.push(id);
-                }
-            }
-            DynamicNode::Component(component) => {
-                if let Some(scope) = component.mounted_scope(index, vnode, dom) {
-                    walk_scope(dom, scope, ids);
-                }
-            }
-            DynamicNode::Fragment(fragment) => {
-                for node in fragment {
-                    walk_vnode(dom, node, ids);
-                }
-            }
-        }
-    }
-
     impl Pressable {
         pub(crate) fn mount(seed: fn(&AppCtx), view: fn() -> Element) -> Self {
             // The same one owner as `crate::testkit`: `set_directory` writes a
@@ -3546,18 +3419,7 @@ pub(crate) mod pressing {
             let _ = install_once();
             let mut dom = VirtualDom::new_with_props(Harness, Mount { seed, view });
             dom.rebuild_in_place();
-            let mut screen = Self {
-                dom,
-                hydrated: String::new(),
-                ids: Vec::new(),
-            };
-            screen.reread();
-            screen
-        }
-
-        fn reread(&mut self) {
-            self.hydrated = dioxus_ssr::pre_render(&self.dom);
-            self.ids = hydration_ids(&self.dom);
+            Self { dom }
         }
 
         /// What the screen says right now.
@@ -3592,45 +3454,11 @@ pub(crate) mod pressing {
                     dom.render_immediate_to_vec();
                 }
             });
-            self.reread();
-        }
-
-        /// The `ElementId` of the first element whose opening tag contains
-        /// `needle` and which carries an `event` listener.
-        fn locate(&self, event: &str, needle: &str) -> ElementId {
-            const MARK: &str = " data-node-hydration=\"";
-            let mut at = 0;
-            while let Some(rel) = self.hydrated[at..].find(MARK) {
-                let start = at + rel;
-                let value = start + MARK.len();
-                let end = value
-                    + self.hydrated[value..]
-                        .find('"')
-                        .expect("an unterminated data-node-hydration attribute");
-                let tag_start = self.hydrated[..start].rfind('<').unwrap_or(0);
-                let tag = &self.hydrated[tag_start..start];
-                let mut parts = self.hydrated[value..end].split(',');
-                let number: usize = parts
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .expect("a data-node-hydration number that is not a number");
-                if parts.any(|l| l.split(':').next() == Some(event)) && tag.contains(needle) {
-                    return *self.ids.get(number).expect(
-                        "the markup numbers an element the hydration walk never \
-                         reached, so the two are out of step and a press would \
-                         land somewhere else entirely",
-                    );
-                }
-                at = end;
-            }
-            panic!(
-                "nothing matching {needle:?} carries an {event} listener:\n{}",
-                self.hydrated
-            )
         }
 
         fn dispatch(&mut self, event: &str, needle: &str, data: Box<dyn Any>) {
-            let id = self.locate(event, needle);
+            let id = crate::views::press::control(&self.dom, "", event, needle)
+                .unwrap_or_else(|error| panic!("{error}"));
             let payload: Rc<dyn Any> = Rc::new(PlatformEventData::new(data));
             {
                 let _timers = install_once().enter();
@@ -3639,15 +3467,14 @@ pub(crate) mod pressing {
                     .handle_event(event, Event::new(payload, true), id);
                 self.dom.render_immediate(&mut NoOpMutations);
             }
-            self.reread();
         }
 
-        /// Tap the first control whose opening tag contains `needle`.
+        /// Tap the control whose opening tag contains `needle`.
         pub(crate) fn press(&mut self, needle: &str) {
             self.dispatch("click", needle, Box::new(SerializedMouseData::default()));
         }
 
-        /// Type into the first field whose opening tag contains `needle`,
+        /// Type into the field whose opening tag contains `needle`,
         /// exactly as a `WebView` reports it: the field's whole new value.
         pub(crate) fn type_into(&mut self, needle: &str, value: &str) {
             self.dispatch(
@@ -3657,7 +3484,7 @@ pub(crate) mod pressing {
             );
         }
 
-        /// Press a key in the first field whose opening tag contains `needle`.
+        /// Press a key in the field whose opening tag contains `needle`.
         ///
         /// The logical key and the physical one are both given because a
         /// browser sends both; this app reads only the logical one, and a
@@ -4348,8 +4175,7 @@ pub(crate) mod pressing {
             chat(),
         );
         screen.press("title=\"Session settings\"");
-        // The title leads the sheet, so it is the first row in it.
-        screen.press("class=\"setting-row\"");
+        screen.press("Title");
         let html = screen.markup();
         assert!(
             html.contains("<h2>Rename chat</h2>"),
@@ -4391,7 +4217,7 @@ pub(crate) mod pressing {
             chat(),
         );
         screen.press("title=\"Session settings\"");
-        screen.press("class=\"setting-row\"");
+        screen.press("Title");
         screen.type_into("class=\"field\"", "Certificate rotation, take two");
         assert!(
             screen
@@ -4424,8 +4250,7 @@ pub(crate) mod pressing {
             chat(),
         );
         screen.press("title=\"Session settings\"");
-        // No session, so no Title row: Model is the first row in the sheet.
-        screen.press("class=\"setting-row\"");
+        screen.press("Model");
         let drilled = screen.markup();
         assert!(
             drilled.contains("<h2>Model</h2>") && drilled.contains("Claude Opus 5"),

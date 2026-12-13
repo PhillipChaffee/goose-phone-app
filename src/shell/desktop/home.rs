@@ -4203,7 +4203,7 @@ mod tests {
         let _guard = crate::views::press::alone();
         let mut screen = Pressable::mount(|_| {}, ChatHome);
 
-        screen.type_into("Ask goose anything", "rotate the tailscale cert");
+        screen.type_into("Ask goose anything…", "rotate the tailscale cert");
         screen.settle();
         screen.press("Start a chat");
         screen.settle();
@@ -4260,7 +4260,10 @@ mod tests {
             screen.markup()
         );
 
-        screen.type_into("Describe a change", "add a retry to the poll");
+        screen.type_into(
+            "Describe a change — it runs on its own branch…",
+            "add a retry to the poll",
+        );
         screen.settle();
         let open = screen.markup();
         assert!(
@@ -4354,7 +4357,10 @@ mod tests {
             },
             CodeHome,
         );
-        screen.type_into("Describe a change", "add a retry to the poll");
+        screen.type_into(
+            "Describe a change — it runs on its own branch…",
+            "add a retry to the poll",
+        );
         screen.settle();
         let home = screen.markup();
 
@@ -4923,7 +4929,7 @@ mod tests {
             "both trees should be on an unfiltered board: {all}"
         );
 
-        screen.press("home-tile urgent");
+        screen.press("class=\"home-tile urgent\"");
         let waiting = screen.markup();
         assert!(
             waiting.contains("blocked-tree"),
@@ -4939,7 +4945,7 @@ mod tests {
             "nothing on screen says which filter is engaged"
         );
 
-        screen.press("home-tile urgent");
+        screen.press("class=\"home-tile urgent\"");
         assert!(
             screen.markup().contains("quiet-tree"),
             "pressing the engaged tile again did not clear it, so the reader \

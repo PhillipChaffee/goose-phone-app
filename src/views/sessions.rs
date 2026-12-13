@@ -432,7 +432,7 @@ pub(crate) mod pressing {
     use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::Duration;
 
-    use dioxus::dioxus_core::{AttributeValue, ElementId, Event, Mutation, NoOpMutations};
+    use dioxus::dioxus_core::{ElementId, Event, NoOpMutations};
     use dioxus::html::{
         set_event_converter, PlatformEventData, SerializedFormData, SerializedHtmlEventConverter,
         SerializedMouseData,
@@ -495,18 +495,6 @@ pub(crate) mod pressing {
     /// it for the tasks a press starts.
     pub(crate) struct Mounted {
         dom: VirtualDom,
-        /// Every mutation the dom has emitted since it was mounted, in order.
-        /// A re-render describes only what CHANGED, so they accumulate — and
-        /// every lookup starts at the END, which is what makes the newest thing
-        /// on screen the one a press finds.
-        edits: Vec<Mutation>,
-        /// Where in `edits` the most recent render that BUILT A CONTROL starts,
-        /// for the positional presses: they are about what that render put down
-        /// — the sheet that just opened — rather than about the screen as a
-        /// whole. Renders that only changed an attribute do not move it,
-        /// because typing into a sheet's field must not make the sheet's own
-        /// buttons unreachable.
-        latest: usize,
         rt: tokio::runtime::Runtime,
         ctx: AppCtx,
         /// The connection's event stream, parked for the harness's lifetime.
@@ -534,14 +522,12 @@ pub(crate) mod pressing {
                 .build()
                 .expect("a current-thread tokio runtime with a timer and a reactor");
             let mut dom = VirtualDom::new(Probe);
-            let edits = dom.rebuild_to_vec().edits;
+            dom.rebuild_in_place();
             let ctx = PUBLISHED
                 .with(|slot| *slot.borrow())
                 .expect("the probe rendered, so it published its context");
             Self {
                 dom,
-                edits,
-                latest: 0,
                 rt,
                 ctx,
                 events: None,
@@ -610,174 +596,33 @@ pub(crate) mod pressing {
 
         pub(crate) fn settle_for(&mut self, slices: usize) {
             let dom = &mut self.dom;
-            let at = self.edits.len();
-            let mut edits = Vec::new();
             self.rt.block_on(async {
                 for _ in 0..slices {
                     let _ =
                         tokio::time::timeout(Duration::from_millis(10), dom.wait_for_work()).await;
-                    edits.extend(dom.render_immediate_to_vec().edits);
+                    dom.render_immediate(&mut NoOpMutations);
                 }
             });
-            self.edits.extend(edits);
-            self.mark_latest(at);
-        }
-
-        /// The control that owns `label`, whichever way the label reaches the
-        /// screen — and the NEWEST one, so the confirm that just opened wins
-        /// over the row that opened it.
-        ///
-        /// The two kinds of label sit on opposite sides of the element that
-        /// owns them, and Dioxus's own ordering is what decides which:
-        ///
-        ///   - a rendered ATTRIBUTE — a row action's `title`, a row's `class` —
-        ///     names its own element in the mutation, so there is nothing to
-        ///     infer;
-        ///   - a rendered TEXT CHILD — a confirm's `{confirm_label}` — is a node
-        ///     of its own, created after the attributes and listeners of the
-        ///     template it belongs to, so its owner is the last listener before
-        ///     it.
-        ///
-        /// A literal word lives in the compiled template and is never a
-        /// mutation at all; those are pressed positionally below.
-        fn control_for(&self, label: &str) -> ElementId {
-            let Some(at) = self.edits.iter().rposition(|edit| match edit {
-                Mutation::CreateTextNode { value, .. }
-                | Mutation::SetAttribute {
-                    value: AttributeValue::Text(value),
-                    ..
-                } => value == label,
-                _ => false,
-            }) else {
-                panic!("nothing on screen says {label:?}, so there is nothing to press")
-            };
-            if let Mutation::SetAttribute { id, .. } = self.edits[at] {
-                return id;
-            }
-            self.edits[..at]
-                .iter()
-                .rev()
-                .find_map(|edit| match edit {
-                    Mutation::NewEventListener { name, id } if name == "click" => Some(*id),
-                    _ => None,
-                })
-                .unwrap_or_else(|| {
-                    panic!("{label:?} is on screen but nothing around it is pressable")
-                })
-        }
-
-        /// Every element carrying a dynamic `name` attribute, in document
-        /// order, each named once however often it has been re-rendered.
-        ///
-        /// For the controls whose every word and class is a literal but whose
-        /// availability is not: "Load more" is `disabled: loading` and the two
-        /// buttons at the foot of Settings are `disabled: connecting`, and that
-        /// one bound attribute is the only thing in the stream that is
-        /// unmistakably them. A word in an `if` is not — a literal in either
-        /// arm compiles to a template of its own and never becomes a text
-        /// mutation, which is exactly why "Test connection" cannot be pressed
-        /// by name.
-        fn controls_with_attribute(&self, name: &str) -> Vec<ElementId> {
-            let mut found: Vec<ElementId> = Vec::new();
-            for edit in &self.edits {
-                if let Mutation::SetAttribute {
-                    name: attribute,
-                    id,
-                    ..
-                } = edit
-                {
-                    if *attribute == name && !found.contains(id) {
-                        found.push(*id);
-                    }
-                }
-            }
-            found
-        }
-
-        /// Press the nth control carrying a dynamic `name` attribute.
-        pub(crate) fn press_with_attribute(&mut self, name: &str, nth: usize) {
-            let found = self.controls_with_attribute(name);
-            let id = *found.get(nth).unwrap_or_else(|| {
-                panic!(
-                    "{} elements have a bound {name:?} attribute, so there is \
-                     no {nth} to press",
-                    found.len()
-                )
-            });
-            self.press_id(id);
         }
 
         pub(crate) fn press(&mut self, label: &str) {
-            let id = self.control_for(label);
-            self.press_id(id);
+            self.press_in("", label);
         }
 
-        /// Press the FIRST control the most recent render built: a sheet's
-        /// backdrop, a confirm's Cancel.
-        pub(crate) fn press_first(&mut self) {
-            let id = self.clicks(self.latest).next();
-            self.press_id(id.unwrap_or_else(|| panic!("that render built nothing pressable")));
-        }
-
-        /// Press the LAST control the most recent render built — a sheet's
-        /// Save, whose word is a literal rather than a rendered one.
-        pub(crate) fn press_last(&mut self) {
-            let id = self.clicks(self.latest).next_back();
-            self.press_id(id.unwrap_or_else(|| panic!("that render built nothing pressable")));
-        }
-
-        pub(crate) fn press_id(&mut self, id: ElementId) {
+        fn press_in(&mut self, scope: &str, label: &str) {
+            let id = crate::views::press::control(&self.dom, scope, "click", label)
+                .unwrap_or_else(|error| panic!("{error}"));
             self.dispatch(id, "click", Box::new(SerializedMouseData::default()));
         }
 
-        /// Type into the nth field on screen, exactly as a `WebView` reports
-        /// it: the field's whole new value.
-        ///
-        /// Positional because a text field carries no rendered label of its own
-        /// — a `placeholder` is a literal, so it lives in the compiled template
-        /// and never appears in this stream. The position is document order: an
-        /// element's dynamic attributes, listeners included, are written in the
-        /// order the `rsx!` names them, and every field on both of this
-        /// harness's screens sits in one template. It is not taken on trust
-        /// anywhere — each caller asserts on WHICH value moved, so a keystroke
-        /// that landed in the wrong field fails rather than passing quietly.
-        pub(crate) fn type_into_nth(&mut self, nth: usize, text: &str) {
-            let fields = self.fields();
-            let id = *fields.get(nth).unwrap_or_else(|| {
-                panic!(
-                    "the screen has {} fields, so there is no field {nth}",
-                    fields.len()
-                )
-            });
+        pub(crate) fn type_into(&mut self, placeholder: &str, text: &str) {
+            let id = crate::views::press::control(&self.dom, "", "input", placeholder)
+                .unwrap_or_else(|error| panic!("{error}"));
             self.dispatch(
                 id,
                 "input",
                 Box::new(SerializedFormData::new(text.to_owned(), Vec::new())),
             );
-        }
-
-        /// The text fields the most recent render built, in document order.
-        ///
-        /// Scoped to that render for the same reason the positional presses
-        /// are: once a sheet is open, "the first field" means the sheet's, not
-        /// the search box still behind it. On a screen that has opened nothing
-        /// this is every field it has, because the render that built them is
-        /// still the latest one.
-        fn fields(&self) -> Vec<ElementId> {
-            self.edits[self.latest..]
-                .iter()
-                .filter_map(|edit| match edit {
-                    Mutation::NewEventListener { name, id } if name == "input" => Some(*id),
-                    _ => None,
-                })
-                .collect()
-        }
-
-        fn clicks(&self, from: usize) -> impl DoubleEndedIterator<Item = ElementId> + '_ {
-            self.edits[from..].iter().filter_map(|edit| match edit {
-                Mutation::NewEventListener { name, id } if name == "click" => Some(*id),
-                _ => None,
-            })
         }
 
         fn dispatch(&mut self, id: ElementId, name: &str, data: Box<dyn Any>) {
@@ -786,20 +631,7 @@ pub(crate) mod pressing {
             self.dom
                 .runtime()
                 .handle_event(name, Event::new(payload, true), id);
-            let at = self.edits.len();
-            self.edits.extend(self.dom.render_immediate_to_vec().edits);
-            self.mark_latest(at);
-        }
-
-        /// A render starting at `at` becomes "the latest" only if it built
-        /// something pressable.
-        fn mark_latest(&mut self, at: usize) {
-            if self.edits[at..]
-                .iter()
-                .any(|edit| matches!(edit, Mutation::NewEventListener { .. }))
-            {
-                self.latest = at;
-            }
+            self.dom.render_immediate(&mut NoOpMutations);
         }
 
         /// Deliver one non-bubbling click to one element id, for [`taps_that`].
@@ -963,7 +795,7 @@ pub(crate) mod pressing {
             "the screen asked for a list before anything was typed"
         );
 
-        screen.type_into_nth(0, "deploy");
+        screen.type_into("Search messages", "deploy");
         screen.settle_for(80);
 
         assert_eq!(
@@ -1005,7 +837,7 @@ pub(crate) mod pressing {
         let mut screen = Mounted::mount(two_chats, list);
         let _server = screen.connect(nothing_matches);
 
-        screen.type_into_nth(0, "deploy");
+        screen.type_into("Search messages", "deploy");
         screen.settle_for(80);
 
         let html = screen.html();
@@ -1035,7 +867,7 @@ pub(crate) mod pressing {
     #[test]
     fn a_tap_on_a_row_opens_that_rows_chat() {
         let mut screen = Mounted::mount(two_chats, list);
-        screen.press("session-item");
+        screen.press("Rewrite the audit");
 
         screen.with(|ctx| {
             let chat = ctx.chat.peek();
@@ -1066,7 +898,7 @@ pub(crate) mod pressing {
             "the rename sheet is up before anything asked for it"
         );
 
-        screen.press("Rename");
+        screen.press_in("Rewrite the audit", "Rename");
         let html = screen.html();
         assert!(
             html.contains("Rename chat"),
@@ -1089,9 +921,9 @@ pub(crate) mod pressing {
         let mut screen = Mounted::mount(two_chats, list);
         let server = screen.connect(happy);
 
-        screen.press("Rename");
-        screen.type_into_nth(0, "  Certificate rotation, done  ");
-        screen.press_last();
+        screen.press_in("Rewrite the audit", "Rename");
+        screen.type_into("What this chat is about", "  Certificate rotation, done  ");
+        screen.press("Save");
         screen.settle();
 
         assert_eq!(
@@ -1129,9 +961,9 @@ pub(crate) mod pressing {
         let mut screen = Mounted::mount(two_chats, list);
         let _server = screen.connect(refuses);
 
-        screen.press("Rename");
-        screen.type_into_nth(0, "Certificate rotation, done");
-        screen.press_last();
+        screen.press_in("Rewrite the audit", "Rename");
+        screen.type_into("What this chat is about", "Certificate rotation, done");
+        screen.press("Save");
         screen.settle();
 
         assert_eq!(
@@ -1154,8 +986,8 @@ pub(crate) mod pressing {
         let mut screen = Mounted::mount(two_chats, list);
         let server = screen.connect(happy);
 
-        screen.press("Rename");
-        screen.press_first();
+        screen.press_in("Rewrite the audit", "Rename");
+        screen.press("class=\"modal-backdrop\"");
         screen.settle();
 
         assert!(
@@ -1179,7 +1011,7 @@ pub(crate) mod pressing {
         let mut screen = Mounted::mount(two_chats, list);
         let server = screen.connect(happy);
 
-        screen.press("Delete");
+        screen.press_in("Rewrite the audit", "Delete");
         let html = screen.html();
         assert!(
             html.contains("Delete this chat?"),
@@ -1196,7 +1028,7 @@ pub(crate) mod pressing {
             "the question was asked after the deletion"
         );
 
-        screen.press_first();
+        screen.press("Cancel");
         screen.settle();
         assert!(
             !screen.html().contains("Delete this chat?"),
@@ -1216,8 +1048,8 @@ pub(crate) mod pressing {
         let mut screen = Mounted::mount(two_chats, list);
         let server = screen.connect(happy);
 
-        screen.press("Delete");
-        screen.press("Delete");
+        screen.press_in("Rewrite the audit", "Delete");
+        screen.press_in("Delete this chat?", "Delete");
         screen.settle();
 
         assert_eq!(
@@ -1243,8 +1075,8 @@ pub(crate) mod pressing {
         let mut screen = Mounted::mount(two_chats, list);
         let _server = screen.connect(refuses);
 
-        screen.press("Delete");
-        screen.press("Delete");
+        screen.press_in("Rewrite the audit", "Delete");
+        screen.press_in("Delete this chat?", "Delete");
         screen.settle();
 
         assert_eq!(
@@ -1281,7 +1113,7 @@ pub(crate) mod pressing {
             "a list with a next page offered no way to reach it"
         );
 
-        screen.press_with_attribute("disabled", 0);
+        screen.press("Load more");
         screen.settle();
 
         assert_eq!(
@@ -1337,23 +1169,21 @@ pub(crate) mod pressing {
         fn wanted_a_connection_without_opening_anything(ctx: &AppCtx) -> bool {
             toast_says(ctx, "Not connected") && ctx.chat.peek().session_id.is_none()
         }
-        let candidates: Vec<_> = every_element(
+        let candidate_count = every_element(
             two_chats_and_a_working_dir,
             list,
             wanted_a_connection_without_opening_anything,
         )
-        .collect();
+        .count();
         assert_eq!(
-            candidates.len(),
-            1,
+            candidate_count, 1,
             "either nothing on the chats list starts a new chat, or more than \
              one thing does"
         );
-        let fab = candidates[0];
 
         let mut screen = Mounted::mount(two_chats_and_a_working_dir, list);
         let server = screen.connect(happy);
-        screen.press_id(fab);
+        screen.press("class=\"fab\"");
         screen.settle();
 
         assert_eq!(

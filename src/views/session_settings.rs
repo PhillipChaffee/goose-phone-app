@@ -1087,7 +1087,7 @@ mod tests {
             screen.markup()
         );
 
-        screen.press("setting-row");
+        screen.press("Model");
         let opened = screen.markup();
         assert!(
             opened.contains("sheet-search"),
@@ -1123,7 +1123,7 @@ mod tests {
     fn a_short_drill_down_is_left_alone() {
         let _guard = crate::views::press::alone();
         let mut screen = crate::views::press::Pressable::mount(|_| {}, mode_sheet);
-        screen.press("setting-row");
+        screen.press("Mode");
         let opened = screen.markup();
         assert!(
             opened.contains("Manual approval"),
@@ -1144,7 +1144,7 @@ mod tests {
     fn a_needle_that_matches_nothing_blames_the_needle() {
         let _guard = crate::views::press::alone();
         let mut screen = crate::views::press::Pressable::mount(|_| {}, model_sheet);
-        screen.press("setting-row");
+        screen.press("Model");
         screen.type_into("placeholder=\"Search\"", "gpt-5");
         let empty = screen.markup();
         assert!(
@@ -1166,7 +1166,7 @@ mod tests {
     fn backing_out_of_a_drill_down_forgets_what_was_typed() {
         let _guard = crate::views::press::alone();
         let mut screen = crate::views::press::Pressable::mount(|_| {}, model_sheet);
-        screen.press("setting-row");
+        screen.press("Model");
         screen.type_into("placeholder=\"Search\"", "m2.7");
         screen.press("title=\"Back\"");
         assert!(
@@ -1175,7 +1175,7 @@ mod tests {
             screen.markup()
         );
 
-        screen.press("setting-row");
+        screen.press("Model");
         let again = screen.markup();
         assert!(
             again.contains("Qwen/QwQ-32B"),
