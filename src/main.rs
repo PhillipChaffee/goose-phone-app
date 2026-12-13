@@ -24,6 +24,10 @@ mod ask_journal;
 mod attach;
 
 #[cfg(test)]
+#[path = "../tests/behavior/mod.rs"]
+mod behavior;
+
+#[cfg(test)]
 mod citations;
 
 mod code;
@@ -72,6 +76,10 @@ mod shell;
 mod skills;
 
 mod state;
+
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
 
 // Mounts a view with a real `AppCtx` under it and hands back the markup.
 // `cfg(test)` like `selfscan` above, so none of it is in any binary.

@@ -72,6 +72,16 @@ impl ReplyGate {
             .expect("server stopped before receipt")
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the next request must follow this reply on the wire"
+    )]
+    pub(crate) async fn release_queued(self) {
+        let (queued, sent) = oneshot::channel();
+        let _ = self.release.send(Some(queued));
+        sent.await.expect("held reply was never queued");
+    }
+
     pub(crate) fn release(self) {
         let _ = self.release.send(None);
     }
@@ -93,9 +103,14 @@ struct Requests {
 }
 
 impl Requests {
-    fn record(&mut self, method: &str, params: &Value) -> Option<oneshot::Receiver<Release>> {
+    fn record(
+        &mut self,
+        method: &str,
+        params: &Value,
+        key: &str,
+    ) -> Option<oneshot::Receiver<Release>> {
         self.calls.push((method.to_owned(), params.clone()));
-        let queue = self.holds.get_mut(short(method))?;
+        let queue = self.holds.get_mut(key)?;
         while let Some(gate) = queue.pop_front() {
             if gate.receipt.send(params.clone()).is_ok() {
                 return Some(gate.release);
@@ -216,6 +231,7 @@ pub(crate) fn short(method: &str) -> &str {
 }
 
 /// A handle on the mock server: its address, and everything it was asked.
+#[derive(Clone)]
 pub(crate) struct Server {
     requests: Arc<Mutex<Requests>>,
     pub(crate) base_url: String,
@@ -227,6 +243,22 @@ pub(crate) struct Server {
               message names it"
 )]
 impl Server {
+    pub(crate) fn new(base_url: String) -> Self {
+        Self {
+            requests: Arc::default(),
+            base_url,
+        }
+    }
+
+    pub(crate) async fn record_http(&self, route: &str, body: &Value) -> bool {
+        let path = route.split_once('?').map_or(route, |(path, _)| path);
+        let release = self.requests().record(route, body, path);
+        if let Some(release) = release {
+            return release.await.is_ok();
+        }
+        true
+    }
+
     /// Reserve the next matching request in FIFO order. Accept the full
     /// wire method or its short form, just like the request log.
     pub(crate) fn hold(&self, method: &str) -> ReplyGate {
@@ -495,18 +527,15 @@ pub(crate) fn serve(
 ) -> Server {
     let listener = rt.block_on(async { TcpListener::bind("127.0.0.1:0").await.unwrap() });
     let port = listener.local_addr().unwrap().port();
-    let requests = Arc::new(Mutex::new(Requests::default()));
-    let log = Arc::clone(&requests);
+    let server = Server::new(format!("http://127.0.0.1:{port}"));
+    let log = Arc::clone(&server.requests);
     rt.spawn(async move {
         while let Ok((socket, _)) = listener.accept().await {
             let log = Arc::clone(&log);
             tokio::spawn(async move { session_loop(socket, log, script).await });
         }
     });
-    Server {
-        base_url: format!("http://127.0.0.1:{port}"),
-        requests,
-    }
+    server
 }
 
 async fn session_loop(
@@ -545,7 +574,7 @@ async fn session_loop(
         let release = log
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .record(&method, &params);
+            .record(&method, &params, short(&method));
         let out = out.clone();
         // Answered on a task of its own, so a scripted delay holds up one
         // reply rather than the whole socket.

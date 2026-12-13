@@ -402,20 +402,51 @@ impl Node {
     }
 }
 
-pub(crate) fn control(
-    dom: &VirtualDom,
-    scope: &str,
-    role: &str,
-    label: &str,
-) -> Result<ElementId, String> {
+fn tree(dom: &VirtualDom) -> Node {
     let mut root = Node::default();
     root.visit(dom, dom.base_scope().root_node());
+    root
+}
+
+impl Node {
+    fn texts(self, class: Option<&str>, output: &mut Vec<String>) {
+        if class.is_none_or(|name| {
+            self.attrs
+                .iter()
+                .any(|(k, v)| *k == "class" && v.split_whitespace().any(|c| c == name))
+        }) {
+            output.extend(self.text);
+        }
+        for child in self.children {
+            child.texts(class, output);
+        }
+    }
+}
+
+pub(crate) fn rendered(dom: &VirtualDom, class: Option<&str>) -> Vec<String> {
+    let mut output = Vec::new();
+    tree(dom).texts(class, &mut output);
+    output
+}
+
+pub(crate) fn controls(dom: &VirtualDom, scope: &str, role: &str, label: &str) -> Vec<ElementId> {
+    let root = tree(dom);
     let mut found = Vec::new();
     if scope.is_empty() {
         root.collect(role, label, &mut found);
     } else {
         root.scoped(scope, role, label, &mut found);
     }
+    found
+}
+
+pub(crate) fn control(
+    dom: &VirtualDom,
+    scope: &str,
+    role: &str,
+    label: &str,
+) -> Result<ElementId, String> {
+    let found = controls(dom, scope, role, label);
     match found.as_slice() {
         [id] => Ok(*id),
         _ => Err(format!(

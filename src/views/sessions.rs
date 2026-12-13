@@ -609,7 +609,41 @@ pub(crate) mod pressing {
             self.press_in("", label);
         }
 
-        fn press_in(&mut self, scope: &str, label: &str) {
+        /// Reuse the runtime so the same loopback listener survives the new app.
+        pub(crate) fn remount(&mut self) {
+            self.events = None;
+            self.dom = VirtualDom::new(Probe);
+            self.dom.rebuild_in_place();
+            self.ctx = PUBLISHED
+                .with(|slot| *slot.borrow())
+                .expect("the new probe rendered");
+        }
+
+        pub(crate) fn dom(&self) -> &VirtualDom {
+            &self.dom
+        }
+
+        pub(crate) fn pump_until<F: std::future::Future>(&mut self, future: F) -> F::Output {
+            let dom = &mut self.dom;
+            self.rt.block_on(async {
+                tokio::pin!(future);
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    loop {
+                        tokio::select! {
+                            result = &mut future => {
+                                dom.render_immediate(&mut NoOpMutations);
+                                return result;
+                            }
+                            () = dom.wait_for_work() => dom.render_immediate(&mut NoOpMutations),
+                        }
+                    }
+                })
+                .await
+                .expect("mounted operation timed out")
+            })
+        }
+
+        pub(crate) fn press_in(&mut self, scope: &str, label: &str) {
             let id = crate::views::press::control(&self.dom, scope, "click", label)
                 .unwrap_or_else(|error| panic!("{error}"));
             self.dispatch(id, "click", Box::new(SerializedMouseData::default()));
