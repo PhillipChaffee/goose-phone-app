@@ -2639,19 +2639,7 @@ pub(crate) fn delete_code_chat(ctx: &AppCtx, chat_id: String) {
 /// confirmed missing path at its configured directory permits creation.
 pub(crate) fn initialize_cache(key: String) {
     use dioxus_sdk_storage::StorageBacking as _;
-    #[cfg(test)]
-    let directory = crate::testkit::storage_dir();
-    #[cfg(not(test))]
-    let Some(directory) =
-        directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join(env!("CARGO_PKG_NAME")))
-    else {
-        return;
-    };
-    if directory
-        .join(&key)
-        .symlink_metadata()
-        .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
-    {
+    if crate::state::ownership::storage_file_missing(&key) {
         CacheBacking::set(key, &CodeCache::default());
     }
 }

@@ -206,3 +206,30 @@ impl Journey {
         Self::goose()
     }
 }
+
+impl Journey {
+    #[expect(
+        clippy::expect_used,
+        reason = "The selected account must have a scoped storage file"
+    )]
+    pub(crate) fn account_path(&self, resource: &str) -> std::path::PathBuf {
+        crate::code::drain_cache_writes();
+        let dir = crate::testkit::storage_dir();
+        let accounts = format!("{}accounts", self.prefix);
+        if resource == "accounts" {
+            return dir.join(accounts);
+        }
+        let profiles: Vec<Value> = Backing::get(&accounts).expect("account directory");
+        let backend = if resource == "code_cache" {
+            "Code"
+        } else {
+            "Goose"
+        };
+        let profile = profiles
+            .iter()
+            .find(|p| p["endpoint"]["backend"] == backend)
+            .expect("account profile");
+        let selected = profile["selected"].as_str().expect("selected account");
+        dir.join(format!("{}{resource}.{selected}", self.prefix))
+    }
+}

@@ -1,7 +1,9 @@
 //! Live work belongs to one transport. Durable data belongs to an explicit
 //! local account, independent of credentials, connection IDs and server IDs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use dioxus::prelude::*;
 use dioxus_sdk_storage::{StorageBacking as _, StorageEntryTrait as _};
@@ -11,8 +13,6 @@ use uuid::Uuid;
 use super::{AppCtx, Settings};
 use crate::ask_journal::{AskRecord, Backing};
 use crate::code::{CacheBacking, CodeCache};
-
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub(crate) struct ServerScope(String);
@@ -73,13 +73,13 @@ pub(crate) enum AccountChoice {
     Saved(u64),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum Backend {
     Goose,
     Code,
 }
 
-#[derive(PartialEq, Eq, Clone, Serialize, Deserialize)]
+#[derive(PartialEq, Eq, Clone, Hash, Serialize, Deserialize)]
 struct Endpoint {
     backend: Backend,
     base_url: String,
@@ -131,7 +131,7 @@ struct SavedScope(#[serde(with = "uuid::serde::simple")] Uuid);
 
 /// Display numbers are local to an endpoint. Rebuilding a lost account
 /// directory must never reconnect a new account to an orphaned file.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Profiles {
     endpoint: Endpoint,
     scopes: Vec<SavedScope>,
@@ -156,6 +156,10 @@ impl StoredKey {
 pub(crate) struct Accounts {
     prefix: Option<String>,
     profiles: Vec<Profiles>,
+    // Deliberately process-local. Returning to a visited endpoint after
+    // leaving it requires a choice because we retain no previous secret.
+    visited: HashSet<Endpoint>,
+    transient: HashMap<Backend, Endpoint>,
     // Retain a single signal per account across switches. In particular a
     // switch back can race the asynchronous cache writer.
     caches: HashMap<StoredKey, Signal<CodeCache>>,
@@ -171,9 +175,14 @@ impl Accounts {
         }
     }
 
-    fn select(&mut self, endpoint: Endpoint, choice: AccountChoice) -> Result<StoredKey, String> {
+    fn select(
+        &self,
+        endpoint: Endpoint,
+        choice: AccountChoice,
+    ) -> Result<(StoredKey, Vec<Profiles>), String> {
         let backend = endpoint.backend;
-        let profiles = self.profiles.iter_mut().find(|p| p.endpoint == endpoint);
+        let mut next = self.profiles.clone();
+        let profiles = next.iter_mut().find(|p| p.endpoint == endpoint);
         let unavailable =
             || "Choose a saved account for this server or create a new one.".to_owned();
         let scope = if let Some(profiles) = profiles {
@@ -202,7 +211,7 @@ impl Accounts {
                 return Err(unavailable());
             }
             let selected = SavedScope(Uuid::new_v4());
-            self.profiles.push(Profiles {
+            next.push(Profiles {
                 endpoint,
                 scopes: vec![selected],
                 selected,
@@ -210,17 +219,122 @@ impl Accounts {
             selected
         };
         let prefix = self.prefix.as_deref().unwrap_or_default();
-        if self.prefix.is_some() {
-            Backing::set(format!("{prefix}accounts"), &self.profiles);
-        }
         let resource = match backend {
             Backend::Goose => "lost_asks",
             Backend::Code => "code_cache",
         };
-        Ok(StoredKey {
+        let key = StoredKey {
             scope: ServerScope(scope.0.simple().to_string()),
             resource_id: format!("{prefix}{resource}"),
-        })
+        };
+        Ok((key, next))
+    }
+
+    // Refuse to replace an unreadable directory, or a newer version from
+    // another window. A torn write to the temporary file leaves the last
+    // completed selection intact.
+    fn commit(&mut self, next: Vec<Profiles>) -> Result<(), ()> {
+        let name = format!("{}accounts", self.prefix.as_ref().ok_or(())?);
+        let current: Vec<Profiles> = read_or_empty(&name)?;
+        if current != self.profiles {
+            return Err(());
+        }
+        if current != next {
+            let temporary = format!("{name}.{}.tmp", Uuid::new_v4().simple());
+            let source = storage_path(&temporary).ok_or(())?;
+            let target = storage_path(&name).ok_or(())?;
+            if std::panic::catch_unwind(|| Backing::set(temporary, &next)).is_err()
+                || std::fs::rename(&source, target).is_err()
+            {
+                let _ = std::fs::remove_file(source);
+                return Err(());
+            }
+            self.profiles = next;
+        }
+        Ok(())
+    }
+
+    fn open(
+        &mut self,
+        ctx: &AppCtx,
+        backend: Backend,
+        key: StoredKey,
+        next: Vec<Profiles>,
+    ) -> Result<(), ()> {
+        let name = key.name();
+        match backend {
+            Backend::Goose => {
+                let loaded = if self.journals.contains_key(&key) {
+                    None
+                } else {
+                    Some(read_or_empty::<Vec<AskRecord>>(&name)?)
+                };
+                self.commit(next)?;
+                let journal = self.journals.entry(key).or_insert_with(|| {
+                    let entry =
+                        dioxus_sdk_storage::SyncedStorageEntry::<Backing, Vec<AskRecord>>::new(
+                            name.clone(),
+                            loaded.unwrap_or_default(),
+                        );
+                    entry.subscribe_to_storage();
+                    let mut entries = *entry.data();
+                    if crate::ask_journal::reconcile_at_startup(
+                        &mut entries.write(),
+                        super::now_secs(),
+                    ) {
+                        entry.save();
+                    }
+                    entries
+                });
+                ctx.active_journal.clone().set(Some((name, *journal)));
+            }
+            Backend::Code => {
+                let loaded = if self.caches.contains_key(&key) {
+                    None
+                } else {
+                    Some(read_or_empty::<CodeCache>(&name)?)
+                };
+                self.commit(next)?;
+                let cache = self.caches.entry(key).or_insert_with(|| {
+                    let entry = dioxus_sdk_storage::StorageEntry::<CacheBacking, CodeCache>::new(
+                        name,
+                        loaded.unwrap_or_default(),
+                    );
+                    entry.save_to_storage_on_change();
+                    *entry.data()
+                });
+                ctx.code_cache.clone().set(Some(*cache));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Same directory as the SDK's `set_dir!()` and the test harness's
+/// `set_directory`. Metadata distinguishes missing from unreadable data.
+fn storage_path(key: &str) -> Option<PathBuf> {
+    #[cfg(test)]
+    let directory = Some(crate::testkit::storage_dir());
+    #[cfg(not(test))]
+    let directory =
+        directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join(env!("CARGO_PKG_NAME")));
+    directory.map(|path| path.join(key))
+}
+
+pub(crate) fn storage_file_missing(key: &str) -> bool {
+    storage_path(key).is_some_and(|path| {
+        path.symlink_metadata()
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
+fn read_or_empty<T: serde::de::DeserializeOwned + Clone + Default + 'static>(
+    name: &String,
+) -> Result<T, ()> {
+    if storage_file_missing(name) {
+        Ok(T::default())
+    } else {
+        Backing::get(name).ok_or(())
     }
 }
 
@@ -249,11 +363,18 @@ impl AppCtx {
         draft: &Settings,
         choice: AccountChoice,
     ) -> AccountChoice {
+        if choice != AccountChoice::Reconnect {
+            return choice;
+        }
+        let Some(endpoint) = backend.endpoint(draft) else {
+            return choice;
+        };
         let previous = self.settings.read();
-        if choice == AccountChoice::Reconnect
-            && !backend.credential(&previous).is_empty()
-            && backend.credential(&previous) != backend.credential(draft)
-            && backend.endpoint(&previous) == backend.endpoint(draft)
+        let same_endpoint = backend.endpoint(&previous).as_ref() == Some(&endpoint);
+        let visited = self.accounts.read().visited.contains(&endpoint);
+        let changed = backend.credential(&previous) != backend.credential(draft);
+        if (visited && !same_endpoint)
+            || (same_endpoint && changed && (visited || !backend.credential(&previous).is_empty()))
         {
             AccountChoice::New
         } else {
@@ -276,42 +397,39 @@ impl AppCtx {
         let choice = self.account_choice(backend, draft, choice);
         let mut accounts = self.accounts;
         let mut accounts = accounts.write();
-        let key = accounts.select(endpoint, choice)?;
+        let (key, next) = accounts.select(endpoint.clone(), choice)?;
+        accounts.visited.insert(endpoint.clone());
         if accounts.prefix.is_none() {
+            accounts.profiles = next;
             return Ok(());
         }
-        // These signals and their subscriptions outlive Settings and the
-        // particular screen that initiated an automatic retry.
-        dioxus::dioxus_core::Runtime::current().in_scope(ScopeId::ROOT, || match backend {
-            Backend::Goose => {
-                let name = key.name();
-                let journal = accounts.journals.entry(key).or_insert_with(|| {
-                    let entry = dioxus_sdk_storage::new_synced_storage_entry::<
-                        Backing,
-                        Vec<AskRecord>,
-                    >(name.clone(), Vec::new);
-                    entry.subscribe_to_storage();
-                    let mut entries = *entry.data();
-                    if crate::ask_journal::reconcile_at_startup(
-                        &mut entries.write(),
-                        super::now_secs(),
-                    ) {
-                        entry.save();
-                    }
-                    entries
-                });
-                self.active_journal.clone().set(Some((name, *journal)));
+        // A retry must never fall through to another selected profile when
+        // the chosen one was unreadable. Keep this connection in memory.
+        if choice == AccountChoice::Reconnect && accounts.transient.get(&backend) == Some(&endpoint)
+        {
+            return Ok(());
+        }
+        // Storage signals and their subscriptions outlive Settings.
+        let result = dioxus::dioxus_core::Runtime::current()
+            .in_scope(ScopeId::ROOT, || accounts.open(self, backend, key, next));
+        if result.is_ok() {
+            accounts.transient.remove(&backend);
+        } else {
+            accounts.transient.insert(backend, endpoint);
+            match backend {
+                Backend::Goose => {
+                    self.active_journal.clone().set(None);
+                    self.lost_asks.clone().set(Vec::new());
+                }
+                Backend::Code => {
+                    self.code_cache.clone().set(Some(Signal::new_in_scope(
+                        CodeCache::default(),
+                        ScopeId::ROOT,
+                    )));
+                }
             }
-            Backend::Code => {
-                let cache = accounts.caches.entry(key.clone()).or_insert_with(|| {
-                    dioxus_sdk_storage::new_storage::<CacheBacking, CodeCache>(
-                        key.name(),
-                        CodeCache::default,
-                    )
-                });
-                self.code_cache.clone().set(Some(*cache));
-            }
-        });
+            super::show_toast(self, "Local recovery is unavailable for this connection. Changes will stay in memory only.");
+        }
         Ok(())
     }
 }
