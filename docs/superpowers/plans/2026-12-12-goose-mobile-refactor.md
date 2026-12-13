@@ -350,7 +350,7 @@ git commit -m "record reproducible mobile and desktop checks"
 - Consumes: Original app and gallery, Node 22, Playwright, Chromium, `docs/fonts/` and the [capture instructions](../../../AGENTS.md).
 - Produces: A reviewed environment record, both shell key sets and one row per composer failure with width, text size, control, measured value, cause, disposition and evidence path.
 
-- [ ] **Step 1: Establish the failure control**
+- [x] **Step 1: Establish the failure control**
 
 In a disposable copy of the reference add a forced overflow to the composer’s Send control. Run `node docs/measure-composer.js`. Require a new failure for that control even when another width already fails. Discard the copy.
 
@@ -376,7 +376,7 @@ node docs/audit.js both
 node docs/measure-composer.js
 ```
 
-- [ ] **Step 4: Classify existing failures**
+- [x] **Step 4: Classify existing failures**
 
 Reconcile the historical 84 Linux findings with the actual run. Identify font-dependent differences and reproducible layout defects before using the sweep for acceptance. Review any fixes separately. Preserve the original gallery. Compare each width, size and control, since equal totals can hide a regression.
 
@@ -384,7 +384,7 @@ Reconcile the historical 84 Linux findings with the actual run. Identify font-de
 
 Repeat Step 3 unchanged and repeat the overflow control. Expected — Identical keys and classified observations on rerun, one detected regression in the disposable copy. Keep required gallery checks green. Block new, worsened or unexplained differences. Report an existing red sweep as red until resolved. Require a reviewed clean reference before demanding a completely clean sweep.
 
-- [ ] **Step 6: Commit the evidence**
+- [x] **Step 6: Commit the evidence**
 
 ```bash
 git add -- docs/refactor/visual-reference.md

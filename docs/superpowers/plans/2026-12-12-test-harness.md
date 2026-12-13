@@ -61,7 +61,7 @@ Expose per-scenario fixture control in `tests/support/`. `Journey::hold(&self, m
 - Consumes: `App::mount()`, `serve(refusing)`, `app.settle_until(Duration, predicate)` from the existing state tests.
 - Produces: `missing_directory_keeps_draft` and `refused_create_restores_draft`, with fresh mounts and separate request logs.
 
-- [ ] **Step 1: Write `refused_create_restores_draft`**
+- [x] **Step 1: Write `refused_create_restores_draft`**
 
 Declare `mod refusal;` inside the existing inline state tests module, loading `src/state/tests/refusal.rs` with private access through `super`. Split `a_refused_create_gives_the_first_message_back`. First keep the old wait. Seed “rotate the tailscale cert”. Leave the directory empty in the first case, set `/srv/work` in the second and reply with RPC error -32000. Inject a previous validation toast in a diagnostic run.
 
@@ -72,17 +72,17 @@ assert_eq!(server.count("session/prompt"), 0);
 assert_eq!(draft, "rotate the tailscale cert");
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one refused_create_restores_draft`
 
 Expected — With the old any-toast wait and stale toast, the exact message assertion fails.
 
-- [ ] **Step 3: Wait for the correct outcome**
+- [x] **Step 3: Wait for the correct outcome**
 
 Wait up to 5 seconds for the exact server message, retain the Settings assertion, and check zero new and prompt requests for local validation. Record the original case as retired by this split and the two replacement names as additions in `docs/refactor/test-moves.tsv` using the [mapping format](2026-12-12-protected-baselines.md#task-2-migrate-one-private-module-per-commit).
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run
 
@@ -93,7 +93,7 @@ for n in {1..20}; do python3 scripts/test-inventory.py one refused_create_restor
 
 Expected — Both cases pass, including 20 consecutive isolated executions with 20 named passes of the server case. Repeat the workspace run and preserve every failure.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/state/tests/refusal.rs docs/refactor/test-moves.tsv src/state.rs
@@ -113,7 +113,7 @@ git commit -m "isolate validation and session refusal waits"
 - Consumes: Existing `Script = fn(&str, &Value) -> Reply`, `Harness::connected(script: Script) -> (Harness, Server)` and `testkit::in_storage_scope`.
 - Produces: In `src/serverkit.rs` expose `fn memory_ctx() -> AppCtx` inside a mounted scope, `Server::hold(&self, method: &str) -> ReplyGate`, `async fn ReplyGate::received(&mut self) -> Value` and `release(self) -> ()`. Retain `Server::count(&self, method: &str) -> usize`.
 
-- [ ] **Step 1: Write `held_reply_belongs_to_one_server`**
+- [x] **Step 1: Write `held_reply_belongs_to_one_server`**
 
 Declare `mod tests;` in test-only serverkit and start with a minimal shared release channel to exercise the isolation assertion. Await receipts while driving the mounted runtime. Hold session/load for both A and B before issuing requests. Capture the two parameter objects. Release only B, pump the mounted harness and capture completed session IDs.
 
@@ -123,27 +123,27 @@ assert_eq!(b_params["sessionId"], "two");
 assert_eq!(completed, ["two"]);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one held_reply_belongs_to_one_server`
 
 Expected — A global release or a sleep lets A complete or times out.
 
-- [ ] **Step 3: Move the test server**
+- [x] **Step 3: Move the test server**
 
 Consolidate the Recipes, Scheduler and serverkit builder and the matching Skills and Extensions socket loops. Preserve feature-specific scripts, refusals and disconnects. Key barriers per server and method in FIFO order. Use a channel for receipt and a one-shot release, fail after 5 seconds of wall time while pumping the runtime for live socket tests. Never block the thread responsible for making progress. Use paused time only in isolated timer tests. B must progress independently.
 
-- [ ] **Step 4: Rewire test callers**
+- [x] **Step 4: Rewire test callers**
 
 Remove imports of `scheduler::tests` from other features. Give every mount fresh storage and mock data. Keep actual persistence tests on their real storage path with isolated keys.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked --workspace`
 
 Expected — The new test and existing feature tests pass. No cross-feature imports of private Scheduler tests remain.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/serverkit/tests.rs src/serverkit.rs src/testkit.rs src/recipes.rs src/scheduler.rs src/skills.rs src/extensions.rs src/views/chat.rs src/views/sessions.rs
@@ -163,7 +163,7 @@ git commit -m "share scoped ACP test setup and reply barriers"
 - Consumes: `Pressable::mount(seed: fn(&AppCtx), view: fn() -> Element) -> Self`, `Mounted` in Sessions, and `hydration_ids` in press.
 - Produces: One `fn control(dom: &VirtualDom, scope: &str, role: &str, label: &str) -> Result<ElementId, String>` in `src/views/press.rs`. Scope is a visible row or dialog label. Empty scope searches the entire view.
 
-- [ ] **Step 1: Write `nested_duplicate_buttons_require_scope`**
+- [x] **Step 1: Write `nested_duplicate_buttons_require_scope`**
 
 Declare `mod tests;` in test-only press.rs. Adapt the existing first-match lookup to the new signature for the first run. Mount two rows containing Delete, redraw with reversed rows and activate the button in row B. Count events before and after a text input and Enter.
 
@@ -173,23 +173,23 @@ assert_eq!(deleted, ["B"]);
 assert_eq!(submitted, ["notool"]);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one nested_duplicate_buttons_require_scope`
 
 Expected — A first-match or positional selector deletes A or accepts ambiguity.
 
-- [ ] **Step 3: Share traversal**
+- [x] **Step 3: Share traversal**
 
 Extract nested template, dynamic and component traversal once. Match role and associated label within the selected subtree on each action. Reject zero or multiple matches. Requery after rendering. Delegate existing Chat, Code and Sessions helpers to it without combining their assertions.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
 Expected — The ambiguity check, typing, Enter and redraw cases each dispatch exactly once. Run all press and mounted tests.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/views/press/tests.rs src/views/press.rs src/views/chat.rs src/views/code.rs src/views/sessions.rs
@@ -209,7 +209,7 @@ git commit -m "share scoped live control lookup across views"
 - Consumes: Existing class extraction, literal scanning, pull-to-refresh names, Code headings and citation resolver.
 - Produces: `selfscan::production_files(root: &Path) -> std::io::Result<Vec<PathBuf>>` returns sorted production module paths. `selfscan::production_source(path: &Path) -> std::io::Result<String>` masks test-only regions while retaining line numbers.
 
-- [ ] **Step 1: Write `nested_sources_exclude_test_decoys`**
+- [x] **Step 1: Write `nested_sources_exclude_test_decoys`**
 
 Register the new child via `mod tests;` in selfscan.rs. Drive the existing flat reader against a temporary tree with a nested Code view, an external test module, quoted comment delimiters, a class only in tests, a selector list, a valid citation and a broken path at line 3. Collect refresh declarations, class set and unresolved path locations.
 
@@ -219,27 +219,27 @@ assert!(!classes.contains("only-in-tests"));
 assert_eq!(broken, [("view.rs", 3)]);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one nested_sources_exclude_test_decoys`
 
 Expected — Flat traversal misses the nested declarations. Text matching includes the decoy.
 
-- [ ] **Step 3: Replace the citation count**
+- [x] **Step 3: Replace the citation count**
 
 Replace the 600-citation minimum with the two path fixtures. Keep diagnostics for real broken paths, including the line number. Separate lexing from policy and preserve escapes, comments and genuine mobile-only exclusions.
 
-- [ ] **Step 4: Switch source readers**
+- [x] **Step 4: Switch source readers**
 
 Discover nested production modules and follow external test-only declarations accurately. Cover desktop and shared class extraction and heading checks. Capture sorted production class, literal and heading sets before and after a temporary move. Require all nine refresh declarations at the reference, including code, diff and pulls.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
 Expected — All nine remain visible. In disposable copies an unhandled refresh and a dropped heading each fail. The class, wording and citation fixtures pass.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/selfscan/tests.rs src/selfscan.rs src/viewport.rs src/inherit.rs src/voice.rs src/citations.rs src/views/code.rs

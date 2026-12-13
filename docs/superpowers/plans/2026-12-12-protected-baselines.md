@@ -74,7 +74,7 @@ Use [the phase sequence](2026-12-12-goose-mobile-refactor.md). Do not set BASE t
 - Consumes: Production module graph above, external declarations, `syn` 2 with full and visit features and per-file `#[cfg(test)]` context.
 - Produces: Independent locked tool manifest with its own `[workspace]` to keep the app at five packages. `test-layout --root . --allow-file docs/refactor/mixed-files.txt` exits 1 on new inline cases or stale allowed paths, 0 on an exact match.
 
-- [ ] **Step 1: Write `distinguishes_inline_tests_from_source_strings`**
+- [x] **Step 1: Write `distinguishes_inline_tests_from_source_strings`**
 
 First create the isolated tool manifest with a package named `test-layout`, edition 2021 and its own `[workspace]`. Add a minimal entry point in `tools/test-layout/src/main.rs` and the stated syn dependency. Run `cargo generate-lockfile --manifest-path tools/test-layout/Cargo.toml`. Use one synthetic crate containing plain and async test functions, an inline test module, a raw string looking like Rust, a declared external test module and a production child. Collect reported relative paths.
 
@@ -83,21 +83,21 @@ assert_eq!(violations, ["src/async_case.rs", "src/inline.rs", "src/plain.rs"]);
 assert!(external_test_violations.is_empty());
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked --manifest-path tools/test-layout/Cargo.toml`
 
 Expected — With the isolated tool manifest and lock generated, a text-only matcher reports the decoy or misses async tests.
 
-- [ ] **Step 3: Implement the syntax walk**
+- [x] **Step 3: Implement the syntax walk**
 
 Walk the actual module graph, including cfg and path attributes. Distinguish files that ship from test-only child files. Keep examples containing executable tests in dedicated files and include them in public docs where required. Generate the sorted remaining-file ledger.
 
-- [ ] **Step 4: Require the check**
+- [x] **Step 4: Require the check**
 
 Run the verification command in CI alongside the regular tests. Remove an entry only when the final inline child leaves its source file. Finish with an empty ledger. Keep new script and Swift tests in separate files during review.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -108,7 +108,7 @@ cargo run --locked --manifest-path tools/test-layout/Cargo.toml -- --root . --al
 
 Expected — Fixture tests pass and only declared existing mixed files are accepted. Test adding a new mixed file in a temporary tree.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- tools/test-layout/Cargo.toml tools/test-layout/Cargo.lock tools/test-layout/src/main.rs tools/test-layout/tests/layout.rs docs/refactor/mixed-files.txt .github/workflows/ci.yml
