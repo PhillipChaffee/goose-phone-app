@@ -150,7 +150,7 @@ python3 scripts/test-inventory.py one behavior::cross_feature::code_manager_rest
 
 Expected — Current ID-only reuse can display A with zero B loads. Invalid settings can route an operation to A.
 
-- [ ] **Step 4: Confirm the identity source**
+- [x] **Step 4: Confirm the identity source**
 
 Determine whether each supported service actually supplies a stable non-secret server/account identifier and record the evidence. A URL alone cannot distinguish users. When none exists, propose explicit local profile binding and get the owner’s decision before durable reuse. Until ownership is proven, isolate prior records, preserve their bytes and use an ephemeral scope. Require same-account restart coverage before declaring persistence complete.
 
