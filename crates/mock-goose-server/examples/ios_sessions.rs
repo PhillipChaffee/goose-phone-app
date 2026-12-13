@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 
-use goose_acp_client::{AcpClient, ConnectConfig, SessionKind, SessionQuery};
+use goose_acp_client::{
+    AcpClient, AcpEvent, ConnectConfig, SessionKind, SessionQuery, SessionUpdate,
+};
 use serde_json::{json, Value};
 
 #[cfg(test)]
@@ -17,8 +19,46 @@ type Sessions = BTreeMap<String, String>;
 const SEED: &str = "Seeded example chat";
 const CERTIFICATE: &str = "Tailscale certificate rotation";
 
-async fn sessions() -> Result<Sessions> {
-    let (client, _events, _info) = AcpClient::connect(&ConnectConfig {
+fn verify_replay(updates: &[SessionUpdate]) -> Result<()> {
+    const QUESTION: &str = "What files are in my project?";
+    const PROMPT: &str = "notool";
+    const FINAL: &str = "Anything ~~broken~~ else you'd like me to look at?";
+    // The mock stores one chunk per user message and a separate final
+    // Markdown paragraph. Tool titles and thought chunks have no vote.
+    let mut expected = [QUESTION, PROMPT, FINAL].into_iter();
+    for update in updates {
+        let text = match update {
+            SessionUpdate::UserMessageChunk(chunk) => {
+                let text = chunk.content.text_repr();
+                if text != QUESTION && text != PROMPT {
+                    return Err("unexpected user message in survivor replay".into());
+                }
+                text
+            }
+            SessionUpdate::AgentMessageChunk(chunk) => {
+                let text = chunk.content.text_repr();
+                if text == QUESTION || text == PROMPT {
+                    return Err("user message replayed as assistant".into());
+                }
+                if text != FINAL {
+                    continue;
+                }
+                text
+            }
+            _ => continue,
+        };
+        if expected.next() != Some(text.as_str()) {
+            return Err("duplicate or out-of-order survivor replay".into());
+        }
+    }
+    if expected.next().is_some() {
+        return Err("missing user message or completed assistant answer".into());
+    }
+    Ok(())
+}
+
+async fn sessions(replay: Option<&str>) -> Result<Sessions> {
+    let (client, mut events, _info) = AcpClient::connect(&ConnectConfig {
         base_url: "http://127.0.0.1:3285".into(),
         secret: "mock-secret".into(),
         fingerprint: None,
@@ -47,6 +87,20 @@ async fn sessions() -> Result<Sessions> {
             return Err("invalid or repeated cursor".into());
         }
         query = next;
+    }
+    if let Some(seed) = replay {
+        // The mock sends the whole history before the load response.
+        client.session_load(seed, "/home/demo").await?;
+        let mut updates = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            if let AcpEvent::Update { session_id, update } = event {
+                if session_id != seed {
+                    return Err("unexpected replay session".into());
+                }
+                updates.push(update);
+            }
+        }
+        verify_replay(&updates)?;
     }
     client.close();
     Ok(sessions)
@@ -101,7 +155,7 @@ async fn main() -> Result<()> {
     let events = dir.join("events.jsonl");
     match stage.as_str() {
         "before" => {
-            let starting = sessions().await?;
+            let starting = sessions(None).await?;
             if starting.len() != 7
                 || !starting.contains_key(SEED)
                 || !starting.contains_key(CERTIFICATE)
@@ -118,7 +172,7 @@ async fn main() -> Result<()> {
             let seed = expected.get(SEED).ok_or("missing seeded chat")?;
             // Freeze the pilot boundary before the observer issues any more lists.
             let pilot = fs::read_to_string(events)?;
-            let observed = sessions().await?;
+            let observed = sessions(Some(seed)).await?;
             if expected.len() != 6 || observed != expected {
                 return Err(
                     "expected exactly the original sessions minus the certificate chat".into(),
