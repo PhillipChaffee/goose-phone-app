@@ -1,0 +1,146 @@
+import XCTest
+
+@MainActor
+final class Phone {
+    let app = XCUIApplication(bundleIdentifier: "com.goosemobile.app")
+    private var web: XCUIElement { app.webViews.element }
+    private let timeout: TimeInterval = 15
+
+    private func wait(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "Missing \(element)")
+    }
+
+    func text(_ label: String) -> XCUIElement {
+        web.staticTexts.matching(NSPredicate(format: "label == %@", label)).element
+    }
+
+    private func button(_ label: String) -> XCUIElement {
+        web.buttons.matching(NSPredicate(format: "label == %@", label)).element
+    }
+
+    private func field(_ placeholder: String) -> XCUIElement {
+        web.descendants(matching: .any).matching(
+            NSPredicate(format: "placeholderValue == %@", placeholder)
+        ).element
+    }
+
+    func connectGoose() throws {
+        #if targetEnvironment(simulator)
+        let url = "http://127.0.0.1:3285"
+        #else
+        let url = try XCTUnwrap(ProcessInfo.processInfo.environment["PILOT_MOCK_URL"])
+        #endif
+        wait(web)
+        for (placeholder, value) in [
+            ("https://goose-box.tailnet-name.ts.net", url),
+            ("GOOSE_SERVER__SECRET_KEY value", "mock-secret"),
+            ("/home/you/projects", "/home/demo")
+        ] {
+            let input = field(placeholder)
+            wait(input)
+            input.tap()
+            input.typeText(value)
+        }
+        button("Save & Connect").tap()
+        wait(field("Search messages"))
+        wait(button("Load more"))
+    }
+
+    func rowExists(_ title: String) -> Bool {
+        wait(field("Search messages"))
+        let rows = web.staticTexts.matching(NSPredicate(format: "label == %@", title))
+        XCTAssertLessThanOrEqual(rows.count, 1)
+        return rows.count == 1
+    }
+
+    func open(_ title: String) {
+        XCTAssertTrue(rowExists(title))
+        text(title).tap()
+        wait(field("Message goose…"))
+    }
+
+    func send(_ text: String) {
+        let composer = field("Message goose…")
+        composer.tap()
+        composer.typeText(text)
+        button("Send").tap()
+    }
+
+    func waitForTurnEnd() {
+        wait(button("Send"))
+    }
+
+    private func transcript(_ text: String) -> XCUIElementQuery {
+        // Chat replaces the list. A list snippet, draft, or button cannot
+        // serve as evidence of a replayed transcript on the chat screen.
+        wait(field("Message goose…"))
+        XCTAssertFalse(field("Search messages").exists)
+        return web.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", text))
+    }
+
+    func waitForTranscript(_ text: String) {
+        wait(transcript(text).element)
+    }
+
+    func transcriptCount(_ text: String) -> Int {
+        transcript(text).count
+    }
+
+    func returnToChats() {
+        // ChatView's back chevron is aria-hidden. Refuse to pick a button
+        // if WebKit exposes more than one unnamed control.
+        let back = web.buttons.matching(NSPredicate(format: "label == ''"))
+        XCTAssertEqual(back.count, 1, "Inspect ChatView back button accessibility")
+        back.element.tap()
+        wait(field("Search messages"))
+    }
+
+    private var nextSearch = "9"
+
+    func refreshChats() -> String {
+        // Clearing a completed empty search calls refresh_sessions(false).
+        // Load more vanishes while filtered and returns with page one.
+        let search = field("Search messages")
+        // Single keystrokes cannot produce intermediate debounced queries.
+        let token = nextSearch
+        nextSearch = token == "9" ? "7" : "9"
+        let empty = text("No chats match “\(token)”.")
+        search.tap()
+        search.typeText(token)
+        wait(empty)
+        let completedSearch = empty.label
+        XCTAssertFalse(button("Load more").exists)
+        search.typeText(XCUIKeyboardKey.delete.rawValue)
+        wait(button("Load more"))
+        XCTAssertFalse(empty.exists)
+        return completedSearch
+    }
+
+    private func tapDelete() {
+        // Tray actions share a name with one another and the modal. Only
+        // the exposed tray or foreground confirmation should take a tap.
+        let controls = web.buttons.matching(NSPredicate(format: "label == 'Delete'"))
+        let visible = controls.allElementsBoundByIndex.filter { $0.isHittable }
+        XCTAssertEqual(visible.count, 1, "Expected one exposed Delete control")
+        guard visible.count == 1, let control = visible.first else { return }
+        control.tap()
+    }
+
+    func swipeDelete(_ title: String) {
+        XCTAssertTrue(rowExists(title))
+        text(title).swipeLeft()
+        tapDelete()
+        wait(text("Delete this chat?"))
+        wait(button("Cancel"))
+    }
+
+    func cancelDelete() {
+        button("Cancel").tap()
+        XCTAssertTrue(button("Cancel").waitForNonExistence(timeout: timeout))
+    }
+
+    func confirmDelete() {
+        tapDelete()
+        XCTAssertTrue(button("Cancel").waitForNonExistence(timeout: timeout))
+    }
+}

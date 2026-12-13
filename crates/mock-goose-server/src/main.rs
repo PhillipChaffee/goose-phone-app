@@ -6,6 +6,7 @@
 //! session/load.
 //!
 //!   cargo run -p mock-goose-server -- `port`          (default 3285, 0 = any)
+//!   `MOCK_PILOT_LOG`=path    (append synthetic session events as JSON lines)
 //!   `MOCK_SECRET`=...                                    (default mock-secret)
 //!   `MOCK_FIXTURES`=full|empty|broken                        (default full)
 //!   `MOCK_NO_SCHEDULER`=1        (goose started without --enable-scheduler)
@@ -108,6 +109,25 @@ impl AsyncWrite for Prefixed {
 
 // ---------------------------------------------------------------------------
 
+/// The pilot compares request order across fresh observer and app sockets.
+/// Only IDs issued by this synthetic store may reach the file.
+static PILOT_LOG: std::sync::OnceLock<Mutex<std::fs::File>> = std::sync::OnceLock::new();
+
+fn record_pilot_request(state: &Shared, method: &str, params: &Value) {
+    use std::io::Write;
+
+    let Some(log) = PILOT_LOG.get() else { return };
+    let session_id = match method {
+        "session/list" => None,
+        "session/load" | "session/prompt" | "session/delete" => params["sessionId"]
+            .as_str()
+            .filter(|id| state.lock().unwrap().sessions.contains_key(*id)),
+        _ => return,
+    };
+    let event = serde_json::json!({"method": method, "sessionId": session_id});
+    writeln!(log.lock().unwrap(), "{event}").expect("append pilot event");
+}
+
 #[tokio::main]
 async fn main() {
     let port: u16 = std::env::args()
@@ -118,6 +138,14 @@ async fn main() {
 
     let state: Shared = Arc::new(Mutex::new(State::from_env()));
     seed(&state);
+    if let Some(path) = std::env::var_os("MOCK_PILOT_LOG") {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .expect("open pilot event log");
+        PILOT_LOG.set(Mutex::new(file)).unwrap();
+    }
 
     let listener = TcpListener::bind(("127.0.0.1", port)).await.expect("bind");
     // The bound address, not the requested one: port 0 asks the OS for a free
@@ -297,6 +325,10 @@ async fn serve_ws(ws: Ws, state: Shared) {
             .map(str::to_string);
         let id = frame.get("id").cloned();
         let params = frame.get("params").cloned().unwrap_or(Value::Null);
+
+        if let (Some(method), Some(_)) = (method.as_deref(), &id) {
+            record_pilot_request(&state, method, &params);
+        }
 
         match (method.as_deref(), id) {
             // Response to one of OUR requests (permission prompt).
