@@ -17,3 +17,11 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	serverkit::tests::holds_match_in_arrival_order_even_when_released_in_reverse	Phase 1 Task 2 add server-specific FIFO reply controls
 				goose-mobile	bin	goose-mobile	views::press::tests::a_row_without_controls_cannot_borrow_a_siblings_delete	Phase 1 Task 3 add redraw and scope regressions
 				goose-mobile	bin	goose-mobile	views::press::tests::nested_duplicate_buttons_require_scope	Phase 1 Task 3 add redraw and scope regressions
+				goose-mobile	bin	goose-mobile	behavior::code::code_list_uses_the_manager_and_waits_for_its_response	Phase 1 Task 5 add loopback Code journey
+				goose-mobile	bin	goose-mobile	behavior::code::manager_queries_and_permission_bodies_reach_the_loopback_log	Phase 1 Task 5 add loopback Code journey
+				goose-mobile	bin	goose-mobile	behavior::goose::confirmed_delete_targets_only_the_selected_chat	Phase 1 Task 5 add mounted Goose journey
+				goose-mobile	bin	goose-mobile	behavior::goose::first_prompt_goes_to_the_new_session	Phase 1 Task 5 add mounted Goose journey
+				goose-mobile	bin	goose-mobile	behavior::goose::paging_appends_in_order_and_resumes_the_selected_session	Phase 1 Task 5 add mounted Goose journey
+				goose-mobile	bin	goose-mobile	behavior::goose::refused_delete_keeps_both_chats_and_shows_the_reason	Phase 1 Task 5 add mounted Goose journey
+				goose-mobile	bin	goose-mobile	behavior::goose::relaunch_keeps_the_endpoint_and_drops_the_open_chat	Phase 1 Task 5 add mounted Goose journey
+				goose-mobile	bin	goose-mobile	behavior::goose::rename_changes_only_the_saved_title	Phase 1 Task 5 add mounted Goose journey
