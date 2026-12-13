@@ -259,7 +259,7 @@ git commit -m "make production scans independent of test and view locations"
 - Consumes: Task 2 barriers, Task 3 controls, Sessions `Mounted`, `testkit::in_storage_scope` and existing local HTTP route fixtures.
 - Produces: In `tests/support/mod.rs` implement `Journey::goose() -> Self`, `Journey::code() -> Self`, `tap(&mut self, scope: &str, label: &str)`, `type_text(&mut self, label: &str, value: &str)`, `visible(&self, text: &str) -> bool`, `calls(&self, method_or_route: &str) -> Vec<serde_json::Value>` and `draft(&self) -> String`. Use full RPC methods or HTTP verb plus path.
 
-- [ ] **Step 1: Register the binary tests and write `confirmed_delete_targets_only_the_selected_chat`**
+- [x] **Step 1: Register the binary tests and write `confirmed_delete_targets_only_the_selected_chat`**
 
 In `src/main.rs` load `mod behavior;` with `#[cfg(test)]` and `#[path = "../tests/behavior/mod.rs"]`. Load `mod support;` the same way from `../tests/support/mod.rs`. Register `mod goose;` in behavior/mod.rs, and `mod goose;` and `mod code;` in support/mod.rs. Build the minimum working Goose driver from the mounted view, isolated storage, labelled controls and event recorder before testing. Keep all AppCtx, navigation, element and mock imports in support.
 
@@ -272,25 +272,25 @@ assert!(app.visible("A"));
 assert!(!app.visible("B"));
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one behavior::goose::confirmed_delete_targets_only_the_selected_chat`
 
 Expected — Original flow passes. In a disposable copy retarget the delete to A. The exact ID assertion must fail even if the list refreshes.
 
-- [ ] **Step 3: Prove the adapter survives a move**
+- [x] **Step 3: Prove the adapter survives a move**
 
 On the unmodified flow capture the name and passing result, move only the handler in another disposable copy, then run the identical test and driver. Restore the clean reference. Retain both results and the wrong-ID failure.
 
-- [ ] **Step 4: Complete the session cases**
+- [x] **Step 4: Complete the session cases**
 
 Include creation, paging, resume, rename and refusal. Assert ordered result IDs, refreshed titles and no write on cancellation. Implement the Code adapter against loopback, retaining raw route, query and body. Keep unrelated reads unconstrained.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Repeat Step 2 and run `cargo test --locked -p goose-mobile --bin goose-mobile behavior::goose`. Expected — The single named case runs exactly once, the whole session set passes and returning a wrong destination or stale search results fails in a disposable copy.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- tests/support/mod.rs tests/support/goose.rs tests/support/code.rs tests/behavior/mod.rs tests/behavior/goose.rs src/main.rs src/views/sessions.rs src/views/settings.rs
