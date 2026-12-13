@@ -109,9 +109,11 @@ The state store contains 49 phone keys and 21 desktop keys. The SHA-256 for `gal
 
 ### Fresh synthetic capture
 
-The available Linux desktop demo emitted 23 keys after connecting to the isolated Goose and Code mocks. Twenty matched the checked-in desktop set. The scoped capture produced `desktop-code-chat-menu`, `desktop-code-list-compose`, and `desktop-code-list-picker-compose` in addition to that set. The checked-in `desktop-code-list-picker` key was absent from the live set. The picker opened while the live composer was expanded, so the live key carried the `-compose` suffix. The different key set needs review before any gallery update. The run reused the cached Linux desktop demo executable, SHA-256 `da0008d0108380c25e35796717d289a76314abfd5957dde5a2a00a72fb81dc42`. Its build revision is unverified. The reference source used for the checked-in gallery and the browser sweeps was archived directly from Git. Evidence `desktop-capture.log` and `desktop-key-comparison.log`.
+Rust and Cargo `1.98.0` built the Linux desktop debug binary from the archived `06415837a9694b4267baf38b2a5d5a2e557c3716` source. The command was `cargo build --offline --locked -vv -p goose-mobile --bin goose-mobile`. Updating the disposable `src/main.rs` timestamp forced compilation of the root executable while reusing the warm dependency cache. The build log and depfile identify that archive. The built file and running executable both hashed to `8a0a7bc5ffd1b852bbd54fa3d06ecfa1bbe7376bc5ee3ded7d0cb6189751b179`. The two loopback mocks were also built from the locked archive and supplied synthetic fixtures in Xvfb with fresh XDG state. Evidence `desktop-build.log`, `desktop-binary.sha256`, `running-desktop.sha256`, and `mock-build.log`.
 
-`python3 scripts/capture-gallery.py --only desktop- <desktop-log>` carried the 49 phone entries over byte-for-byte in the disposable checkout. A fresh phone capture is **Unrun**. The Linux runner had no Xcode tools, Android SDK, emulator, or connected phone available. A complete two-shell key comparison from builds proven to be at the reference SHA remains **Blocked**. [Capture procedure](../design.md#how-to-check-your-work)
+The source-built desktop emitted all 21 checked-in desktop keys and three additional states (`desktop-code-chat-menu`, `desktop-code-list-compose`, and `desktop-code-list-picker-compose`). In the resting Code home, click Repository to open the picker with an expanded composer. That emits `desktop-code-list-picker-compose` with `data-open="true"`. Press Escape to dismiss the picker and collapse the composer while focus remains on Repository, then press Space. That emits the checked-in `desktop-code-list-picker` with `data-open="false"`. The checked-in markup had the same picker overlay and omitted the composer’s `data-open` attribute. This sequence reproduced the picker key absent during the earlier cached-binary pass. Evidence `desktop-key-comparison.log`, `desktop-code-picker.png`, and `desktop-code-picker-keyboard.png`.
+
+`python3 scripts/capture-gallery.py --only desktop- <desktop-log>` regenerated a scoped gallery in a separate archive and carried all 49 phone entries over byte-for-byte. Fresh phone capture remains **Unrun** because the Linux runner lacked Xcode tools, an Android SDK or emulator, and a connected phone. A fresh two-shell comparison remains **Blocked** by the phone gap. [Capture procedure](../design.md#how-to-check-your-work)
 
 ## Gallery verification
 
@@ -131,7 +133,7 @@ The sweep covers 320, 360, 375, 390, 393 and 402 pt at roots 16, 17, 23 and 53 p
 
 The full batched stock-font diagnostic reported 84 findings, matching the historical count. They report the `Min` effort tier at root 23 px and widths 360, 375, 390 and 393 pt. The count by width is 42, 18, 12 and 12 respectively. The historical review recorded only the total. This ledger identifies each current observation by width, root, composition, model, number of attached files, context, control and measurement.
 
-The first stock Code case at 360 pt measured 28 px of tier client width and 32 px of scroll width. Chromium drew an ellipsis on `Min` in the diagnostic crop. At 375–393 pt, the long Code model sample also measured 28 / 32 px in Liberation Sans. A font-only Inter substitution measured 29 / 29 px and left the tier label legible in those cells. At 360 pt, Inter gave the same Code case 26 px of tier client width and 29 px of scroll width and eliminated the model width. The tier still drew an ellipsis, and the script skipped its assertion for a zero-width model. Classify these as font-sensitive clipping in the reference layout. Preserve the failures in the raw result and review any CSS or diagnostic changes separately. Evidence `tier-long-label-probe.log` and the `readable-composer-*-code-min*.png` crops with the synthetic scrim hidden.
+The long Code model sample (`Qwen3 Coder 480B A35B Instruct` with `Min`, no attachments, root 23 px) demonstrates two outcomes. At 375, 390 and 393 pt, Liberation Sans gave the tier 28 px of client width and 32 px of scroll width. With Inter, both integer widths measured 29 px, and the model kept 12, 27 and 30 px of width respectively. This clears the measured overflow, so the assertion passes with the model still present. The crops still show `M…`. The tier box measures 28.96875 px against 29 px of text, a fractional deficit that the integer width comparison misses. At 360 pt, Inter still drew an ellipsis with a 26 px client width and 29 px scroll width. The model’s client width fell from 8 px to zero, which suppressed the tier-ellipsis assertion. The stock Code case measured 28 / 32 px there and also drew an ellipsis. The visible clipping remains open in both cases. Evidence `font-fractional-geometry.log` and the `readable-composer-*-code-min*.png` crops with the synthetic scrim hidden.
 
 The complete stock-font and Inter diagnostics each visited all 15,552 cases and ran the width comparisons. The stock-font diagnostic exited `1` with 84 findings. The Inter diagnostic exited `0` with zero findings. The batched diagnostic reused each viewport page and inserted each synthetic composition into it before applying the original measurements. The unchanged sweep opens a fresh file per composition. Evidence `matrix-stock.log` and `matrix-Inter.log`.
 
@@ -228,11 +230,60 @@ Both standard runs of `node docs/measure-composer.js` completed all 15,552 compo
 
 ### Repeat the comparison
 
-Run the existing commands separately from a clean source snapshot and write their outputs and exit statuses outside Git. Match the image digest, Node and Playwright patches, Chromium executable hash, font manifests, locale and device scale before comparing a pinned rerun.
+For a rerun of the measured environment, set `VISUAL_NODE_MODULES` to the existing `node_modules` containing Playwright `1.66.0` and `VISUAL_BROWSER_CACHE` to its provisioned browser cache. Select Node `24.22.3` on `PATH`. For the proposed digest-pinned qualification, select Node 22 and create a separate dependency directory with `VISUAL_TOOLS=$(mktemp -d)`. Install `playwright@1.62.1` there with `npm install --prefix "$VISUAL_TOOLS" --no-save --package-lock=false playwright@1.62.1` and download Chromium with `PLAYWRIGHT_BROWSERS_PATH="$VISUAL_BROWSER_CACHE" "$VISUAL_TOOLS/node_modules/.bin/playwright" install chromium`. Set `VISUAL_NODE_MODULES` to that directory’s `node_modules` and record the new runtime and image digest as a separate reference. The qualification still requires a runner with those versions and a recorded image digest.
+
+Run the following from the repository root. Keep the raw outputs and exit statuses outside Git.
 
 ```bash
-node docs/audit.js both
-node docs/measure-composer.js
+VISUAL_OUTPUT=$(mktemp -d)
+VISUAL_SOURCE="$VISUAL_OUTPUT/source"
+mkdir "$VISUAL_SOURCE"
+git archive 06415837a9694b4267baf38b2a5d5a2e557c3716 | tar -x -C "$VISUAL_SOURCE"
+export NODE_PATH="$VISUAL_NODE_MODULES"
+export PLAYWRIGHT_BROWSERS_PATH="$VISUAL_BROWSER_CACHE"
+cd "$VISUAL_SOURCE"
+
+DEBUG=pw:browser node > "$VISUAL_OUTPUT/browser.log" 2>&1 <<'JS'
+const { chromium } = require('playwright');
+(async () => {
+  console.log(process.version, require.resolve('playwright'), require('playwright/package.json').version);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    console.log(browser.version(), await page.evaluate(() => ({
+      language: navigator.language, scale: devicePixelRatio,
+    })));
+  } finally {
+    await browser.close();
+  }
+})();
+JS
+browser_path=$(sed -n 's/.*<launching> \([^ ]*\).*/\1/p' "$VISUAL_OUTPUT/browser.log" | head -n 1)
+sha256sum "$browser_path" > "$VISUAL_OUTPUT/browser.sha256"
+sha256sum docs/fonts/*.woff2 > "$VISUAL_OUTPUT/bundled-fonts.sha256"
+fc-list | LC_ALL=C sort | sha256sum > "$VISUAL_OUTPUT/host-font-list.sha256"
+fc-list -f '%{file}\n' | LC_ALL=C sort -u | xargs -d '\n' sha256sum > "$VISUAL_OUTPUT/host-font-files.sha256"
+locale > "$VISUAL_OUTPUT/locale.log"
+
+capture() {
+  local check=$1 status=0
+  shift
+  "$@" > "$VISUAL_OUTPUT/$check.log" 2>&1 || status=$?
+  printf '%s\n' "$status" > "$VISUAL_OUTPUT/$check.status"
+}
+capture audit node docs/audit.js both
+capture composer node docs/measure-composer.js
+```
+
+For the font diagnostic, run the same sweep against a disposable copy. Append the bundled variable Inter Latin face to the CSS consumed by the composer and override `--font-sans` alone. Keep the original source archive available for the stock comparison. The full diagnostic reused each viewport page, while the following command uses the unchanged sweep’s navigation and assertions. At 360 pt and root 23 px, the focused stock check exited `1` with 42 findings and the Inter check exited `0`. These statuses leave the visible clipping described above open. Evidence `font-reference-stock.log`, `font-reference-inter.log`, and `browser-probe.log`.
+
+```bash
+capture font-reference-stock node docs/measure-composer.js 360 --root=23
+cp -a "$VISUAL_SOURCE" "$VISUAL_OUTPUT/inter"
+cd "$VISUAL_OUTPUT/inter"
+inter=$(base64 -w 0 docs/fonts/inter-latin-standard-normal.woff2)
+printf '\n@font-face{font-family:InterProbe;src:url(data:font/woff2;base64,%s);font-weight:100 900} :root{--font-sans:InterProbe, sans-serif}\n' "$inter" >> assets/shared.css
+capture font-reference-inter node docs/measure-composer.js 360 --root=23
 ```
 
 Require a green gallery audit. Compare composer observations by width, root, composition, model label, file count, context and control. Review every new, worsened or unexplained measurement even when the total is unchanged. Keep the reference result red until the findings are resolved and the corrected reference has been reviewed. Repeat the synthetic app capture using both shells after markup changes and compare the full key sets before regenerating the tracked gallery. [Refactor acceptance criteria](../review-findings.md#when-refactoring-can-start)
