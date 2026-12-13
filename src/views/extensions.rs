@@ -69,7 +69,7 @@ pub(crate) fn ExtensionsView() -> Element {
                     }
                 }
 
-                if let Some(message) = remote.sticky.clone() {
+                if let Some(message) = remote.inline_error.clone() {
                     p { class: "error-box", "{message}" }
                 }
 
@@ -80,7 +80,7 @@ pub(crate) fn ExtensionsView() -> Element {
                     div { key: "{warning}", class: "banner", "{warning}" }
                 }
 
-                if connected && remote.items.is_empty() && !loading && remote.sticky.is_none() {
+                if connected && remote.items.is_empty() && !loading && remote.inline_error.is_none() {
                     p { class: "empty", "No extensions configured yet." }
                 }
 
@@ -103,7 +103,7 @@ pub(crate) fn ExtensionsView() -> Element {
                 onclick: move |_| {
                     let mut sheet = ctx.extensions.sheet;
                     let mut list = ctx.extensions.list;
-                    list.write().sticky = None;
+                    list.write().inline_error = None;
                     sheet.set(Sheet::Picking);
                 },
                 Icon { name: "plus" }
@@ -418,7 +418,7 @@ fn AddSheet(sheet: Sheet) -> Element {
     // the persisted `Settings`, and never to `AppCtx` either.
     let drafts = use_signal(Vec::<String>::new);
     let busy = (ctx.extensions.busy)();
-    let sticky = ctx.extensions.list.read().sticky.clone();
+    let inline_error = ctx.extensions.list.read().inline_error.clone();
 
     // A tap outside closes — unless an add is in flight. Dismissing mid-add
     // would take the credential form with it while the calls kept running,
@@ -475,7 +475,7 @@ fn AddSheet(sheet: Sheet) -> Element {
             div {
                 class: "modal sheet",
                 onclick: move |e: Event<MouseData>| e.stop_propagation(),
-                if let Some(message) = sticky {
+                if let Some(message) = inline_error {
                     p { class: "error-box", "{message}" }
                 }
                 {body}
@@ -945,7 +945,7 @@ mod tests {
         fn seed(ctx: &AppCtx) {
             connect(ctx);
             let mut list = ctx.extensions.list;
-            list.write().sticky = Some("Todoist came back without its allowlist.".to_owned());
+            list.write().inline_error = Some("Todoist came back without its allowlist.".to_owned());
         }
         let html = render_seeded(seed, list_view);
         assert!(
@@ -1635,7 +1635,8 @@ mod tests {
             let mut sheet = ctx.extensions.sheet;
             sheet.set(Sheet::Picked(0));
             let mut list = ctx.extensions.list;
-            list.write().sticky = Some("Could not store TODOIST_API_KEY: timed out".to_owned());
+            list.write().inline_error =
+                Some("Could not store TODOIST_API_KEY: timed out".to_owned());
         }
         let html = render_seeded(seed, list_view);
         let sheet_start = html
@@ -1705,7 +1706,7 @@ mod tests {
             use_hook(|| {
                 connect(&ctx);
                 let mut list = ctx.extensions.list;
-                list.write().sticky = Some("Could not add Todoist: timed out".to_owned());
+                list.write().inline_error = Some("Could not add Todoist: timed out".to_owned());
             });
             rsx! { super::ExtensionsView {} }
         }

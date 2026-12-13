@@ -25,7 +25,9 @@ use crate::scheduler::{
     title_for, watch_target, Cadence, Sheet,
 };
 use crate::shell::Shell;
-use crate::state::{now_secs, relative_time, rfc3339_to_epoch, use_app_ctx, AppCtx, Remote, Tab};
+use crate::state::{
+    now_secs, relative_time, rfc3339_to_epoch, use_app_ctx, AppCtx, RemoteList, Tab,
+};
 use crate::views::chrome::{ListRow, RowAction, RowFace, TopBar};
 use crate::views::recipes::{fact_row, CronSheet};
 use crate::views::session_settings::SettingRow;
@@ -466,7 +468,7 @@ fn cadence_row(ctx: &AppCtx, job: &ScheduledJob) -> Element {
 /// died before the ask are both absences of an answer, not answers of
 /// absence. Writing them as one `if history.items.is_empty()` is exactly how
 /// this screen ended up asserting a job had never run.
-fn runs(ctx: &AppCtx, history: &Remote<SessionInfo>, connected: bool) -> Element {
+fn runs(ctx: &AppCtx, history: &RemoteList<SessionInfo>, connected: bool) -> Element {
     let ctx = *ctx;
     match list_state(history, connected) {
         ListState::Unsupported => {
@@ -626,7 +628,7 @@ mod tests {
     use super::{act, claims_the_poll, crumb, PollSite};
     use crate::scheduler::{dump_key, Screen, Sheet};
     use crate::shell::Shell;
-    use crate::state::{AppCtx, ConnState, Remote, Tab};
+    use crate::state::{AppCtx, ConnState, RemoteList, Tab};
     use crate::testkit::{render, render_seeded, render_settled};
 
     const JOB: &str = "nightly-dependency-audit";
@@ -670,8 +672,8 @@ mod tests {
         }
     }
 
-    fn settled<T>(items: Vec<T>) -> Remote<T> {
-        let mut list = Remote::new();
+    fn settled<T>(items: Vec<T>) -> RemoteList<T> {
+        let mut list = RemoteList::new();
         list.settle(items);
         list
     }
@@ -810,7 +812,7 @@ mod tests {
             |ctx| {
                 go_online(ctx);
                 let mut list = ctx.scheduler.list;
-                list.write().sticky = Some("schedules/list timed out".to_owned());
+                list.write().inline_error = Some("schedules/list timed out".to_owned());
             },
             list_view,
         );
@@ -1430,7 +1432,7 @@ mod tests {
                 hold(ctx, vec![a_job(JOB, DAILY_3AM)]);
                 opened(ctx, JOB);
                 let mut history = ctx.scheduler.history;
-                history.write().sticky = Some("sessions/list refused the cursor".to_owned());
+                history.write().inline_error = Some("sessions/list refused the cursor".to_owned());
             },
             detail_view,
         );

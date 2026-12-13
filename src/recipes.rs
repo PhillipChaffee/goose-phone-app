@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 
 use crate::cron::{self, Repeat, Schedule};
 use crate::shell::{this_device, Shell};
-use crate::state::{load_remote, new_session_with, show_toast, AppCtx, Remote, Tab};
+use crate::state::{load_remote, new_session_with, show_toast, AppCtx, RemoteList, Tab};
 use crate::views::session_settings::{SettingChoice, SettingRow};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +56,7 @@ pub(crate) enum ScanState {
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx {
     pub screen: Signal<Screen>,
-    pub list: Signal<Remote<RecipeListEntry>>,
+    pub list: Signal<RemoteList<RecipeListEntry>>,
     /// The recipe the detail screen is showing. A clone of the row rather
     /// than an id into the list: the list is refetched on every return to it,
     /// and an id would leave the open screen holding a row that moved.
@@ -68,18 +68,18 @@ pub(crate) struct Ctx {
     /// time: rule 11 does not let the app keep offering something it has been
     /// told does nothing. It cannot be known before the first call — goose
     /// only says so when asked — so the first refusal is what teaches it.
-    pub scheduler_off: Signal<bool>,
+    pub scheduling_unsupported: Signal<bool>,
 }
 
 /// Build the recipes state. A hook, so it can only be called where every
 /// other `use_signal` in `AppCtx` is.
-pub(crate) fn use_recipes() -> Ctx {
+pub(crate) fn use_ctx() -> Ctx {
     Ctx {
         screen: use_signal(|| Screen::List),
-        list: use_signal(Remote::new),
+        list: use_signal(RemoteList::new),
         open: use_signal(|| None),
         scan: use_signal(|| ScanState::Unknown),
-        scheduler_off: use_signal(|| false),
+        scheduling_unsupported: use_signal(|| false),
     }
 }
 
@@ -194,7 +194,7 @@ pub(crate) fn set_schedule(ctx: &AppCtx, id: &str, cron: Option<String>) {
             }
             Err(e) => {
                 if e.is_unsupported() {
-                    let mut off = ctx.recipes.scheduler_off;
+                    let mut off = ctx.recipes.scheduling_unsupported;
                     off.set(true);
                 }
                 show_toast(&ctx, format!("Schedule not saved: {e}"));
@@ -286,7 +286,7 @@ pub(crate) enum ListState {
     Rows,
 }
 
-pub(crate) fn list_state<T>(remote: &Remote<T>, connected: bool) -> ListState {
+pub(crate) fn list_state<T>(remote: &RemoteList<T>, connected: bool) -> ListState {
     if remote.unsupported() {
         return ListState::Unsupported;
     }
@@ -298,7 +298,7 @@ pub(crate) fn list_state<T>(remote: &Remote<T>, connected: bool) -> ListState {
     if !connected {
         return ListState::Offline;
     }
-    if let Some(error) = &remote.sticky {
+    if let Some(error) = &remote.inline_error {
         return ListState::Failed(error.clone());
     }
     if remote.loading() {
@@ -938,7 +938,7 @@ mod tests {
     /// telling them apart is the only thing this function does.
     #[test]
     fn an_empty_screen_still_says_which_kind_of_empty_it_is() {
-        let mut remote = Remote::<u8>::new();
+        let mut remote = RemoteList::<u8>::new();
         assert_eq!(list_state(&remote, false), ListState::Offline);
         assert_eq!(list_state(&remote, true), ListState::Empty);
         remote.begin();
@@ -955,7 +955,7 @@ mod tests {
     /// A failure with nothing behind it is the one that has to stay on
     /// screen, and it has to stay *below* the two facts that outrank it.
     ///
-    /// Without the `sticky` arm the reader who hit a broken server gets the
+    /// Without the `inline_error` arm the reader who hit a broken server gets the
     /// same blank "No recipes yet" as the reader whose server has none — the
     /// toast that carried the reason has already faded, so there would be
     /// nothing left anywhere saying the list failed to load. And a phone that
@@ -964,7 +964,7 @@ mod tests {
     /// thing to fix first.
     #[test]
     fn a_failure_over_an_empty_list_is_kept_where_the_toast_would_have_faded() {
-        let mut remote = Remote::<u8>::new();
+        let mut remote = RemoteList::<u8>::new();
         let toast = remote.fail(&goose_acp_client::AcpError::Transport(
             "no route".to_owned(),
         ));
@@ -992,10 +992,10 @@ mod tests {
     }
 
     /// A list you can still read is worth more than the reason the last
-    /// refresh failed, which `Remote` has already toasted.
+    /// refresh failed, which `RemoteList` has already toasted.
     #[test]
     fn rows_outrank_every_way_of_being_empty() {
-        let mut remote = Remote::new();
+        let mut remote = RemoteList::new();
         remote.settle(vec![1_u8, 2]);
         remote.begin();
         assert_eq!(list_state(&remote, false), ListState::Rows);
@@ -1195,7 +1195,7 @@ mod tests {
     /// Both of those are states the detail screen draws differently and
     /// neither is recoverable from the UI, because nothing in this file ever
     /// sets them back: a `Warned` default puts every recipe behind a confirm
-    /// it never earned, and a `scheduler_off` default deletes the Schedule
+    /// it never earned, and a `scheduling_unsupported` default deletes the Schedule
     /// row outright (rule 11) on a server that would happily have taken one.
     #[test]
     fn a_recipes_tab_starts_with_nothing_assumed_about_the_server() {
@@ -1215,7 +1215,7 @@ mod tests {
                 "a fresh tab is claiming a verdict goose has not given"
             );
             assert!(
-                !*ctx.recipes.scheduler_off.peek(),
+                !*ctx.recipes.scheduling_unsupported.peek(),
                 "the Schedule row is gone before any server has refused one"
             );
             assert_eq!(
@@ -1330,8 +1330,8 @@ mod tests {
     ///
     /// `refresh` is called from the pull gesture and from an effect that runs
     /// whenever this screen is mounted, so it fires while offline all the
-    /// time. `Remote::begin` is what `views/recipes.rs` hangs
-    /// `data-refreshing` off, and it clears `sticky` on the way past. Start
+    /// time. `RemoteList::begin` is what `views/recipes.rs` hangs
+    /// `data-refreshing` off, and it clears `inline_error` on the way past. Start
     /// the fetch before checking for a client and the reader who walks out of
     /// Wi-Fi and pulls down gets a spinner that spins until the app is
     /// restarted, having first wiped the sentence that said why the last
@@ -1345,7 +1345,7 @@ mod tests {
                 entry(&plain(), &Value::Null),
                 entry(&plain(), &json!("0 9 * * *")),
             ]);
-            list.write().sticky = Some("transport error: no route".to_owned());
+            list.write().inline_error = Some("transport error: no route".to_owned());
         });
         h.act(refresh);
         h.with(|ctx| {
@@ -1357,7 +1357,7 @@ mod tests {
                  and nothing is coming back to stop it"
             );
             assert_eq!(
-                list.sticky.as_deref(),
+                list.inline_error.as_deref(),
                 Some("transport error: no route"),
                 "the offline refresh cleared the last failure without \
                  attempting one of its own"
@@ -1445,7 +1445,7 @@ mod tests {
                 "the detail screen is showing a schedule the server never took"
             );
             assert!(
-                !*ctx.recipes.scheduler_off.peek(),
+                !*ctx.recipes.scheduling_unsupported.peek(),
                 "a phone that was merely offline has concluded the server has \
                  no scheduler, and nothing ever sets that back"
             );
@@ -1903,7 +1903,7 @@ mod tests {
                  the cron nobody typed"
             );
             assert!(
-                !*ctx.recipes.scheduler_off.peek(),
+                !*ctx.recipes.scheduling_unsupported.peek(),
                 "a schedule that was accepted concluded the server has no \
                  scheduler, which deletes the Schedule row for good"
             );
@@ -1962,7 +1962,7 @@ mod tests {
                 Some("Schedule not saved: that cron will not parse")
             );
             assert!(
-                !*ctx.recipes.scheduler_off.peek(),
+                !*ctx.recipes.scheduling_unsupported.peek(),
                 "one call that failed convinced the app this server has no \
                  scheduler, and nothing ever sets that back — so the Schedule \
                  row is gone for the rest of the session"
@@ -1972,7 +1972,7 @@ mod tests {
         h.act(|ctx| set_schedule(ctx, "no-scheduler", Some("30 8 * * 1-5".to_owned())));
         h.with(|ctx| {
             assert!(
-                *ctx.recipes.scheduler_off.peek(),
+                *ctx.recipes.scheduling_unsupported.peek(),
                 "the server said scheduling is not enabled and the app went on \
                  offering the row that asks for it"
             );

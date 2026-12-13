@@ -214,7 +214,7 @@ pub(crate) fn memory_ctx() -> AppCtx {
         new_where: use_signal(crate::code::NewWhere::default),
         extensions: crate::extensions::use_ctx(),
         skills: crate::skills::use_ctx(),
-        recipes: crate::recipes::use_recipes(),
+        recipes: crate::recipes::use_ctx(),
         scheduler: crate::scheduler::use_ctx(),
     }
 }

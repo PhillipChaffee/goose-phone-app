@@ -300,11 +300,11 @@ pub(crate) enum ListStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Remote<T> {
+pub(crate) struct RemoteList<T> {
     pub items: Vec<T>,
     pub status: ListStatus,
     /// A failure that must stay on screen after a toast would fade.
-    pub sticky: Option<String>,
+    pub inline_error: Option<String>,
     latest: RequestId,
 }
 
@@ -313,18 +313,18 @@ pub(crate) struct ListRequest {
     id: RequestId,
 }
 
-impl<T> Default for Remote<T> {
+impl<T> Default for RemoteList<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T> Remote<T> {
+impl<T> RemoteList<T> {
     pub(crate) fn new() -> Self {
         Self {
             items: Vec::new(),
             status: ListStatus::Initial,
-            sticky: None,
+            inline_error: None,
             latest: RequestId::default(),
         }
     }
@@ -363,13 +363,13 @@ impl<T> Remote<T> {
         } else {
             ListStatus::Refreshing
         };
-        self.sticky = None;
+        self.inline_error = None;
     }
 
     pub(crate) fn settle(&mut self, items: Vec<T>) {
         self.items = items;
         self.status = ListStatus::Ready;
-        self.sticky = None;
+        self.inline_error = None;
     }
 
     /// Reconnecting can fail before any new list starts. Retire the old
@@ -388,7 +388,7 @@ impl<T> Remote<T> {
         self.latest = self.latest.next();
         self.items.clear();
         self.status = ListStatus::Initial;
-        self.sticky = None;
+        self.inline_error = None;
     }
 
     /// A failure over readable rows gets a toast. On an empty screen its
@@ -396,14 +396,14 @@ impl<T> Remote<T> {
     pub(crate) fn fail(&mut self, error: &AcpError) -> Option<String> {
         if error.is_unsupported() {
             self.items.clear();
-            self.sticky = None;
+            self.inline_error = None;
             self.status = ListStatus::Unsupported;
             return None;
         }
         self.status = ListStatus::Failed;
         let message = error.to_string();
         if self.items.is_empty() {
-            self.sticky = Some(message);
+            self.inline_error = Some(message);
             return None;
         }
         Some(message)
@@ -430,7 +430,7 @@ pub(crate) fn spawn_goose(ctx: &AppCtx, task: impl std::future::Future<Output = 
 /// only after the same owner and request check that protects the rows.
 pub(crate) fn load_remote<T: 'static, R>(
     ctx: &AppCtx,
-    mut slot: Signal<Remote<T>>,
+    mut slot: Signal<RemoteList<T>>,
     fetch: impl std::future::Future<Output = Result<R, AcpError>>,
     rows: impl FnOnce(R) -> Vec<T>,
 ) -> impl std::future::Future<Output = ()> {
@@ -907,7 +907,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         // literal does not — so a sibling branch adding its own field lands
         // in this same hunk and resolves by keeping both lines.
         skills: crate::skills::use_ctx(),
-        recipes: crate::recipes::use_recipes(),
+        recipes: crate::recipes::use_ctx(),
         scheduler: crate::scheduler::use_ctx(),
     };
     use_context_provider(|| ctx);
@@ -1006,7 +1006,7 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
     ctx.scheduler.list.clone().write().retire();
     ctx.scheduler.history.clone().write().retire();
     ctx.extensions.list.clone().write().retire();
-    ctx.recipes.scheduler_off.clone().set(false);
+    ctx.recipes.scheduling_unsupported.clone().set(false);
     ctx.scheduler.started_here.clone().write().clear();
     ctx.extensions.toggle.clone().set(None);
     ctx.extensions.busy.clone().set(false);
@@ -1165,19 +1165,19 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
 /// `AcpClient` is built fresh here every time and carries no identity from the
 /// last one.
 ///
-/// THE WHOLE `Remote` GOES, not just `items`. `unsupported` and `sticky` are
-/// statements about a server too, and `Remote::settle` already says so in as
+/// THE WHOLE `RemoteList` GOES, not just `items`. `unsupported` and `inline_error` are
+/// statements about a server too, and `RemoteList::settle` already says so in as
 /// many words — *"a phone that reconnected to a different one must be able to
 /// say so"*. Leaving `unsupported` behind would hide a feature the new server
-/// has; leaving `sticky` behind would keep the last server's failure on screen
+/// has; leaving `inline_error` behind would keep the last server's failure on screen
 /// under the new one's list.
 fn forget_server_lists(ctx: &AppCtx) {
     let (mut recipes, mut skills) = (ctx.recipes.list, ctx.skills.list);
     let (mut scheduler, mut extensions) = (ctx.scheduler.list, ctx.extensions.list);
-    *recipes.write() = Remote::new();
-    *skills.write() = Remote::new();
-    *scheduler.write() = Remote::new();
-    *extensions.write() = Remote::new();
+    *recipes.write() = RemoteList::new();
+    *skills.write() = RemoteList::new();
+    *scheduler.write() = RemoteList::new();
+    *extensions.write() = RemoteList::new();
     ctx.extensions.warnings.clone().write().clear();
     ctx.scheduler.history.clone().write().clear();
 }
@@ -2778,11 +2778,11 @@ mod tests {
     /// nothing on the other end to retry against.
     #[test]
     fn an_unsupported_feature_is_stated_rather_than_reported() {
-        let mut remote = Remote::<u8>::new();
+        let mut remote = RemoteList::<u8>::new();
         remote.begin();
         assert_eq!(remote.fail(&missing()), None, "nothing to toast");
         assert!(remote.unsupported());
-        assert!(remote.sticky.is_none());
+        assert!(remote.inline_error.is_none());
         assert!(!remote.loading());
     }
 
@@ -2791,10 +2791,10 @@ mod tests {
     /// explanation with it.
     #[test]
     fn a_failure_with_an_empty_list_sticks() {
-        let mut remote = Remote::<u8>::new();
+        let mut remote = RemoteList::<u8>::new();
         remote.begin();
         assert_eq!(remote.fail(&AcpError::Timeout), None, "kept on screen");
-        assert_eq!(remote.sticky.as_deref(), Some("timed out"));
+        assert_eq!(remote.inline_error.as_deref(), Some("timed out"));
         assert!(!remote.unsupported());
     }
 
@@ -2803,14 +2803,14 @@ mod tests {
     /// about a call that changed nothing.
     #[test]
     fn a_failure_over_a_loaded_list_is_a_toast() {
-        let mut remote = Remote::new();
+        let mut remote = RemoteList::new();
         remote.settle(vec![1, 2, 3]);
         remote.begin();
         assert_eq!(
             remote.fail(&AcpError::Timeout).as_deref(),
             Some("timed out")
         );
-        assert!(remote.sticky.is_none());
+        assert!(remote.inline_error.is_none());
         assert_eq!(remote.items, vec![1, 2, 3], "the list is still readable");
     }
 
@@ -2819,12 +2819,12 @@ mod tests {
     /// is restarted.
     #[test]
     fn a_later_success_clears_both_the_verdict_and_the_failure() {
-        let mut remote = Remote::new();
+        let mut remote = RemoteList::new();
         remote.fail(&missing());
         remote.begin();
         remote.settle(vec![7]);
         assert!(!remote.unsupported());
-        assert!(remote.sticky.is_none());
+        assert!(remote.inline_error.is_none());
         assert_eq!(remote.items, vec![7]);
     }
 
@@ -2832,11 +2832,11 @@ mod tests {
     /// a spinner under a stale error message reads as still-broken.
     #[test]
     fn starting_a_load_clears_the_last_failure() {
-        let mut remote = Remote::<u8>::new();
+        let mut remote = RemoteList::<u8>::new();
         remote.fail(&AcpError::Timeout);
         remote.begin();
         assert!(remote.loading());
-        assert!(remote.sticky.is_none());
+        assert!(remote.inline_error.is_none());
     }
 
     /// The predicate that decides whether the stored next page is thrown
@@ -3436,14 +3436,14 @@ mod tests {
     /// put a spinner on every feature screen before its first request.
     #[test]
     fn an_unfetched_list_shows_neither_a_spinner_nor_a_failure() {
-        let fresh = Remote::<u8>::default();
+        let fresh = RemoteList::<u8>::default();
         assert!(fresh.items.is_empty());
         assert!(
             !fresh.loading(),
             "a screen that has not asked yet is not busy"
         );
         assert!(!fresh.unsupported());
-        assert!(fresh.sticky.is_none());
+        assert!(fresh.inline_error.is_none());
     }
 
     /// The rule that draws a time separator into the transcript. Too eager and
@@ -3637,7 +3637,8 @@ mod tests {
             // leave a blank page with no explanation on it. So it must not
             // toast — checked while nothing has toasted yet, which is the only
             // moment the absence can be told apart from a stale sentence.
-            let empty: Signal<Remote<u8>> = Signal::new_in_scope(Remote::new(), ScopeId::ROOT);
+            let empty: Signal<RemoteList<u8>> =
+                Signal::new_in_scope(RemoteList::new(), ScopeId::ROOT);
             load_remote(
                 ctx,
                 empty,
@@ -3646,7 +3647,7 @@ mod tests {
             )
             .now_or_never()
             .expect("a ready fetch settles without an executor");
-            assert_eq!(empty.peek().sticky.as_deref(), Some("timed out"));
+            assert_eq!(empty.peek().inline_error.as_deref(), Some("timed out"));
             assert!(!empty.peek().loading(), "the spinner outlived the failure");
             assert_eq!(
                 *ctx.toast.peek(),
@@ -3655,7 +3656,8 @@ mod tests {
                  and one of the two disappears"
             );
 
-            let slot: Signal<Remote<u8>> = Signal::new_in_scope(Remote::new(), ScopeId::ROOT);
+            let slot: Signal<RemoteList<u8>> =
+                Signal::new_in_scope(RemoteList::new(), ScopeId::ROOT);
             load_remote(
                 ctx,
                 slot,
@@ -3679,7 +3681,7 @@ mod tests {
             .now_or_never()
             .unwrap();
             assert_eq!(slot.peek().items, vec![1, 2, 3], "the list is still there");
-            assert!(slot.peek().sticky.is_none());
+            assert!(slot.peek().inline_error.is_none());
             assert_eq!(ctx.toast.peek().as_deref(), Some("timed out"));
         });
     }
@@ -5517,8 +5519,8 @@ mod tests {
     /// (`recipes`, `extensions`) re-fetch on every arrival anyway and would
     /// have hidden this, and the two that do not (`skills`, `scheduler`) are
     /// exactly the ones whose `ensure_loaded` guard is `items.is_empty()`. The
-    /// whole `Remote` is checked and not just `items`, because `unsupported`
-    /// and `sticky` are statements about a server too — a goose that lacks the
+    /// whole `RemoteList` is checked and not just `items`, because `unsupported`
+    /// and `inline_error` are statements about a server too — a goose that lacks the
     /// scheduler must not make the next one look as though it lacks it as well.
     #[test]
     fn a_new_connection_forgets_the_last_servers_lists() {
@@ -5541,7 +5543,7 @@ mod tests {
             let mut scheduler = ctx.scheduler.list;
             scheduler.write().status = ListStatus::Unsupported;
             let mut recipes = ctx.recipes.list;
-            recipes.write().sticky = Some("the last goose fell over".to_owned());
+            recipes.write().inline_error = Some("the last goose fell over".to_owned());
             let mut extensions = ctx.extensions.list;
             extensions.write().settle(vec![extension.clone()]);
         });
@@ -5559,7 +5561,7 @@ mod tests {
                  it against every goose after it"
             );
             assert!(
-                ctx.recipes.list.peek().sticky.is_none(),
+                ctx.recipes.list.peek().inline_error.is_none(),
                 "the last server's failure is on screen under this one's list"
             );
             assert!(
@@ -5580,7 +5582,7 @@ mod tests {
     ///
     /// THE SERVER HAS TO ANSWER WITH A SKILL, and this test was vacuous until
     /// it did. `happy` replies `{}` to `sources/list`, which does not parse as
-    /// a `ListSourcesResponse` — so `Remote::fail` leaves `items` EMPTY, and
+    /// a `ListSourcesResponse` — so `RemoteList::fail` leaves `items` EMPTY, and
     /// `ensure_loaded`'s guard would have re-fetched against the second server
     /// whether or not anything had been forgotten. A test that passes without
     /// the change it is for is worse than no test.

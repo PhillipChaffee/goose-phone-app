@@ -28,7 +28,7 @@ use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use goose_acp_client::SourceEntry;
 
-use crate::state::{load_remote, show_toast, AppCtx, Remote, Screen as HomeScreen, Tab};
+use crate::state::{load_remote, show_toast, AppCtx, RemoteList, Screen as HomeScreen, Tab};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
@@ -40,7 +40,7 @@ pub(crate) enum Screen {
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx {
     pub screen: Signal<Screen>,
-    pub list: Signal<Remote<SourceEntry>>,
+    pub list: Signal<RemoteList<SourceEntry>>,
     /// The skill the detail screen is showing. A clone rather than an index:
     /// a refresh that lands while the detail is open reorders the list under
     /// it, and an index would then be pointing at a different skill than the
@@ -53,7 +53,7 @@ pub(crate) struct Ctx {
 pub(crate) fn use_ctx() -> Ctx {
     Ctx {
         screen: use_signal(|| Screen::List),
-        list: use_signal(Remote::new),
+        list: use_signal(RemoteList::new),
         open: use_signal(|| None),
     }
 }
@@ -397,7 +397,7 @@ mod tests {
         );
         h.with(|ctx| {
             assert_eq!(
-                ctx.skills.list.peek().sticky,
+                ctx.skills.list.peek().inline_error,
                 None,
                 "a partial list is not a failure to keep on screen over the \
                  skills that did arrive"
@@ -442,7 +442,7 @@ mod tests {
         h.with(|ctx| {
             let list = ctx.skills.list.peek();
             assert!(!list.loading(), "a disconnected fetch armed a spinner");
-            assert!(list.items.is_empty() && list.sticky.is_none());
+            assert!(list.items.is_empty() && list.inline_error.is_none());
         });
     }
 

@@ -873,7 +873,7 @@ fn use_refresh_key() {
 /// WHAT #317 CHANGED IS WHAT "ONCE" IS SCOPED TO, and none of the above.
 /// `ensure_loaded` is still a cache and still does not re-fetch; what it now
 /// caches is a CONNECTION rather than a process, because
-/// `state::forget_server_lists` empties all four `Remote`s in `establish`.
+/// `state::forget_server_lists` empties all four `RemoteList`s in `establish`.
 /// This hook is still the only re-fetch Skills and Scheduler get *within* a
 /// connection, and it is still the reason there is no list of exceptions here.
 /// The asymmetry this paragraph accepts was never the bug; a skills list that

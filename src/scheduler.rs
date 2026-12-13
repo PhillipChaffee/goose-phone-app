@@ -42,8 +42,8 @@ use crate::cron::{self, Schedule};
 use crate::extensions::humanize;
 use crate::shell::Shell;
 use crate::state::{
-    load_remote, relative_time, rfc3339_to_epoch, show_toast, AppCtx, Remote, Screen as HomeScreen,
-    Tab,
+    load_remote, relative_time, rfc3339_to_epoch, show_toast, AppCtx, RemoteList,
+    Screen as HomeScreen, Tab,
 };
 use crate::views::session_settings::SettingRow;
 
@@ -81,7 +81,7 @@ impl Sheet {
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx {
     pub screen: Signal<Screen>,
-    pub list: Signal<Remote<ScheduledJob>>,
+    pub list: Signal<RemoteList<ScheduledJob>>,
     /// The job the detail screen is showing, **by id**.
     ///
     /// Not a clone of the row, unlike Skills and Recipes. This is the one
@@ -90,7 +90,7 @@ pub(crate) struct Ctx {
     /// busy dot for a run that finished while the reader was looking at it.
     pub open: Signal<Option<String>>,
     /// The open job's run history.
-    pub history: Signal<Remote<SessionInfo>>,
+    pub history: Signal<RemoteList<SessionInfo>>,
     /// Whose history [`Ctx::history`] holds, so a fast back-and-forth cannot
     /// show job A's runs under job B's title.
     pub history_of: Signal<Option<String>>,
@@ -111,9 +111,9 @@ pub(crate) struct Ctx {
 pub(crate) fn use_ctx() -> Ctx {
     Ctx {
         screen: use_signal(|| Screen::List),
-        list: use_signal(Remote::new),
+        list: use_signal(RemoteList::new),
         open: use_signal(|| None),
-        history: use_signal(Remote::new),
+        history: use_signal(RemoteList::new),
         history_of: use_signal(|| None),
         started_here: use_signal(HashSet::new),
         sheet: use_signal(|| Sheet::Closed),
@@ -502,7 +502,7 @@ pub(crate) fn pull_refresh(ctx: &AppCtx) {
 /// One poll tick's fetch: quiet.
 ///
 /// It does not go through `load_remote`, and that is the whole point. Every
-/// tick would otherwise call `Remote::begin`, which arms the pull spinner and
+/// tick would otherwise call `RemoteList::begin`, which arms the pull spinner and
 /// puts the screen into its "Loading…" state — every five seconds, forever.
 /// So: settle on success, latch `unsupported` (which is a fact about the
 /// server and worth keeping), and say nothing at all about a transient
@@ -1563,7 +1563,10 @@ mod tests {
         h.with(|ctx| {
             let list = ctx.scheduler.list.peek();
             assert!(!list.loading(), "the tick armed the pull spinner");
-            assert_eq!(list.sticky, None, "the tick left a failure on the screen");
+            assert_eq!(
+                list.inline_error, None,
+                "the tick left a failure on the screen"
+            );
         });
 
         // The pull gesture, over the same failure, does report it — that
@@ -1701,7 +1704,7 @@ mod tests {
         h.settle();
         h.with(|ctx| {
             assert_eq!(
-                ctx.scheduler.history.peek().sticky.as_deref(),
+                ctx.scheduler.history.peek().inline_error.as_deref(),
                 Some("history is unavailable"),
                 "the detail says \"No runs yet\" about runs it failed to read"
             );

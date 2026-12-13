@@ -47,7 +47,7 @@ use goose_acp_client::{
     StdioMcpServer,
 };
 
-use crate::state::{load_remote, show_toast, AppCtx, Remote};
+use crate::state::{load_remote, show_toast, AppCtx, RemoteList};
 
 /// Extensions' own back stack, so the drawer can leave and come back to it.
 ///
@@ -98,7 +98,7 @@ pub(crate) struct Toggle {
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx {
     pub screen: Signal<Screen>,
-    pub list: Signal<Remote<GooseExtensionEntry>>,
+    pub list: Signal<RemoteList<GooseExtensionEntry>>,
     /// Config-file problems goose reported while loading. Worth a banner: an
     /// extension it could not parse is simply *missing* from the list, so
     /// this is the only place a phone user could ever learn about it.
@@ -118,7 +118,7 @@ pub(crate) struct Ctx {
 pub(crate) fn use_ctx() -> Ctx {
     Ctx {
         screen: use_signal(|| Screen::List),
-        list: use_signal(Remote::new),
+        list: use_signal(RemoteList::new),
         warnings: use_signal(Vec::new),
         open: use_signal(|| None),
         toggle: use_signal(|| None),
@@ -456,14 +456,14 @@ pub(crate) async fn refresh(ctx: &AppCtx) {
 
 /// Keep a failure on screen instead of toasting it away.
 ///
-/// This is why the scaffolding generalised `Remote::sticky`: an allowlist that
+/// This is why the scaffolding generalised `RemoteList::inline_error`: an allowlist that
 /// did not stick is not a message you want to miss because you were looking at
-/// the keyboard. It is written *after* the re-list, because `Remote::begin`
+/// the keyboard. It is written *after* the re-list, because `RemoteList::begin`
 /// clears the last failure when a fetch starts — reporting first and then
 /// refreshing would wipe the report.
 fn report(ctx: &AppCtx, message: String) {
     let mut list = ctx.extensions.list;
-    list.write().sticky = Some(message);
+    list.write().inline_error = Some(message);
 }
 
 /// Switch a configured extension on or off, then re-list so what is shown is
@@ -530,7 +530,7 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
     let mut busy = ctx.extensions.busy;
     busy.set(true);
     let mut list = ctx.extensions.list;
-    list.write().sticky = None;
+    list.write().inline_error = None;
 
     crate::state::spawn_goose(&ctx, async move {
         // 1. Credentials first: an extension that starts without them is a
@@ -887,7 +887,7 @@ mod tests {
     fn outcome(h: &Harness) -> (Option<String>, bool, Sheet) {
         h.with(|ctx| {
             (
-                ctx.extensions.list.peek().sticky.clone(),
+                ctx.extensions.list.peek().inline_error.clone(),
                 *ctx.extensions.busy.peek(),
                 *ctx.extensions.sheet.peek(),
             )
@@ -960,7 +960,7 @@ mod tests {
         h.with(|ctx| {
             let list = ctx.extensions.list.peek();
             assert!(!list.loading(), "a disconnected refresh armed a spinner");
-            assert!(list.items.is_empty() && list.sticky.is_none());
+            assert!(list.items.is_empty() && list.inline_error.is_none());
         });
         assert_eq!(h.toast(), None, "being offline is not news worth a toast");
     }
@@ -974,10 +974,13 @@ mod tests {
         h.drive(|ctx| async move { refresh(&ctx).await });
         h.with(|ctx| {
             let list = ctx.extensions.list.peek();
-            let sticky = list.sticky.clone().expect("the failure was thrown away");
+            let inline_error = list
+                .inline_error
+                .clone()
+                .expect("the failure was thrown away");
             assert!(
-                sticky.contains("config.yaml is unreadable"),
-                "the sticky failure does not say what went wrong: {sticky}"
+                inline_error.contains("config.yaml is unreadable"),
+                "the sticky failure does not say what went wrong: {inline_error}"
             );
             assert!(
                 !list.unsupported(),
@@ -1000,7 +1003,7 @@ mod tests {
                 "the screen offers a Retry that cannot work"
             );
             assert_eq!(
-                list.sticky, None,
+                list.inline_error, None,
                 "an absent feature is not an error to keep on screen"
             );
         });
@@ -1107,8 +1110,8 @@ mod tests {
             "the throwaway handshake session was rooted somewhere else"
         );
 
-        let (sticky, busy, sheet) = outcome(&h);
-        assert_eq!(sticky, None, "a clean add still reported a failure");
+        let (inline_error, busy, sheet) = outcome(&h);
+        assert_eq!(inline_error, None, "a clean add still reported a failure");
         assert!(
             !busy,
             "the sheet is still showing a spinner after a clean add"
@@ -1187,16 +1190,16 @@ mod tests {
                 "an unverified extension was started in a session anyway"
             );
 
-            let (sticky, busy, sheet) = outcome(&h);
-            let sticky = sticky.expect("the allowlist failure was never reported");
+            let (inline_error, busy, sheet) = outcome(&h);
+            let inline_error = inline_error.expect("the allowlist failure was never reported");
             assert!(
-                sticky.contains(expected),
-                "the report does not say what came back: {sticky}"
+                inline_error.contains(expected),
+                "the report does not say what came back: {inline_error}"
             );
             assert!(
-                sticky.contains("switched off on the server and was never started"),
+                inline_error.contains("switched off on the server and was never started"),
                 "the report leaves the user thinking the extension may be live: \
-                 {sticky}"
+                 {inline_error}"
             );
             assert!(
                 !busy,
@@ -1210,7 +1213,7 @@ mod tests {
         }
     }
 
-    /// A `Verification` failure survives the re-list that follows it. `Remote`
+    /// A `Verification` failure survives the re-list that follows it. `RemoteList`
     /// clears the sticky failure when a fetch BEGINS, so reporting before the
     /// refresh would wipe the report — which is the ordering bug this asserts
     /// against, and the reason `report` is called last.
@@ -1243,15 +1246,15 @@ mod tests {
             ["config/upsert", "config/extensions/add"],
             "the add was rejected and the screen carried on anyway"
         );
-        let (sticky, busy, sheet) = outcome(&h);
-        let sticky = sticky.expect("goose refused the extension and nothing said so");
+        let (inline_error, busy, sheet) = outcome(&h);
+        let inline_error = inline_error.expect("goose refused the extension and nothing said so");
         assert!(
-            sticky.contains("Could not add Todoist"),
-            "the report does not name the service in the words the catalogue              uses: {sticky}"
+            inline_error.contains("Could not add Todoist"),
+            "the report does not name the service in the words the catalogue              uses: {inline_error}"
         );
         assert!(
-            !sticky.contains("never started"),
-            "a rejected add borrowed the verification failure's sentence, which              claims something is on the server: {sticky}"
+            !inline_error.contains("never started"),
+            "a rejected add borrowed the verification failure's sentence, which              claims something is on the server: {inline_error}"
         );
         assert!(!busy, "the sheet is stuck showing a spinner");
         assert!(
@@ -1273,11 +1276,11 @@ mod tests {
             ["config/upsert"],
             "the extension was configured anyway, with no credential behind it"
         );
-        let (sticky, busy, _) = outcome(&h);
-        let sticky = sticky.expect("the store failure was never reported");
+        let (inline_error, busy, _) = outcome(&h);
+        let inline_error = inline_error.expect("the store failure was never reported");
         assert!(
-            sticky.contains("Could not store TODOIST_API_KEY"),
-            "the report does not name the credential that failed: {sticky}"
+            inline_error.contains("Could not store TODOIST_API_KEY"),
+            "the report does not name the credential that failed: {inline_error}"
         );
         assert!(!busy, "the sheet is stuck showing a spinner");
     }
@@ -1292,15 +1295,15 @@ mod tests {
         open_the_sheet(&h);
         h.act(|ctx| add_from_catalog(ctx, TODOIST, vec![TOKEN.to_owned()]));
 
-        let (sticky, busy, sheet) = outcome(&h);
-        let sticky = sticky.expect("a mistyped credential reported nothing");
+        let (inline_error, busy, sheet) = outcome(&h);
+        let inline_error = inline_error.expect("a mistyped credential reported nothing");
         assert!(
-            sticky.contains("would not start"),
-            "the report does not say the handshake failed: {sticky}"
+            inline_error.contains("would not start"),
+            "the report does not say the handshake failed: {inline_error}"
         );
         assert!(
-            sticky.contains("Re-enter it above"),
-            "the report says what broke but not what to do: {sticky}"
+            inline_error.contains("Re-enter it above"),
+            "the report says what broke but not what to do: {inline_error}"
         );
         assert!(!busy);
         assert!(

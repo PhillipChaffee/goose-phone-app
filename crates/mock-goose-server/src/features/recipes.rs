@@ -549,7 +549,7 @@ mod tests {
 
     /// `MOCK_NO_SCHEDULER=1`: the one thing a goose without
     /// `--enable-scheduler` does differently, and the only way to reach the
-    /// app's `scheduler_off` branch without one. `-32601` with goose's own
+    /// app's `scheduling_unsupported` branch without one. `-32601` with goose's own
     /// sentence in the reason, because that pair is what the client turns into
     /// `Unsupported` and the detail screen turns into a fact row.
     #[test]

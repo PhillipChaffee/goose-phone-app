@@ -350,7 +350,7 @@ fn schedule_row(ctx: &AppCtx, entry: &RecipeListEntry, mut sheet_open: Signal<bo
         .as_deref()
         .map_or_else(|| "Not scheduled".to_owned(), cron::summary);
 
-    if (ctx.recipes.scheduler_off)() {
+    if (ctx.recipes.scheduling_unsupported)() {
         return fact_row(&SettingRow::fact(
             "schedule",
             "Schedule",
@@ -823,7 +823,7 @@ mod tests {
     fn failed_fetch(ctx: &AppCtx) {
         connect(ctx);
         let mut list = ctx.recipes.list;
-        list.write().sticky = Some("recipes/list timed out after 15s".to_owned());
+        list.write().inline_error = Some("recipes/list timed out after 15s".to_owned());
     }
 
     fn first_fetch_in_flight(ctx: &AppCtx) {
@@ -915,7 +915,7 @@ mod tests {
 
     fn open_on_a_scheduler_less_server(ctx: &AppCtx) {
         open_plain(ctx);
-        let mut off = ctx.recipes.scheduler_off;
+        let mut off = ctx.recipes.scheduling_unsupported;
         off.set(true);
     }
 
@@ -961,9 +961,9 @@ mod tests {
         );
     }
 
-    /// `Remote::fail` keeps a first-load failure on screen instead of toasting
+    /// `RemoteList::fail` keeps a first-load failure on screen instead of toasting
     /// it away, and this is the only place that decision becomes visible: a
-    /// swallowed `sticky` leaves a blank screen with no reason on it.
+    /// swallowed `inline_error` leaves a blank screen with no reason on it.
     #[test]
     fn a_failed_first_load_keeps_its_reason_on_the_screen() {
         let html = render_seeded(failed_fetch, || rsx! { RecipesView {} });

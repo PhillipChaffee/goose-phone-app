@@ -62,7 +62,7 @@ pub fn SkillsView() -> Element {
                     "This goose server does not offer skills. It is an older \
                      build, or one started without them."
                 }
-            } else if let Some(error) = remote.sticky.as_ref() {
+            } else if let Some(error) = remote.inline_error.as_ref() {
                 p { class: "error-box", "{error}" }
             } else {
                 if project_less {
@@ -443,7 +443,7 @@ mod tests {
         fn seed(ctx: &AppCtx) {
             connect(ctx);
             let mut list = ctx.skills.list;
-            list.write().sticky = Some("sources/list timed out".to_owned());
+            list.write().inline_error = Some("sources/list timed out".to_owned());
         }
         let html = render_seeded(seed, list_view);
         assert!(
