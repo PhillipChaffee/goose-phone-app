@@ -2450,6 +2450,8 @@ pub(crate) fn set_config_option(ctx: &AppCtx, config_id: &str, value: &str) {
               not happen, and the test's last line is where its turn ends"
 )]
 mod tests {
+    mod refusal;
+
     use super::*;
 
     use std::sync::{Arc, Mutex, PoisonError};
@@ -6612,79 +6614,6 @@ mod tests {
             server.methods().contains(&"session/prompt".to_owned()),
             "the refusal took the reader's first message with it: {:?}",
             server.methods()
-        );
-    }
-
-    /// AND A CREATE THAT WAS REFUSED GIVES IT BACK.
-    ///
-    /// The second failure this fix is about, and the undocumented one. The
-    /// composer was blanked the moment the arrow was pressed, before anything
-    /// could know whether a session had been made — so a reader who typed a
-    /// prompt with no working directory set, or over a server that refused,
-    /// lost it to a toast with nothing to paste and no undo.
-    ///
-    /// Both refusals, because they are different code paths: the working
-    /// directory is checked synchronously, before anything is spawned, and the
-    /// server's `no` arrives a round trip later.
-    ///
-    /// REPRODUCED: drop either `give_back` call and the matching assertion
-    /// fails with an empty draft.
-    #[test]
-    fn a_refused_create_gives_the_first_message_back() {
-        fn refusing(method: &str, params: &Value) -> Reply {
-            if method == "session/new" {
-                return rpc_error(-32000, "the working directory does not exist");
-            }
-            happy(method, params)
-        }
-        let mut app = App::mount();
-        let server = serve(refusing);
-        let _events = app.attach(&server);
-
-        // No working directory: refused before a task is even spawned.
-        app.run(|ctx| {
-            ctx.chat_draft
-                .clone()
-                .set("rotate the tailscale cert".to_owned());
-            new_session_sending(ctx, ctx.chat_draft, None);
-        });
-        app.run(|ctx| {
-            assert_eq!(
-                *ctx.chat_draft.peek(),
-                "rotate the tailscale cert",
-                "the composer was blanked for a session that was refused \
-                 without a single frame going out"
-            );
-        });
-
-        // And with one set, the server's own refusal, a round trip later.
-        app.run(|ctx| {
-            ctx.settings.clone().set(Settings {
-                working_dir: "/srv/work".to_owned(),
-                ..Settings::default()
-            });
-            new_session_sending(ctx, ctx.chat_draft, None);
-        });
-        app.settle_until(Duration::from_secs(5), |ctx| ctx.toast.peek().is_some());
-        assert_eq!(
-            app.toast().as_deref(),
-            Some("Failed to create session: the working directory does not exist")
-        );
-        app.run(|ctx| {
-            assert!(
-                matches!(*ctx.screen.peek(), Screen::Settings),
-                "a chat that was never created was navigated into"
-            );
-            assert_eq!(
-                *ctx.chat_draft.peek(),
-                "rotate the tailscale cert",
-                "the composer was blanked for a session the server refused"
-            );
-        });
-        assert_eq!(
-            server.count("session/prompt"),
-            0,
-            "a first message went out for a session that was never made"
         );
     }
 
