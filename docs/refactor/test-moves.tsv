@@ -2,3 +2,18 @@ old_package	old_kind	old_target	old_name	new_package	new_kind	new_target	new_nam
 goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_message_back					Phase 1 Task 1 split local validation from server refusal
 				goose-mobile	bin	goose-mobile	state::tests::refusal::missing_directory_keeps_draft	Phase 1 Task 1 add the local validation case
 				goose-mobile	bin	goose-mobile	state::tests::refusal::refused_create_restores_draft	Phase 1 Task 1 add the server refusal case
+				goose-mobile	bin	goose-mobile	selfscan::tests::class_writer_inventory_distinguishes_dereferences_from_paths	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::class_writer_inventory_reads_spaced_attributes	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::every_class_writer_must_be_accounted_for	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::gated_statements_do_not_supply_production_classes	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::module_directory_does_not_promote_test_only_crate_names	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::moving_code_preserves_classes_literals_and_headings	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::nested_sources_exclude_test_decoys	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::path_modules_resolve_children_beside_the_override	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::production_paths_override_test_aliases_in_the_class_inventory	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::quoted_comment_delimiters_do_not_create_citations	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	selfscan::tests::test_gates_follow_modules_and_mask_inline_items	Phase 1 Task 4 add source reader regressions
+				goose-mobile	bin	goose-mobile	serverkit::tests::held_reply_belongs_to_one_server	Phase 1 Task 2 add server-specific FIFO reply controls
+				goose-mobile	bin	goose-mobile	serverkit::tests::holds_match_in_arrival_order_even_when_released_in_reverse	Phase 1 Task 2 add server-specific FIFO reply controls
+				goose-mobile	bin	goose-mobile	views::press::tests::a_row_without_controls_cannot_borrow_a_siblings_delete	Phase 1 Task 3 add redraw and scope regressions
+				goose-mobile	bin	goose-mobile	views::press::tests::nested_duplicate_buttons_require_scope	Phase 1 Task 3 add redraw and scope regressions
