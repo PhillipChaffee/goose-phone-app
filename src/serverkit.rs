@@ -60,7 +60,7 @@ mod tests;
 /// A single response, reserved before the next matching request arrives.
 pub(crate) struct ReplyGate {
     receipt: oneshot::Receiver<Value>,
-    release: oneshot::Sender<()>,
+    release: oneshot::Sender<Release>,
 }
 
 impl ReplyGate {
@@ -73,13 +73,17 @@ impl ReplyGate {
     }
 
     pub(crate) fn release(self) {
-        let _ = self.release.send(());
+        let _ = self.release.send(None);
     }
 }
 
+// A caller checking the absence of a state change needs proof that the
+// response entered this socket's FIFO outbox before sending a follow-up.
+type Release = Option<oneshot::Sender<()>>;
+
 struct Pending {
     receipt: oneshot::Sender<Value>,
-    release: oneshot::Receiver<()>,
+    release: oneshot::Receiver<Release>,
 }
 
 #[derive(Default)]
@@ -89,7 +93,7 @@ struct Requests {
 }
 
 impl Requests {
-    fn record(&mut self, method: &str, params: &Value) -> Option<oneshot::Receiver<()>> {
+    fn record(&mut self, method: &str, params: &Value) -> Option<oneshot::Receiver<Release>> {
         self.calls.push((method.to_owned(), params.clone()));
         let queue = self.holds.get_mut(short(method))?;
         while let Some(gate) = queue.pop_front() {
@@ -448,6 +452,27 @@ impl Harness {
         })
     }
 
+    /// Wait for the stale reply to enter the socket outbox, then complete
+    /// another request through the same client and mounted Dioxus executor.
+    /// Checking unchanged signals before that point could miss a lost reply.
+    pub(crate) fn release_and_wait(&mut self, gate: ReplyGate) {
+        let (queued, sent) = oneshot::channel();
+        let _ = gate.release.send(Some(queued));
+
+        let (done, completed) = oneshot::channel();
+        self.with(|ctx| {
+            let client = ctx.client.peek().clone().expect("connected client");
+            spawn_forever(async move {
+                sent.await.expect("held reply was never queued");
+                let result = client.request("test/round-trip", json!({})).await;
+                let _ = done.send(result);
+            });
+        });
+        self.pump_until(completed)
+            .expect("round trip task ended")
+            .expect("round trip failed");
+    }
+
     pub(crate) fn toast(&self) -> Option<String> {
         self.with(|ctx| ctx.toast.peek().clone())
     }
@@ -533,12 +558,12 @@ async fn session_loop(
             } else {
                 script(&method, &params)
             };
-            if let Some(release) = release {
-                // Dropping the gate cancels this reply. Only release sends it.
-                if release.await.is_err() {
-                    return;
-                }
-            }
+            let queued = if let Some(release) = release {
+                let Ok(queued) = release.await else { return };
+                queued
+            } else {
+                None
+            };
             if !delay.is_zero() {
                 tokio::time::sleep(delay).await;
             }
@@ -551,7 +576,12 @@ async fn session_loop(
                 }
                 Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": error }),
             };
-            let _ = out.send(Message::Text(frame.to_string().into()));
+            if out.send(Message::Text(frame.to_string().into())).is_err() {
+                return;
+            }
+            if let Some(queued) = queued {
+                let _ = queued.send(());
+            }
         });
     }
 }

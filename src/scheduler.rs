@@ -1692,8 +1692,7 @@ mod tests {
         assert_eq!(h.pump_until(nightly.received())["scheduleId"], "nightly");
         h.act(|ctx| load_history(ctx, "weekly"));
         assert_eq!(h.runs(), ["run-of-weekly"]);
-        nightly.release();
-        h.settle();
+        h.release_and_wait(nightly);
         h.with(|ctx| {
             assert_eq!(ctx.scheduler.history_of.peek().as_deref(), Some("weekly"));
         });

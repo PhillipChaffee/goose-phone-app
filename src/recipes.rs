@@ -1789,8 +1789,7 @@ mod tests {
             open(ctx, entry_id("clean", &clean, &Value::Null));
         });
         h.with(|ctx| assert_eq!(*ctx.recipes.scan.peek(), ScanState::Clean));
-        scan.release();
-        h.settle();
+        h.release_and_wait(scan);
         h.with(|ctx| {
             assert_eq!(
                 ctx.recipes.open.peek().as_ref().map(|e| e.id.clone()),
