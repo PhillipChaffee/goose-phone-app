@@ -1086,7 +1086,7 @@ fn switch_server(app: &mut Journey, url: &str, expected: &str) {
     assert!(app.wait_for(expected));
 }
 
-fn live_turn_after_close(local: bool) {
+fn pending_turn_after_close(local: bool) -> Journey {
     let mut app = feature_app();
     let old = app.defer_close();
     let b = app.second_endpoint();
@@ -1099,11 +1099,17 @@ fn live_turn_after_close(local: bool) {
     app.tap("", "Send");
     app.received(&mut next);
     assert!(app.wait_for("Allow once"));
+    app.wait_for_saved_request("B request");
     app.finish_close(&old, local);
     assert_eq!(app.visible_count("", "Stop"), 1);
     assert_eq!(app.visible_count("", "Allow once"), 1);
     next.release();
     assert!(app.wait_for_history("B next chunk"));
+    app
+}
+
+fn live_turn_after_close(local: bool) {
+    let mut app = pending_turn_after_close(local);
     app.tap("", "Allow once");
     app.round_trip();
     let decisions = app.calls("B/decision");
@@ -1112,6 +1118,28 @@ fn live_turn_after_close(local: bool) {
     assert_eq!(decisions[0]["result"]["outcome"]["optionId"], "once");
     assert_eq!(app.calls("B/initialize").len(), 1);
     drop(app);
+}
+
+#[test]
+fn retired_connection_preserves_interrupted_approval_after_restart() {
+    for local in [true, false] {
+        let mut app = pending_turn_after_close(local);
+        app.relaunch();
+        app.assert_no_saved_credentials();
+        app.type_text(KEY, "synthetic-b");
+        app.tap("", "Save & Connect");
+        assert!(app.wait_for("B chat"));
+        app.tap("", "B chat");
+        assert!(app.wait_for_history("B-only"));
+        assert_eq!(app.visible_count("", "Allow once"), 0);
+        assert_eq!(app.visible_count("", "Dismiss"), 1);
+        assert!(app.visible(
+            "B request was waiting on your answer while the app was closed. goose discarded the reply it was working on — your message is still above. Ask again to retry."
+        ));
+        assert_eq!(app.calls("B/session/prompt").len(), 1);
+        assert!(app.calls("B/decision").is_empty());
+        drop(app);
+    }
 }
 
 #[test]

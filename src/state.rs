@@ -374,7 +374,7 @@ impl<T> RemoteList<T> {
 
     /// Reconnecting can fail before any new list starts. Retire the old
     /// spinner immediately while keeping the last readable rows.
-    fn retire(&mut self) {
+    const fn retire(&mut self) {
         self.latest = self.latest.next();
         self.status = match self.status {
             ListStatus::Loading => ListStatus::Initial,
