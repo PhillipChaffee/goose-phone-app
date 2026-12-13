@@ -22,6 +22,10 @@ re-audited — re-deriving §2 against a pinned gateway is its own piece of work
 
 # Where chats and sessions actually live
 
+**Current refactor status** · See the [connection and restart results](refactor/results.md#account-identity). The measurements below describe the earlier build. In the current branch each backend owns its live connection independently. Testing a Goose draft leaves the saved connection alone. After switching logins, the new session keeps Code cache updates or Goose interruption notices in memory while the older records remain on disk. Do not rely on recovery across such a switch yet.
+
+The app omits passwords and secret keys from saved Settings. Re-entering a Code password after a restart can look like a change of account and leave even a valid cache unused. Conversely, opening older records with no known owner can show the wrong history or interruption notice. The app still needs a durable way to connect a server and account to its local records.
+
 Two backends, two different answers. This is the model, with citations, and with the places where the obvious reading of the code turns out to be wrong.
 
 Read against: this repo at `7ca4dd0`; goose at `/Users/phillipchaffee/git/goose` (commit `3810898a7`, version 1.46.0 per `crates/goose/Cargo.toml:11`); the gateway at `/Users/phillipchaffee/git/personal-ai-setup/scripts/vps/code-agent-manager.py` (**unpinned when §2 was written**, `e1046a8c8` today); OpenCode at `/Users/phillipchaffee/git/opencode` (commit `5e2a6257b2`, 1.18.5). Everything below is either read from source or measured on this machine; measured claims say so, and the last section lists what could not be checked here.
