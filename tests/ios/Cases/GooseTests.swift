@@ -18,7 +18,7 @@ final class GooseTests: XCTestCase {
         phone.open(seed)
         phone.waitForTranscript(question)
         phone.send("notool")
-        phone.waitForTranscript(finalText)
+        phone.waitForAnswerSuffix(finalText)
         phone.waitForTurnEnd()
         phone.returnToChats()
         phone.open(certificate)
@@ -41,10 +41,10 @@ final class GooseTests: XCTestCase {
         XCTAssertFalse(deletedRowExistsAfterRefresh)
         XCTAssertTrue(phone.rowExists(seed))
         phone.open(seed)
-        phone.waitForTranscript(finalText)
+        phone.waitForAnswerSuffix(finalText)
         let replayedPromptCount = phone.transcriptCount("notool")
         let replayedSeedQuestionCount = phone.transcriptCount(question)
-        let completedAnswerAppearsOnce = phone.transcriptCount(finalText) == 1
+        let completedAnswerAppearsOnce = phone.answerSuffixCount(finalText) == 1
         XCTAssertEqual(replayedPromptCount, 1)
         XCTAssertEqual(replayedSeedQuestionCount, 1)
         XCTAssertTrue(completedAnswerAppearsOnce)

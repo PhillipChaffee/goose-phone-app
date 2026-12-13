@@ -70,12 +70,30 @@ final class Phone {
         wait(button("Send"))
     }
 
+    private var transcriptLabels: XCUIElementQuery {
+        // Require ChatView's main element. A WebKit tree that omits its
+        // identifier cannot distinguish the transcript from the surrounding UI.
+        let container = web.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@", "chat-scroll")
+        ).element
+        wait(container)
+        return container.staticTexts
+    }
+
     private func transcript(_ text: String) -> XCUIElementQuery {
-        // Chat replaces the list. A list snippet, draft, or button cannot
-        // serve as evidence of a replayed transcript on the chat screen.
-        wait(field("Message goose…"))
-        XCTAssertFalse(field("Search messages").exists)
-        return web.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", text))
+        transcriptLabels.matching(NSPredicate(format: "label == %@", text))
+    }
+
+    private func answerSuffix(_ suffix: String) -> XCUIElementQuery {
+        transcriptLabels.matching(NSPredicate(format: "label ENDSWITH %@", suffix))
+    }
+
+    func waitForAnswerSuffix(_ suffix: String) {
+        wait(answerSuffix(suffix).element)
+    }
+
+    func answerSuffixCount(_ suffix: String) -> Int {
+        answerSuffix(suffix).count
     }
 
     func waitForTranscript(_ text: String) {

@@ -23,18 +23,24 @@ Run from a checkout of the reviewed source with its existing `Cargo.lock`. Recor
 
 ## Installed iOS pilot (IOS-01, CORE-03)
 
-**Unrun on Simulator and signed iPhone.** The Linux runner has no Xcode, Simulator, Accessibility Inspector or device SDK. The UI target and shared scheme need a Mac build and one named test result. Verify the WebView exposes the input placeholders, static row titles, the Send title, the final Markdown suffix and the confirmation heading. In particular, the chat back chevron has an aria-hidden icon and no title. The driver requires a unique unnamed button. Check that only the exposed Delete is hittable. Record any inaccessible control as a gap and fix its label separately before repeating the pilot.
+**Unrun on Simulator and signed iPhone.** The Linux runner has no Xcode, Simulator, Accessibility Inspector or device SDK. The UI target and shared scheme need a Mac build and one named test result. Verify the WebView exposes the chat main element with identifier `chat-scroll` and static message descendants, the input placeholders, static row titles, the Send title, the final Markdown suffix and the confirmation heading. In particular, the chat back chevron has an aria-hidden icon and no title. The driver requires a unique unnamed button. Check that only the exposed Delete is hittable. Record any inaccessible control as a gap and fix its label separately before repeating the pilot.
 
 Use a clean dedicated Simulator, a reference mobile build without development seeds, Code unset, and a fresh absolute `RUN_DIR` outside Git. In a separate terminal with the same directory, start a fresh full mock for each trial with `MOCK_PILOT_LOG="$RUN_DIR/events.jsonl" cargo run --locked -p mock-goose-server -- 3285`. Keep other clients off this server. The observer requires three initial pages, one connect list, one list per return to Chats, and two requests per explicit refresh. A refresh searches for a single absent digit, waits for the matching empty result, clears it and waits for **Load more** to return. The pre-swipe and post-cancel results use different digits.
 
 ```bash
-xcrun simctl install "$UDID" "$APP_BUNDLE"
-cargo run --locked -p mock-goose-server --example ios_sessions -- before "$RUN_DIR"
-xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests \
-  -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
-  -only-testing:GooseUITests/GooseTests/testConnectSendReplayAndSwipe \
-  -resultBundlePath "$RUN_DIR/Pilot.xcresult"
-cargo run --locked -p mock-goose-server --example ios_sessions -- after "$RUN_DIR"
+(
+  : "${UDID:?Set the dedicated Simulator UDID}" \
+    "${APP_BUNDLE:?Set the reference .app path}" \
+    "${RUN_DIR:?Set a fresh absolute run directory}"
+  [[ -d "$APP_BUNDLE" && "$RUN_DIR" == /* && -d "$RUN_DIR" ]] &&
+  xcrun simctl install "$UDID" "$APP_BUNDLE" &&
+  cargo run --locked -p mock-goose-server --example ios_sessions -- before "$RUN_DIR" &&
+  xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests \
+    -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+    -only-testing:GooseUITests/GooseTests/testConnectSendReplayAndSwipe \
+    -resultBundlePath "$RUN_DIR/Pilot.xcresult" &&
+  cargo run --locked -p mock-goose-server --example ios_sessions -- after "$RUN_DIR"
+)
 ```
 
 Require exactly one named test pass and both observers to succeed. Repeat on disposable mock copies that acknowledge deletion without removal and that remove the seeded survivor instead. Both must fail. Restore the reference and repeat with clean data. Keep raw results local. For a signed device, configure the local test runner's `PILOT_MOCK_URL` with an authenticated private route to the same isolated mock. Use only the synthetic secret. Keep signing and routing details outside the shared scheme.
