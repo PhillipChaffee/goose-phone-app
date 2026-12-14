@@ -110,3 +110,20 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	behavior::cross_feature::scheduler_poll_and_same_job_history_cannot_overwrite_a_pull	Phase 2A Task 3 async owner and list ordering
 				goose-mobile	bin	goose-mobile	behavior::cross_feature::scheduler_stale_unsupported_poll_cannot_disable_the_next_pull	Phase 2A Task 3 async owner and list ordering
 				goose-mobile	bin	goose-mobile	behavior::cross_feature::scheduling_save_reaches_only_b	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::code::attachments_keep_owner_and_limits	Phase 2A Task 10 attachment boundaries and destination
+				goose-mobile	bin	goose-mobile	behavior::goose::attachments_keep_owner_and_limits	Phase 2A Task 10 attachment boundaries and destination
+				goose-mobile	bin	goose-mobile	behavior::goose::dismissing_add_keeps_the_extension_list_failure	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_reconnect_after_secret_ack_retries_only_the_pending_secret	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_reconnect_at_startup_preserves_acknowledged_writes	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_reconnect_during_cleanup_keeps_the_successful_start	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_reconnect_during_final_refresh_keeps_the_startup_result	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_retry_checks_the_current_service_before_replacing_a_secret	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_retry_only_replaces_an_edited_credential_after_startup_failure	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_retry_reconfigures_only_when_the_write_did_not_land	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_retry_refuses_replacement_service_and_unverified_tools	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_retry_waits_for_a_clean_list_before_repeating_an_add	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::extension_setup_retires_on_server_switch	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	behavior::goose::partial_extension_setup_is_retryable	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	extensions::setup_tests::extension_identity_ignores_optional_server_and_header_metadata	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	extensions::setup_tests::extension_identity_rejects_a_different_socket	Phase 2A Task 9 extension validation, identity and retry
+				goose-mobile	bin	goose-mobile	extensions::setup_tests::malformed_extension_fields_identify_the_first_invalid_pair	Phase 2A Task 9 extension validation, identity and retry

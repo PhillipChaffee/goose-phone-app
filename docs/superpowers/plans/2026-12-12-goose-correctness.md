@@ -518,7 +518,7 @@ git commit -m "validate schedule dates and separate draft actions from runs"
 - Consumes: `add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>)`, `set_enabled` and the mock configure and startup replies.
 - Produces: In extensions.rs `enum SetupStage { Secret(usize), Configure, Verify, Start }` and `fn validate_fields(keys: &[String], values: &[String]) -> Result<(), usize>` identifying the first invalid position.
 
-- [ ] **Step 1: Write `partial_extension_setup_is_retryable`**
+- [x] **Step 1: Write `partial_extension_setup_is_retryable`**
 
 Browse and inspect a synthetic two-key extension. Test missing key, rejected second secret, configuration, verification and startup separately. Toggle enable and disable after recovery and refresh.
 
@@ -530,21 +530,21 @@ assert!(!connected_before_start);
 assert_eq!(deleted_credentials, 0);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one behavior::goose::partial_extension_setup_is_retryable`
 
 Expected — Any write with incomplete fields, false connected state or value in an error fails.
 
-- [ ] **Step 3: Separate setup stages**
+- [x] **Step 3: Separate setup stages**
 
 Validate pairing before writing. Identify failed stage without secret values, reread server state and retry only unresolved work after explicit action. Preserve configured-but-failed startup status, prior credentials and independent enabled state.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Repeat Step 2. All four injected failures are distinguishable. After retry, refreshed rows reflect the actual server state.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/extensions.rs src/views/extensions.rs tests/behavior/goose.rs
@@ -564,7 +564,7 @@ git commit -m "report and recover partial extension configuration"
 - Consumes: `goose_blocks(text: &str, files: &[PendingAttachment]) -> Vec<ContentBlock>` and `code_parts(text: &str, files: &[PendingAttachment]) -> Vec<PromptPart>`.
 - Produces: `attachments_keep_owner_and_limits` in both behavior modules. Keep existing outbound signatures and the picker’s conversation key.
 
-- [ ] **Step 1: Write `attachments_keep_owner_and_limits`**
+- [x] **Step 1: Write `attachments_keep_owner_and_limits`**
 
 Create `tests/behavior/code.rs` and declare `mod code;` in behavior/mod.rs before either first run. Use deterministic encoded synthetic photos, screenshots and files. Compare decoded bytes and target on both mocks. Exercise 6 vs 7 valid small files (keep the first six), 4,000,000 vs 4,000,001 bytes each and 8,000,000 vs 8,000,001 total. Test unsupported MIME and a late picker return after switching.
 
@@ -576,7 +576,7 @@ assert!(error_text.contains("over.bin"));
 assert_eq!(files_in_other_chat, 0);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run each by full name.
 
@@ -587,17 +587,17 @@ python3 scripts/test-inventory.py one behavior::code::attachments_keep_owner_and
 
 Expected — At-limit files must pass. In a disposable copy accept one excess byte and expect the rejection assertion to fail.
 
-- [ ] **Step 3: Bind the fixtures to both drivers**
+- [x] **Step 3: Bind the fixtures to both drivers**
 
 Check 1280 px image edge, 800 px fallback and thumbnail retention separately from byte-exact binary inputs. Keep valid files after a rejection. Only change picker handling if a failing ownership or limit test requires it.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Repeat both single-case checks, then run `cargo test --locked -p goose-mobile --bin goose-mobile behavior::`
 
 Expected — Both backends pass. A file selected for A never enters B and a full tray preserves recoverable content.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- tests/behavior/code.rs src/attach.rs src/views/attach.rs tests/behavior/goose.rs tests/behavior/mod.rs

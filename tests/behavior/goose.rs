@@ -1,4 +1,5 @@
 use crate::support::{
+    extensions::listed,
     trust::{Origin, PIN},
     Journey,
 };
@@ -265,6 +266,465 @@ fn settings_refuses_to_follow_an_authenticated_redirect() {
     assert_eq!((target.connections(), target.credentials()), (0, 0));
     assert!(toast.contains("307"), "{toast}");
     assert!(error.contains("307"), "{error}");
+}
+
+const LIST: &str = "_goose/unstable/config/extensions/list";
+const WRITE: &str = "_goose/unstable/config/upsert";
+const ADD: &str = "_goose/unstable/config/extensions/add";
+const ENABLE: &str = "_goose/unstable/config/extensions/set-enabled";
+const START: &str = "_goose/unstable/session/extensions/add";
+
+fn browse_extension() -> Journey {
+    let mut app = connect(Journey::extensions());
+    let mut list = app.hold(LIST);
+    app.visit_root("Extensions");
+    app.received(&mut list);
+    app.reply(list, Ok(json!({"extensions":[]})));
+    assert!(app.wait_for("No extensions configured yet."));
+    app.tap("", "Add extension");
+    app.tap("", "Sample");
+    assert!(app.visible("Reads notes."));
+    assert!(app.visible("read-notes"));
+    app
+}
+
+#[test]
+fn dismissing_add_keeps_the_extension_list_failure() {
+    let mut app = connect(Journey::extensions());
+    let mut list = app.hold(LIST);
+    app.visit_root("Extensions");
+    app.received(&mut list);
+    app.reply(list, Err(json!({"code":-32603,"message":"retry later"})));
+    assert!(app.wait_for("retry later"));
+    app.tap("", "Add extension");
+    assert!(app.visible("Add an extension"));
+    app.tap("", "class=\"modal-backdrop\"");
+    assert!(!app.visible("Add an extension"));
+    assert!(app.visible("retry later"));
+    assert!(!app.visible("No extensions configured yet."));
+    drop(app);
+}
+
+#[test]
+fn partial_extension_setup_is_retryable() {
+    extension_setup_waits_for_startup();
+    extension_setup_validates_before_writing();
+    extension_setup_retries_only_the_rejected_secret();
+    extension_setup_reconciles_uncertain_configuration();
+    extension_setup_retries_verification_before_enabling();
+    extension_setup_retries_startup_without_reconfiguring();
+}
+
+fn extension_setup_validates_before_writing() {
+    let mut app = browse_extension();
+    app.type_text("SAMPLE_USER", "synthetic-user");
+    // Deliver the action even though the browser normally disables the button.
+    app.tap("", "Connect");
+    app.round_trip();
+    let writes_for_incomplete_input = app.calls(WRITE).len();
+    assert_eq!(writes_for_incomplete_input, 0);
+    assert!(app.calls(ADD).is_empty());
+    assert!(app.setup_error().contains("SAMPLE_TOKEN"));
+    app.type_text("SAMPLE_TOKEN", "synthetic-key-value");
+    complete_setup(&mut app);
+    drop(app);
+}
+
+fn fill_extension() -> Journey {
+    let mut app = browse_extension();
+    app.type_text("SAMPLE_USER", "synthetic-user");
+    app.type_text("SAMPLE_TOKEN", "synthetic-key-value");
+    app
+}
+
+fn complete_setup(app: &mut Journey) {
+    let mut start = app.hold(START);
+    app.tap("", "Connect");
+    assert_eq!(app.received(&mut start)["sessionId"], "created");
+    let connected_before_start = app.visible("Sample connected");
+    assert!(!connected_before_start);
+    let mut list = app.hold(LIST);
+    app.release_and_wait(start);
+    app.received(&mut list);
+    app.reply(list, Ok(listed(true)));
+    assert!(app.wait_for("Sample connected"));
+    assert!(app.visible("On · Local command"));
+    assert!(!app.visible("SAMPLE_TOKEN"));
+    let deleted_credentials = app.calls("_goose/unstable/config/delete").len();
+    assert_eq!(deleted_credentials, 0);
+    assert!(app
+        .calls("_goose/unstable/config/read")
+        .iter()
+        .all(|p| !matches!(p["key"].as_str(), Some("SAMPLE_USER" | "SAMPLE_TOKEN"))));
+}
+
+fn extension_setup_waits_for_startup() {
+    let mut app = fill_extension();
+    complete_setup(&mut app);
+    assert_eq!(
+        app.calls(WRITE),
+        [
+            json!({"key":"SAMPLE_USER","value":"synthetic-user","isSecret":true}),
+            json!({"key":"SAMPLE_TOKEN","value":"synthetic-key-value","isSecret":true}),
+        ]
+    );
+    let adds = app.calls(ADD);
+    drop(app);
+    assert_eq!(adds.len(), 1);
+    assert_eq!(adds[0]["enabled"], false);
+    assert_eq!(
+        adds[0]["extension"]["available_tools"],
+        json!(["read-notes"])
+    );
+}
+
+fn toggle_after_recovery(mut app: Journey) {
+    for (action, enabled, state) in [
+        ("Disable", false, "Off · Local command"),
+        ("Enable", true, "On · Local command"),
+    ] {
+        let mut list = app.hold(LIST);
+        app.tap("", action);
+        app.received(&mut list);
+        app.reply(list, Ok(listed(enabled)));
+        assert!(app.wait_for(state));
+    }
+    assert_eq!(
+        app.calls(ENABLE),
+        [
+            json!({"configKey":"stored-sample","enabled":true}),
+            json!({"configKey":"stored-sample","enabled":false}),
+            json!({"configKey":"stored-sample","enabled":true}),
+        ]
+    );
+    app.refresh_feature("extensions");
+    assert!(app.wait_for("Off · Local command"));
+}
+
+fn fail_extension_setup(method: &str, expected: &str) -> Journey {
+    let mut app = fill_extension();
+    let first = (method == WRITE).then(|| app.hold(WRITE));
+    let mut failed = app.hold(method);
+    app.tap("", "Connect");
+    if let Some(mut first) = first {
+        assert_eq!(app.received(&mut first)["key"], "SAMPLE_USER");
+        app.release_and_wait(first);
+    }
+    let params = app.received(&mut failed);
+    if method == WRITE {
+        assert_eq!(params["key"], "SAMPLE_TOKEN");
+        let writes_before_second_failure = app.calls(WRITE).len();
+        assert_eq!(writes_before_second_failure, 2);
+    }
+    let mut reread = app.hold(LIST);
+    app.reply(
+        failed,
+        Err(json!({"code":-32603,"message":"synthetic-key-value"})),
+    );
+    app.received(&mut reread);
+    let current = match method {
+        WRITE | ADD => json!({"extensions":[]}),
+        _ => listed(method == START),
+    };
+    app.reply(reread, Ok(current));
+    app.round_trip();
+    let error_text = app.setup_error();
+    assert!(!error_text.contains("synthetic-key-value"));
+    assert!(error_text.contains(expected), "{method}: {error_text}");
+    assert!(!app.visible("Sample connected"));
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), usize::from(method != WRITE));
+    assert_eq!(app.calls(ENABLE).len(), usize::from(method == START));
+    assert_eq!(app.calls(START).len(), usize::from(method == START));
+    if method == START {
+        assert!(app.visible("On · Local command"));
+    }
+    app
+}
+
+fn extension_setup_retries_only_the_rejected_secret() {
+    let mut app = fail_extension_setup(WRITE, "Could not store SAMPLE_TOKEN");
+    app.type_text("SAMPLE_TOKEN", "corrected");
+    complete_setup(&mut app);
+    let writes = app.calls(WRITE);
+    assert_eq!(writes.len(), 3);
+    assert_eq!(
+        writes[2],
+        json!({"key":"SAMPLE_TOKEN","value":"corrected","isSecret":true})
+    );
+    assert_eq!(app.calls(ADD).len(), 1);
+}
+
+fn extension_setup_reconciles_uncertain_configuration() {
+    let mut app = fail_extension_setup(ADD, "Could not add Sample");
+    // A delayed commit is visible when the user retries.
+    complete_setup(&mut app);
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+}
+
+fn extension_setup_retries_verification_before_enabling() {
+    let mut app = fail_extension_setup(LIST, "Could not verify Sample");
+    complete_setup(&mut app);
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+}
+
+fn extension_setup_retries_startup_without_reconfiguring() {
+    let mut app = fail_extension_setup(START, "Sample is configured, but would not start");
+    complete_setup(&mut app);
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+    assert_eq!(app.calls(START).len(), 2);
+    toggle_after_recovery(app);
+}
+
+#[test]
+fn extension_retry_only_replaces_an_edited_credential_after_startup_failure() {
+    let mut app = fail_extension_setup(START, "Sample is configured, but would not start");
+    app.type_text("SAMPLE_USER", "corrected");
+    complete_setup(&mut app);
+    let writes = app.calls(WRITE);
+    assert_eq!(writes.len(), 3);
+    assert_eq!(
+        writes[2],
+        json!({"key":"SAMPLE_USER","value":"corrected","isSecret":true})
+    );
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+}
+
+#[test]
+fn extension_retry_reconfigures_only_when_the_write_did_not_land() {
+    let mut app = fail_extension_setup(ADD, "Could not add Sample");
+    let mut list = app.hold(LIST);
+    let mut start = app.hold(START);
+    app.tap("", "Connect");
+    app.received(&mut list);
+    assert_eq!(app.calls(ADD).len(), 1);
+    app.reply(list, Ok(json!({"extensions":[]})));
+    app.received(&mut start);
+    app.release_and_wait(start);
+    assert!(app.wait_for("Sample connected"));
+    assert!(app.visible("Off · Local command"));
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 2);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+}
+
+#[test]
+fn extension_retry_refuses_replacement_service_and_unverified_tools() {
+    let mut app = fail_extension_setup(LIST, "Could not verify Sample");
+    for field in ["command", "available_tools"] {
+        let mut list = app.hold(LIST);
+        app.tap("", "Connect");
+        app.received(&mut list);
+        let mut changed = listed(false);
+        let extension = &mut changed["extensions"][0]["extension"];
+        if field == "command" {
+            extension["server"]["command"] = json!("other");
+        } else {
+            extension["available_tools"] = json!(["synthetic-key-value"]);
+        }
+        app.reply(list, Ok(changed));
+        app.round_trip();
+        assert!(app.setup_error().contains("Could not verify Sample"));
+        assert!(!app.setup_error().contains("synthetic-key-value"));
+        assert!(app.calls(ENABLE).is_empty());
+        assert!(app.calls(START).is_empty());
+    }
+    complete_setup(&mut app);
+    assert_eq!(app.calls(ADD).len(), 1);
+}
+
+#[test]
+fn extension_setup_retires_on_server_switch() {
+    let mut app = fill_extension();
+    let mut first = app.hold(WRITE);
+    app.tap("", "Connect");
+    app.received(&mut first);
+    let old = app.defer_close();
+    let next = app.features_endpoint();
+    app.visit_root("Settings");
+    app.type_text("https://goose-box.tailnet-name.ts.net", &next);
+    app.type_text("GOOSE_SERVER__SECRET_KEY value", "synthetic-b");
+    app.tap("", "Reconnect");
+    app.visit_root("Extensions");
+    assert!(app.wait_for("B extension"));
+    app.reply_on(&old, first, Ok(json!({})));
+    assert_eq!(old.calls(WRITE).len(), 1);
+    assert!(app.calls(WRITE).is_empty());
+    assert_eq!(app.calls(LIST).len(), 1);
+    assert!(!app.visible("SAMPLE_USER"));
+    assert!(!app.visible("Sample connected"));
+    drop(app);
+}
+
+#[test]
+fn extension_reconnect_at_startup_preserves_acknowledged_writes() {
+    let mut app = fill_extension();
+    let mut startup = app.hold(START);
+    app.tap("", "Connect");
+    app.received(&mut startup);
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, startup, Ok(json!({})));
+    assert!(app.visible("SAMPLE_TOKEN"));
+    assert!(!app.visible("Sample connected"));
+    complete_setup(&mut app);
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+    assert_eq!(app.calls(START).len(), 2);
+    drop(app);
+}
+
+#[test]
+fn extension_reconnect_during_final_refresh_keeps_the_startup_result() {
+    let mut app = fill_extension();
+    let mut startup = app.hold(START);
+    app.tap("", "Connect");
+    app.received(&mut startup);
+    let mut list = app.hold(LIST);
+    app.release_and_wait(startup);
+    app.received(&mut list);
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, list, Ok(listed(true)));
+    assert!(!app.visible("SAMPLE_TOKEN"));
+    assert!(app.visible("Off · Local command"));
+    assert_eq!(app.calls(START).len(), 1);
+    drop(app);
+}
+
+#[test]
+fn extension_retry_checks_the_current_service_before_replacing_a_secret() {
+    let mut app = fail_extension_setup(START, "Sample is configured, but would not start");
+    app.type_text("SAMPLE_TOKEN", "corrected");
+    for key in ["command", "permissions", "socket"] {
+        let mut list = app.hold(LIST);
+        app.tap("", "Connect");
+        app.received(&mut list);
+        let mut changed = listed(true);
+        let extension = &mut changed["extensions"][0]["extension"];
+        match key {
+            "command" => extension["server"]["command"] = json!("other"),
+            "permissions" => extension["available_tools"] = json!(["other"]),
+            _ => extension["socket"] = json!("/tmp/other.sock"),
+        }
+        app.reply(list, Ok(changed));
+        app.round_trip();
+        assert_eq!(app.calls(WRITE).len(), 2, "{key}");
+        assert_eq!(app.calls(START).len(), 1);
+        assert!(app.setup_error().contains("Could not verify Sample"));
+    }
+    complete_setup(&mut app);
+    assert_eq!(app.calls(WRITE).len(), 3);
+    assert_eq!(app.calls(WRITE)[2]["value"], "corrected");
+}
+
+#[test]
+fn extension_retry_waits_for_a_clean_list_before_repeating_an_add() {
+    let mut app = fail_extension_setup(ADD, "Could not add Sample");
+    let mut list = app.hold(LIST);
+    app.tap("", "Connect");
+    app.received(&mut list);
+    app.reply(
+        list,
+        Ok(json!({"extensions":[],"warnings":["cannot parse sample"]})),
+    );
+    app.round_trip();
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert!(app.calls(ENABLE).is_empty());
+    assert!(app.setup_error().contains("Could not verify Sample"));
+    complete_setup(&mut app);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(WRITE).len(), 2);
+}
+
+#[test]
+fn extension_reconnect_after_secret_ack_retries_only_the_pending_secret() {
+    let mut app = fill_extension();
+    let mut first = app.hold(WRITE);
+    let mut second = app.hold(WRITE);
+    app.tap("", "Connect");
+    assert_eq!(app.received(&mut first)["key"], "SAMPLE_USER");
+    app.release_and_wait(first);
+    assert_eq!(app.received(&mut second)["key"], "SAMPLE_TOKEN");
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, second, Ok(json!({})));
+    assert!(app.calls(ADD).is_empty());
+    complete_setup(&mut app);
+    let writes = app.calls(WRITE);
+    drop(app);
+    assert_eq!(writes.len(), 3);
+    assert_eq!(writes[2]["key"], "SAMPLE_TOKEN");
+}
+
+#[test]
+fn extension_reconnect_during_cleanup_keeps_the_successful_start() {
+    let mut app = fill_extension();
+    let mut cleanup = app.hold("session/delete");
+    app.tap("", "Connect");
+    assert_eq!(app.received(&mut cleanup), json!({"sessionId":"created"}));
+    assert_eq!(app.calls(START).len(), 1);
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, cleanup, Ok(json!({})));
+    // Exercise the retry if the interrupted cleanup has reopened the form.
+    if app.visible("SAMPLE_TOKEN") {
+        complete_setup(&mut app);
+    }
+    assert_eq!(app.calls(START).len(), 1);
+    assert_eq!(
+        app.calls("session/delete"),
+        [json!({"sessionId":"created"})]
+    );
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+    assert!(!app.visible("SAMPLE_TOKEN"));
+    assert!(app.visible("Off · Local command"));
+    drop(app);
+}
+
+#[test]
+fn attachments_keep_owner_and_limits() {
+    use super::attachments::{check_limits, Destination};
+
+    let open = || {
+        let mut app = connect(Journey::goose());
+        let mut load = app.hold("session/load");
+        app.tap("", "A");
+        app.received(&mut load);
+        app.release_and_wait(load);
+        app
+    };
+    check_limits(open, Destination::Goose("A"));
+
+    let mut app = open();
+    let ready = app.pick_file("ready.txt");
+    app.finish_pick(&ready);
+    assert!(app.visible("ready.txt"));
+    let late = app.pick_file("late.txt");
+    app.open_chats();
+    app.tap("", "New chat");
+    assert!(app.wait_for("Session"));
+    assert!(app.calls("session/prompt").is_empty());
+    app.type_text("Message goose…", "Other chat");
+    Destination::Goose("created").check_late_pick(app, &late);
 }
 
 pub(super) fn chat_app(mut app: Journey) -> Journey {

@@ -18,8 +18,8 @@
 //! is `snake_case` on the ACP wire while its neighbours are camelCase; goose sets
 //! no `deny_unknown_fields`, so a camelCase spelling is dropped in silence, and
 //! a dropped allowlist means *every* tool the MCP server publishes is callable.
-//! So nothing here trusts an `add` that returned OK: `add_extension_verified`
-//! adds every extension switched OFF, re-lists and compares, and only switches
+//! Setup uses the client's `verify_allowlist` check. It adds every extension
+//! switched OFF, re-lists and compares, and only switches
 //! it on once the allowlist has come back intact. An unrestricted extension is
 //! therefore never live, not even for the round trip it would take to notice
 //! and undo.
@@ -43,7 +43,7 @@
 
 use dioxus::prelude::*;
 use goose_acp_client::{
-    AcpError, GooseExtension, GooseExtensionEntry, HttpHeader, HttpMcpServer, McpServer,
+    AcpClient, AcpError, GooseExtension, GooseExtensionEntry, HttpHeader, HttpMcpServer, McpServer,
     StdioMcpServer,
 };
 
@@ -111,6 +111,8 @@ pub(crate) struct Ctx {
     /// An add is in flight: credentials are being stored, the extension
     /// verified, the handshake run.
     pub busy: Signal<bool>,
+    /// Progress contains no values. Only the mounted form owns credential drafts.
+    pub setup: Signal<Option<Setup>>,
 }
 
 /// Build the signals. Hooks inside, so it is called exactly once, from
@@ -124,6 +126,7 @@ pub(crate) fn use_ctx() -> Ctx {
         toggle: use_signal(|| None),
         sheet: use_signal(|| Sheet::Closed),
         busy: use_signal(|| false),
+        setup: use_signal(|| None),
     }
 }
 
@@ -299,7 +302,7 @@ pub(crate) struct CatalogEntry {
 /// keyboard is the worst form in this program, and every character of it has
 /// to be right or the extension fails to start with an error from a
 /// subprocess.
-pub(crate) const CATALOG: &[CatalogEntry] = &[
+const SERVICES: [CatalogEntry; 3] = [
     CatalogEntry {
         id: "todoist",
         display_name: "Todoist",
@@ -350,6 +353,17 @@ pub(crate) const CATALOG: &[CatalogEntry] = &[
         build: caldav_extension,
     },
 ];
+
+#[cfg(not(test))]
+pub(crate) const CATALOG: &[CatalogEntry] = &SERVICES;
+
+#[cfg(test)]
+pub(crate) static CATALOG: std::sync::LazyLock<Vec<CatalogEntry>> =
+    std::sync::LazyLock::new(|| {
+        let mut entries = Vec::from(SERVICES);
+        entries.push(crate::support::extensions::SAMPLE);
+        entries
+    });
 
 /// Doist's first-party remote MCP. The token rides in an `Authorization`
 /// header as `${TODOIST_API_KEY}`, which goose expands from its secret store
@@ -442,28 +456,26 @@ pub(crate) async fn refresh(ctx: &AppCtx) {
         return;
     };
     let mut warnings = ctx.extensions.warnings;
+    let setup = *ctx.extensions.busy.peek();
     load_remote(
         ctx,
         ctx.extensions.list,
-        async move { client.config_extensions_list().await },
+        async move {
+            client.config_extensions_list().await.map_err(|error| {
+                // The server can echo a credential even in a follow-up error.
+                if setup && !error.is_unsupported() {
+                    AcpError::Config("Could not refresh extensions. Try again.".into())
+                } else {
+                    error
+                }
+            })
+        },
         move |listed| {
             warnings.set(listed.warnings);
             listed.extensions
         },
     )
     .await;
-}
-
-/// Keep a failure on screen instead of toasting it away.
-///
-/// This is why the scaffolding generalised `RemoteList::inline_error`: an allowlist that
-/// did not stick is not a message you want to miss because you were looking at
-/// the keyboard. It is written *after* the re-list, because `RemoteList::begin`
-/// clears the last failure when a fetch starts — reporting first and then
-/// refreshing would wipe the report.
-fn report(ctx: &AppCtx, message: String) {
-    let mut list = ctx.extensions.list;
-    list.write().inline_error = Some(message);
 }
 
 /// Switch a configured extension on or off, then re-list so what is shown is
@@ -489,116 +501,288 @@ pub(crate) fn set_enabled(ctx: &AppCtx, config_key: &str, enabled: bool) {
             .config_extension_set_enabled(&config_key, enabled)
             .await;
         refresh(&ctx).await;
-        match outcome {
-            Ok(()) => toggle.set(None),
-            Err(e) => {
-                // The list is still readable behind it, so this is a toast —
-                // and the row keeps a failed dot, so the toast fading does not
-                // take the news with it.
-                toggle.set(Some(Toggle {
-                    key: config_key.clone(),
-                    failed: true,
-                }));
-                show_toast(&ctx, format!("Could not change {config_key}: {e}"));
-            }
+        if outcome.is_ok() {
+            toggle.set(None);
+        } else {
+            // The list is still readable behind it, so this is a toast —
+            // and the row keeps a failed dot, so the toast fading does not
+            // take the news with it.
+            toggle.set(Some(Toggle {
+                key: config_key.clone(),
+                failed: true,
+            }));
+            show_toast(&ctx, format!("Could not change {config_key}. Try again."));
         }
     });
 }
 
-/// Add a catalogue entry: store its credentials, add the extension, prove the
-/// allowlist survived, then prove the credential works.
-///
-/// `values` is parallel to the entry's `secrets` and is moved into the task —
-/// it is never written to `Settings`, which is persisted storage, and it is
-/// dropped as soon as the last `upsert` returns.
+#[cfg(test)]
+mod setup_tests;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SetupStage {
+    Secret(usize),
+    Configure,
+    Verify,
+    Start,
+}
+
+/// Acknowledged writes stay acknowledged unless the user edits that field.
+/// Config and startup have independent outcomes, even if an edited credential
+/// subsequently fails to save.
+#[derive(Clone)]
+pub(crate) struct Setup {
+    index: usize,
+    edited: std::collections::BTreeSet<usize>,
+    stage: SetupStage,
+    pub error: String,
+}
+
+fn validate_fields(keys: &[String], values: &[String]) -> Result<(), usize> {
+    for (position, key) in keys.iter().enumerate() {
+        if key.trim().is_empty()
+            || keys[..position].contains(key)
+            || values
+                .get(position)
+                .is_none_or(|value| value.trim().is_empty())
+        {
+            return Err(position);
+        }
+    }
+    if values.len() > keys.len() {
+        return Err(keys.len());
+    }
+    Ok(())
+}
+
+impl Setup {
+    pub(crate) const fn new(index: usize) -> Self {
+        Self {
+            index,
+            edited: std::collections::BTreeSet::new(),
+            stage: SetupStage::Secret(0),
+            error: String::new(),
+        }
+    }
+
+    pub(crate) fn edited(&mut self, position: usize) {
+        self.edited.insert(position);
+    }
+
+    async fn store(
+        &mut self,
+        mut progress: Signal<Option<Self>>,
+        client: &AcpClient,
+        keys: &[String],
+        values: Vec<String>,
+    ) -> Result<(), String> {
+        for (position, (key, value)) in keys.iter().zip(values).enumerate() {
+            let next = self.stage == SetupStage::Secret(position);
+            if !next && !self.edited.contains(&position) {
+                continue;
+            }
+            client.store_secret(key, &value).await.map_err(|_| {
+                format!("Could not store {key}. Check the field and retry. Earlier credentials may already be saved.")
+            })?;
+            self.edited.remove(&position);
+            if next {
+                self.stage = SetupStage::Secret(position + 1);
+            }
+            progress.set(Some(self.clone()));
+        }
+        Ok(())
+    }
+
+    fn verification_error(&self) -> String {
+        let name = CATALOG[self.index].display_name;
+        format!("Could not verify {name}. Check the server configuration and retry.")
+    }
+
+    // A warning can mean an unreadable configuration is missing from this
+    // list. Only a clean absence after an uncertain add permits another add.
+    async fn verified_row(
+        &self,
+        client: &AcpClient,
+        extension: &GooseExtension,
+    ) -> Result<Option<GooseExtensionEntry>, String> {
+        let name = CATALOG[self.index].display_name;
+        let reply = client
+            .config_extensions_list()
+            .await
+            .map_err(|_| self.verification_error())?;
+        let mut rows = reply
+            .extensions
+            .into_iter()
+            .filter(|row| row.extension.name() == extension.name());
+        let Some(row) = rows.next() else {
+            return if self.stage == SetupStage::Configure && reply.warnings.is_empty() {
+                Ok(None)
+            } else {
+                Err(self.verification_error())
+            };
+        };
+        if rows.next().is_some() || !same_service(extension, &row.extension) {
+            return Err(self.verification_error());
+        }
+        if extension.verify_allowlist(&row.extension).is_err() {
+            let problem = if row.extension.available_tools().is_empty() {
+                "NO tool allowlist"
+            } else {
+                "a different tool allowlist"
+            };
+            let status = if !row.enabled && self.stage == SetupStage::Verify {
+                " It is switched off on the server and was never started."
+            } else {
+                ""
+            };
+            return Err(format!("Could not verify {name}. It has {problem}.{status} Check the server configuration and retry."));
+        }
+        Ok(Some(row))
+    }
+
+    async fn configure(
+        &mut self,
+        mut progress: Signal<Option<Self>>,
+        client: &AcpClient,
+        extension: &GooseExtension,
+        keys: &[String],
+        values: Vec<String>,
+    ) -> Result<(), String> {
+        let name = CATALOG[self.index].display_name;
+        if extension.available_tools().is_empty() {
+            return Err(self.verification_error());
+        }
+        // An edited secret would also be available to a replacement command.
+        // Verify the current configuration before writing any edits on retry.
+        let existing = if matches!(self.stage, SetupStage::Secret(_)) {
+            None
+        } else {
+            self.verified_row(client, extension).await?
+        };
+        self.store(progress, client, keys, values).await?;
+        let row = if let Some(row) = existing {
+            row
+        } else {
+            // Checkpoint before dispatch too. If the transport changes before
+            // the acknowledgement, the next attempt must look for the add.
+            self.stage = SetupStage::Configure;
+            progress.set(Some(self.clone()));
+            client.config_extension_add(extension, false).await.map_err(|_| {
+                format!("Could not add {name}. Credentials are saved. Retry to check the configuration.")
+            })?;
+            self.stage = SetupStage::Verify;
+            progress.set(Some(self.clone()));
+            self.verified_row(client, extension)
+                .await?
+                .ok_or_else(|| self.verification_error())?
+        };
+        if self.stage != SetupStage::Start && !row.enabled {
+            let key = row
+                .config_key
+                .filter(|key| !key.is_empty())
+                .ok_or_else(|| self.verification_error())?;
+            client
+                .config_extension_set_enabled(&key, true)
+                .await
+                .map_err(|_| {
+                    format!("Could not enable {name}. Check the server configuration and retry.")
+                })?;
+        }
+        self.stage = SetupStage::Start;
+        progress.set(Some(self.clone()));
+        Ok(())
+    }
+}
+
+// Names alone cannot identify a previously configured service after a lost
+// reply. A different executable or endpoint must never inherit this retry.
+fn same_service(expected: &GooseExtension, actual: &GooseExtension) -> bool {
+    matches!((expected, actual),
+        (GooseExtension::Mcp { server: a, env_keys: ak, socket: a_socket, .. },
+         GooseExtension::Mcp { server: b, env_keys: bk, socket: b_socket, .. })
+            if a.same_launch_settings(b) && ak == bk && a_socket == b_socket)
+}
+
+/// Values are parallel to the selected catalogue entry. Only acknowledged
+/// positions and the next setup stage survive the request in app state.
 pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) {
     let Some(entry) = CATALOG.get(index) else {
         return;
     };
+    if *ctx.extensions.busy.peek() {
+        return;
+    }
     let Some(client) = ctx.client.peek().clone() else {
         show_toast(ctx, "Not connected — reconnect in Settings");
         return;
     };
 
-    let extension = (entry.build)();
-    let keys: Vec<&'static str> = entry.secrets.iter().map(|s| s.key).collect();
-    let display_name = entry.display_name;
-    let session_id = ctx.chat.peek().session_id.clone();
-    let cwd = handshake_cwd(ctx);
-
     let ctx = *ctx;
+    let mut progress = ctx.extensions.setup;
+    let mut setup = progress
+        .peek()
+        .clone()
+        .filter(|setup| setup.index == index)
+        .unwrap_or_else(|| Setup::new(index));
+    let keys: Vec<_> = entry
+        .secrets
+        .iter()
+        .map(|field| field.key.to_owned())
+        .collect();
+    if let Err(position) = validate_fields(&keys, &values) {
+        setup.error = keys.get(position).map_or_else(
+            || "Check the number of credentials and retry.".to_owned(),
+            |key| format!("Fill in {key} before connecting."),
+        );
+        progress.set(Some(setup));
+        return;
+    }
+
+    let session_id = ctx.chat.peek().session_id.clone();
+    let cwd = handshake_cwd(&ctx);
     let mut busy = ctx.extensions.busy;
     busy.set(true);
-    let mut list = ctx.extensions.list;
-    list.write().inline_error = None;
-
+    "Setup was interrupted. Try again to continue.".clone_into(&mut setup.error);
+    progress.set(Some(setup.clone()));
     crate::state::spawn_goose(&ctx, async move {
-        // 1. Credentials first: an extension that starts without them is a
-        //    hard failure for stdio and a silent 401 for a header, and
-        //    neither is a useful thing to debug from a phone.
-        for (key, value) in keys.iter().zip(values) {
-            if let Err(e) = client.store_secret(key, &value).await {
-                busy.set(false);
-                report(&ctx, format!("Could not store {key}: {e}"));
-                return;
-            }
-        }
-
-        // 2. Add, and refuse to believe it worked until the allowlist comes
-        //    back intact.
-        match client.add_extension_verified(&extension, true).await {
-            Ok(_) => {}
-            Err(AcpError::Verification(message)) => {
-                // It never went live: `add_extension_verified` stores every
-                // extension disabled and only switches it on once the
-                // allowlist has been read back intact. So there is nothing to
-                // undo here — just say what happened.
-                busy.set(false);
-                refresh(&ctx).await;
-                report(
-                    &ctx,
+        let name = entry.display_name;
+        let result = async {
+            let extension = (entry.build)();
+            setup
+                .configure(progress, &client, &extension, &keys, values)
+                .await?;
+            client
+                .verify_extension_starts_with_callback(
+                    session_id.as_deref(),
+                    &cwd,
+                    &extension,
+                    || {
+                        // A reconnect can retire the future during cleanup. The
+                        // acknowledged handshake must already be off the retry path.
+                        progress.set(None);
+                        ctx.extensions.sheet.clone().set(Sheet::Closed);
+                    },
+                )
+                .await
+                .map_err(|_| {
                     format!(
-                        "{message}\n\nIt is switched off on the server and was never \
-                         started."
-                    ),
-                );
-                return;
-            }
-            Err(e) => {
-                busy.set(false);
-                report(&ctx, format!("Could not add {display_name}: {e}"));
-                return;
-            }
+                        "{name} is configured, but would not start. Try again. \
+                         Mistyped a credential? Re-enter it above to overwrite it."
+                    )
+                })
         }
-
-        // 3. The handshake. Starting the MCP server is what proves the
-        //    credential, and it needs a session — so when no chat is open one
-        //    is created for this and thrown away. Skipping it on a fresh
-        //    install is how a mistyped token gets a "connected" toast: a
-        //    `${VAR}` that goose cannot resolve is left LITERAL in the header
-        //    rather than erroring, and only turns into a 401 later.
-        if let Err(e) = client
-            .verify_extension_starts(session_id.as_deref(), &cwd, &extension)
-            .await
-        {
-            busy.set(false);
-            refresh(&ctx).await;
-            report(
-                &ctx,
-                format!(
-                    "{display_name} is configured, but would not start: {e}\n\n\
-                     The usual cause is a credential that was mistyped or has \
-                     expired. Re-enter it above to overwrite it."
-                ),
-            );
-            return;
+        .await;
+        // Keep any failure visible even if a reconnect retires the refresh.
+        let started = result.is_ok();
+        if let Err(message) = result {
+            setup.error = message;
+            progress.set(Some(setup));
         }
-
-        busy.set(false);
         refresh(&ctx).await;
-        let mut sheet = ctx.extensions.sheet;
-        sheet.set(Sheet::Closed);
-        show_toast(&ctx, format!("{display_name} connected"));
+        busy.set(false);
+        if started {
+            show_toast(&ctx, format!("{name} connected"));
+        }
     });
 }
 
@@ -745,7 +929,7 @@ mod tests {
     /// failed add — but it is a mistake to make impossible at the source.
     #[test]
     fn no_catalogue_entry_can_call_everything() {
-        for entry in CATALOG {
+        for entry in CATALOG.iter() {
             let extension = (entry.build)();
             assert!(
                 !extension.available_tools().is_empty(),
@@ -887,7 +1071,11 @@ mod tests {
     fn outcome(h: &Harness) -> (Option<String>, bool, Sheet) {
         h.with(|ctx| {
             (
-                ctx.extensions.list.peek().inline_error.clone(),
+                ctx.extensions
+                    .setup
+                    .peek()
+                    .as_ref()
+                    .map(|setup| setup.error.clone()),
                 *ctx.extensions.busy.peek(),
                 *ctx.extensions.sheet.peek(),
             )
@@ -1213,10 +1401,7 @@ mod tests {
         }
     }
 
-    /// A `Verification` failure survives the re-list that follows it. `RemoteList`
-    /// clears the sticky failure when a fetch BEGINS, so reporting before the
-    /// refresh would wipe the report — which is the ordering bug this asserts
-    /// against, and the reason `report` is called last.
+    /// Refreshing the list must preserve the setup failure on the sheet.
     #[test]
     fn the_report_outlives_the_refresh_that_follows_it() {
         let (mut h, server) = Harness::connected(drops_a_tool);
@@ -1243,7 +1428,11 @@ mod tests {
 
         assert_eq!(
             server.methods(),
-            ["config/upsert", "config/extensions/add"],
+            [
+                "config/upsert",
+                "config/extensions/add",
+                "config/extensions/list"
+            ],
             "the add was rejected and the screen carried on anyway"
         );
         let (inline_error, busy, sheet) = outcome(&h);
@@ -1273,7 +1462,7 @@ mod tests {
 
         assert_eq!(
             server.methods(),
-            ["config/upsert"],
+            ["config/upsert", "config/extensions/list"],
             "the extension was configured anyway, with no credential behind it"
         );
         let (inline_error, busy, _) = outcome(&h);
