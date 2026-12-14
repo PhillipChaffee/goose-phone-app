@@ -612,3 +612,80 @@ fn a_partial_reconnect_cannot_confirm_the_wrong_photo_on_the_next_socket() {
     assert_eq!(app.calls(PROMPT).len(), 1);
     drop(app);
 }
+
+#[test]
+fn a_new_pick_of_the_same_photo_is_independent_of_the_preview() {
+    for navigate in [true, false] {
+        let mut app = connect(Journey::goose());
+        open(&mut app, "A");
+        pick_photo(&mut app);
+        let first = submit(&mut app, "earlier", refuse());
+        assert_eq!(app.visible_count("", "Remove notes.jpg"), 1);
+        if navigate {
+            open(&mut app, "B");
+            open(&mut app, "A");
+        } else {
+            app.tap("", "Remove notes.jpg");
+        }
+        assert_eq!(app.visible_count("", "Remove notes.jpg"), 0);
+        app.type_text(INPUT, "newer");
+        pick_photo(&mut app);
+        app.tap("", "Restore unsent message");
+        assert_eq!(app.draft(), "earlier");
+        let success = Ok(json!({"stopReason":"end_turn"}));
+        assert_eq!(submit(&mut app, "earlier", success.clone()), first);
+        app.tap("", "Restore unsent message");
+        assert_eq!(app.draft(), "newer");
+        assert_eq!(app.visible_count("", "Remove notes.jpg"), 1);
+        let newer = submit(&mut app, "newer", success);
+        assert_eq!(
+            newer["prompt"],
+            json!([{"type":"text","text":"newer"},first["prompt"][1]])
+        );
+        assert_eq!(app.visible_count("", "Restore unsent message"), 0);
+        assert_eq!(app.calls(PROMPT).len(), 3);
+        drop(app);
+    }
+}
+
+#[test]
+fn restoring_an_earlier_refusal_does_not_park_a_later_preview_twice() {
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    let first = submit(&mut app, "text only", refuse());
+    pick_photo(&mut app);
+    let second = submit(&mut app, "with photo", refuse());
+    assert_eq!(app.visible_count("", "Remove notes.jpg"), 1);
+    for (text, original) in [("text only", first), ("with photo", second)] {
+        app.tap("", "Restore unsent message");
+        assert_eq!(app.draft(), text);
+        let sent = submit(&mut app, text, Ok(json!({"stopReason":"end_turn"})));
+        assert_eq!(sent, original);
+    }
+    assert_eq!(app.visible_count("", "Restore unsent message"), 0);
+    assert_eq!(app.visible_count("", "Remove notes.jpg"), 0);
+    assert_eq!(app.calls(PROMPT).len(), 4);
+    drop(app);
+}
+
+#[test]
+fn only_sending_the_live_preview_consumes_its_backup() {
+    for repick in [true, false] {
+        let mut app = connect(Journey::goose());
+        open(&mut app, "A");
+        pick_photo(&mut app);
+        let first = submit(&mut app, "", refuse());
+        if repick {
+            app.tap("", "Remove notes.jpg");
+            pick_photo(&mut app);
+        }
+        let sent = submit(&mut app, "", Ok(json!({"stopReason":"end_turn"})));
+        assert_eq!(sent, first);
+        assert_eq!(
+            app.visible_count("", "Restore unsent message"),
+            usize::from(repick)
+        );
+        assert_eq!(app.calls(PROMPT).len(), 2);
+        drop(app);
+    }
+}
