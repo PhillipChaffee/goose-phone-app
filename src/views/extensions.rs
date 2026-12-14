@@ -102,8 +102,7 @@ pub(crate) fn ExtensionsView() -> Element {
                 disabled: !connected,
                 onclick: move |_| {
                     let mut sheet = ctx.extensions.sheet;
-                    let mut list = ctx.extensions.list;
-                    list.write().inline_error = None;
+                    ctx.extensions.setup.clone().set(None);
                     sheet.set(Sheet::Picking);
                 },
                 Icon { name: "plus" }
@@ -416,15 +415,14 @@ fn AddSheet(sheet: Sheet) -> Element {
     // One draft per credential field of the picked entry. Local to this
     // component, so it dies with the sheet — credentials are never written to
     // the persisted `Settings`, and never to `AppCtx` either.
-    let drafts = use_signal(Vec::<String>::new);
+    let mut drafts = use_signal(Vec::<String>::new);
     let busy = (ctx.extensions.busy)();
-    let inline_error = ctx.extensions.list.read().inline_error.clone();
-
     // A tap outside closes — unless an add is in flight. Dismissing mid-add
     // would take the credential form with it while the calls kept running,
     // and the one thing you would want next is the field you just typed into.
     let close = move |_| {
-        if !busy {
+        if !*ctx.extensions.busy.peek() {
+            ctx.extensions.setup.clone().set(None);
             let mut sheet = ctx.extensions.sheet;
             sheet.set(Sheet::Closed);
         }
@@ -441,6 +439,7 @@ fn AddSheet(sheet: Sheet) -> Element {
                         class: "setting-row",
                         onclick: move |_| {
                             let mut sheet = ctx.extensions.sheet;
+                            drafts.write().clear();
                             sheet.set(Sheet::Picked(index));
                         },
                         span { class: "setting-main",
@@ -475,9 +474,6 @@ fn AddSheet(sheet: Sheet) -> Element {
             div {
                 class: "modal sheet",
                 onclick: move |e: Event<MouseData>| e.stop_propagation(),
-                if let Some(message) = inline_error {
-                    p { class: "error-box", "{message}" }
-                }
                 {body}
             }
         }
@@ -492,6 +488,13 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
     let Some(entry) = CATALOG.get(index) else {
         return rsx! {};
     };
+
+    let inline_error = ctx
+        .extensions
+        .setup
+        .read()
+        .as_ref()
+        .map(|setup| setup.error.clone());
 
     // ONE DRAFT PER SECRET, SIZED FROM THE ENTRY RATHER THAN FROM THE TAP THAT
     // CHOSE IT. `drafts` belongs to `AddSheet` and dies with it, while
@@ -520,7 +523,12 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
         div { class: "sheet-head",
             button {
                 class: "icon-btn back",
+                disabled: busy,
                 onclick: move |_| {
+                    if *ctx.extensions.busy.peek() {
+                        return;
+                    }
+                    ctx.extensions.setup.clone().set(None);
                     let mut sheet = ctx.extensions.sheet;
                     sheet.set(Sheet::Picking);
                 },
@@ -530,7 +538,10 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
         }
         p { class: "hint", "{entry.summary}" }
 
-        {credential_fields(entry, drafts)}
+        {credential_fields(&ctx, entry, drafts, busy)}
+        if let Some(message) = inline_error {
+            p { class: "error-box", "{message}" }
+        }
 
         p { class: "hint",
             // A claim about hardware and the strongest one on the screen —
@@ -567,7 +578,13 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
 }
 
 /// One password field per secret the entry names.
-fn credential_fields(entry: &'static CatalogEntry, mut drafts: Signal<Vec<String>>) -> Element {
+fn credential_fields(
+    ctx: &AppCtx,
+    entry: &'static CatalogEntry,
+    mut drafts: Signal<Vec<String>>,
+    busy: bool,
+) -> Element {
+    let mut setup = ctx.extensions.setup;
     rsx! {
         for (position , secret) in entry.secrets.iter().enumerate() {
             label { key: "{secret.key}", class: "field-label", "{secret.key}" }
@@ -578,11 +595,19 @@ fn credential_fields(entry: &'static CatalogEntry, mut drafts: Signal<Vec<String
                 // (a CalDAV URL, a username) are stored as secrets, so
                 // treating them alike here keeps the story simple.
                 r#type: "password",
+                aria_label: "{secret.key}",
+                disabled: busy,
                 autocapitalize: "off",
                 autocomplete: "off",
                 spellcheck: "false",
                 value: "{drafts.read()[position]}",
                 oninput: move |e| {
+                    if busy {
+                        return;
+                    }
+                    if let Some(setup) = setup.write().as_mut() {
+                        setup.edited(position);
+                    }
                     if let Some(slot) = drafts.write().get_mut(position) {
                         *slot = e.value();
                     }
@@ -1477,7 +1502,7 @@ mod tests {
             );
         }
         assert!(
-            html.matches("privacy tier").count() == 3,
+            html.matches("privacy tier").count() == crate::extensions::CATALOG.len(),
             "a catalogue entry is on screen without the tier it costs, which \
              is the fact that makes it a decision: {}",
             head(&html)
@@ -1634,9 +1659,9 @@ mod tests {
             connect(ctx);
             let mut sheet = ctx.extensions.sheet;
             sheet.set(Sheet::Picked(0));
-            let mut list = ctx.extensions.list;
-            list.write().inline_error =
-                Some("Could not store TODOIST_API_KEY: timed out".to_owned());
+            let mut setup = crate::extensions::Setup::new(0);
+            setup.error = "Could not store TODOIST_API_KEY: timed out".to_owned();
+            ctx.extensions.setup.clone().set(Some(setup));
         }
         let html = render_seeded(seed, list_view);
         let sheet_start = html
@@ -1705,8 +1730,9 @@ mod tests {
             let ctx = crate::state::use_app_ctx_provider();
             use_hook(|| {
                 connect(&ctx);
-                let mut list = ctx.extensions.list;
-                list.write().inline_error = Some("Could not add Todoist: timed out".to_owned());
+                let mut setup = crate::extensions::Setup::new(0);
+                setup.error = "Could not add Todoist: timed out".to_owned();
+                ctx.extensions.setup.clone().set(Some(setup));
             });
             rsx! { super::ExtensionsView {} }
         }

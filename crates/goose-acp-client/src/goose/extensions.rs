@@ -446,6 +446,44 @@ impl GooseExtension {
             Self::Mcp { server, .. } => server.transport(),
         }
     }
+
+    /// Check the tool permissions on an extension read back from config.
+    /// A caller resuming setup can use the same check as
+    /// [`AcpClient::add_extension_verified`] without repeating the write.
+    ///
+    /// # Errors
+    ///
+    /// [`AcpError::Verification`] if the configured tool set is empty or
+    /// differs from the expected set. The caller must match the extension
+    /// identity before comparing permissions.
+    pub fn verify_allowlist(&self, configured: &Self) -> Result<(), AcpError> {
+        let name = self.name();
+        let sent: BTreeSet<&str> = self.available_tools().iter().map(String::as_str).collect();
+        let got: BTreeSet<&str> = configured
+            .available_tools()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        if got.is_empty() {
+            return Err(AcpError::Verification(format!(
+                "`{name}` came back with NO tool allowlist, which means every tool \
+                 is allowed. The field is `available_tools` (snake_case) on the ACP \
+                 wire; a camelCase spelling is accepted and silently dropped."
+            )));
+        }
+        if got != sent {
+            let missing: Vec<&str> = sent.difference(&got).copied().collect();
+            let extra: Vec<&str> = got.difference(&sent).copied().collect();
+            return Err(AcpError::Verification(format!(
+                "`{name}` came back with a different tool allowlist — dropped: {}; \
+                 added: {}",
+                fmt_list(&missing),
+                fmt_list(&extra)
+            )));
+        }
+
+        Ok(())
+    }
 }
 
 /// One row of `_goose/unstable/config/extensions/list`.
@@ -615,8 +653,7 @@ impl AcpClient {
 
     /// Add an extension and then prove the tool allowlist actually stuck.
     ///
-    /// This is the only `add` the app calls, and the read-back is not
-    /// belt-and-braces — it is the control itself. Three things can leave an
+    /// The read-back checks the actual permissions. Three things can leave an
     /// extension unrestricted with no error anywhere:
     ///
     /// 1. sending `availableTools` instead of `available_tools` (goose has no
@@ -654,12 +691,7 @@ impl AcpClient {
         enabled: bool,
     ) -> Result<GooseExtensionEntry, AcpError> {
         let name = extension.name().to_string();
-        let sent: BTreeSet<&str> = extension
-            .available_tools()
-            .iter()
-            .map(String::as_str)
-            .collect();
-        if sent.is_empty() {
+        if extension.available_tools().is_empty() {
             return Err(AcpError::Verification(format!(
                 "refusing to add `{name}` with an empty tool allowlist — goose reads \
                  an empty allowlist as \"allow every tool this server publishes\""
@@ -682,29 +714,7 @@ impl AcpClient {
             )));
         };
 
-        let got: BTreeSet<&str> = entry
-            .extension
-            .available_tools()
-            .iter()
-            .map(String::as_str)
-            .collect();
-        if got.is_empty() {
-            return Err(AcpError::Verification(format!(
-                "`{name}` came back with NO tool allowlist, which means every tool \
-                 is allowed. The field is `available_tools` (snake_case) on the ACP \
-                 wire; a camelCase spelling is accepted and silently dropped."
-            )));
-        }
-        if got != sent {
-            let missing: Vec<&str> = sent.difference(&got).copied().collect();
-            let extra: Vec<&str> = got.difference(&sent).copied().collect();
-            return Err(AcpError::Verification(format!(
-                "`{name}` came back with a different tool allowlist — dropped: {}; \
-                 added: {}",
-                fmt_list(&missing),
-                fmt_list(&extra)
-            )));
-        }
+        extension.verify_allowlist(&entry.extension)?;
 
         if !enabled {
             return Ok(entry);
