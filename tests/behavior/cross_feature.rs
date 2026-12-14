@@ -2006,3 +2006,30 @@ fn config_unrelated_model_update_that_keeps_the_mode_is_not_a_mode_echo() {
     assert!(app.visible("opus"));
     drop(app);
 }
+
+#[test]
+fn config_effort_choices_update_does_not_consume_a_delayed_mode_notification() {
+    let mut app = feature_app();
+    load_config(&mut app, "A", "opus");
+    let mode = choose_mode(&mut app, "A", "Chat", "chat");
+    app.reply(mode, Ok(config_options("opus", "chat")));
+    assert!(app.visible("Chat"));
+    app.open_chats();
+    load_config(&mut app, "B", "sonnet");
+
+    // Goose can independently refresh effort support without changing
+    // any of the selected values in the earlier RPC's snapshot.
+    let mut updated = config_options("opus", "chat");
+    updated["configOptions"][1]["options"] = json!([
+        {"value":"low","name":"Low"}, {"value":"medium","name":"Medium"}
+    ]);
+    app.push_config("A", updated);
+    app.tap("", "Session settings");
+    app.tap("", "Thinking effort");
+    assert!(app.visible("Medium"));
+    assert!(!app.visible("High"));
+    app.push_config("A", config_options("opus", "chat"));
+    assert!(app.visible("Medium"));
+    assert!(!app.visible("High"));
+    assert_eq!(app.calls(SET_CONFIG).len(), 1);
+}

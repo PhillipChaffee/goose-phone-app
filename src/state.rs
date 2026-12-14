@@ -10,6 +10,7 @@ pub(crate) mod ownership;
 use dioxus_sdk_storage::StorageBacking as _;
 use ownership::{is_current, AccountChoice, Accounts, Backend, GooseSessionId, Owner, RequestId};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::{BuildHasher as _, RandomState};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -2706,9 +2707,9 @@ enum ConfigConfirmation {
 
 struct CompletedConfig {
     request: ConfigRequest,
-    // After success the paired notification must agree on the entire
-    // selection. A timeout leaves only the original choice to match.
-    selection: Option<Vec<(String, Option<String>)>>,
+    // Goose can update effort support without changing the selected
+    // values. Match the full snapshot without retaining every catalogue.
+    snapshot_hash: Option<u64>,
 }
 
 #[derive(Default)]
@@ -2721,6 +2722,7 @@ pub(crate) struct ConfigRequests {
     unconfirmed: HashMap<String, RequestId>,
     pending: Vec<ConfigRequest>,
     recent: VecDeque<CompletedConfig>,
+    snapshot_hasher: RandomState,
 }
 
 impl ConfigRequests {
@@ -2762,21 +2764,18 @@ impl ConfigRequests {
             return;
         };
         let request = self.pending.remove(index);
-        let selection = match result {
-            Ok(options) => Some(
-                options
-                    .iter()
-                    .map(|o| (o.config_id.clone(), o.current_value.clone()))
-                    .collect(),
-            ),
+        let snapshot_hash = match result {
+            Ok(options) => Some(self.snapshot_hasher.hash_one(options)),
             Err(AcpError::Timeout) => None,
             Err(_) => return,
         };
         if self.recent.len() == RECENT_LIMIT {
             self.recent.pop_front();
         }
-        self.recent
-            .push_back(CompletedConfig { request, selection });
+        self.recent.push_back(CompletedConfig {
+            request,
+            snapshot_hash,
+        });
     }
 
     fn take_echo(&mut self, session_id: &str, options: &[ConfigOption]) -> Option<ConfigRequest> {
@@ -2795,21 +2794,19 @@ impl ConfigRequests {
             // for this choice no longer need a marker after a later update.
             // Timed-out writes may still be in progress on the server.
             self.recent.retain(|old| {
-                old.selection.is_none()
+                old.snapshot_hash.is_none()
                     || old.request.id > request.id
                     || old.request.target.0 != session_id
                     || old.request.option != request.option
             });
             return Some(request);
         }
+        let snapshot_hash = self.snapshot_hasher.hash_one(options);
         let index = self.recent.iter().rposition(|old| {
             old.request.target.0 == session_id
-                && match &old.selection {
+                && match old.snapshot_hash {
                     None => matches(&old.request),
-                    Some(selection) => selection
-                        .iter()
-                        .map(|(id, value)| (id, value))
-                        .eq(options.iter().map(|o| (&o.config_id, &o.current_value))),
+                    Some(hash) => hash == snapshot_hash,
                 }
         })?;
         self.recent.remove(index).map(|old| old.request)
