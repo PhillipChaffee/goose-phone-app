@@ -391,3 +391,224 @@ fn same_caption_with_a_different_file_cannot_confirm_the_new_turn() {
     let file = json!({"sessionUpdate":"user_message_chunk","content":{"type":"resource","resource":{"uri":"attachment:other.txt","mimeType":"text/plain","text":"a"}}});
     lost_prompt(&[], &[user, file], Some("notes.txt"));
 }
+
+fn submit(app: &mut Journey, text: &str, response: Result<Value, Value>) -> Value {
+    app.type_text(INPUT, text);
+    let mut prompt = app.hold(PROMPT);
+    app.tap("", "Send");
+    let sent = app.received(&mut prompt);
+    app.reply(prompt, response);
+    sent
+}
+
+#[test]
+fn first_unconfirmed_send_in_a_blank_chat_stays_reachable() {
+    for (failure, restore) in [
+        (Ok(json!({})), "Review message"),
+        (refuse(), "Restore unsent message"),
+    ] {
+        let mut app = connect(Journey::goose());
+        app.tap("", "New chat");
+        assert!(app.wait_for("Session"));
+        let sent = submit(&mut app, "first try", failure);
+        assert_eq!(sent["sessionId"], "created");
+        open(&mut app, "B");
+        app.open_chats();
+        app.refresh_goose();
+        assert!(app.visible("Draft · created"));
+        open(&mut app, "Draft · created");
+        app.tap("", restore);
+        assert_eq!(app.draft(), "first try");
+        let retried = submit(&mut app, "first try", Ok(json!({"stopReason":"end_turn"})));
+        assert_eq!(sent, retried);
+        app.open_chats();
+        app.refresh_goose();
+        assert!(!app.visible("Draft · created"));
+        assert_eq!(app.calls(PROMPT).len(), 2);
+        drop(app);
+    }
+}
+
+#[test]
+fn refused_photos_return_intact_after_leaving_the_chat() {
+    for text in ["with caption", ""] {
+        let mut app = connect(Journey::goose());
+        open(&mut app, "A");
+        pick_photo(&mut app);
+        let sent = submit(&mut app, text, refuse());
+        open(&mut app, "B");
+        assert_eq!(app.visible_count("", "Remove notes.jpg"), 0);
+        open(&mut app, "A");
+        assert_eq!(app.visible_count("", "Restore unsent message"), 1);
+        app.tap("", "Restore unsent message");
+        assert_eq!(app.draft(), text);
+        assert_eq!(app.visible_count("", "Remove notes.jpg"), 1);
+        let retry = submit(&mut app, text, Ok(json!({"stopReason":"end_turn"})));
+        assert_eq!(retry, sent);
+        drop(app);
+    }
+}
+
+#[test]
+fn restoring_a_refused_prompt_swaps_its_entire_tray_and_draft() {
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    pick_photo(&mut app);
+    app.type_text(INPUT, "with caption");
+    let mut prompt = app.hold(PROMPT);
+    app.tap("", "Send");
+    let first = app.received(&mut prompt);
+    app.type_text(INPUT, "newer");
+    let file = app.pick_file("later.txt");
+    app.finish_pick(&file);
+    app.reply(prompt, refuse());
+    assert_eq!(app.visible_count("", "Remove notes.jpg"), 0);
+    assert_eq!(app.visible_count("", "Remove later.txt"), 1);
+    app.tap("", "Restore unsent message");
+    assert_eq!(app.draft(), "with caption");
+    assert_eq!(app.visible_count("", "Remove later.txt"), 0);
+    let retry = submit(
+        &mut app,
+        "with caption",
+        Ok(json!({"stopReason":"end_turn"})),
+    );
+    assert_eq!(retry, first);
+    app.tap("", "Restore unsent message");
+    assert_eq!(app.draft(), "newer");
+    assert_eq!(app.visible_count("", "Remove later.txt"), 1);
+    assert_eq!(app.visible_count("", "Remove notes.jpg"), 0);
+    drop(app);
+}
+
+fn replay_received_prompt(app: &mut Journey) {
+    let mut replay = app.hold(LOAD);
+    open(app, "A");
+    app.received(&mut replay);
+    app.push_history("A", &history()[..1]);
+    app.release_and_wait(replay);
+    assert!(app.transcript_html().contains("inspect notes"));
+}
+
+#[test]
+fn a_local_refusal_does_not_hide_a_later_receipt() {
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    submit(&mut app, "refused", refuse());
+    submit(&mut app, "inspect notes", Ok(json!({})));
+    replay_received_prompt(&mut app);
+    app.tap("", "Restore unsent message");
+    assert_eq!(app.draft(), "refused");
+    assert_eq!(app.visible_count("", "Review message"), 0);
+    assert_eq!(app.calls(PROMPT).len(), 2);
+    drop(app);
+}
+
+#[test]
+fn later_history_withdraws_only_the_matching_review() {
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    submit(&mut app, "inspect notes", Ok(json!({})));
+    open(&mut app, "A");
+    assert_eq!(app.visible_count("", "Review message"), 1);
+    open(&mut app, "B");
+    replay_received_prompt(&mut app);
+    assert_eq!(app.visible_count("", "Review message"), 0);
+    assert_eq!(app.calls(PROMPT).len(), 1);
+    drop(app);
+}
+
+#[test]
+fn a_load_result_waits_for_queued_replay_before_offering_review() {
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    submit(&mut app, "inspect notes", Ok(json!({})));
+    let mut replay = app.hold(LOAD);
+    open(&mut app, "A");
+    app.received(&mut replay);
+    let mut frames = vec![
+        json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"A","update":{"sessionUpdate":"session_info_update","title":"A"}}});
+        151
+    ];
+    frames.push(json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"A","update":history()[0]}}));
+    for update in &history()[4..] {
+        frames.push(json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"A","update":update}}));
+    }
+    app.queued_replay(replay, &frames);
+    assert!(app.wait_for("Failed"), "{}", app.transcript_html());
+    assert!(app.wait_for("Turn outcome unknown."));
+    assert!(app.transcript_html().contains("inspect notes"));
+    assert_eq!(app.visible_count("", "Review message"), 0);
+    assert!(app.send_enabled());
+    assert_eq!(app.calls(PROMPT).len(), 1);
+    drop(app);
+}
+
+#[test]
+fn each_replayed_row_reconciles_only_one_matching_turn() {
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    for _ in 0..2 {
+        submit(&mut app, "inspect notes", Ok(json!({})));
+        open(&mut app, "A");
+        assert_eq!(app.visible_count("", "Review message"), 1);
+    }
+    for _ in 0..2 {
+        open(&mut app, "B");
+        replay_received_prompt(&mut app);
+        assert_eq!(app.visible_count("", "Review message"), 1);
+    }
+    app.tap("", "Review message");
+    assert_eq!(app.draft(), "inspect notes");
+    assert_eq!(app.visible_count("", "Review message"), 0);
+    assert_eq!(app.calls(PROMPT).len(), 2);
+    drop(app);
+}
+
+#[test]
+fn a_later_unrelated_history_row_does_not_hide_a_received_photo() {
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    pick_photo(&mut app);
+    submit(&mut app, "inspect notes", Ok(json!({})));
+    let mut replay = app.hold(LOAD);
+    open(&mut app, "A");
+    app.received(&mut replay);
+    app.push_history("A", &history()[..4]);
+    app.push_history(
+        "A",
+        &[json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"other"}})],
+    );
+    app.release_and_wait(replay);
+    assert!(app.transcript_html().contains("other"));
+    assert_eq!(app.visible_count("", "Review message"), 0);
+    assert_eq!(app.calls(PROMPT).len(), 1);
+    drop(app);
+}
+
+#[test]
+fn a_partial_reconnect_cannot_confirm_the_wrong_photo_on_the_next_socket() {
+    let mut app = connect(Journey::features());
+    open(&mut app, "A");
+    pick_photo(&mut app);
+    submit(&mut app, "inspect notes", Ok(json!({})));
+    let mut partial = app.hold(LOAD);
+    app.drop_goose_socket();
+    app.received(&mut partial);
+    app.push_history("A", &history()[..2]);
+    app.reply(partial, refuse());
+    assert!(!app.send_enabled());
+    let mut complete = app.hold(LOAD);
+    app.drop_goose_socket();
+    app.received(&mut complete);
+    let mut updates = history();
+    updates[1]["content"]["data"] = json!("YmM=");
+    app.push_history("A", &updates[..2]);
+    app.release_and_wait(complete);
+    assert!(app.send_enabled());
+    assert_eq!(app.visible_count("", "Review message"), 1);
+    app.tap("", "Review message");
+    assert_eq!(app.draft(), "inspect notes");
+    assert_eq!(app.visible_count("", "Remove notes.jpg"), 1);
+    assert_eq!(app.calls(PROMPT).len(), 1);
+    drop(app);
+}
