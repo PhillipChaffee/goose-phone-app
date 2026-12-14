@@ -67,6 +67,8 @@ The examples guide new work. The [naming audit](docs/review-findings.md#naming) 
 | Skill | A named capability. Selecting one prepares an editable invocation in the current chat or starts one if needed. | Use an action name such as `prepare_skill_draft`. |
 | Schedule / scheduled job / run | A schedule defines when a recipe runs. The scheduled job is the server record. A run is one execution with its own history. | Use `schedule_id`, `scheduled_job` and `run_history`. Give the run’s session ID a separate name. Distinguish `stop_run`, `set_paused` and deleting the job. |
 | Extension | A configured integration that can expose tools. | Distinguish server support, configuration, enabled state and a successful connection. |
+| Remote list | The rows from the last successful load and the state of the current request. | Use `RemoteList<T>` and `ListStatus`. An empty success is `Ready`. A refresh can keep earlier rows visible. Use `inline_error` for a message that stays on screen. |
+| Scheduling support | Whether the active server supports scheduling. | Use `scheduling_unsupported` for an explicit unsupported response. A failed request alone does not establish this. Use `recipes::use_ctx()` to create the Recipes context. |
 | Canned prompt | The request for a reusable prompt snippet. | Use **recipe** for this feature. Goose’s `config/prompts` edits registered system templates and cannot create a snippet library. |
 
 ### The keeper and its notifications
