@@ -194,7 +194,7 @@ pub(crate) struct Row {
     /// HOW LONG AN ASK HAS BEEN WAITING, where that is knowable at all.
     ///
     /// `Some("2m")` on the chat half and `None` on the code half, and the
-    /// asymmetry is real rather than an omission: `ctx.lost_asks` records an
+    /// asymmetry is real rather than an omission: `ctx.permission_journal` records an
     /// `asked_at` the instant an ask arrives, and `opencode_client::
     /// CodePermission` is `{ id, session_id, title, kind, metadata }` with no
     /// time field anywhere on that wire. A blocked code row says it is blocked
@@ -356,7 +356,7 @@ impl Mark {
 /// memo in [`SidebarList`], which is where the argument lives (#313).
 pub(crate) fn chat_rows(ctx: &AppCtx, now: i64, open_chat: Option<&str>) -> Vec<Row> {
     let running = (ctx.running_sessions)();
-    let waiting: std::collections::HashSet<String> = (ctx.permission)()
+    let waiting: std::collections::HashSet<String> = (ctx.goose_pending_permissions)()
         .iter()
         .map(|p| p.session_id.clone())
         .collect();
@@ -1072,7 +1072,7 @@ mod tests {
         sessions.set(vec![session("s1", "Blocked", Some("2026-08-31T09:00:00Z"))]);
         let mut running = ctx.running_sessions;
         running.set(std::iter::once("s1".to_owned()).collect());
-        let mut permission = ctx.permission;
+        let mut permission = ctx.goose_pending_permissions;
         permission.set(vec![goose_acp_client::PermissionRequest {
             request_id: serde_json::Value::from(7),
             session_id: "s1".to_owned(),

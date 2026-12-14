@@ -250,6 +250,7 @@ struct Node {
     id: Option<ElementId>,
     attrs: Vec<(&'static str, String)>,
     listeners: Vec<&'static str>,
+    click: Option<dioxus::dioxus_core::ListenerCallback>,
     text: Vec<String>,
     children: Vec<Self>,
 }
@@ -315,7 +316,10 @@ impl Node {
                 self.id = vnode.mounted_dynamic_attribute(*id, dom).or(self.id);
                 for attr in &*vnode.dynamic_attrs[*id] {
                     match &attr.value {
-                        AttributeValue::Listener(_) => {
+                        AttributeValue::Listener(handler) => {
+                            if attr.name.trim_start_matches("on") == "click" {
+                                self.click = Some(handler.clone());
+                            }
                             self.listeners.push(attr.name.trim_start_matches("on"));
                         }
                         AttributeValue::Text(text) => self.attrs.push((attr.name, text.clone())),
@@ -438,6 +442,25 @@ pub(crate) fn controls(dom: &VirtualDom, scope: &str, role: &str, label: &str) -
         root.scoped(scope, role, label, &mut found);
     }
     found
+}
+
+/// Keep the rendered callback itself. A new screen may reuse its element ID.
+pub(crate) fn hold_click(dom: &VirtualDom, label: &str) -> impl Fn(&VirtualDom) + use<> {
+    fn find(node: Node, id: ElementId) -> Option<dioxus::dioxus_core::ListenerCallback> {
+        if node.id == Some(id) {
+            return node.click;
+        }
+        node.children.into_iter().find_map(|child| find(child, id))
+    }
+
+    let id = control(dom, "", "click", label).expect("unique button");
+    let callback = find(tree(dom), id).expect("mounted click handler");
+    move |dom| {
+        let payload: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(
+            SerializedMouseData::default(),
+        )));
+        dom.in_runtime(|| callback.call(Event::new(payload, false)));
+    }
 }
 
 pub(crate) fn control(

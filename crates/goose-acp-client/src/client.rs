@@ -137,6 +137,7 @@ enum Cmd {
     Respond {
         id: Value,
         result: Result<Value, (i64, String)>,
+        written: Option<oneshot::Sender<Result<(), AcpError>>>,
     },
     Close,
 }
@@ -362,6 +363,8 @@ async fn actor(
         }
     };
 
+    // Release queued write receipts before a full event channel can block teardown.
+    drop(cmd_rx);
     for (_, reply) in pending.drain() {
         let _ = reply.send(Err(AcpError::Closed));
     }
@@ -438,7 +441,11 @@ where
             });
             send_frame(sink, &frame).await
         }
-        Some(Cmd::Respond { id, result }) => {
+        Some(Cmd::Respond {
+            id,
+            result,
+            written,
+        }) => {
             let frame = match result {
                 Ok(value) => json!({"jsonrpc": "2.0", "id": id, "result": value}),
                 Err((code, message)) => json!({
@@ -447,7 +454,14 @@ where
                     "error": {"code": code, "message": message},
                 }),
             };
-            send_frame(sink, &frame).await
+            let step = send_frame(sink, &frame).await;
+            if let Some(written) = written {
+                let _ = written.send(match &step {
+                    Step::Continue => Ok(()),
+                    Step::Stop(_, reason) => Err(AcpError::Transport(reason.clone())),
+                });
+            }
+            step
         }
     }
 }
@@ -563,35 +577,28 @@ async fn answer_agent_request<S>(
 ) where
     S: futures_util::Sink<Message> + Unpin,
 {
-    if method == "session/request_permission" {
-        let params = value.get("params").cloned().unwrap_or(Value::Null);
-        let session_id = session_id_of(&params);
-        let tool_call = params
-            .get("toolCall")
-            .cloned()
-            .map(|v| serde_json::from_value(v).unwrap_or_default())
-            .unwrap_or_default();
-        let options = params
-            .get("options")
-            .cloned()
-            .map(|v| serde_json::from_value(v).unwrap_or_default())
-            .unwrap_or_default();
-        let _ = event_tx
-            .send(AcpEvent::Permission(PermissionRequest {
-                request_id: id,
-                session_id,
-                tool_call,
-                options,
-            }))
-            .await;
+    let (id, code, message) = if method == "session/request_permission" {
+        if !(id.is_i64() || id.is_u64() || id.as_str().is_some_and(|s| !s.trim().is_empty())) {
+            (
+                Value::Null,
+                -32600,
+                "invalid permission request ID".to_owned(),
+            )
+        } else if let Some(request) = PermissionRequest::decode(id.clone(), &value["params"]) {
+            let _ = event_tx.send(AcpEvent::Permission(request)).await;
+            return;
+        } else {
+            (id, -32602, "invalid permission parameters".to_owned())
+        }
     } else {
-        let frame = json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": {"code": -32601, "message": format!("method not supported by this client: {method}")},
-        });
-        let _ = sink.send(Message::Text(frame.to_string().into())).await;
-    }
+        (
+            id,
+            -32601,
+            format!("method not supported by this client: {method}"),
+        )
+    };
+    let frame = json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}});
+    let _ = sink.send(Message::Text(frame.to_string().into())).await;
 }
 
 /// Turn an agent notification into an [`AcpEvent`]. Unknown methods are
@@ -634,6 +641,7 @@ async fn forward_notification(method: &str, value: &Value, event_tx: &mpsc::Send
     reason = "test assertions: a failing unwrap or a wrong-variant panic is the check"
 )]
 mod tests {
+    mod permissions;
     use std::pin::Pin;
     use std::task::{Context, Poll};
 
@@ -1039,7 +1047,11 @@ mod tests {
         ] {
             assert_continues(
                 handle_command(
-                    Some(Cmd::Respond { id, result }),
+                    Some(Cmd::Respond {
+                        id,
+                        result,
+                        written: None,
+                    }),
                     &mut wire,
                     &mut HashMap::new(),
                     &mut 1,

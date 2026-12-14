@@ -542,16 +542,44 @@ pub struct PermissionRequest {
     /// JSON-RPC id of the incoming request; pass back to
     /// [`crate::AcpClient::respond_permission`].
     pub request_id: Value,
-    /// The `sessionId` the request came in under, or the empty string
-    /// when the params carried none.
+    /// The nonblank `sessionId` the request came in under.
     pub session_id: String,
     /// The call being asked about, in the same shape as a `tool_call`
-    /// update — where the prompt's title and input preview come from;
-    /// `Default` when the params carried no `toolCall`.
+    /// update, with a required nonblank `toolCallId`.
     pub tool_call: ToolCallUpdate,
-    /// The choices offered, in the order the agent sent them; an empty
-    /// vector when the params carried no `options`.
+    /// At least one choice, with distinct nonblank IDs in server order.
     pub options: Vec<PermissionOption>,
+}
+
+impl PermissionRequest {
+    pub(crate) fn decode(request_id: Value, params: &Value) -> Option<Self> {
+        let session_id = params.get("sessionId")?.as_str()?;
+        let tool = params.get("toolCall")?;
+        let choices = params.get("options")?;
+        if session_id.trim().is_empty()
+            || !tool.is_object()
+            || !choices.as_array()?.iter().all(Value::is_object)
+        {
+            return None;
+        }
+        let tool_call: ToolCallUpdate = serde_json::from_value(tool.clone()).ok()?;
+        let options: Vec<PermissionOption> = serde_json::from_value(choices.clone()).ok()?;
+        let mut ids = std::collections::HashSet::new();
+        if tool_call.tool_call_id.trim().is_empty()
+            || options.is_empty()
+            || options
+                .iter()
+                .any(|o| o.option_id.trim().is_empty() || !ids.insert(&o.option_id))
+        {
+            return None;
+        }
+        Some(Self {
+            request_id,
+            session_id: session_id.to_owned(),
+            tool_call,
+            options,
+        })
+    }
 }
 
 /// Result of `initialize`.

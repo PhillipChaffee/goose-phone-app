@@ -736,7 +736,7 @@ pub(crate) fn band_after(ctx: &AppCtx, plane: Plane) -> Option<String> {
         Plane::Chat => {
             let total = (ctx.sessions)().len();
             let streaming = (ctx.running_sessions)().len();
-            let waiting: std::collections::HashSet<String> = (ctx.permission)()
+            let waiting: std::collections::HashSet<String> = (ctx.goose_pending_permissions)()
                 .iter()
                 .map(|p| p.session_id.clone())
                 .collect();

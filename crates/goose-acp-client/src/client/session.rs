@@ -261,17 +261,57 @@ impl AcpClient {
         .map(|_| ())
     }
 
-    /// Answer a `session/request_permission` request. `option_id = None`
-    /// reports the prompt as cancelled.
+    /// Best-effort response for callers that do not observe delivery.
+    /// Use [`Self::write_permission`] to detect a failed write.
     pub fn respond_permission(&self, request_id: Value, option_id: Option<String>) {
+        let _ = self.enqueue_permission(request_id, option_id);
+    }
+
+    /// Write the offered option ID unchanged, or report cancellation for
+    /// `None`. Success confirms a local socket write only. ACP does not
+    /// acknowledge receipt of a JSON-RPC response.
+    ///
+    /// # Errors
+    ///
+    /// [`AcpError::Closed`] if the command could not be queued, or
+    /// [`AcpError::Transport`] if the write failed or was interrupted.
+    pub async fn write_permission(
+        &self,
+        request_id: Value,
+        option_id: Option<String>,
+    ) -> Result<(), AcpError> {
+        self.enqueue_permission(request_id, option_id)?.await
+    }
+
+    /// Queue the reply immediately, before a subsequent `session/cancel`.
+    /// Await the returned future for the same write status as [`Self::write_permission`].
+    /// Dropping it does not retract the queued reply.
+    ///
+    /// # Errors
+    ///
+    /// [`AcpError::Closed`] if the connection task has already exited.
+    pub fn enqueue_permission(
+        &self,
+        request_id: Value,
+        option_id: Option<String>,
+    ) -> Result<impl std::future::Future<Output = Result<(), AcpError>> + use<>, AcpError> {
         let outcome = match option_id {
             Some(id) => json!({"outcome": {"outcome": "selected", "optionId": id}}),
             None => json!({"outcome": {"outcome": "cancelled"}}),
         };
-        let _ = self.tx.send(Cmd::Respond {
-            id: request_id,
-            result: Ok(outcome),
-        });
+        let (written, receipt) = tokio::sync::oneshot::channel();
+        self.tx
+            .send(Cmd::Respond {
+                id: request_id,
+                result: Ok(outcome),
+                written: Some(written),
+            })
+            .map_err(|_| AcpError::Closed)?;
+        Ok(async move {
+            receipt
+                .await
+                .map_err(|_| AcpError::Transport("permission write interrupted".to_owned()))?
+        })
     }
 }
 
@@ -537,6 +577,7 @@ mod tests {
                 Cmd::Respond {
                     id,
                     result: Ok(outcome),
+                    ..
                 } => answers.push((id, outcome)),
                 _ => panic!("a permission answer is a response, and never an error"),
             }

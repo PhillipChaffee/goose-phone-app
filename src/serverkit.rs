@@ -171,8 +171,9 @@ pub(crate) fn memory_ctx() -> AppCtx {
         sessions_epoch: use_signal(|| 0),
         chat: use_signal(crate::state::ChatState::default),
         running_sessions: use_signal(HashSet::new),
-        permission: use_signal(Vec::new),
-        lost_asks: use_signal(Vec::new),
+        goose_pending_permissions: use_signal(Vec::new),
+        permission_writes: use_signal(HashMap::new),
+        permission_journal: use_signal(Vec::new),
         usage: use_signal(|| None),
         config_options: use_signal(Vec::new),
         chat_draft: use_signal(String::new),
@@ -587,7 +588,16 @@ async fn session_loop(
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
+        if method.is_empty() {
+            log.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .record("test/response", &frame, "response");
+            continue;
+        }
         let params = frame.get("params").cloned().unwrap_or(Value::Null);
+        if method == "test/emit" {
+            let _ = out.send(Message::Text(params.to_string().into()));
+        }
         // Reserve in arrival order before spawning independent reply tasks.
         let release = log
             .lock()

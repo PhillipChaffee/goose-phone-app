@@ -11,6 +11,9 @@
     reason = "test harness: an unwrap or a wrong-variant panic is the assertion"
 )]
 
+#[path = "integration/permissions.rs"]
+mod permissions;
+
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
