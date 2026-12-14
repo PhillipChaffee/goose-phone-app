@@ -76,7 +76,7 @@ pub(crate) const fn dump_key(screen: Screen) -> &'static str {
 /// Absolute, because it is a path on the *server*: a relative one would be
 /// resolved against whatever directory goose happens to be running in, which
 /// is a different project than the user meant — the same check
-/// `state::new_session_with` makes before creating a session.
+/// `state::start_chat_with_metadata` makes before creating a session.
 ///
 /// `None` is not a failure. goose's `discover_skills` walks the global skill
 /// directories whatever it is given (`crates/goose/src/skills/mod.rs`), so a
@@ -145,21 +145,22 @@ pub(crate) fn close(ctx: &AppCtx) {
 /// which environment, which branch — is the part only the user knows, so the
 /// composer opens with the invocation already typed and the cursor where the
 /// user's half goes.
-pub(crate) fn use_skill(ctx: &AppCtx, name: &str) {
+pub(crate) fn prepare_skill_draft(ctx: &AppCtx, name: &str) {
     let (mut draft, mut tab, mut screen) = (ctx.chat_draft, ctx.tab, ctx.screen);
-    draft.set(draft_for(name));
+    let text = draft_for(name);
     tab.set(Tab::Home);
     if ctx.chat.peek().session_id.is_some() {
         // A chat is already open: this belongs in it, rather than in a new
         // session that has none of the context the user just built up.
+        draft.set(text);
         screen.set(HomeScreen::Chat);
         return;
     }
-    // `new_session` navigates on success and toasts on failure, and the Chats
+    // `start_chat_with_metadata` navigates on success and toasts on failure, and the Chats
     // list is where a failure should leave you — not on a detail screen whose
     // button apparently did nothing.
     screen.set(HomeScreen::Sessions);
-    crate::state::new_session(ctx);
+    crate::state::start_chat_with_metadata(ctx, text, serde_json::Value::Null);
 }
 
 /// The line the composer opens with.
@@ -270,7 +271,7 @@ mod tests {
         rpc_error(-32601, "Method not found")
     }
 
-    /// A goose that hands back a session, for the `use_skill` tests. The tests
+    /// A goose that hands back a session, for the `prepare_skill_draft` tests. The tests
     /// count `session/new` rather than trusting the script to be selective.
     fn hands_back_a_session(_method: &str, _params: &Value) -> Reply {
         ok(json!({ "sessionId": "s-new", "configOptions": [] }))
@@ -494,7 +495,7 @@ mod tests {
                 ..crate::state::ChatState::default()
             });
         });
-        h.act(|ctx| use_skill(ctx, "code-review"));
+        h.act(|ctx| prepare_skill_draft(ctx, "code-review"));
 
         h.with(|ctx| {
             assert_eq!(*ctx.chat_draft.peek(), "Use the code-review skill: ");
@@ -512,7 +513,7 @@ mod tests {
     }
 
     /// With no chat open the Chats list is where a failure should leave you —
-    /// `new_session` navigates on success and toasts on failure, so landing on
+    /// `start_chat_with_metadata` navigates on success and toasts on failure, so landing on
     /// a detail screen would look like a button that did nothing.
     #[test]
     fn using_a_skill_with_no_chat_open_starts_one_from_the_chats_list() {
@@ -521,7 +522,7 @@ mod tests {
 
         // Synchronously — before the session call has even gone out.
         h.with(|ctx| {
-            use_skill(ctx, "deploy");
+            prepare_skill_draft(ctx, "deploy");
             assert!(
                 matches!(*ctx.screen.peek(), HomeScreen::Sessions),
                 "the tap left the user on a screen the failure path cannot \
@@ -547,7 +548,7 @@ mod tests {
     #[test]
     fn using_a_skill_without_a_working_directory_says_why_it_could_not() {
         let (mut h, server) = Harness::connected(hands_back_a_session);
-        h.act(|ctx| use_skill(ctx, "deploy"));
+        h.act(|ctx| prepare_skill_draft(ctx, "deploy"));
 
         assert_eq!(
             server.count("session/new"),

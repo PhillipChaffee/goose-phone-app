@@ -1511,3 +1511,121 @@ fn scheduler_stale_unsupported_poll_cannot_disable_the_next_pull() {
     assert!(!app.refreshing());
     drop(app);
 }
+
+#[test]
+fn skill_drafts_reuse_an_open_chat_or_start_one() {
+    let use_skill = |active: bool| {
+        let mut app = feature_app();
+        if active {
+            app.tap("", "A");
+        }
+        app.visit_root("Skills");
+        assert!(app.wait_for("B skill"));
+        app.tap("", "B skill");
+        app.tap("", "Use this skill");
+        assert!(app.wait_for(if active { "A" } else { "Session" }));
+        assert_eq!(app.draft(), "Use the B skill skill: ");
+        app.type_text("Message goose…", "edited");
+        assert_eq!(app.draft(), "edited");
+        app.round_trip();
+        (
+            app.calls("session/new").len(),
+            app.calls("session/prompt").len(),
+        )
+    };
+    let (skill_reuse_creates, reuse_prompts) = use_skill(true);
+    let (skill_fresh_creates, fresh_prompts) = use_skill(false);
+    let draft_prompts = reuse_prompts + fresh_prompts;
+    assert_eq!(
+        (skill_reuse_creates, skill_fresh_creates, draft_prompts),
+        (0, 1, 0)
+    );
+}
+
+fn recipe_chat(with_prompt: bool) -> Journey {
+    let mut app = super::goose::chat_app(Journey::chat_start());
+    app.tap("", "original");
+    app.type_text("Message goose…", "keep me");
+    let pick = app.pick_file("a.txt");
+    app.finish_pick(&pick);
+    let mut listing = app.hold("recipes/list");
+    app.visit_root("Recipes");
+    app.received(&mut listing);
+    let mut recipe = json!({"title":"Daily notes","description":"Summary"});
+    if with_prompt {
+        recipe["prompt"] = json!("recipe prompt");
+    }
+    app.reply(
+        listing,
+        Ok(json!({"recipes":[{
+            "id":"r1","recipe":recipe,"file_path":"/demo/r1.yaml",
+            "last_modified":"2026-08-23T18:42:11Z","schedule_cron":null
+        }]})),
+    );
+    assert!(app.wait_for("Daily notes"));
+    app.tap("", "Daily notes");
+    app.round_trip();
+    assert!(app.wait_for("Run"));
+    app
+}
+
+#[test]
+fn recipe_starts_an_editable_draft_and_never_submits_it() {
+    let recipe_drafts = [true, false].map(|with_prompt| {
+        let mut app = recipe_chat(with_prompt);
+        app.tap("", "Run");
+        assert!(app.wait_for("Session"));
+        let draft = app.draft();
+        app.type_text("Message goose…", "edited");
+        assert_eq!(app.draft(), "edited");
+        app.round_trip();
+        let expected = json!({
+            "cwd":"/demo", "mcpServers":[], "_meta":{"client":"goose-mobile","recipeId":"r1"}
+        });
+        assert_eq!(app.calls("session/new"), [expected]);
+        assert!(app.calls("session/prompt").is_empty());
+        assert_eq!(app.visible_count("", "Remove a.txt"), 0);
+        draft
+    });
+    assert_eq!(recipe_drafts, ["recipe prompt", ""]);
+}
+
+#[test]
+fn refused_recipe_keeps_the_source_session_and_tray() {
+    let mut app = recipe_chat(true);
+    let mut create = app.hold("session/new");
+    app.tap("", "Run");
+    app.received(&mut create);
+    assert_eq!(app.draft(), "keep me");
+    app.reply(create, Err(json!({"code":-32000,"message":"refused"})));
+    assert!(app.visible("Failed to create session: refused"));
+    let creation_refusal_prompts = app.calls("session/prompt").len();
+    assert!(app.visible("original"));
+    let restored_text = app.draft();
+    assert_eq!(app.visible_count("", "Remove a.txt"), 1);
+    let mut prompt = app.hold("session/prompt");
+    app.tap("", "Send");
+    let sent = app.received(&mut prompt);
+    app.release_and_wait(prompt);
+    drop(app);
+    let session_after_refusal = sent["sessionId"].as_str().unwrap_or_default();
+    assert_eq!(
+        (creation_refusal_prompts, session_after_refusal),
+        (0, "original")
+    );
+    let restored_files: Vec<_> = sent["prompt"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|block| {
+            block["resource"]["uri"]
+                .as_str()?
+                .strip_prefix("attachment:")
+        })
+        .collect();
+    assert_eq!(
+        (restored_text.as_str(), restored_files.as_slice()),
+        ("keep me", ["a.txt"].as_slice())
+    );
+    assert_eq!(sent["prompt"][0]["text"], "keep me");
+}

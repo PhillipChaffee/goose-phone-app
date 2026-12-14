@@ -8,7 +8,7 @@ use crate::diff::{Block, DiffLine, LineKind};
 use crate::icons::Icon;
 use crate::markdown;
 use crate::state::{
-    answer_permission, new_session, send_prompt, show_toast, stop_turn, use_app_ctx, AppCtx,
+    answer_permission, send_prompt, show_toast, start_chat, stop_turn, use_app_ctx, AppCtx,
     ChatItem, Screen, Usage,
 };
 use crate::views::attach::{attachment_list, AttachButton, AttachTray};
@@ -111,7 +111,7 @@ pub fn ChatView() -> Element {
                 button {
                     class: "icon-btn",
                     title: "New chat",
-                    onclick: move |_| new_session(&ctx),
+                    onclick: move |_| start_chat(&ctx),
                     Icon { name: "plus" }
                 }
                 OverflowButton { onopen: move |()| menu.set(true) }
@@ -267,15 +267,9 @@ pub fn ChatView() -> Element {
 /// **0.028-0.029 ms at all three of those sizes** — flat in the length of the
 /// conversation, which is the actual defect.
 ///
-/// THE DESKTOP SHELL ALREADY DID THIS. `HomeCompose` in
-/// `src/shell/desktop/home.rs` — *"It owns the draft as well, which `Home`
-/// used to. Nothing outside the composer ever read that signal."* — and this
-/// is the same move with ONE difference kept on purpose: the draft stays on
-/// `AppCtx` rather than becoming a `use_signal` here. `AppCtx::chat_draft`
-/// argues that, and it is not a style preference — navigating away unmounts
-/// this component and a `use_signal` draft would die with it, while a recipe's
-/// prompt and a scheduled run's instructions are both written into that signal
-/// by screens that run BEFORE this one mounts.
+/// The Goose drafts on Home and here both live on `AppCtx`. Navigating
+/// away unmounts each composer, and the desktop Home component can be gone
+/// before Goose replies to its creation request.
 ///
 /// EVERYTHING ELSE ARRIVES AS PROPS rather than being read off the context
 /// here, extending the rule `conversation` was already passed down under. A
@@ -333,6 +327,7 @@ fn ChatCompose(
 
     rsx! {
         footer { class: "composer",
+            RestoreUnsentMessage { composer: draft, session_id: conversation.clone() }
             AttachTray { target: AttachTarget::Goose, conversation: conversation.clone() }
             textarea {
                 class: "input",
@@ -406,6 +401,40 @@ fn ChatCompose(
                     }
                 }
             }
+        }
+    }
+}
+
+/// Rotate the displaced draft to the end so recovery never overwrites
+/// newer typing, even when more than one creation was refused.
+#[component]
+pub(crate) fn RestoreUnsentMessage(
+    mut composer: Signal<String>,
+    session_id: Option<String>,
+) -> Element {
+    let ctx = use_app_ctx();
+    let mut unsent = ctx.unsent_prompts;
+    if !unsent
+        .read()
+        .iter()
+        .any(|item| item.session_id == session_id)
+    {
+        return rsx! {};
+    }
+    rsx! {
+        button {
+            class: "btn",
+            onclick: move |_| {
+                let mut entries = unsent.write();
+                if let Some(index) = entries.iter().position(|item|item.session_id == session_id) {
+                    let mut item = entries.remove(index);
+                    std::mem::swap(&mut *composer.write(), &mut item.text);
+                    if !item.text.is_empty() {
+                        entries.push(item);
+                    }
+                }
+            },
+            "Restore unsent message"
         }
     }
 }

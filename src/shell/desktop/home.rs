@@ -2027,20 +2027,22 @@ pub(crate) fn Home(plane: Plane) -> Element {
 /// two orders are two branches, and a block that appears in both has to be a
 /// component rather than a copy.
 ///
-/// It owns the draft as well, which `Home` used to. Nothing outside the
-/// composer ever read that signal, and a lifted first message has to be given
-/// back to the field it was lifted from — a scope that unmounts under the
-/// round trip is the one thing `state::give_back`'s `try_write` exists for.
+/// The Goose draft lives with its account so a response can return
+/// unsent text even after the desktop Home component unmounts.
 #[component]
 fn HomeCompose(plane: Plane) -> Element {
     let ctx = crate::state::use_app_ctx();
-    let mut draft = use_signal(String::new);
+    let code_draft = use_signal(String::new);
+    let mut draft = match plane {
+        Plane::Code => code_draft,
+        Plane::Chat => ctx.home_draft,
+    };
     // THE MODEL, HELD HERE UNTIL THERE IS A SESSION TO PUT IT ON — #194.
     //
     // `state::set_config_option` needs a `session_id` and the home screen's
     // whole premise is that there is not one, so a picker that wrote through it
     // would have been a control that silently did nothing. The choice waits in
-    // this signal, the chip shows it, and `state::new_session_sending` applies
+    // this signal, the chip shows it, and `state::start_chat_and_send_prompt` applies
     // it to the session it creates before the first word goes out.
     let model = use_signal(|| None::<String>);
     let mut sheet = use_signal(|| None::<Pick>);
@@ -2116,28 +2118,6 @@ fn HomeCompose(plane: Plane) -> Element {
         }
     }
 
-    // START, and on the chat half it SENDS.
-    //
-    // It did not, and this file argued that it could not: "`send_prompt`
-    // returns false without a `session_id`, and the session's id only arrives
-    // after a round trip, so 'type here and it is sent' would mean a task
-    // waiting on a signal to change." The first clause is true and the
-    // conclusion does not follow. The round trip is made inside
-    // `state::new_session_with`'s own task, which is already holding the id
-    // after `chat.set(…)` — so the send happens there, on the next line, with
-    // nothing waiting on anything. What the reader got in the meantime was
-    // their own sentence sitting unsent in a composer they had already pressed
-    // the arrow on, which is the owner's report. `state::new_session_sending`
-    // carries the full disagreement.
-    //
-    // AND THE DRAFT IS NOT BLANKED HERE ANY MORE. It used to be, at the end of
-    // this closure, unconditionally — before anything could know whether a
-    // session had been made. `new_session_with` refuses synchronously when the
-    // working directory is unset or relative and asynchronously when there is
-    // no client, and in both cases the text was gone: cleared here, parked in a
-    // signal nothing on screen renders, and wiped by the next `open_session`.
-    // The lift-and-give-back now belongs to the one function that knows which
-    // of those happened.
     let start = move || {
         match plane {
             Plane::Chat => {
@@ -2147,7 +2127,7 @@ fn HomeCompose(plane: Plane) -> Element {
                 // goes with it, because it is the one thing about the session
                 // that has to be decided before its first turn runs and the
                 // only channel for it is this call (#194).
-                crate::state::new_session_sending(&ctx, draft, model.peek().clone());
+                crate::state::start_chat_and_send_prompt(&ctx, draft, model.peek().clone());
             }
             Plane::Code => {
                 // AND THIS ARM CREATES THE SESSION NOW — #281, which reverses
@@ -2190,8 +2170,7 @@ fn HomeCompose(plane: Plane) -> Element {
                 // the manager refuses. `new_code_chat` navigates on success, so
                 // this component is gone and the signal with it; on failure
                 // nothing was cleared and the reader still has the sentence
-                // they wrote, which is exactly what `state::give_back` exists
-                // to arrange on the other half.
+                // they wrote, as on the Goose side.
                 let files = ctx.new_attachments.peek().clone();
                 crate::code::new_code_chat(
                     &ctx,
@@ -2257,6 +2236,9 @@ fn HomeCompose(plane: Plane) -> Element {
                     open.set(false);
                 }
             },
+            if plane == Plane::Chat {
+                crate::views::chat::RestoreUnsentMessage { composer: draft }
+            }
             textarea {
                 class: "input",
                 placeholder: compose_placeholder(plane),
@@ -4194,7 +4176,7 @@ mod tests {
     /// loopback goose, which is the only place a `session/prompt` really goes
     /// out. What THIS harness has is the unhappy path, and it is the one that
     /// silently destroyed what you typed: the seeded settings carry no working
-    /// directory, so `new_session_sending` refuses before a frame goes out and
+    /// directory, so `start_chat_and_send_prompt` refuses before a frame goes out and
     /// the sentence has to come back to the field it was lifted from.
     ///
     /// REPRODUCED: put `draft.set(String::new())` back at the end of `start()`

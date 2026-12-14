@@ -5,7 +5,7 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use super::{
-    hang_up, happy, new_session_sending, rpc_error, serve, serve_with, App, Screen, Settings,
+    hang_up, happy, rpc_error, serve, serve_with, start_chat_and_send_prompt, App, Screen, Settings,
 };
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -26,7 +26,7 @@ fn missing_directory_keeps_draft() {
             ..Settings::default()
         });
         ctx.chat_draft.clone().set(DRAFT.to_owned());
-        new_session_sending(ctx, ctx.chat_draft, None);
+        start_chat_and_send_prompt(ctx, ctx.chat_draft, None);
     });
 
     // Poll queued app tasks before sending a read on the same ACP connection.
@@ -77,7 +77,7 @@ fn refused_create_restores_draft() {
         // A previous validation message can still be visible during this request.
         ctx.toast.clone().set(Some(VALIDATION_TOAST.to_owned()));
         ctx.chat_draft.clone().set(DRAFT.to_owned());
-        new_session_sending(ctx, ctx.chat_draft, None);
+        start_chat_and_send_prompt(ctx, ctx.chat_draft, None);
     });
     app.settle_until(WAIT, |_| server.count("session/new") > 0);
     assert_eq!(

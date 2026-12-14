@@ -4,8 +4,8 @@ use goose_acp_client::{SessionInfo, SessionKind};
 
 use crate::icons::Icon;
 use crate::state::{
-    new_session, open_session, refresh_sessions, relative_time, rename_session, rfc3339_to_epoch,
-    search_sessions, show_toast, use_app_ctx,
+    open_session, refresh_sessions, relative_time, rename_session, rfc3339_to_epoch,
+    search_sessions, show_toast, start_chat, use_app_ctx,
 };
 use crate::views::chrome::{ListRow, RowAction, RowFace, SearchField, TopBar};
 use crate::views::{ConfirmDelete, RenameSheet};
@@ -160,7 +160,7 @@ pub fn SessionsView() -> Element {
 
         button {
             class: "fab",
-            onclick: move |_| new_session(&ctx),
+            onclick: move |_| start_chat(&ctx),
             Icon { name: "plus" }
             "New chat"
         }

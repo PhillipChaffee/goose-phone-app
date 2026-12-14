@@ -20,7 +20,7 @@
 
 use dioxus::prelude::*;
 
-mod home;
+pub(super) mod home;
 mod inspector;
 mod sidebar;
 
