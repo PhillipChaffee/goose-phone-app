@@ -1,3 +1,5 @@
+mod actions;
+
 use crate::support::{
     trust::{Origin, PIN},
     Journey,
