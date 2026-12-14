@@ -98,3 +98,15 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	code::tests::account_cache::returning_while_a_review_write_is_queued_keeps_the_latest_mark	Phase 2A Task 2 queued cache write controls
 				goose-mobile	bin	goose-mobile	state::tests::accounts::account_selection_respects_normalized_endpoints_backend_and_trust	Phase 2A Task 2 local endpoint identity
 				goose-mobile	bin	goose-mobile	state::tests::accounts::unassigned_journal_is_silent_before_connecting	Phase 2A Task 2 local endpoint identity
+				goose-acp-client	test	integration	late_unsupported_method_cannot_poison_a_newer_success_across_clones	Phase 2A Task 3 ACP capability cache ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::competing_refreshes_keep_the_latest_result_and_spinner	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::feature_lists_retry_initial_and_refresh_failures_and_accept_empty_success	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::reconnect_discards_old_polls_on_either_side_of_the_next_refresh	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::reconnect_retires_an_active_pull_before_the_new_handshake_finishes	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::retired_connection_cannot_clear_replacement	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::retired_connection_preserves_interrupted_approval_after_restart	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::retired_feature_edits_cannot_refresh_or_warn_on_the_replacement	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::scheduler_pause_supersedes_a_pull_with_a_pre_edit_snapshot	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::scheduler_poll_and_same_job_history_cannot_overwrite_a_pull	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::scheduler_stale_unsupported_poll_cannot_disable_the_next_pull	Phase 2A Task 3 async owner and list ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::scheduling_save_reaches_only_b	Phase 2A Task 3 async owner and list ordering
