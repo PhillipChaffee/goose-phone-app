@@ -2293,3 +2293,80 @@ fn deleting_an_unlisted_draft_removes_its_local_row_and_text() {
     app.tap("", "replacement");
     assert_eq!(app.draft(), "");
 }
+
+#[test]
+fn a_reused_open_id_replaces_the_old_composer_and_tray() {
+    let mut app = recipe_chat(true);
+    let mut creation = app.hold("session/new");
+    app.tap("", "Run");
+    app.received(&mut creation);
+
+    // Goose reuses this ID after an external deletion. We can still open
+    // the earlier conversation before the new session reply reaches us.
+    app.open_chats();
+    let mut list = app.hold("session/list");
+    app.refresh_feature("chats");
+    app.received(&mut list);
+    app.reply(
+        list,
+        Ok(json!({"sessions":[
+            {"sessionId":"s_new","title":"older chat","cwd":"/demo","_meta":{"messageCount":1}}
+        ]})),
+    );
+    app.tap("", "older chat");
+    app.round_trip();
+    app.type_text("Message goose…", "old text");
+    let pick = app.pick_file("old.txt");
+    app.finish_pick(&pick);
+    assert_eq!(app.visible_count("", "Remove old.txt"), 1);
+    app.release_and_wait(creation);
+    assert_eq!(app.draft(), "recipe prompt");
+    assert_eq!(app.visible_count("", "Remove old.txt"), 0);
+    app.open_chats();
+    super::goose::open_first_chat(&mut app);
+    assert_eq!(app.draft(), "recipe prompt");
+    app.open_chats();
+    app.tap("", "second");
+    assert_eq!(app.draft(), "");
+    app.open_chats();
+    super::goose::open_first_chat(&mut app);
+    assert_eq!(app.draft(), "recipe prompt");
+    assert_eq!(app.visible_count("", "Remove old.txt"), 0);
+    assert!(app.calls("session/prompt").is_empty());
+    drop(app);
+}
+
+#[test]
+fn a_delete_after_the_first_prompt_still_closes_the_same_chat() {
+    for replaced in [false, true] {
+        let mut app = recipe_chat(true);
+        app.tap("", "Run");
+        assert!(app.wait_for("Session"));
+        let mut prompt = app.hold("session/prompt");
+        app.tap("", "Send");
+        assert_eq!(app.received(&mut prompt)["sessionId"], "s_new");
+        app.tap("", "More");
+        app.tap("", "Delete chat");
+        let mut delete = app.hold("session/delete");
+        app.tap("Delete this chat?", "Delete");
+        assert_eq!(app.received(&mut delete)["sessionId"], "s_new");
+        app.release_and_wait(prompt);
+        if replaced {
+            let mut next = app.hold("session/new");
+            app.tap("", "New chat");
+            app.received(&mut next);
+            app.release_and_wait(next);
+            app.type_text("Message goose…", "replacement");
+        }
+        app.release_and_wait(delete);
+        if replaced {
+            assert_eq!(app.draft(), "replacement");
+            assert_eq!(app.visible_count("", "Send"), 1);
+        } else {
+            assert!(app.visible("second"));
+            assert_eq!(app.visible_count("", "Send"), 0);
+            assert_eq!(app.visible_count("", "Draft · s_new"), 0);
+        }
+        assert_eq!(app.calls("session/prompt").len(), 1);
+    }
+}
