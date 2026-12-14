@@ -1043,6 +1043,7 @@ fn end_goose_login(ctx: &AppCtx) {
     crate::scheduler::close(ctx);
     *ctx.scheduler.poll.clone().write() += 1;
     ctx.extensions.open.clone().set(None);
+    ctx.extensions.setup.clone().set(None);
     ctx.extensions
         .sheet
         .clone()

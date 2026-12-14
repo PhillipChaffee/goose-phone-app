@@ -1,6 +1,7 @@
 mod code;
 mod code_ownership;
 pub(crate) use code_ownership::Manager;
+pub(crate) mod extensions;
 mod goose;
 mod ownership;
 mod replies;

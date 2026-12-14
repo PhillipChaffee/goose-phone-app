@@ -237,6 +237,33 @@ pub enum McpServer {
 }
 
 impl McpServer {
+    /// Compare the fields that choose the service and its launch inputs.
+    /// Optional ACP annotations such as `_meta` on a server or HTTP header
+    /// can differ between a configuration write and its read-back.
+    #[must_use]
+    pub fn same_launch_settings(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Stdio(a), Self::Stdio(b)) => {
+                a.name == b.name
+                    && a.command == b.command
+                    && a.args == b.args
+                    && a.env
+                        .iter()
+                        .map(|v| (&v.name, &v.value))
+                        .eq(b.env.iter().map(|v| (&v.name, &v.value)))
+            }
+            (Self::Http(a), Self::Http(b)) => {
+                a.name == b.name
+                    && a.url == b.url
+                    && a.headers
+                        .iter()
+                        .map(|h| (&h.name, &h.value))
+                        .eq(b.headers.iter().map(|h| (&h.name, &h.value)))
+            }
+            _ => false,
+        }
+    }
+
     /// The wrapped server's name, whichever transport it rides on.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -446,6 +473,44 @@ impl GooseExtension {
             Self::Mcp { server, .. } => server.transport(),
         }
     }
+
+    /// Check the tool permissions on an extension read back from config.
+    /// A caller resuming setup can use the same check as
+    /// [`AcpClient::add_extension_verified`] without repeating the write.
+    ///
+    /// # Errors
+    ///
+    /// [`AcpError::Verification`] if the configured tool set is empty or
+    /// differs from the expected set. The caller must match the extension
+    /// identity before comparing permissions.
+    pub fn verify_allowlist(&self, configured: &Self) -> Result<(), AcpError> {
+        let name = self.name();
+        let sent: BTreeSet<&str> = self.available_tools().iter().map(String::as_str).collect();
+        let got: BTreeSet<&str> = configured
+            .available_tools()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        if got.is_empty() {
+            return Err(AcpError::Verification(format!(
+                "`{name}` came back with NO tool allowlist, which means every tool \
+                 is allowed. The field is `available_tools` (snake_case) on the ACP \
+                 wire; a camelCase spelling is accepted and silently dropped."
+            )));
+        }
+        if got != sent {
+            let missing: Vec<&str> = sent.difference(&got).copied().collect();
+            let extra: Vec<&str> = got.difference(&sent).copied().collect();
+            return Err(AcpError::Verification(format!(
+                "`{name}` came back with a different tool allowlist — dropped: {}; \
+                 added: {}",
+                fmt_list(&missing),
+                fmt_list(&extra)
+            )));
+        }
+
+        Ok(())
+    }
 }
 
 /// One row of `_goose/unstable/config/extensions/list`.
@@ -615,8 +680,7 @@ impl AcpClient {
 
     /// Add an extension and then prove the tool allowlist actually stuck.
     ///
-    /// This is the only `add` the app calls, and the read-back is not
-    /// belt-and-braces — it is the control itself. Three things can leave an
+    /// The read-back checks the actual permissions. Three things can leave an
     /// extension unrestricted with no error anywhere:
     ///
     /// 1. sending `availableTools` instead of `available_tools` (goose has no
@@ -654,12 +718,7 @@ impl AcpClient {
         enabled: bool,
     ) -> Result<GooseExtensionEntry, AcpError> {
         let name = extension.name().to_string();
-        let sent: BTreeSet<&str> = extension
-            .available_tools()
-            .iter()
-            .map(String::as_str)
-            .collect();
-        if sent.is_empty() {
+        if extension.available_tools().is_empty() {
             return Err(AcpError::Verification(format!(
                 "refusing to add `{name}` with an empty tool allowlist — goose reads \
                  an empty allowlist as \"allow every tool this server publishes\""
@@ -682,29 +741,7 @@ impl AcpClient {
             )));
         };
 
-        let got: BTreeSet<&str> = entry
-            .extension
-            .available_tools()
-            .iter()
-            .map(String::as_str)
-            .collect();
-        if got.is_empty() {
-            return Err(AcpError::Verification(format!(
-                "`{name}` came back with NO tool allowlist, which means every tool \
-                 is allowed. The field is `available_tools` (snake_case) on the ACP \
-                 wire; a camelCase spelling is accepted and silently dropped."
-            )));
-        }
-        if got != sent {
-            let missing: Vec<&str> = sent.difference(&got).copied().collect();
-            let extra: Vec<&str> = got.difference(&sent).copied().collect();
-            return Err(AcpError::Verification(format!(
-                "`{name}` came back with a different tool allowlist — dropped: {}; \
-                 added: {}",
-                fmt_list(&missing),
-                fmt_list(&extra)
-            )));
-        }
+        extension.verify_allowlist(&entry.extension)?;
 
         if !enabled {
             return Ok(entry);
@@ -802,14 +839,40 @@ impl AcpClient {
         cwd: &str,
         extension: &GooseExtension,
     ) -> Result<(), AcpError> {
-        if let Some(session_id) = session_id {
-            return self.session_extension_add(session_id, extension).await;
+        self.verify_extension_starts_with_callback(session_id, cwd, extension, || {})
+            .await
+    }
+
+    /// Like [`Self::verify_extension_starts`], with an acknowledgement before
+    /// cleanup. A caller can record success even if a reconnect interrupts
+    /// deletion of the temporary session. The callback runs synchronously
+    /// only when the server confirms startup.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::verify_extension_starts`]. Cleanup is best-effort on both
+    /// success and failure, and a borrowed session is never deleted.
+    pub async fn verify_extension_starts_with_callback(
+        &self,
+        session_id: Option<&str>,
+        cwd: &str,
+        extension: &GooseExtension,
+        on_started: impl FnOnce(),
+    ) -> Result<(), AcpError> {
+        let temporary;
+        let target = if let Some(id) = session_id {
+            id
+        } else {
+            temporary = self.session_new(cwd).await?;
+            &temporary.session_id
+        };
+        let outcome = self.session_extension_add(target, extension).await;
+        if outcome.is_ok() {
+            on_started();
         }
-        let session = self.session_new(cwd).await?;
-        let outcome = self
-            .session_extension_add(&session.session_id, extension)
-            .await;
-        let _ = self.session_delete(&session.session_id).await;
+        if session_id.is_none() {
+            let _ = self.session_delete(target).await;
+        }
         outcome
     }
 
