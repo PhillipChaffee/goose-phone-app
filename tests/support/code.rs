@@ -97,6 +97,17 @@ fn answer(route: &str, second: bool, refused: bool) -> (&'static str, Value) {
             json!({"chats":[{"id":"notes-1","title":"Second chat","repo":"second","status":"stopped","branch":"agent/notes","base":"main"}]}),
         ),
         "GET /api/permissions" if second => ("200 OK", json!({"permissions":[],"unreachable":[]})),
+        "GET /chat/notes-2/session" => (
+            "200 OK",
+            json!([{"id":"ses_other","title":"Other notes","directory":"/chat/workspace"}]),
+        ),
+        "GET /chat/notes-2/session/ses_other/message" => (
+            "200 OK",
+            json!([{
+                "info":{"id":"msg_2","role":"user","sessionID":"ses_other"},
+                "parts":[{"id":"prt_2","messageID":"msg_2","type":"text","text":"Other history"}]
+            }]),
+        ),
         "GET /chat/notes-1/session" => (
             "200 OK",
             json!([{"id":if second {"ses_2"} else {"ses_1"},"title":"Notes","directory":"/chat/workspace","model":{"id":"model","providerID":"opencode"}}]),
@@ -114,14 +125,19 @@ fn answer(route: &str, second: bool, refused: bool) -> (&'static str, Value) {
         ),
         "GET /api/chats" => (
             "200 OK",
-            json!({"chats":[{"id":"notes-1","title":"Quickstart","repo":"notes","status":"running","branch":"agent/notes","base":"main"}]}),
+            json!({"chats":[
+                {"id":"notes-1","title":"Quickstart","repo":"notes","status":"running","branch":"agent/notes","base":"main"},
+                {"id":"notes-2","title":"Other notes","repo":"notes","status":"running","branch":"agent/other","base":"main"}
+            ]}),
         ),
         "GET /api/repos" => ("200 OK", json!({"repos":[{"name":"notes"}]})),
         "GET /api/permissions" => (
             "200 OK",
             json!({"permissions":[{"chatId":"notes-1","id":"per_1","sessionID":"ses_1","type":"bash","title":"Run build"}],"unreachable":[]}),
         ),
-        "POST /chat/notes-1/session/ses_1/permissions/per_1" => ("200 OK", json!({})),
+        "POST /chat/notes-1/session/ses_1/prompt_async"
+        | "POST /chat/notes-2/session/ses_other/prompt_async"
+        | "POST /chat/notes-1/session/ses_1/permissions/per_1" => ("200 OK", json!({})),
         "DELETE /api/chats/notes-1" => ("403 Forbidden", json!({"error":"read-only manager"})),
         _ => ("404 Not Found", json!({"error":"unknown fixture route"})),
     }

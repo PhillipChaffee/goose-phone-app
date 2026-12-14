@@ -1921,6 +1921,7 @@ dependencies = [
 name = "goose-mobile"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "dioxus",
  "dioxus-sdk-storage",
  "dioxus-ssr",

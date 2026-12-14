@@ -106,6 +106,9 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Attachment picker
+        run: node --test scripts/tests/attachment-picker.js
+
       - name: Audit both themes
         run: node docs/audit.js both
 
