@@ -9,7 +9,7 @@
 pub(crate) mod ownership;
 use dioxus_sdk_storage::StorageBacking as _;
 use ownership::{is_current, AccountChoice, Accounts, Backend, GooseSessionId, Owner, RequestId};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -1233,7 +1233,10 @@ pub(crate) async fn learn_default_model(ctx: &AppCtx) {
     let Ok(Some(option)) = client.default_model_option().await else {
         return;
     };
-    if ctx.owns_goose(&owner) && ctx.config_options.peek().is_empty() {
+    if ctx.owns_goose(&owner)
+        && ctx.chat.peek().session_id.is_none()
+        && ctx.config_options.peek().is_empty()
+    {
         ctx.config_options.clone().set(vec![option]);
     }
 }
@@ -1545,6 +1548,7 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     #[cfg(debug_assertions)]
     crate::timing::watch_replay("session/load.reload.first-frame", &session_id, t);
     let owner = ctx.goose_owner.peek().clone();
+    let config_revision = ConfigRequests::begin_load(ctx);
     let result = client.session_load(&session_id, &cwd).await;
     if !ctx.owns_goose(&owner) {
         return;
@@ -1554,12 +1558,7 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     if chat.peek().session_id.as_deref() == Some(session_id.as_str()) {
         chat.write().loading = false;
         match result {
-            Ok(raw) => {
-                let opts = goose_acp_client::config_options_from(&raw);
-                if !opts.is_empty() {
-                    ctx.config_options.clone().set(opts);
-                }
-            }
+            Ok(raw) => ConfigRequests::apply_load(ctx, config_revision, &raw),
             Err(e) => show_toast(ctx, format!("Failed to reload session: {e}")),
         }
     }
@@ -2081,7 +2080,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     if !same_session {
         ctx.chat_draft.clone().set(String::new());
     }
-    ctx.config_requests.clone().write().retire();
+    let config_revision = ConfigRequests::begin_load(ctx);
     chat.set(ChatState {
         marks: Vec::new(),
         last_at: 0,
@@ -2130,12 +2129,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         if session.is_open(&ctx) {
             chat.write().loading = false;
             match result {
-                Ok(raw) => {
-                    let opts = goose_acp_client::config_options_from(&raw);
-                    if !opts.is_empty() {
-                        ctx.config_options.clone().set(opts);
-                    }
-                }
+                Ok(raw) => ConfigRequests::apply_load(&ctx, config_revision, &raw),
                 Err(e) => show_toast(&ctx, format!("Failed to load session: {e}")),
             }
         }
@@ -2703,25 +2697,122 @@ pub(crate) fn relative_time(epoch: i64) -> String {
 #[cfg(test)]
 mod config_tests;
 
+enum ConfigConfirmation {
+    // A late full notification for this same write can still fill in the
+    // dependent fields that session/info does not expose.
+    Metadata(RequestId),
+    Options(RequestId),
+}
+
+struct CompletedConfig {
+    request: ConfigRequest,
+    // After success the paired notification must agree on the entire
+    // selection. A timeout leaves only the original choice to match.
+    selection: Option<Vec<(String, Option<String>)>>,
+}
+
 #[derive(Default)]
 pub(crate) struct ConfigRequests {
     sequence: RequestId,
-    latest_visible: RequestId,
+    session: RequestId,
+    revision: RequestId,
     latest: HashMap<String, RequestId>,
+    confirmed: HashMap<String, ConfigConfirmation>,
+    unconfirmed: HashMap<String, RequestId>,
     pending: Vec<ConfigRequest>,
-    unconfirmed: HashSet<String>,
+    recent: VecDeque<CompletedConfig>,
 }
 
 impl ConfigRequests {
-    // Navigation retires the visible choices. A matching notification can
-    // still arrive for a write to the previous chat, even after timeout.
+    // Notifications on this connection may still belong to the previous chat.
     fn retire(&mut self) {
+        self.session = self.session.next();
+        self.revision = self.revision.next();
         self.latest.clear();
+        self.confirmed.clear();
         self.unconfirmed.clear();
     }
 
+    fn begin_load(ctx: &AppCtx) -> RequestId {
+        ctx.config_options.clone().write().clear();
+        let mut requests = ctx.config_requests;
+        let mut requests = requests.write();
+        requests.retire();
+        requests.revision
+    }
+
+    fn apply_load(ctx: &AppCtx, revision: RequestId, raw: &Value) {
+        if ctx.config_requests.peek().revision == revision {
+            ctx.config_options
+                .clone()
+                .set(goose_acp_client::config_options_from(raw));
+        }
+    }
+
     pub(crate) fn unconfirmed(&self, option: &ConfigOption) -> bool {
-        self.unconfirmed.contains(&option.config_id)
+        self.unconfirmed.contains_key(&option.config_id)
+    }
+
+    // The socket actor sends RPC results and updates over separate channels.
+    // Even an already completed RPC may have a notification queued for the
+    // UI. Bound this history for agents that send no paired notification.
+    fn finish(&mut self, id: RequestId, result: &Result<Vec<ConfigOption>, AcpError>) {
+        const RECENT_LIMIT: usize = 64;
+        let Some(index) = self.pending.iter().position(|r| r.id == id) else {
+            return;
+        };
+        let request = self.pending.remove(index);
+        let selection = match result {
+            Ok(options) => Some(
+                options
+                    .iter()
+                    .map(|o| (o.config_id.clone(), o.current_value.clone()))
+                    .collect(),
+            ),
+            Err(AcpError::Timeout) => None,
+            Err(_) => return,
+        };
+        if self.recent.len() == RECENT_LIMIT {
+            self.recent.pop_front();
+        }
+        self.recent
+            .push_back(CompletedConfig { request, selection });
+    }
+
+    fn take_echo(&mut self, session_id: &str, options: &[ConfigOption]) -> Option<ConfigRequest> {
+        // No ACP request ID is attached to a notification. A matching raw
+        // choice is the strongest evidence available before the RPC returns.
+        let matches = |request: &ConfigRequest| {
+            request.target.0 == session_id
+                && options.iter().any(|option| {
+                    option.config_id == request.option
+                        && option.current_value.as_ref() == Some(&request.value)
+                })
+        };
+        if let Some(index) = self.pending.iter().rposition(matches) {
+            let request = self.pending.remove(index);
+            // The notification channel is FIFO. Older successful responses
+            // for this choice no longer need a marker after a later update.
+            // Timed-out writes may still be in progress on the server.
+            self.recent.retain(|old| {
+                old.selection.is_none()
+                    || old.request.id > request.id
+                    || old.request.target.0 != session_id
+                    || old.request.option != request.option
+            });
+            return Some(request);
+        }
+        let index = self.recent.iter().rposition(|old| {
+            old.request.target.0 == session_id
+                && match &old.selection {
+                    None => matches(&old.request),
+                    Some(selection) => selection
+                        .iter()
+                        .map(|(id, value)| (id, value))
+                        .eq(options.iter().map(|o| (&o.config_id, &o.current_value))),
+                }
+        })?;
+        self.recent.remove(index).map(|old| old.request)
     }
 }
 
@@ -2741,6 +2832,8 @@ struct ConfigRequest {
     option: String,
     value: String,
     id: RequestId,
+    session: Option<RequestId>,
+    revision: RequestId,
 }
 
 impl ConfigRequest {
@@ -2748,16 +2841,17 @@ impl ConfigRequest {
         let mut requests = ctx.config_requests;
         let mut requests = requests.write();
         requests.sequence = requests.sequence.next();
+        let target = GooseSessionId(session_id.to_owned());
         let request = Self {
             owner: ctx.goose_owner.peek().clone(),
-            target: GooseSessionId(session_id.to_owned()),
+            session: target.is_open(ctx).then_some(requests.session),
+            target,
             option: option.to_owned(),
             value: value.to_owned(),
             id: requests.sequence,
+            revision: requests.revision,
         };
-        // A first prompt can still be setting its model in the background.
-        if request.target.is_open(ctx) {
-            requests.latest_visible = request.id;
+        if request.session.is_some() {
             requests.latest.insert(request.option.clone(), request.id);
         }
         requests.pending.push(request.clone());
@@ -2771,77 +2865,126 @@ impl ConfigRequest {
         let Some(active) = ctx.chat.peek().session_id.clone() else {
             return false;
         };
-        ctx.config_requests
-            .peek()
-            .latest
-            .get(&self.option)
-            .is_some_and(|latest| {
+        let requests = ctx.config_requests.peek();
+        self.session == Some(requests.session)
+            && requests.latest.get(&self.option).is_some_and(|latest| {
                 accepts_config_reply(&GooseSessionId(active), &self.target, *latest, self.id)
             })
     }
 
-    // Each write returns the whole set, including dependent choices such as
-    // the new model's effort levels. Once another setting has changed, only
-    // this request's own option is still authoritative.
-    fn confirm(&self, ctx: &AppCtx, options: &[ConfigOption]) {
-        if options.is_empty() {
-            return;
+    fn affects(&self, field: &str) -> bool {
+        self.option == field
+            || matches!(
+                (self.option.as_str(), field),
+                ("provider", "model" | "thinking_effort") | ("model", "thinking_effort")
+            )
+    }
+
+    fn superseded(&self, requests: &ConfigRequests, field: &str) -> bool {
+        if requests
+            .unconfirmed
+            .get(field)
+            .is_some_and(|id| *id > self.id)
+        {
+            return true;
         }
+        match requests.confirmed.get(field) {
+            Some(ConfigConfirmation::Options(id)) => *id >= self.id,
+            Some(ConfigConfirmation::Metadata(id)) => *id > self.id,
+            None => false,
+        }
+    }
+
+    // A later tap can fail. Order successful choices separately from pending
+    // intent, and preserve provider -> model -> effort dependencies when
+    // merging snapshots that overlap another confirmation.
+    fn confirm(&self, ctx: &AppCtx, options: &[ConfigOption]) -> bool {
         let mut requests = ctx.config_requests;
         let mut requests = requests.write();
-        if requests.latest_visible == self.id {
-            requests
-                .unconfirmed
-                .retain(|id| !options.iter().any(|o| o.config_id == *id));
-            ctx.config_options.clone().set(options.to_vec());
-        } else if let Some(option) = options.iter().find(|o| o.config_id == self.option) {
-            requests.unconfirmed.remove(&self.option);
-            let mut current = ctx.config_options;
-            if let Some(previous) = current
-                .write()
-                .iter_mut()
-                .find(|o| o.config_id == self.option)
-            {
-                previous.clone_from(option);
-            };
+        if !self.target.is_open(ctx)
+            || self.session != Some(requests.session)
+            || self.superseded(&requests, &self.option)
+            || options.is_empty()
+        {
+            return false;
         }
+        let mut merged = ctx.config_options.peek().clone();
+        let full = requests.revision == self.revision;
+        if full {
+            merged.retain(|option| {
+                self.affects(&option.config_id)
+                    || options.iter().any(|o| o.config_id == option.config_id)
+            });
+        }
+        for option in options {
+            let field = &option.config_id;
+            if (!full && !self.affects(field)) || self.superseded(&requests, field) {
+                continue;
+            }
+            if let Some(old) = merged.iter_mut().find(|old| old.config_id == *field) {
+                old.clone_from(option);
+            } else {
+                merged.push(option.clone());
+            }
+            if requests
+                .unconfirmed
+                .get(field)
+                .is_some_and(|id| *id <= self.id)
+            {
+                requests.unconfirmed.remove(field);
+            }
+        }
+        for option in &merged {
+            let field = &option.config_id;
+            if self.affects(field) && !self.superseded(&requests, field) {
+                requests
+                    .confirmed
+                    .insert(field.clone(), ConfigConfirmation::Options(self.id));
+                if !options
+                    .iter()
+                    .any(|o| o.config_id == *field && o.current_value.is_some())
+                {
+                    requests.unconfirmed.insert(field.clone(), self.id);
+                }
+            }
+        }
+        requests.revision = requests.revision.next();
+        ctx.config_options.clone().set(merged);
+        true
     }
 
     fn apply(self, ctx: &AppCtx, result: &Result<Vec<ConfigOption>, AcpError>) -> bool {
         if !ctx.owns_goose(&self.owner) {
             return false;
         }
-        // A timeout abandons only the response channel. Keep the marker
-        // for its notification until it arrives or this connection ends.
-        if !matches!(result, Err(AcpError::Timeout)) {
-            ctx.config_requests
-                .clone()
-                .write()
-                .pending
-                .retain(|p| p.id != self.id);
+        ctx.config_requests.clone().write().finish(self.id, result);
+        if let Ok(options) = result {
+            return self.confirm(ctx, options);
         }
-        if !self.current(ctx) {
+        if !self.current(ctx) || self.superseded(&ctx.config_requests.peek(), &self.option) {
             return false;
         }
-        match result {
-            Ok(options) => self.confirm(ctx, options),
-            Err(AcpError::Timeout) => {
-                ctx.config_requests
-                    .clone()
-                    .write()
-                    .unconfirmed
-                    .insert(self.option.clone());
-                let ctx = *ctx;
-                spawn_forever(async move { self.reconcile(&ctx).await });
+        if matches!(result, Err(AcpError::Timeout)) {
+            let mut requests = ctx.config_requests;
+            let mut requests = requests.write();
+            for option in ctx.config_options.peek().iter() {
+                if self.affects(&option.config_id) && !self.superseded(&requests, &option.config_id)
+                {
+                    requests
+                        .unconfirmed
+                        .insert(option.config_id.clone(), self.id);
+                }
             }
-            Err(_) => {}
+            drop(requests);
+            let ctx = *ctx;
+            spawn_forever(async move { self.reconcile(&ctx).await });
         }
         true
     }
 
-    // session/load would replay history and can resume a pending turn.
-    // Goose 1.51 exposes saved provider/model IDs through session/info.
-    // A mode or effort needs a fresh option set to confirm it.
+    // session/load replays history and can resume a pending turn. Goose
+    // session/info exposes saved provider/model IDs, but mode and effort
+    // must wait for an authoritative option set.
     async fn reconcile(&self, ctx: &AppCtx) {
         if !self.current(ctx) {
             return;
@@ -2852,32 +2995,29 @@ impl ConfigRequest {
         let Ok(info) = client.session_info(&self.target.0).await else {
             return;
         };
-        if !self.current(ctx)
-            || !ctx
-                .config_requests
-                .peek()
-                .unconfirmed
-                .contains(&self.option)
-        {
+        if !self.current(ctx) {
             return;
         }
         let Some(meta) = info.meta else { return };
         let mut requests = ctx.config_requests;
         let mut requests = requests.write();
         for option in ctx.config_options.clone().write().iter_mut() {
-            // Changing providers also selects a model. A newer choice can
-            // supersede part of this metadata while the read is pending.
-            if requests.latest_visible != self.id && option.config_id != self.option {
+            let field = &option.config_id;
+            if requests.unconfirmed.get(field) != Some(&self.id) {
                 continue;
             }
-            let key = match option.config_id.as_str() {
+            let key = match field.as_str() {
                 "model" => "modelId",
                 "provider" => "providerId",
                 _ => continue,
             };
             if let Some(value) = meta[key].as_str().filter(|v| !v.is_empty()) {
                 option.current_value = Some(value.to_owned());
-                requests.unconfirmed.remove(&option.config_id);
+                requests
+                    .confirmed
+                    .insert(field.clone(), ConfigConfirmation::Metadata(self.id));
+                requests.unconfirmed.remove(field);
+                requests.revision = requests.revision.next();
             }
         }
     }
@@ -2887,31 +3027,20 @@ fn apply_config_update(ctx: &AppCtx, session_id: &str, options: Vec<ConfigOption
     if options.is_empty() {
         return;
     }
-    // Goose sends a session notification just before the RPC response.
-    // Notifications have no request ID. Correlate an outstanding choice by
-    // its session, option and value, leaving independent agent pushes intact.
-    let echo = ctx.config_requests.clone().with_mut(|requests| {
-        let pending = &mut requests.pending;
-        let index = pending.iter().rposition(|request| {
-            request.target.0 == session_id
-                && options.iter().any(|option| {
-                    option.config_id == request.option
-                        && option.current_value.as_ref() == Some(&request.value)
-                })
-        })?;
-        Some(pending.remove(index))
-    });
+    let mut requests = ctx.config_requests;
+    let echo = requests.write().take_echo(session_id, &options);
     if let Some(request) = echo {
-        if request.current(ctx) {
-            request.confirm(ctx, &options);
-            ctx.config_requests
-                .clone()
-                .write()
-                .latest
-                .remove(&request.option);
-        }
+        request.confirm(ctx, &options);
     } else {
-        ctx.config_requests.clone().write().retire();
+        let mut requests = requests.write();
+        requests.revision = requests.revision.next();
+        if ctx.chat.peek().session_id.as_deref() == Some(session_id) {
+            requests.unconfirmed.retain(|id, _| {
+                !options
+                    .iter()
+                    .any(|option| option.config_id == *id && option.current_value.is_some())
+            });
+        }
         ctx.config_options.clone().set(options);
     }
 }
