@@ -337,7 +337,7 @@ fn ChatCompose(
             // you had scrolled up to read. Without this the transcript stays
             // where it was and the message you just sent is off screen.
             crate::viewport::scroll_to_bottom(SCROLL_ID);
-            ctx.attachments.clone().set(Vec::new());
+            ctx.clear_goose_tray();
         }
     };
 
@@ -430,7 +430,7 @@ pub(crate) fn RestoreUnsentMessage(
     session_id: Option<String>,
 ) -> Element {
     let ctx = use_app_ctx();
-    let mut unsent = ctx.unsent_prompts;
+    let unsent = ctx.unsent_prompts;
     let Some(uncertain) = unsent
         .read()
         .iter()
@@ -443,14 +443,7 @@ pub(crate) fn RestoreUnsentMessage(
         button {
             class: "btn",
             onclick: move |_| {
-                let mut entries = unsent.write();
-                if let Some(index) = entries.iter().position(|item|item.session_id == session_id) {
-                    let mut item = entries.remove(index);
-                    item.restore(&ctx,composer);
-                    if !item.text.is_empty() || !item.files.is_empty() {
-                        entries.push(item);
-                    }
-                }
+                ctx.restore_unsent_message(composer, session_id.as_deref());
             },
             if uncertain { "Review message" } else { "Restore unsent message" }
         }

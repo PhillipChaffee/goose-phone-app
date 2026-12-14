@@ -2296,7 +2296,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     // An empty chat may still need a history reload. Its tray and draft
     // belong to the conversation, independent of that replay.
     if !same_session {
-        ctx.attachments.clone().set(Vec::new());
+        ctx.clear_goose_tray();
         ctx.switch_chat_draft(&info.session_id);
     }
     let config_revision = ConfigRequests::begin_load(ctx);
@@ -2416,7 +2416,10 @@ pub(crate) fn start_chat_and_send_prompt(
 
 pub(crate) struct UnsentPrompt {
     review: Option<Receipt>,
-    previewed: bool,
+    // Only one recovery can preview files in the live Goose tray. Its
+    // files form a prefix because picks append. Removing a chip shortens
+    // ownership of this prefix, even if the same bytes are picked later.
+    preview_files: usize,
     pub files: Vec<crate::attach::PendingAttachment>,
     pub session_id: Option<String>,
     pub text: String,
@@ -2447,7 +2450,7 @@ fn recover_prompt(
     }
     ctx.unsent_prompts.clone().write().push(UnsentPrompt {
         review: None,
-        previewed: false,
+        preview_files: 0,
         session_id,
         text,
         files: Vec::new(),
@@ -2544,7 +2547,7 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         if open || session.is_open(&ctx) {
             ctx.config_requests.clone().write().retire();
             ctx.config_options.clone().set(resp.config_options);
-            ctx.attachments.clone().set(Vec::new());
+            ctx.clear_goose_tray();
             ctx.switch_chat_draft(&session.0);
             ctx.chat.clone().set(ChatState {
                 session_id: Some(session.0.clone()),
@@ -2597,20 +2600,11 @@ impl UnsentPrompt {
         self.review.is_some()
     }
 
-    // Keep the tray and text together even for a photo with no caption.
-    // A preview in the original tray already belongs to this recovery.
-    pub(crate) fn restore(&mut self, ctx: &AppCtx, mut composer: Signal<String>) {
-        if self.session_id.is_some() {
-            let mut tray = ctx.attachments;
-            let mut tray = tray.write();
-            if self.previewed && tray.starts_with(&self.files) {
-                tray.drain(..self.files.len());
-            }
-            std::mem::swap(&mut *tray, &mut self.files);
-        }
-        std::mem::swap(&mut *composer.write(), &mut self.text);
-        self.review = None;
-        self.previewed = false;
+    fn take_preview(entries: &mut [Self]) -> usize {
+        entries
+            .iter_mut()
+            .find(|item| item.preview_files > 0)
+            .map_or(0, |item| std::mem::take(&mut item.preview_files))
     }
 
     // Compare the attachment before folding drops the original bytes.
@@ -2674,6 +2668,56 @@ impl UnsentPrompt {
 }
 
 impl AppCtx {
+    pub(crate) fn clear_goose_tray(&self) {
+        UnsentPrompt::take_preview(&mut self.unsent_prompts.clone().write());
+        self.attachments.clone().write().clear();
+    }
+
+    pub(crate) fn removed_goose_file(&self, index: usize) {
+        if let Some(item) = self
+            .unsent_prompts
+            .clone()
+            .write()
+            .iter_mut()
+            .find(|item| index < item.preview_files)
+        {
+            item.preview_files -= 1;
+        }
+    }
+
+    pub(crate) fn restore_unsent_message(
+        &self,
+        mut composer: Signal<String>,
+        session_id: Option<&str>,
+    ) {
+        let mut entries = self.unsent_prompts;
+        let mut entries = entries.write();
+        let Some(index) = entries
+            .iter()
+            .position(|item| item.session_id.as_deref() == session_id)
+        else {
+            return;
+        };
+        if session_id.is_some() {
+            if self.chat.peek().session_id.as_deref() != session_id {
+                return;
+            }
+            // A preview belongs to its own recovery, even if we are
+            // restoring a different one. Park only independent picks.
+            let preview = UnsentPrompt::take_preview(&mut entries);
+            let mut tray = self.attachments;
+            let mut tray = tray.write();
+            tray.drain(..preview);
+            std::mem::swap(&mut *tray, &mut entries[index].files);
+        }
+        let mut item = entries.remove(index);
+        std::mem::swap(&mut *composer.write(), &mut item.text);
+        if !item.text.is_empty() || !item.files.is_empty() {
+            item.review = None;
+            entries.push(item);
+        }
+    }
+
     // A new socket can retire the old owner before its prompt task wakes.
     // Recover on the owner transition, never from a stale completion.
     fn interrupt_turns(&self) {
@@ -2714,7 +2758,9 @@ impl AppCtx {
                 };
                 prompt.review = None;
                 let note = crate::attach::preview_goose_files(self, session_id, &prompt.files);
-                prompt.previewed = note.is_some();
+                if note.is_some() {
+                    prompt.preview_files = prompt.files.len();
+                }
                 self.unsent_prompts.clone().write().push(prompt);
                 note.unwrap_or_default()
             }
@@ -2891,7 +2937,8 @@ impl PromptTarget {
         // Sending a preview directly consumes its matching backup once.
         let mut recoveries = ctx.unsent_prompts;
         let preview = recoveries.peek().iter().position(|item| {
-            item.previewed
+            item.preview_files > 0
+                && item.preview_files == files.len()
                 && item.session_id.as_ref() == Some(&self.session.0)
                 && item.text.trim() == text.trim()
                 && item.files == files
@@ -2910,7 +2957,7 @@ impl PromptTarget {
                         previous_users,
                         ..Receipt::default()
                     }),
-                    previewed: false,
+                    preview_files: 0,
                     text,
                     files: files.to_vec(),
                 }),

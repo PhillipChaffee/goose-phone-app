@@ -96,6 +96,9 @@ pub fn AttachTray(target: AttachTarget, conversation: String) -> Element {
                         let mut held = tray.write();
                         if index < held.len() {
                             held.remove(index);
+                            if target == AttachTarget::Goose {
+                                ctx.removed_goose_file(index);
+                            }
                         }
                     },
                     Icon { name: "close" }
