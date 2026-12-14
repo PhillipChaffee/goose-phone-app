@@ -163,7 +163,9 @@ impl AcpClient {
     /// [`AcpError::Rpc`] if the agent fails the turn (an unknown session id, a
     /// provider error), or [`AcpError::Closed`] if the connection drops before
     /// the turn ends. There is no timeout — a turn may legitimately run for
-    /// minutes.
+    /// minutes. ACP v1 requires a string `stopReason`. An absent or malformed
+    /// completion returns [`AcpError::Transport`], since the agent may have
+    /// already acted on the prompt.
     pub async fn prompt(
         &self,
         session_id: &str,
@@ -181,11 +183,13 @@ impl AcpClient {
                 }),
             )
             .await?;
-        Ok(result
+        result
             .get("stopReason")
             .and_then(Value::as_str)
-            .unwrap_or("end_turn")
-            .to_string())
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                AcpError::Transport("Prompt response lacks a string stopReason".to_owned())
+            })
     }
 
     /// Cancel the running turn; the pending `prompt` resolves with

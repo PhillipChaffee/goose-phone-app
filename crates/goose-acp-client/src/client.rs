@@ -247,6 +247,7 @@ impl AcpClient {
     /// [`AcpError::Closed`] if the connection task is gone or the socket dies
     /// before the response arrives, or [`AcpError::Rpc`] carrying the agent's
     /// JSON-RPC error object.
+    /// A missing JSON-RPC result without an error returns [`AcpError::Transport`].
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, AcpError> {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.tx
@@ -538,7 +539,9 @@ fn complete_request(
             data: error.get("data").cloned(),
         })
     } else {
-        Ok(value.get("result").cloned().unwrap_or(Value::Null))
+        value.get("result").cloned().ok_or_else(|| {
+            AcpError::Transport("JSON-RPC response has no result or error".to_owned())
+        })
     };
     let _ = reply.send(result);
 }
