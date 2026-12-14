@@ -124,6 +124,9 @@ pub fn ChatView() -> Element {
             }
             {render_transcript(&chat.items, &chat.marks)}
             {render_lost_asks(&ctx, chat.session_id.as_deref())}
+            for option in config.iter().filter(|option| ctx.config_requests.read().unconfirmed(option)) {
+                p { class: "error-box warn", "{option.name} change unconfirmed" }
+            }
             if running {
                 div { class: "typing",
                     span { class: "dot-anim" }

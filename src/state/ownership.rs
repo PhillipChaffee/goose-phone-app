@@ -465,6 +465,7 @@ impl AppCtx {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct GooseSessionId(pub(super) String);
 
 impl GooseSessionId {

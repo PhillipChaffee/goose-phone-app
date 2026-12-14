@@ -159,7 +159,7 @@ dioxus-ssr = "0.7"
 # spawns onto one — `show_toast`'s four-second dismissal, `spawn_forever` in the
 # state pump. The runtime is entered so those constructions do not panic;
 # nothing waits on it.
-tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync"] }
+tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync", "test-util"] }
 
 # `AcpClient` has no constructor that is not `connect`, so the only way to
 # drive the half of a feature module that runs WITH a client is to put a socket

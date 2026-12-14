@@ -1511,3 +1511,262 @@ fn scheduler_stale_unsupported_poll_cannot_disable_the_next_pull() {
     assert!(!app.refreshing());
     drop(app);
 }
+
+const SET_CONFIG: &str = "session/set_config_option";
+
+fn config_options(model: &str, mode: &str) -> serde_json::Value {
+    json!({"configOptions":[
+        {"id":"provider","name":"Provider","type":"select","currentValue":"anthropic",
+         "options":[{"value":"anthropic","name":"Anthropic"},{"value":"local/v2","name":"Local"}]},
+        {"id":"thinking_effort","name":"Thinking effort","type":"select","currentValue":"low",
+         "options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]},
+        {"id":"model","name":"Model","type":"select","currentValue":model,
+         "options":[{"value":"sonnet","name":"sonnet"},{"value":"opus","name":"opus"}]},
+        {"id":"mode","name":"Mode","type":"select","currentValue":mode,
+         "options":[{"value":"auto","name":"Auto"},{"value":"approve","name":"Approve"},
+                    {"value":"chat","name":"Chat"}]}
+    ]})
+}
+
+fn load_config(app: &mut Journey, session: &str, model: &str) {
+    let mut load = app.hold("session/load");
+    app.tap("", session);
+    assert_eq!(app.received(&mut load)["sessionId"], session);
+    app.reply(load, Ok(config_options(model, "auto")));
+    assert!(app.wait_for(model));
+    assert!(app.visible("Auto"));
+}
+
+fn choose_mode(
+    app: &mut Journey,
+    session: &str,
+    label: &str,
+    value: &str,
+) -> crate::serverkit::ReplyGate {
+    let mut choice = app.hold(SET_CONFIG);
+    app.tap("", "Mode");
+    app.tap("", label);
+    assert_eq!(
+        app.received(&mut choice),
+        json!({"sessionId":session,"configId":"mode","type":"id","value":value})
+    );
+    choice
+}
+
+#[test]
+fn late_config_preserves_newer_selection() {
+    let mut app = feature_app();
+    load_config(&mut app, "A", "opus");
+    let first = choose_mode(&mut app, "A", "Approve", "approve");
+    app.reply(first, Ok(config_options("opus", "approve")));
+    assert!(app.wait_for("Approve"));
+
+    let late = choose_mode(&mut app, "A", "Chat", "chat");
+    app.open_chats();
+    load_config(&mut app, "B", "sonnet");
+    app.push_config("A", config_options("opus", "chat"));
+    app.reply(late, Ok(config_options("opus", "chat")));
+    assert!(app.visible("sonnet"));
+    assert!(app.visible("Auto"));
+
+    let older = choose_mode(&mut app, "B", "Approve", "approve");
+    let newer = choose_mode(&mut app, "B", "Chat", "chat");
+    app.reply(newer, Ok(config_options("sonnet", "chat")));
+    assert!(app.wait_for("Chat"));
+    app.push_config("B", config_options("sonnet", "approve"));
+    app.reply(older, Ok(config_options("sonnet", "approve")));
+    assert!(app.visible("Chat"));
+
+    app.push_config("A", config_options("opus", "approve"));
+    assert!(app.wait_for("Approve"));
+    assert!(app.visible("opus"));
+    assert_eq!(app.calls(SET_CONFIG).len(), 4);
+}
+
+fn choose_model(app: &mut Journey) -> crate::serverkit::ReplyGate {
+    let mut choice = app.hold(SET_CONFIG);
+    app.tap("", "Session settings");
+    app.tap("", "Model");
+    app.tap("", "Opus");
+    assert_eq!(
+        app.received(&mut choice),
+        json!({"sessionId":"B","configId":"model","type":"id","value":"opus"})
+    );
+    app.tap("", "class=\"modal-backdrop\"");
+    choice
+}
+
+#[test]
+fn independent_option_replies_do_not_rollback_a_newer_choice() {
+    let mut app = feature_app();
+    load_config(&mut app, "B", "sonnet");
+    let model = choose_model(&mut app);
+    let mode = choose_mode(&mut app, "B", "Chat", "chat");
+    app.reply(mode, Ok(config_options("sonnet", "chat")));
+    assert!(app.wait_for("Chat"));
+    app.reply(model, Ok(config_options("opus", "auto")));
+    assert!(app.visible("opus"));
+    assert!(app.visible("Chat"));
+    drop(app);
+}
+
+#[test]
+fn config_timeout_reads_effective_model_once_without_replay() {
+    let mut app = feature_app();
+    load_config(&mut app, "B", "sonnet");
+    app.type_text("Message goose…", "unsent text");
+    let model = choose_model(&mut app);
+    let mut read = app.hold("session/info");
+    app.advance_config_deadline();
+    assert_eq!(app.received(&mut read), json!({"sessionId":"B"}));
+    assert!(app.visible("sonnet"));
+    app.reply(
+        read,
+        Ok(json!({"session":{"sessionId":"B","cwd":"/demo/B",
+        "_meta":{"providerId":"anthropic","modelId":"opus","messageCount":0}}})),
+    );
+    assert!(app.wait_for("opus"));
+    app.reply(model, Ok(config_options("sonnet", "chat")));
+    assert!(app.visible("opus"));
+    assert!(app.visible("Auto"));
+    assert_eq!(app.draft(), "unsent text");
+    assert_eq!(app.calls("session/load").len(), 1);
+    assert_eq!(app.calls("_goose/unstable/session/info").len(), 1);
+    assert_eq!(app.calls(SET_CONFIG).len(), 1);
+    assert!(app.calls("session/prompt").is_empty());
+    drop(app);
+}
+
+#[test]
+fn config_timeout_leaves_missing_mode_unconfirmed_until_a_fresh_choice() {
+    let mut app = feature_app();
+    load_config(&mut app, "B", "sonnet");
+    let old = choose_mode(&mut app, "B", "Approve", "approve");
+    let mut read = app.hold("session/info");
+    app.advance_config_deadline();
+    assert_eq!(app.received(&mut read), json!({"sessionId":"B"}));
+    app.reply(
+        read,
+        Ok(json!({"session":{"sessionId":"B","cwd":"/demo/B",
+        "_meta":{"providerId":"anthropic","modelId":"sonnet","messageCount":0}}})),
+    );
+    assert!(app.visible("Auto"));
+    assert!(app.visible("Mode change unconfirmed"));
+    let fresh = choose_mode(&mut app, "B", "Chat", "chat");
+    app.reply(fresh, Ok(config_options("sonnet", "chat")));
+    app.reply(old, Ok(config_options("sonnet", "approve")));
+    assert!(app.visible("Chat"));
+    assert!(!app.visible("Mode change unconfirmed"));
+    assert_eq!(app.calls(SET_CONFIG).len(), 2);
+}
+
+#[test]
+fn config_timeout_read_cannot_rollback_a_fresh_snapshot() {
+    let mut app = feature_app();
+    load_config(&mut app, "B", "sonnet");
+    let model = choose_model(&mut app);
+    let mut read = app.hold("session/info");
+    app.advance_config_deadline();
+    assert_eq!(app.received(&mut read), json!({"sessionId":"B"}));
+    let mode = choose_mode(&mut app, "B", "Chat", "chat");
+    app.reply(mode, Ok(config_options("opus", "chat")));
+    assert!(app.wait_for("opus"));
+    app.reply(
+        read,
+        Ok(json!({"session":{"sessionId":"B","cwd":"/demo/B",
+        "_meta":{"providerId":"anthropic","modelId":"sonnet","messageCount":0}}})),
+    );
+    app.reply(model, Ok(config_options("sonnet", "auto")));
+    assert!(app.visible("opus"));
+    assert!(app.visible("Chat"));
+    drop(app);
+}
+
+#[test]
+fn config_timeout_recovers_a_providers_selected_model_before_the_next_turn() {
+    let mut app = feature_app();
+    load_config(&mut app, "B", "sonnet");
+    let mut provider = app.hold(SET_CONFIG);
+    app.tap("", "Session settings");
+    app.tap("", "Provider");
+    app.tap("", "Local");
+    assert_eq!(
+        app.received(&mut provider),
+        json!({"sessionId":"B","configId":"provider","value":"local/v2","type":"id"})
+    );
+    let mut read = app.hold("session/info");
+    app.advance_config_deadline();
+    assert_eq!(app.received(&mut read), json!({"sessionId":"B"}));
+    app.reply(
+        read,
+        Ok(json!({"session":{"sessionId":"B","cwd":"/demo/B",
+        "_meta":{"providerId":"local/v2","modelId":"local-model","messageCount":0}}})),
+    );
+    assert!(app.visible("Local"));
+    assert!(app.visible("local-model"));
+    let mut effort = app.hold(SET_CONFIG);
+    app.tap("", "Thinking effort");
+    app.tap("", "High");
+    assert_eq!(
+        app.received(&mut effort),
+        json!({"sessionId":"B","configId":"thinking_effort","value":"high","type":"id"})
+    );
+    app.reply(
+        effort,
+        Err(json!({"code":-32602,"message":"Invalid params","data":"unsupported effort"})),
+    );
+    assert!(app.wait_for("Could not switch: unsupported effort"));
+    assert!(app.visible("Low"));
+    app.tap("", "class=\"modal-backdrop\"");
+    app.reply(provider, Ok(config_options("sonnet", "auto")));
+    app.type_text("Message goose…", "check");
+    let mut turn = app.hold("session/prompt");
+    app.tap("", "Send");
+    assert_eq!(
+        app.received(&mut turn),
+        json!({"sessionId":"B",
+        "prompt":[{"type":"text","text":"check"}]})
+    );
+    app.release_and_wait(turn);
+    assert_eq!(app.calls(SET_CONFIG).len(), 2);
+}
+
+#[test]
+fn config_timeout_late_notification_and_reply_cannot_replace_a_newer_selection() {
+    for navigate in [false, true] {
+        let mut app = feature_app();
+        load_config(&mut app, "A", "opus");
+        let old = choose_mode(&mut app, "A", "Approve", "approve");
+        let mut read = app.hold("session/info");
+        app.advance_config_deadline();
+        assert_eq!(app.received(&mut read), json!({"sessionId":"A"}));
+        app.reply(
+            read,
+            Ok(json!({"session":{"sessionId":"A","cwd":"/demo/A",
+            "_meta":{"providerId":"anthropic","modelId":"opus","messageCount":0}}})),
+        );
+        if navigate {
+            app.open_chats();
+            load_config(&mut app, "B", "sonnet");
+        }
+        let (session, model) = if navigate {
+            ("B", "sonnet")
+        } else {
+            ("A", "opus")
+        };
+        let fresh = choose_mode(&mut app, session, "Chat", "chat");
+        app.push_config(session, config_options(model, "chat"));
+        app.reply(fresh, Ok(config_options(model, "chat")));
+        assert!(app.visible("Chat"));
+        app.push_config("A", config_options("opus", "approve"));
+        app.reply(old, Ok(config_options("opus", "approve")));
+        assert!(
+            app.visible("Chat"),
+            "late notification, navigate={navigate}"
+        );
+        assert!(app.visible(model));
+        app.push_config("A", config_options("opus", "auto"));
+        assert!(app.wait_for("Auto"));
+        assert_eq!(app.calls(SET_CONFIG).len(), 2);
+    }
+}
