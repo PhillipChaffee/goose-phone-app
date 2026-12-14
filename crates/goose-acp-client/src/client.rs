@@ -124,6 +124,78 @@ pub fn ws_url(base_url: &str) -> Result<String, AcpError> {
     Ok(format!("{ws_scheme}://{host}/acp"))
 }
 
+/// A single arrival on a single connection. Keep this alongside the
+/// rendered action, since the agent may withdraw and reuse its JSON ID.
+#[derive(Clone, Debug)]
+pub struct PermissionToken(Arc<()>);
+
+impl PartialEq for PermissionToken {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for PermissionToken {}
+
+#[derive(Clone, Debug, Default)]
+struct Permissions(Arc<Mutex<HashMap<Value, PermissionToken>>>);
+
+impl Permissions {
+    fn active(&self) -> std::sync::MutexGuard<'_, HashMap<Value, PermissionToken>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn consume(&self, id: &Value, token: &PermissionToken) -> bool {
+        let mut active = self.active();
+        if active.get(id) != Some(token) {
+            return false;
+        }
+        active.remove(id);
+        true
+    }
+}
+
+enum EventTarget {
+    Standard(mpsc::Sender<AcpEvent>),
+    Tracked(mpsc::Sender<(AcpEvent, Option<PermissionToken>)>),
+}
+
+struct EventTx {
+    target: EventTarget,
+    permissions: Permissions,
+}
+
+impl EventTx {
+    async fn send(&self, event: AcpEvent) {
+        // Invalidate before publishing the withdrawal, even when the UI
+        // event channel is backlogged and a reply is already queued.
+        let token = match &event {
+            AcpEvent::Permission(request) => {
+                let token = PermissionToken(Arc::new(()));
+                self.permissions
+                    .active()
+                    .insert(request.request_id.clone(), token.clone());
+                Some(token)
+            }
+            AcpEvent::RequestCancelled { request_id } => {
+                self.permissions.active().remove(request_id);
+                None
+            }
+            _ => None,
+        };
+        match &self.target {
+            EventTarget::Standard(tx) => {
+                let _ = tx.send(event).await;
+            }
+            EventTarget::Tracked(tx) => {
+                let _ = tx.send((event, token)).await;
+            }
+        }
+    }
+}
+
 enum Cmd {
     Request {
         method: String,
@@ -138,6 +210,7 @@ enum Cmd {
         id: Value,
         result: Result<Value, (i64, String)>,
         written: Option<oneshot::Sender<Result<(), AcpError>>>,
+        permission: Option<(Permissions, PermissionToken)>,
     },
     Close,
 }
@@ -153,6 +226,7 @@ pub(crate) enum MethodState {
 #[derive(Clone, Debug)]
 pub struct AcpClient {
     tx: mpsc::UnboundedSender<Cmd>,
+    permissions: Permissions,
     /// Clones share one connection's capabilities. A refusal applies only
     /// to that method, since servers can implement part of a feature.
     pub(crate) methods: Arc<Mutex<HashMap<&'static str, MethodState>>>,
@@ -173,6 +247,37 @@ impl AcpClient {
     pub async fn connect(
         cfg: &ConnectConfig,
     ) -> Result<(Self, mpsc::Receiver<AcpEvent>, InitializeInfo), AcpError> {
+        let (tx, rx) = mpsc::channel(1024);
+        let (client, info) = Self::open(cfg, EventTarget::Standard(tx)).await?;
+        Ok((client, rx, info))
+    }
+
+    /// Like [`Self::connect`], with a unique token accompanying each
+    /// permission event for use with [`Self::enqueue_permission_for`].
+    /// All other events arrive with no token.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same handshake and transport errors as [`Self::connect`].
+    pub async fn connect_tracked(
+        cfg: &ConnectConfig,
+    ) -> Result<
+        (
+            Self,
+            mpsc::Receiver<(AcpEvent, Option<PermissionToken>)>,
+            InitializeInfo,
+        ),
+        AcpError,
+    > {
+        let (tx, rx) = mpsc::channel(1024);
+        let (client, info) = Self::open(cfg, EventTarget::Tracked(tx)).await?;
+        Ok((client, rx, info))
+    }
+
+    async fn open(
+        cfg: &ConnectConfig,
+        target: EventTarget,
+    ) -> Result<(Self, InitializeInfo), AcpError> {
         let url = ws_url(&cfg.base_url)?;
         validate_transport(&url, cfg.fingerprint)?;
         let mut request = url
@@ -192,11 +297,16 @@ impl AcpClient {
             .map_err(|e| AcpError::Connect(describe_ws_error(&e)))?;
 
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
-        let (event_tx, event_rx) = mpsc::channel(1024);
+        let permissions = Permissions::default();
+        let event_tx = EventTx {
+            target,
+            permissions: permissions.clone(),
+        };
         tokio::spawn(actor(socket, cmd_rx, event_tx));
 
         let client = Self {
             tx: cmd_tx,
+            permissions,
             methods: Arc::default(),
         };
         let init = client
@@ -231,7 +341,6 @@ impl AcpClient {
 
         Ok((
             client,
-            event_rx,
             InitializeInfo {
                 agent_name,
                 agent_version,
@@ -318,11 +427,7 @@ enum Step {
     Stop(DisconnectCause, String),
 }
 
-async fn actor(
-    socket: Socket,
-    mut cmd_rx: mpsc::UnboundedReceiver<Cmd>,
-    event_tx: mpsc::Sender<AcpEvent>,
-) {
+async fn actor(socket: Socket, mut cmd_rx: mpsc::UnboundedReceiver<Cmd>, event_tx: EventTx) {
     let (mut sink, mut stream) = socket.split();
     let mut pending: HashMap<u64, oneshot::Sender<Result<Value, AcpError>>> = HashMap::new();
     let mut next_id: u64 = 1;
@@ -368,7 +473,7 @@ async fn actor(
     for (_, reply) in pending.drain() {
         let _ = reply.send(Err(AcpError::Closed));
     }
-    let _ = event_tx
+    event_tx
         .send(AcpEvent::Disconnected { reason, cause })
         .await;
 }
@@ -445,7 +550,15 @@ where
             id,
             result,
             written,
+            permission,
         }) => {
+            if permission.is_some_and(|(permissions, token)| !permissions.consume(&id, &token)) {
+                if let Some(written) = written {
+                    let _ =
+                        written.send(Err(AcpError::Config("permission request withdrawn".into())));
+                }
+                return Step::Continue;
+            }
             let frame = match result {
                 Ok(value) => json!({"jsonrpc": "2.0", "id": id, "result": value}),
                 Err((code, message)) => json!({
@@ -470,7 +583,7 @@ where
 async fn handle_frame<S>(
     msg: Option<Result<Message, tokio_tungstenite::tungstenite::Error>>,
     pending: &mut HashMap<u64, oneshot::Sender<Result<Value, AcpError>>>,
-    event_tx: &mpsc::Sender<AcpEvent>,
+    event_tx: &EventTx,
     sink: &mut S,
 ) -> Step
 where
@@ -512,7 +625,7 @@ where
 async fn handle_incoming<S>(
     value: Value,
     pending: &mut HashMap<u64, oneshot::Sender<Result<Value, AcpError>>>,
-    event_tx: &mpsc::Sender<AcpEvent>,
+    event_tx: &EventTx,
     sink: &mut S,
 ) where
     S: futures_util::Sink<Message> + Unpin,
@@ -572,7 +685,7 @@ async fn answer_agent_request<S>(
     method: &str,
     id: Value,
     value: &Value,
-    event_tx: &mpsc::Sender<AcpEvent>,
+    event_tx: &EventTx,
     sink: &mut S,
 ) where
     S: futures_util::Sink<Message> + Unpin,
@@ -585,7 +698,7 @@ async fn answer_agent_request<S>(
                 "invalid permission request ID".to_owned(),
             )
         } else if let Some(request) = PermissionRequest::decode(id.clone(), &value["params"]) {
-            let _ = event_tx.send(AcpEvent::Permission(request)).await;
+            event_tx.send(AcpEvent::Permission(request)).await;
             return;
         } else {
             (id, -32602, "invalid permission parameters".to_owned())
@@ -603,13 +716,13 @@ async fn answer_agent_request<S>(
 
 /// Turn an agent notification into an [`AcpEvent`]. Unknown methods are
 /// ignored, as JSON-RPC requires.
-async fn forward_notification(method: &str, value: &Value, event_tx: &mpsc::Sender<AcpEvent>) {
+async fn forward_notification(method: &str, value: &Value, event_tx: &EventTx) {
     let params = value.get("params").cloned().unwrap_or(Value::Null);
     match method {
         "session/update" => {
             let session_id = session_id_of(&params);
             let update = params.get("update").cloned().unwrap_or(Value::Null);
-            let _ = event_tx
+            event_tx
                 .send(AcpEvent::Update {
                     session_id,
                     update: SessionUpdate::from_value(update),
@@ -619,13 +732,13 @@ async fn forward_notification(method: &str, value: &Value, event_tx: &mpsc::Send
         "_goose/unstable/session/update" => {
             let session_id = session_id_of(&params);
             let update = params.get("update").cloned().unwrap_or(Value::Null);
-            let _ = event_tx
+            event_tx
                 .send(AcpEvent::GooseUpdate { session_id, update })
                 .await;
         }
         "$/cancel_request" => {
             if let Some(request_id) = params.get("requestId").cloned() {
-                let _ = event_tx
+                event_tx
                     .send(AcpEvent::RequestCancelled { request_id })
                     .await;
             }
@@ -864,10 +977,21 @@ mod tests {
         }
     }
 
+    fn events(capacity: usize) -> (EventTx, mpsc::Receiver<AcpEvent>) {
+        let (tx, rx) = mpsc::channel(capacity);
+        (
+            EventTx {
+                target: EventTarget::Standard(tx),
+                permissions: Permissions::default(),
+            },
+            rx,
+        )
+    }
+
     /// Feed one incoming message to the dispatcher and hand back the event it
     /// surfaced, if any.
     async fn incoming(value: Value) -> Option<AcpEvent> {
-        let (event_tx, mut event_rx) = mpsc::channel(4);
+        let (event_tx, mut event_rx) = events(4);
         handle_incoming(value, &mut HashMap::new(), &event_tx, &mut Wire::default()).await;
         event_rx.try_recv().ok()
     }
@@ -929,7 +1053,7 @@ mod tests {
         assert_eq!(pending.len(), 2);
 
         // The reply to the second request resolves the second caller only.
-        let (event_tx, _event_rx) = mpsc::channel(4);
+        let (event_tx, _event_rx) = events(4);
         handle_incoming(
             json!({"jsonrpc": "2.0", "id": 2, "result": {"ok": true}}),
             &mut pending,
@@ -1051,6 +1175,7 @@ mod tests {
                         id,
                         result,
                         written: None,
+                        permission: None,
                     }),
                     &mut wire,
                     &mut HashMap::new(),
@@ -1096,7 +1221,7 @@ mod tests {
     #[tokio::test]
     async fn a_socket_ending_under_us_reports_transport_and_the_reason_given() {
         let ended = |msg| async {
-            let (event_tx, _event_rx) = mpsc::channel(4);
+            let (event_tx, _event_rx) = events(4);
             stopped(handle_frame(msg, &mut HashMap::new(), &event_tx, &mut Wire::default()).await)
         };
 
@@ -1129,7 +1254,7 @@ mod tests {
     #[tokio::test]
     async fn a_ping_is_answered_with_the_same_payload() {
         let mut wire = Wire::default();
-        let (event_tx, _event_rx) = mpsc::channel(4);
+        let (event_tx, _event_rx) = events(4);
         assert_continues(
             handle_frame(
                 Some(Ok(Message::Ping(vec![7, 8].into()))),
@@ -1163,7 +1288,7 @@ mod tests {
             Message::Text(json!({"jsonrpc": "2.0"}).to_string().into()),
         ] {
             let mut wire = Wire::default();
-            let (event_tx, mut event_rx) = mpsc::channel(4);
+            let (event_tx, mut event_rx) = events(4);
             assert_continues(
                 handle_frame(
                     Some(Ok(msg.clone())),
@@ -1196,7 +1321,7 @@ mod tests {
                 "update": {"sessionUpdate": "agent_message_chunk", "messageId": "m1",
                            "content": {"type": "text", "text": text}}}})
         };
-        let (event_tx, mut event_rx) = mpsc::channel(8);
+        let (event_tx, mut event_rx) = events(8);
         assert_continues(
             handle_frame(
                 Some(Ok(Message::Text(
@@ -1229,7 +1354,7 @@ mod tests {
     #[tokio::test]
     async fn an_agent_request_we_cannot_serve_is_refused_by_return() {
         let mut wire = Wire::default();
-        let (event_tx, mut event_rx) = mpsc::channel(4);
+        let (event_tx, mut event_rx) = events(4);
         handle_incoming(
             json!({"jsonrpc": "2.0", "id": 41, "method": "fs/read_text_file",
                    "params": {"path": "/etc/passwd"}}),
@@ -1325,6 +1450,7 @@ mod tests {
         (
             AcpClient {
                 tx,
+                permissions: Permissions::default(),
                 methods: Arc::default(),
             },
             rx,

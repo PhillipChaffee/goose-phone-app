@@ -187,3 +187,26 @@ fn disconnect_with_a_write_outstanding_keeps_an_unknown_outcome() {
     assert!(app.calls("test/response").len() <= 1);
     drop(app);
 }
+
+#[test]
+fn withdrawn_click_cannot_answer_reuse_on_the_same_connection() {
+    let mut app = connected();
+    app.emit(ask("A", &json!(7)));
+    assert!(app.wait_for("A request"));
+    let withdrawn = app.hold_answer("Allow once");
+    app.emit(json!([
+        {"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":7}},
+        ask("B", &json!(7))
+    ]));
+    assert!(app.wait_for("B request"));
+    withdrawn(&mut app);
+    app.round_trip();
+    assert!(app.calls("test/response").is_empty());
+    assert!(app.visible("B request"));
+    app.tap("", "Reject");
+    app.round_trip();
+    let replies = app.calls("test/response");
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0]["result"]["outcome"]["optionId"], "opaque:no");
+    drop(app);
+}

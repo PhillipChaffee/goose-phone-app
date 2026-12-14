@@ -45,7 +45,9 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 
-pub use client::{normalize_base_url, ws_url, AcpClient, ConnectConfig, CLIENT_NAME};
+pub use client::{
+    normalize_base_url, ws_url, AcpClient, ConnectConfig, PermissionToken, CLIENT_NAME,
+};
 pub use error::{AcpError, Feature};
 pub use goose::*;
 pub use probe::{probe, probe_with_fingerprint, ProbeOutcome};

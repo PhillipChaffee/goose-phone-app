@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use super::{AcpClient, Cmd, CLIENT_NAME};
+use super::{AcpClient, Cmd, PermissionToken, CLIENT_NAME};
 use crate::error::AcpError;
 use crate::goose::{LIST_TIMEOUT, MUTATE_TIMEOUT};
 use crate::types::{
@@ -295,6 +295,29 @@ impl AcpClient {
         request_id: Value,
         option_id: Option<String>,
     ) -> Result<impl std::future::Future<Output = Result<(), AcpError>> + use<>, AcpError> {
+        self.enqueue_permission_for(request_id, None, option_id)
+    }
+
+    /// Bind the reply to the exact event from [`Self::connect_tracked`].
+    /// The actor checks again immediately before starting the socket write.
+    /// Passing `None` uses the ID-only compatibility behavior of
+    /// [`Self::enqueue_permission`]. Deferred actions should pass their token.
+    ///
+    /// # Errors
+    ///
+    /// [`AcpError::Closed`] for a closed command queue, or [`AcpError::Config`]
+    /// for a token already withdrawn or replaced. The receipt can also report
+    /// withdrawal during queueing or a transport failure during writing.
+    pub fn enqueue_permission_for(
+        &self,
+        request_id: Value,
+        expected: Option<&PermissionToken>,
+        option_id: Option<String>,
+    ) -> Result<impl std::future::Future<Output = Result<(), AcpError>> + use<>, AcpError> {
+        let token = self.permissions.active().get(&request_id).cloned();
+        if expected.is_some() && expected != token.as_ref() {
+            return Err(AcpError::Config("permission request withdrawn".into()));
+        }
         let outcome = match option_id {
             Some(id) => json!({"outcome": {"outcome": "selected", "optionId": id}}),
             None => json!({"outcome": {"outcome": "cancelled"}}),
@@ -305,6 +328,7 @@ impl AcpClient {
                 id: request_id,
                 result: Ok(outcome),
                 written: Some(written),
+                permission: token.map(|t| (self.permissions.clone(), t)),
             })
             .map_err(|_| AcpError::Closed)?;
         Ok(async move {
@@ -453,6 +477,7 @@ mod tests {
         (
             AcpClient {
                 tx,
+                permissions: super::super::Permissions::default(),
                 methods: Arc::default(),
             },
             rx,

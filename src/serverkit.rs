@@ -172,6 +172,7 @@ pub(crate) fn memory_ctx() -> AppCtx {
         chat: use_signal(crate::state::ChatState::default),
         running_sessions: use_signal(HashSet::new),
         goose_pending_permissions: use_signal(Vec::new),
+        permission_tokens: use_signal(HashMap::new),
         permission_writes: use_signal(HashMap::new),
         permission_journal: use_signal(Vec::new),
         usage: use_signal(|| None),

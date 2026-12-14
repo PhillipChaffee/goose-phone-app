@@ -86,7 +86,7 @@ impl JournalKey {
 /// stays what it always was.
 pub(crate) type Backing = dioxus_sdk_storage::LocalStorage;
 
-/// How many entries are kept. The storage backing rewrites a key's whole file
+/// How many settled entries are kept. The storage backing rewrites a key's whole file
 /// on every change, and that write is on the path of every permission ask, so
 /// the journal's size is a cost paid per ask rather than per loss.
 const MAX_ENTRIES: usize = 20;
@@ -295,8 +295,10 @@ pub(crate) fn unassigned(key: &String, now: i64) -> Vec<AskRecord> {
 /// no write.
 pub(crate) fn reconcile_at_startup(journal: &mut Vec<AskRecord>, now: i64) -> bool {
     let before = journal.clone();
-    lose_open(journal, LostCause::AppEnded, now);
+    // Cap the historical notices before converting live requests to losses.
+    // Every interrupted request needs a chance to be seen on this launch.
     prune(journal, now);
+    lose_open(journal, LostCause::AppEnded, now);
     *journal != before
 }
 
@@ -305,18 +307,19 @@ pub(crate) fn reconcile_at_startup(journal: &mut Vec<AskRecord>, now: i64) -> bo
 /// Oldest `Acknowledged` first, then oldest `Lost`: a loss the reader has
 /// already been shown is worth less than one they have not.
 fn prune(journal: &mut Vec<AskRecord>, now: i64) {
-    journal.retain(|entry| now - entry.touched_at() < MAX_AGE_SECS);
-    while journal.len() > MAX_ENTRIES {
+    journal
+        .retain(|entry| entry.is_open() || now.saturating_sub(entry.touched_at()) < MAX_AGE_SECS);
+    let live = journal.iter().filter(|entry| entry.is_open()).count();
+    while journal.len() - live > MAX_ENTRIES {
         let victim = journal
             .iter()
             .enumerate()
+            .filter(|(_, entry)| !entry.is_open())
             .min_by_key(|(_, entry)| {
-                let tier = match entry.state {
-                    AskState::Acknowledged { .. } => 0,
-                    AskState::Lost { .. } => 1,
-                    AskState::Open | AskState::Writing => 2,
-                };
-                (tier, entry.touched_at())
+                (
+                    !matches!(entry.state, AskState::Acknowledged { .. }),
+                    entry.touched_at(),
+                )
             })
             .map(|(index, _)| index);
         match victim {
@@ -382,6 +385,7 @@ fn sentence(record: &AskRecord) -> String {
     reason = "test assertions: a failing unwrap is the failing check"
 )]
 mod tests {
+    mod overflow;
     use super::{
         acknowledge, forget_open, lose_open, loss_count, losses_in, note, prune,
         reconcile_at_startup, resolve, sentence, AskRecord, AskState, LostCause, MAX_ENTRIES,
@@ -552,9 +556,11 @@ mod tests {
             );
         }
         acknowledge(&mut journal, &key("call_5"), NOW);
+        note(&mut journal, ask("one_more_loss"), NOW + 90);
+        lose_open(&mut journal, LostCause::Connection, NOW + 91);
         note(&mut journal, ask("call_new"), NOW + 100);
 
-        assert_eq!(journal.len(), MAX_ENTRIES);
+        assert_eq!(journal.len(), MAX_ENTRIES + 1);
         assert!(
             !journal.iter().any(|e| e.tool_call_id == "call_5"),
             "the dismissed one should have gone first"
