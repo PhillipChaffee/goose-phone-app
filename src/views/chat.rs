@@ -707,16 +707,18 @@ fn render_lost_asks(ctx: &AppCtx, session_id: Option<&str>) -> Element {
     // `losses_in` hands back owned pairs, which is what lets the read guard
     // end on this line: holding it across the rsx! below would put a read
     // borrow of the journal underneath a button whose handler writes it.
-    let lost = crate::ask_journal::losses_in(&ctx.journal().read(), session_id);
+    let lost = crate::ask_journal::losses_in(&ctx.journal().read(), session_id)
+        .into_iter()
+        .map(|(id, sentence)| (ctx.journal_key(session_id, id), sentence));
     let ctx = *ctx;
     rsx! {
-        for (id, sentence) in lost {
-            div { key: "{id}", class: "error-box warn",
+        for (key, sentence) in lost {
+            div { key: "{key.tool_call_id}", class: "error-box warn",
                 div { class: "lost-ask",
                     "{sentence}"
                     button {
                         class: "btn small secondary",
-                        onclick: move |_| crate::state::dismiss_lost_ask(&ctx, &id),
+                        onclick: move |_| crate::state::dismiss_lost_ask(&ctx, &key),
                         "Dismiss"
                     }
                 }
@@ -1439,7 +1441,7 @@ pub(crate) fn format_tokens(n: u64) -> String {
 #[component]
 pub fn PermissionModal() -> Element {
     let ctx = use_app_ctx();
-    let queue = (ctx.permission)();
+    let queue = (ctx.goose_pending_permissions)();
     let Some(request) = queue.first().cloned() else {
         return rsx! {};
     };
@@ -1473,6 +1475,10 @@ pub fn PermissionModal() -> Element {
         Some(format!("Session: {name}"))
     };
     let pending_more = queue.len().saturating_sub(1);
+    let writing = ctx
+        .permission_writes
+        .read()
+        .contains_key(&request.request_id);
 
     rsx! {
         div { class: "modal-backdrop",
@@ -1492,18 +1498,19 @@ pub fn PermissionModal() -> Element {
                     for option in request.options.iter() {
                         button {
                             key: "{option.option_id}",
+                            disabled: writing,
                             class: permission_button_class(
                                 option.kind.as_deref(),
                                 option.name.as_deref(),
                                 &option.option_id,
                             ),
                             onclick: {
-                                let request_id = request.request_id.clone();
+                                let target = crate::state::LivePermission::capture(&ctx, &request.request_id);
                                 let option_id = option.option_id.clone();
                                 move |_| {
                                     answer_permission(
                                         &ctx,
-                                        &request_id,
+                                        &target,
                                         Some(option_id.clone()),
                                     );
                                 }
@@ -3119,7 +3126,7 @@ mod tests {
                     title: "Rotate the certificate".to_owned(),
                     ..ChatState::default()
                 });
-                let mut journal = ctx.lost_asks;
+                let mut journal = ctx.permission_journal;
                 journal.set(vec![
                     lost("s-1", "shell · uname -a"),
                     lost("s-2", "git push"),
@@ -3157,7 +3164,7 @@ mod tests {
     fn a_chat_with_no_session_narrates_nobodys_loss() {
         let html = render_seeded(
             |ctx| {
-                let mut journal = ctx.lost_asks;
+                let mut journal = ctx.permission_journal;
                 journal.set(vec![lost("s-1", "shell · uname -a")]);
             },
             chat(),
@@ -3195,7 +3202,7 @@ mod tests {
     fn the_permission_modal_names_the_tool_its_input_and_the_queue_behind_it() {
         let html = render_seeded(
             |ctx| {
-                let mut queue = ctx.permission;
+                let mut queue = ctx.goose_pending_permissions;
                 let mut first = permission_ask("s-1", Some("shell · uname -a"));
                 first.tool_call.raw_input = Some(serde_json::json!({ "command": "uname -a" }));
                 queue.set(vec![
@@ -3261,7 +3268,7 @@ mod tests {
                     updated_at: None,
                     meta: None,
                 }]);
-                let mut queue = ctx.permission;
+                let mut queue = ctx.goose_pending_permissions;
                 queue.set(vec![permission_ask("s-2", Some("shell · rm -rf /"))]);
                 let mut chat = ctx.chat;
                 chat.set(ChatState {
@@ -3280,7 +3287,7 @@ mod tests {
 
         let unnamed = render_seeded(
             |ctx| {
-                let mut queue = ctx.permission;
+                let mut queue = ctx.goose_pending_permissions;
                 queue.set(vec![permission_ask("s-2", Some("shell · rm -rf /"))]);
                 let mut chat = ctx.chat;
                 chat.set(ChatState {
@@ -3305,7 +3312,7 @@ mod tests {
     fn an_untitled_tool_call_is_still_named_in_the_modal() {
         let from_meta = render_seeded(
             |ctx| {
-                let mut queue = ctx.permission;
+                let mut queue = ctx.goose_pending_permissions;
                 let mut request = permission_ask("s-1", None);
                 request.tool_call.meta = Some(serde_json::json!({
                     "goose": { "toolCall": { "toolName": "developer__shell" } }
@@ -3321,7 +3328,7 @@ mod tests {
 
         let nameless = render_seeded(
             |ctx| {
-                let mut queue = ctx.permission;
+                let mut queue = ctx.goose_pending_permissions;
                 queue.set(vec![permission_ask("s-1", None)]);
             },
             modal(),
@@ -4098,7 +4105,7 @@ pub(crate) mod pressing {
         let _alone = alone();
         let mut screen = Pressable::mount(
             |ctx| {
-                let mut queue = ctx.permission;
+                let mut queue = ctx.goose_pending_permissions;
                 let mut first = permission_ask("s-1", Some("shell · uname -a"));
                 first.request_id = serde_json::Value::from(1);
                 let mut second = permission_ask("s-1", Some("shell · rm -rf /"));
@@ -4132,7 +4139,7 @@ pub(crate) mod pressing {
         let mut screen = Pressable::mount(
             |ctx| {
                 open_chat(ctx);
-                let mut journal = ctx.lost_asks;
+                let mut journal = ctx.permission_journal;
                 journal.set(vec![lost("s-1", "shell · uname -a")]);
             },
             chat(),

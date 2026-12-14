@@ -7,10 +7,12 @@
 //! current component and is cancelled when that screen unmounts.
 
 pub(crate) mod ownership;
+use crate::ask_journal::{self, JournalKey};
 use dioxus_sdk_storage::StorageBacking as _;
 use ownership::{is_current, AccountChoice, Accounts, Backend, GooseSessionId, Owner, RequestId};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{BuildHasher as _, RandomState};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -18,8 +20,8 @@ use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use goose_acp_client::{
     AcpClient, AcpError, AcpEvent, ConfigOption, ConnectConfig, DisconnectCause, MessageChunk,
-    PermissionRequest, SessionInfo, SessionKind, SessionListResponse, SessionQuery, SessionUpdate,
-    ToolCallContent, ToolCallUpdate,
+    PermissionRequest, PermissionToken, SessionInfo, SessionKind, SessionListResponse,
+    SessionQuery, SessionUpdate, ToolCallContent, ToolCallUpdate,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -491,7 +493,7 @@ pub(crate) struct AppCtx {
     pub goose_attempt: Signal<RequestId>,
     pub goose_login: Signal<bool>,
     pub accounts: Signal<Accounts>,
-    pub active_journal: Signal<Option<(String, Journal)>>,
+    pub active_journal: Signal<Option<(ownership::StoredKey, Journal)>>,
     pub conn: Signal<ConnState>,
     pub client: Signal<Option<AcpClient>>,
     pub want_connected: Signal<bool>,
@@ -530,7 +532,12 @@ pub(crate) struct AppCtx {
     /// FIFO of unanswered `session/request_permission` requests. Every entry
     /// MUST eventually be answered (or the transport dropped) — the agent's
     /// turn blocks on it.
-    pub permission: Signal<Vec<PermissionRequest>>,
+    pub goose_pending_permissions: Signal<Vec<PermissionRequest>>,
+    /// The actor assigns a new token even if the server reuses an ID.
+    pub permission_tokens: Signal<HashMap<Value, PermissionToken>>,
+    /// A completion belongs to one specific write, even if a cancellation
+    /// frees its request ID for reuse before the task wakes up.
+    pub permission_writes: Signal<HashMap<Value, Rc<[JournalKey]>>>,
     /// Asks whose answer never reached goose, and what became of the round
     /// they belonged to.
     ///
@@ -544,7 +551,7 @@ pub(crate) struct AppCtx {
     /// key, never merged into `settings`: the backing rewrites a key's whole
     /// file with no fsync and no atomic rename, so the blast radius of a torn
     /// write has to be the journal.
-    pub lost_asks: Signal<Vec<crate::ask_journal::AskRecord>>,
+    pub permission_journal: Signal<Vec<crate::ask_journal::AskRecord>>,
     pub usage: Signal<Option<Usage>>,
     /// Session config the agent offers — provider, model, mode, thinking
     /// effort — with the model list already in it. Arrives with session/new
@@ -656,7 +663,7 @@ pub(crate) struct AppCtx {
     pub code_branches: Signal<crate::code::BranchList>,
     pub code_chat: Signal<crate::code::CodeChatState>,
     /// Pending permission asks from code chats, tagged by chat id. A separate
-    /// queue from `permission` by construction: goose and `OpenCode` ids can
+    /// queue from `goose_pending_permissions` by construction: goose and `OpenCode` ids can
     /// never collide or be cross-answered.
     ///
     /// The open chat's asks arrive on its event stream; every other chat's
@@ -879,7 +886,8 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         key("inspector_open"),
         || true,
     );
-    let lost_asks = use_signal(|| crate::ask_journal::unassigned(&key("lost_asks"), now_secs()));
+    let permission_journal =
+        use_signal(|| crate::ask_journal::unassigned(&key("lost_asks"), now_secs()));
     let ctx = AppCtx {
         // Always start on Settings; connecting is an explicit user action.
         screen: use_signal(|| Screen::Settings),
@@ -903,8 +911,10 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         pending_first_prompts: use_signal(HashSet::new),
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
-        permission: use_signal(Vec::new),
-        lost_asks,
+        goose_pending_permissions: use_signal(Vec::new),
+        permission_tokens: use_signal(HashMap::new),
+        permission_writes: use_signal(HashMap::new),
+        permission_journal,
         inspector_open,
         usage: use_signal(|| None),
         config_options: use_signal(Vec::new),
@@ -999,7 +1009,7 @@ impl AppCtx {
         self.active_journal
             .read()
             .as_ref()
-            .map_or(self.lost_asks, |(_, journal)| *journal)
+            .map_or(self.permission_journal, |(_, journal)| *journal)
     }
 
     // The app can be killed before the next render. Write synchronously,
@@ -1009,12 +1019,13 @@ impl AppCtx {
         let before = journal.peek().clone();
         edit(&mut journal.write());
         if let Some((key, _)) = self.active_journal.peek().as_ref() {
+            let key = key.name();
             // Disconnect can close an open request before the next bind
             // checks its file. Only a journal mutation needs this check.
             if *journal.peek() != before
-                && ownership::read_or_empty::<Vec<crate::ask_journal::AskRecord>>(key).is_ok()
+                && ownership::read_or_empty::<Vec<crate::ask_journal::AskRecord>>(&key).is_ok()
             {
-                crate::ask_journal::Backing::set(key.clone(), &*journal.peek());
+                crate::ask_journal::Backing::set(key, &*journal.peek());
             }
         }
     }
@@ -1063,13 +1074,15 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
     if let Some(client) = previous {
         client.close();
         ctx.client.clone().set(None);
-        ctx.update_journal(crate::ask_journal::forget_open);
+        ctx.update_journal(|entries| ask_journal::forget_open(entries, now_secs()));
     }
     ctx.interrupt_turns();
     ctx.running_sessions.clone().write().clear();
     ctx.pending_first_prompts.clone().write().clear();
     ctx.chat.clone().write().running = false;
-    ctx.permission.clone().write().clear();
+    ctx.goose_pending_permissions.clone().write().clear();
+    ctx.permission_tokens.clone().write().clear();
+    ctx.permission_writes.clone().write().clear();
     *ctx.sessions_epoch.clone().write() += 1;
     ctx.sessions_loading.clone().set(false);
     next
@@ -1092,7 +1105,7 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.usage.clone().set(None);
     ctx.config_options.clone().write().clear();
     ctx.active_journal.clone().set(None);
-    ctx.lost_asks.clone().write().clear();
+    ctx.permission_journal.clone().write().clear();
     crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Goose);
     crate::recipes::close(ctx);
     crate::skills::close(ctx);
@@ -1140,7 +1153,7 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
     // connect is the wait a reader is most likely to complain about.
     #[cfg(debug_assertions)]
     let t = crate::timing::start();
-    let result = AcpClient::connect(&cfg).await;
+    let result = AcpClient::connect_tracked(&cfg).await;
     if *ctx.goose_attempt.peek() != attempt {
         if let Ok((stale, _, _)) = result {
             stale.close();
@@ -1304,15 +1317,19 @@ pub(crate) fn disconnect(ctx: &AppCtx) {
 }
 
 /// Read events off the connection and fold them into UI state.
-async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Owner) {
+async fn pump_for(
+    ctx: &AppCtx,
+    mut events: mpsc::Receiver<(AcpEvent, Option<PermissionToken>)>,
+    owner: &Owner,
+) {
     let mut chat = ctx.chat;
-    let mut permission = ctx.permission;
+    let mut permission = ctx.goose_pending_permissions;
     let mut usage = ctx.usage;
     let mut conn = ctx.conn;
     let mut client_slot = ctx.client;
     let mut running_sessions = ctx.running_sessions;
 
-    while let Some(event) = events.recv().await {
+    while let Some((event, token)) = events.recv().await {
         if !ctx.owns_goose(owner) {
             break;
         }
@@ -1342,24 +1359,16 @@ async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Ow
                 ctx.update_journal(|entries| crate::ask_journal::note(entries, record, now_secs()));
                 // Queue, never replace: every request must be answered or the
                 // agent's turn hangs.
+                if let Some(token) = token {
+                    ctx.permission_tokens
+                        .clone()
+                        .write()
+                        .insert(request.request_id.clone(), token);
+                }
                 permission.write().push(request);
             }
             AcpEvent::RequestCancelled { request_id } => {
-                // The agent took its own question back, so there is nothing
-                // left to tell anyone about it. Read before the retain, so
-                // the entry can be found by the id the journal is keyed on.
-                let withdrawn: Vec<String> = permission
-                    .peek()
-                    .iter()
-                    .filter(|p| p.request_id == request_id)
-                    .map(|p| p.tool_call.tool_call_id.clone())
-                    .collect();
-                permission.write().retain(|p| p.request_id != request_id);
-                ctx.update_journal(|entries| {
-                    for id in &withdrawn {
-                        crate::ask_journal::resolve(entries, id);
-                    }
-                });
+                finish_permission(ctx, &request_id, &Ok(()));
             }
             AcpEvent::Disconnected { reason, cause } => {
                 // A SOCKET THIS SIDE CLOSED IS NOT A CONNECTION THAT WAS LOST,
@@ -1420,12 +1429,14 @@ async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Ow
                 // in the single-session, turn-in-flight case, which is the
                 // whole bug.
                 permission.write().clear();
+                ctx.permission_tokens.clone().write().clear();
+                ctx.permission_writes.clone().write().clear();
                 ctx.update_journal(|entries| {
                     match cause {
                         // The user pressed Disconnect, or pressed Connect over
                         // a live connection. They chose it; nothing to narrate.
                         DisconnectCause::Local => {
-                            crate::ask_journal::forget_open(entries);
+                            ask_journal::forget_open(entries, now_secs());
                         }
                         DisconnectCause::Transport => crate::ask_journal::lose_open(
                             entries,
@@ -1503,11 +1514,28 @@ fn ask_record(ctx: &AppCtx, request: &PermissionRequest) -> crate::ask_journal::
     )
 }
 
-/// Stop reporting a loss the reader has read.
-pub(crate) fn dismiss_lost_ask(ctx: &AppCtx, tool_call_id: &str) {
-    ctx.update_journal(|entries| {
-        crate::ask_journal::acknowledge(entries, tool_call_id, now_secs());
-    });
+impl AppCtx {
+    fn journal_scope(&self) -> ownership::ServerScope {
+        self.active_journal.read().as_ref().map_or_else(
+            || self.goose_owner.read().scope.clone(),
+            |(key, _)| key.scope.clone(),
+        )
+    }
+
+    pub(crate) fn journal_key(&self, session_id: &str, tool_call_id: String) -> JournalKey {
+        JournalKey {
+            scope: self.journal_scope(),
+            session: GooseSessionId(session_id.to_owned()),
+            tool_call_id,
+        }
+    }
+}
+
+/// The same tool may be waiting in another account by the time the click lands.
+pub(crate) fn dismiss_lost_ask(ctx: &AppCtx, key: &JournalKey) {
+    if ctx.journal_scope() == key.scope {
+        ctx.update_journal(|entries| ask_journal::acknowledge(entries, key, now_secs()));
+    }
 }
 
 /// Retry until connected or the user disconnects: try at once, then a quick
@@ -2794,7 +2822,7 @@ impl PromptTarget {
             // leaves a live connection, and those keep today's behaviour.
             match &result {
                 Err(AcpError::Closed) => abandon_pending_permissions(&ctx, &session_id),
-                _ => answer_pending_permissions(&ctx, &client, &session_id),
+                _ => answer_pending_permissions(&ctx, &session_id),
             }
 
             if ctx.chat.peek().session_id.as_deref() != Some(&session_id) {
@@ -2833,29 +2861,23 @@ pub(crate) fn stop_turn(ctx: &AppCtx) {
         }
         turn.stop_requested = true;
     }
-    answer_pending_permissions(ctx, &client, &session_id);
+    answer_pending_permissions(ctx, &session_id);
     client.cancel(&session_id);
 }
 
-/// Respond "cancelled" to every queued permission request for `session_id`
-/// and drop them from the queue.
-///
-/// A deliberate answer, so the journal forgets these: the ask got a reply and
-/// the round can finish. Only reached over a live socket — see
-/// [`abandon_pending_permissions`] for the other case.
-fn answer_pending_permissions(ctx: &AppCtx, client: &AcpClient, session_id: &str) {
-    let mut permission = ctx.permission;
-    ctx.update_journal(|entries| {
-        permission.write().retain(|req| {
-            if req.session_id == session_id {
-                client.respond_permission(req.request_id.clone(), None);
-                crate::ask_journal::resolve(entries, &req.tool_call.tool_call_id);
-                false
-            } else {
-                true
-            }
-        });
-    });
+/// Use the same write tracking as a manual decision. All cancellations
+/// must enter the socket FIFO before Stop queues its session/cancel.
+fn answer_pending_permissions(ctx: &AppCtx, session_id: &str) {
+    let targets: Vec<_> = ctx
+        .goose_pending_permissions
+        .peek()
+        .iter()
+        .filter(|req| req.session_id == session_id)
+        .map(|req| LivePermission::capture(ctx, &req.request_id))
+        .collect();
+    for target in targets {
+        answer_permission(ctx, &target, None);
+    }
 }
 
 /// Drop `session_id`'s queued asks without answering them, because there is
@@ -2872,34 +2894,128 @@ fn answer_pending_permissions(ctx: &AppCtx, client: &AcpClient, session_id: &str
 /// user pressing Disconnect; the pump's `Disconnected` arm can, because the
 /// transport tells it, so that arm is the single place the decision is made.
 fn abandon_pending_permissions(ctx: &AppCtx, session_id: &str) {
-    let mut permission = ctx.permission;
+    let mut permission = ctx.goose_pending_permissions;
     permission
         .write()
         .retain(|req| req.session_id != session_id);
 }
 
-/// Answer the front-of-queue permission request and remove it.
-pub(crate) fn answer_permission(ctx: &AppCtx, request_id: &Value, option_id: Option<String>) {
-    if let Some(client) = ctx.client.peek().clone() {
-        client.respond_permission(request_id.clone(), option_id);
+/// The server can reuse a withdrawn ID even on the same connection.
+pub(crate) struct LivePermission {
+    owner: Owner,
+    token: Option<PermissionToken>,
+    request_id: Value,
+}
+
+impl LivePermission {
+    pub(crate) fn capture(ctx: &AppCtx, request_id: &Value) -> Self {
+        Self {
+            owner: ctx.goose_owner.read().clone(),
+            token: ctx.permission_tokens.read().get(request_id).cloned(),
+            request_id: request_id.clone(),
+        }
     }
-    // Read before the retain: the journal is keyed on the tool call, not on
-    // the JSON-RPC id, because the id belongs to a socket that is gone by the
-    // time any of this matters.
-    let answered: Vec<String> = ctx
-        .permission
+}
+
+fn permission_keys(ctx: &AppCtx, request_id: &Value) -> Rc<[JournalKey]> {
+    ctx.goose_pending_permissions
         .peek()
         .iter()
-        .filter(|req| req.request_id == *request_id)
-        .map(|req| req.tool_call.tool_call_id.clone())
-        .collect();
-    let mut permission = ctx.permission;
-    permission
+        .filter(|request| request.request_id == *request_id)
+        .map(|request| ctx.journal_key(&request.session_id, request.tool_call.tool_call_id.clone()))
+        .collect()
+}
+
+/// A server withdrawal is definitive. A local write confirms only that
+/// the response left this client, never that the tool ran.
+fn finish_permission(ctx: &AppCtx, request_id: &Value, result: &Result<(), AcpError>) {
+    ctx.permission_tokens.clone().write().remove(request_id);
+    let keys = ctx
+        .permission_writes
+        .clone()
         .write()
-        .retain(|req| req.request_id != *request_id);
+        .remove(request_id)
+        .unwrap_or_else(|| permission_keys(ctx, request_id));
+    ctx.goose_pending_permissions
+        .clone()
+        .write()
+        .retain(|request| request.request_id != *request_id);
+    if keys.is_empty() {
+        return;
+    }
     ctx.update_journal(|entries| {
-        for id in &answered {
-            crate::ask_journal::resolve(entries, id);
+        for key in keys.iter() {
+            if ctx.journal_scope() != key.scope {
+                continue;
+            }
+            if matches!(result, Ok(()) | Err(AcpError::Config(_))) {
+                ask_journal::resolve(entries, key);
+            } else {
+                ask_journal::interrupt(entries, key, now_secs());
+            }
+        }
+    });
+    match result {
+        Ok(()) | Err(AcpError::Config(_)) => {}
+        Err(AcpError::Closed) => show_toast(
+            ctx,
+            "Could not queue the permission reply. The connection is closed.",
+        ),
+        Err(_) => show_toast(ctx, "Permission write interrupted. The outcome is unknown."),
+    }
+}
+
+pub(crate) fn answer_permission(ctx: &AppCtx, target: &LivePermission, option_id: Option<String>) {
+    if !ctx.owns_goose(&target.owner) {
+        return;
+    }
+    let id = &target.request_id;
+    if ctx.permission_tokens.peek().get(id) != target.token.as_ref()
+        || ctx.permission_writes.peek().contains_key(id)
+        || !ctx.goose_pending_permissions.peek().iter().any(|req| {
+            req.request_id == *id
+                && option_id.as_ref().is_none_or(|choice| {
+                    req.options.iter().any(|option| option.option_id == *choice)
+                })
+        })
+    {
+        return;
+    }
+    let keys = permission_keys(ctx, id);
+    ctx.update_journal(|entries| {
+        for key in keys.iter() {
+            ask_journal::writing(entries, key);
+        }
+    });
+    ctx.permission_writes
+        .clone()
+        .write()
+        .insert(id.clone(), keys.clone());
+    let delivery = ctx
+        .client
+        .peek()
+        .as_ref()
+        .ok_or(AcpError::Closed)
+        .and_then(|client| {
+            client.enqueue_permission_for(id.clone(), target.token.as_ref(), option_id)
+        });
+    let delivery = match delivery {
+        Ok(delivery) => delivery,
+        Err(error) => return finish_permission(ctx, id, &Err(error)),
+    };
+    let owner = target.owner.clone();
+    let id = id.clone();
+    let ctx = *ctx;
+    spawn_forever(async move {
+        let result = delivery.await;
+        if ctx.owns_goose(&owner)
+            && ctx
+                .permission_writes
+                .peek()
+                .get(&id)
+                .is_some_and(|current| Rc::ptr_eq(current, &keys))
+        {
+            finish_permission(&ctx, &id, &result);
         }
     });
 }
@@ -3842,7 +3958,7 @@ mod tests {
                     "the probe component never published a context — Dioxus swallows a \
                      panic thrown during render, so the provider itself failed",
                 );
-                if dom.in_runtime(|| ctx.lost_asks.peek().len()) == journal.len() {
+                if dom.in_runtime(|| ctx.permission_journal.peek().len()) == journal.len() {
                     return Self {
                         _turn: turn,
                         dom,
@@ -3978,7 +4094,7 @@ mod tests {
         }
 
         fn journal(&self) -> Vec<crate::ask_journal::AskRecord> {
-            self.run(|ctx| ctx.lost_asks.peek().clone())
+            self.run(|ctx| ctx.permission_journal.peek().clone())
         }
     }
 
@@ -4019,7 +4135,8 @@ mod tests {
         app.run(|ctx| {
             let (tx, rx) = mpsc::channel(64);
             for event in events {
-                tx.try_send(event).expect("the test channel holds 64");
+                tx.try_send((event, None))
+                    .expect("the test channel holds 64");
             }
             drop(tx);
             let owner = ctx.goose_owner.peek().clone();
@@ -4047,7 +4164,7 @@ mod tests {
             request_id: json!(request_id),
             session_id: session_id.to_owned(),
             tool_call: serde_json::from_value(tool_call).unwrap(),
-            options: Vec::new(),
+            options: serde_json::from_value(json!([{"optionId":"allow_once"}])).unwrap(),
         })
     }
 
@@ -5008,7 +5125,7 @@ mod tests {
         // Queued in arrival order and never replaced: each one blocks a turn
         // until it is answered, so dropping one hangs the agent.
         let queued: Vec<String> = app.run(|ctx| {
-            ctx.permission
+            ctx.goose_pending_permissions
                 .peek()
                 .iter()
                 .map(|p| p.tool_call.tool_call_id.clone())
@@ -5112,7 +5229,7 @@ mod tests {
         let left: Vec<String> = app.journal().into_iter().map(|r| r.tool_call_id).collect();
         assert_eq!(left, ["t2"], "the withdrawn ask is still being reported");
         let queued: Vec<String> = app.run(|ctx| {
-            ctx.permission
+            ctx.goose_pending_permissions
                 .peek()
                 .iter()
                 .map(|p| p.tool_call.tool_call_id.clone())
@@ -5163,7 +5280,7 @@ mod tests {
         ));
         app.run(|ctx| {
             assert!(
-                ctx.permission.peek().is_empty(),
+                ctx.goose_pending_permissions.peek().is_empty(),
                 "an unanswerable ask is still on screen"
             );
             assert!(ctx.client.peek().is_none());
@@ -5331,7 +5448,7 @@ mod tests {
         app.run(|ctx| abandon_pending_permissions(ctx, "s1"));
 
         let queued: Vec<String> = app.run(|ctx| {
-            ctx.permission
+            ctx.goose_pending_permissions
                 .peek()
                 .iter()
                 .map(|p| p.tool_call.tool_call_id.clone())
@@ -5353,7 +5470,9 @@ mod tests {
     /// answered.
     #[test]
     fn answering_an_ask_clears_it_from_the_queue_and_the_journal() {
-        let app = App::mount();
+        let mut app = App::mount();
+        let server = serve(happy);
+        let _events = app.attach(&server);
         app.open_chat("s1", "Deploy");
         pump_events(
             &app,
@@ -5363,10 +5482,17 @@ mod tests {
                 ask(2, "s1", json!({"toolCallId": "t3", "title": "write"})),
             ],
         );
-        app.run(|ctx| answer_permission(ctx, &json!(1), Some("allow_once".to_owned())));
+        app.run(|ctx| {
+            answer_permission(
+                ctx,
+                &LivePermission::capture(ctx, &json!(1)),
+                Some("allow_once".to_owned()),
+            );
+        });
+        app.settle();
 
         let queued: Vec<String> = app.run(|ctx| {
-            ctx.permission
+            ctx.goose_pending_permissions
                 .peek()
                 .iter()
                 .map(|p| p.tool_call.tool_call_id.clone())
@@ -5400,7 +5526,7 @@ mod tests {
             "the loss was never reported in the first place"
         );
 
-        app.run(|ctx| dismiss_lost_ask(ctx, "t1"));
+        app.run(|ctx| dismiss_lost_ask(ctx, &ctx.journal_key("s1", "t1".into())));
         assert_eq!(
             crate::ask_journal::loss_count(&app.journal(), "s1"),
             0,
@@ -5777,7 +5903,7 @@ mod tests {
         app.run(|ctx| {
             stop_turn(ctx);
             assert_eq!(
-                ctx.permission.peek().len(),
+                ctx.goose_pending_permissions.peek().len(),
                 1,
                 "the ask was dropped unanswered"
             );
@@ -5787,7 +5913,7 @@ mod tests {
         app.run(|ctx| {
             ctx.chat.clone().set(ChatState::default());
             stop_turn(ctx);
-            assert_eq!(ctx.permission.peek().len(), 1);
+            assert_eq!(ctx.goose_pending_permissions.peek().len(), 1);
         });
     }
 
@@ -7814,7 +7940,7 @@ mod tests {
 
         app.run(|ctx| assert!(send_prompt(ctx, "end_turn".to_owned(), &[])));
         app.settle_until(Duration::from_secs(5), |ctx| {
-            ctx.permission.peek().len() == 1
+            ctx.goose_pending_permissions.peek().len() == 1
         });
         app.settle();
         assert_eq!(
@@ -7828,7 +7954,7 @@ mod tests {
         );
         app.run(|ctx| {
             let queued: Vec<String> = ctx
-                .permission
+                .goose_pending_permissions
                 .peek()
                 .iter()
                 .map(|p| p.tool_call.tool_call_id.clone())
@@ -7885,7 +8011,7 @@ mod tests {
         );
         app.run(|ctx| {
             let queued: Vec<String> = ctx
-                .permission
+                .goose_pending_permissions
                 .peek()
                 .iter()
                 .map(|p| p.tool_call.tool_call_id.clone())
@@ -7941,7 +8067,7 @@ mod tests {
         );
         app.run(|ctx| {
             let queued: Vec<String> = ctx
-                .permission
+                .goose_pending_permissions
                 .peek()
                 .iter()
                 .map(|p| p.tool_call.tool_call_id.clone())
@@ -7968,7 +8094,13 @@ mod tests {
             ],
         );
 
-        app.run(|ctx| answer_permission(ctx, &json!(1), Some("allow_once".to_owned())));
+        app.run(|ctx| {
+            answer_permission(
+                ctx,
+                &LivePermission::capture(ctx, &json!(1)),
+                Some("allow_once".to_owned()),
+            );
+        });
         app.settle();
         assert_eq!(
             server.answers(),

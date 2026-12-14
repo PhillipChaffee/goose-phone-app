@@ -30,6 +30,25 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::state::ownership::{GooseSessionId, ServerScope};
+
+/// The account selects the journal file. Only the session and tool call
+/// belong in each record, so existing files need no migration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct JournalKey {
+    pub scope: ServerScope,
+    pub session: GooseSessionId,
+    pub tool_call_id: String,
+}
+
+impl JournalKey {
+    fn matches(&self, entry: &AskRecord) -> bool {
+        !entry.unassigned
+            && entry.session_id == self.session.0
+            && entry.tool_call_id == self.tool_call_id
+    }
+}
+
 /// Where every persisted key in this app is kept, named here rather than
 /// written at the call sites in `crate::state` so that a test in this file can
 /// hold it to account.
@@ -67,7 +86,7 @@ use serde::{Deserialize, Serialize};
 /// stays what it always was.
 pub(crate) type Backing = dioxus_sdk_storage::LocalStorage;
 
-/// How many entries are kept. The storage backing rewrites a key's whole file
+/// How many settled entries are kept. The storage backing rewrites a key's whole file
 /// on every change, and that write is on the path of every permission ask, so
 /// the journal's size is a cost paid per ask rather than per loss.
 const MAX_ENTRIES: usize = 20;
@@ -90,7 +109,7 @@ pub(crate) struct AskRecord {
     /// one string the server is known to keep (section 0.2), so it is the
     /// only thing certain to still mean something when the reader comes back.
     pub session_title: String,
-    /// The ACP `toolCallId`. The key for everything here: the JSON-RPC
+    /// The ACP `toolCallId` within this session. The JSON-RPC
     /// request id belongs to a socket that is, by the time this matters,
     /// gone.
     pub tool_call_id: String,
@@ -109,6 +128,8 @@ pub(crate) struct AskRecord {
 pub(crate) enum AskState {
     /// On screen, unanswered, and the connection is believed live.
     Open,
+    /// Queued for writing. Persist only this fact, never the decision.
+    Writing,
     Lost {
         at: i64,
         cause: LostCause,
@@ -127,6 +148,8 @@ pub(crate) enum LostCause {
     /// Found `Open` at startup: the app itself went away, which is the case
     /// section 0 measured and the one no drain-time hook can catch.
     AppEnded,
+    /// No evidence that the decision reached the server.
+    DeliveryUnknown,
 }
 
 impl AskRecord {
@@ -150,7 +173,7 @@ impl AskRecord {
     }
 
     pub(crate) const fn is_open(&self) -> bool {
-        matches!(self.state, AskState::Open)
+        matches!(self.state, AskState::Open | AskState::Writing)
     }
 
     /// Whether this is a loss the reader has not yet been shown.
@@ -161,7 +184,7 @@ impl AskRecord {
     /// When this entry last changed, for ageing it out.
     const fn touched_at(&self) -> i64 {
         match self.state {
-            AskState::Open => self.asked_at,
+            AskState::Open | AskState::Writing => self.asked_at,
             AskState::Lost { at, .. } | AskState::Acknowledged { at } => at,
         }
     }
@@ -169,26 +192,53 @@ impl AskRecord {
 
 /// Note an ask that has just arrived.
 ///
-/// Replaces any entry for the same `tool_call_id` rather than adding a second
+/// Replaces the same session’s `tool_call_id` rather than adding a second
 /// one. That is not tidiness: `session/load` makes goose re-raise the asks it
 /// still holds, so an ask this journal already gave up for lost can arrive
 /// again on the next connection, and the entry has to become `Open` again or
 /// the reader is told a round was lost while looking at it.
 pub(crate) fn note(journal: &mut Vec<AskRecord>, record: AskRecord, now: i64) {
-    journal.retain(|entry| entry.tool_call_id != record.tool_call_id);
+    journal.retain(|entry| {
+        entry.unassigned
+            || entry.session_id != record.session_id
+            || entry.tool_call_id != record.tool_call_id
+    });
     journal.push(record);
     prune(journal, now);
 }
 
 /// The ask got its answer, or the agent took the question back. Either way
 /// there is nothing left to tell anyone.
-pub(crate) fn resolve(journal: &mut Vec<AskRecord>, tool_call_id: &str) {
-    journal.retain(|entry| entry.tool_call_id != tool_call_id);
+pub(crate) fn resolve(journal: &mut Vec<AskRecord>, key: &JournalKey) {
+    journal.retain(|entry| !key.matches(entry));
+}
+
+/// A close can race the write receipt. Recovery cannot infer whether
+/// the service received a queued decision.
+pub(crate) fn writing(journal: &mut [AskRecord], key: &JournalKey) {
+    for entry in journal
+        .iter_mut()
+        .filter(|entry| key.matches(entry) && entry.is_open())
+    {
+        entry.state = AskState::Writing;
+    }
+}
+
+pub(crate) fn interrupt(journal: &mut [AskRecord], key: &JournalKey, now: i64) {
+    for entry in journal
+        .iter_mut()
+        .filter(|entry| key.matches(entry) && entry.is_open())
+    {
+        entry.state = AskState::Lost {
+            at: now,
+            cause: LostCause::DeliveryUnknown,
+        };
+    }
 }
 
 /// The connection died under us with asks still open.
 ///
-/// Every `Open` entry, not just the ones still sitting in `ctx.permission`.
+/// Every `Open` entry, not just the ones still sitting in `ctx.goose_pending_permissions`.
 /// The queue is drained by whichever of two tasks the runtime wakes first
 /// (`send_prompt`'s post-turn sweep, or the pump's `Disconnected` arm), and a
 /// design that read the queue here would report nothing at all in the single
@@ -196,21 +246,27 @@ pub(crate) fn resolve(journal: &mut Vec<AskRecord>, tool_call_id: &str) {
 /// whole bug.
 pub(crate) fn lose_open(journal: &mut [AskRecord], cause: LostCause, now: i64) {
     for entry in journal.iter_mut().filter(|entry| entry.is_open()) {
+        let cause = if entry.state == AskState::Writing {
+            LostCause::DeliveryUnknown
+        } else {
+            cause
+        };
         entry.state = AskState::Lost { at: now, cause };
     }
 }
 
-/// The user closed the connection themselves. Their asks go without a word:
-/// they pressed the button, and there is nothing to narrate.
-pub(crate) fn forget_open(journal: &mut Vec<AskRecord>) {
-    journal.retain(|entry| !entry.is_open());
+/// A deliberate close dismisses unanswered prompts. A decision already
+/// queued for writing can still take effect, so keep its outcome uncertain.
+pub(crate) fn forget_open(journal: &mut Vec<AskRecord>, now: i64) {
+    journal.retain(|entry| entry.state != AskState::Open);
+    lose_open(journal, LostCause::DeliveryUnknown, now);
 }
 
 /// The reader has seen this one and dismissed it.
-pub(crate) fn acknowledge(journal: &mut [AskRecord], tool_call_id: &str, now: i64) {
+pub(crate) fn acknowledge(journal: &mut [AskRecord], key: &JournalKey, now: i64) {
     for entry in journal
         .iter_mut()
-        .filter(|entry| entry.tool_call_id == tool_call_id)
+        .filter(|entry| key.matches(entry) && entry.is_unreported_loss())
     {
         entry.state = AskState::Acknowledged { at: now };
     }
@@ -239,8 +295,10 @@ pub(crate) fn unassigned(key: &String, now: i64) -> Vec<AskRecord> {
 /// no write.
 pub(crate) fn reconcile_at_startup(journal: &mut Vec<AskRecord>, now: i64) -> bool {
     let before = journal.clone();
-    lose_open(journal, LostCause::AppEnded, now);
+    // Cap the historical notices before converting live requests to losses.
+    // Every interrupted request needs a chance to be seen on this launch.
     prune(journal, now);
+    lose_open(journal, LostCause::AppEnded, now);
     *journal != before
 }
 
@@ -249,18 +307,19 @@ pub(crate) fn reconcile_at_startup(journal: &mut Vec<AskRecord>, now: i64) -> bo
 /// Oldest `Acknowledged` first, then oldest `Lost`: a loss the reader has
 /// already been shown is worth less than one they have not.
 fn prune(journal: &mut Vec<AskRecord>, now: i64) {
-    journal.retain(|entry| now - entry.touched_at() < MAX_AGE_SECS);
-    while journal.len() > MAX_ENTRIES {
+    journal
+        .retain(|entry| entry.is_open() || now.saturating_sub(entry.touched_at()) < MAX_AGE_SECS);
+    let live = journal.iter().filter(|entry| entry.is_open()).count();
+    while journal.len() - live > MAX_ENTRIES {
         let victim = journal
             .iter()
             .enumerate()
+            .filter(|(_, entry)| !entry.is_open())
             .min_by_key(|(_, entry)| {
-                let tier = match entry.state {
-                    AskState::Acknowledged { .. } => 0,
-                    AskState::Lost { .. } => 1,
-                    AskState::Open => 2,
-                };
-                (tier, entry.touched_at())
+                (
+                    !matches!(entry.state, AskState::Acknowledged { .. }),
+                    entry.touched_at(),
+                )
             })
             .map(|(index, _)| index);
         match victim {
@@ -302,6 +361,12 @@ pub(crate) fn loss_count(journal: &[AskRecord], session_id: &str) -> usize {
 fn sentence(record: &AskRecord) -> String {
     let when = match record.state {
         AskState::Lost {
+            cause: LostCause::DeliveryUnknown,
+            ..
+        } => {
+            return format!("The permission reply for {} was interrupted. Check the result before trying again.", record.title);
+        }
+        AskState::Lost {
             cause: LostCause::AppEnded,
             ..
         } => "while the app was closed",
@@ -320,12 +385,21 @@ fn sentence(record: &AskRecord) -> String {
     reason = "test assertions: a failing unwrap is the failing check"
 )]
 mod tests {
+    mod overflow;
     use super::{
         acknowledge, forget_open, lose_open, loss_count, losses_in, note, prune,
         reconcile_at_startup, resolve, sentence, AskRecord, AskState, LostCause, MAX_ENTRIES,
     };
 
     const NOW: i64 = 1_800_000_000;
+
+    fn key(tool_call_id: &str) -> super::JournalKey {
+        super::JournalKey {
+            scope: crate::state::ownership::Owner::fresh().scope,
+            session: super::GooseSessionId("20260827_3".into()),
+            tool_call_id: tool_call_id.to_owned(),
+        }
+    }
 
     fn ask(tool_call_id: &str) -> AskRecord {
         AskRecord::open(
@@ -395,14 +469,14 @@ mod tests {
     fn an_answered_or_withdrawn_ask_leaves_no_trace() {
         let mut journal = Vec::new();
         note(&mut journal, ask("call_01a0"), NOW);
-        resolve(&mut journal, "call_01a0");
+        resolve(&mut journal, &key("call_01a0"));
         assert!(journal.is_empty());
 
         note(&mut journal, ask("call_01a0"), NOW);
         lose_open(&mut journal, LostCause::Connection, NOW);
         // Even a loss can be resolved: goose re-raises its outstanding asks
         // on `session/load`, and an answer to the re-raised one settles it.
-        resolve(&mut journal, "call_01a0");
+        resolve(&mut journal, &key("call_01a0"));
         assert!(journal.is_empty());
     }
 
@@ -414,7 +488,7 @@ mod tests {
     fn a_deliberate_disconnect_narrates_nothing() {
         let mut journal = Vec::new();
         note(&mut journal, ask("call_01a0"), NOW);
-        forget_open(&mut journal);
+        forget_open(&mut journal, NOW);
         assert!(journal.is_empty());
     }
 
@@ -441,7 +515,7 @@ mod tests {
         let mut journal = Vec::new();
         note(&mut journal, ask("call_01a0"), NOW);
         lose_open(&mut journal, LostCause::Connection, NOW);
-        acknowledge(&mut journal, "call_01a0", NOW + 5);
+        acknowledge(&mut journal, &key("call_01a0"), NOW + 5);
         assert_eq!(loss_count(&journal, "20260827_3"), 0);
         assert!(losses_in(&journal, "20260827_3").is_empty());
 
@@ -481,10 +555,12 @@ mod tests {
                 NOW + n.try_into().unwrap_or(0),
             );
         }
-        acknowledge(&mut journal, "call_5", NOW);
+        acknowledge(&mut journal, &key("call_5"), NOW);
+        note(&mut journal, ask("one_more_loss"), NOW + 90);
+        lose_open(&mut journal, LostCause::Connection, NOW + 91);
         note(&mut journal, ask("call_new"), NOW + 100);
 
-        assert_eq!(journal.len(), MAX_ENTRIES);
+        assert_eq!(journal.len(), MAX_ENTRIES + 1);
         assert!(
             !journal.iter().any(|e| e.tool_call_id == "call_5"),
             "the dismissed one should have gone first"

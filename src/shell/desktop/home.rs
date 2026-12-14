@@ -894,7 +894,7 @@ pub(crate) fn recent_for(ctx: &AppCtx, now: i64) -> Vec<Recent> {
     const MOST: usize = 3;
 
     let running = (ctx.running_sessions)();
-    let waiting: std::collections::HashSet<String> = (ctx.permission)()
+    let waiting: std::collections::HashSet<String> = (ctx.goose_pending_permissions)()
         .iter()
         .map(|p| p.session_id.clone())
         .collect();
@@ -3068,7 +3068,7 @@ mod tests {
                 sessions.set(vec![said("s1", "Busy", "2026-09-02T10:00:00Z", "x", 2)]);
                 let mut running = ctx.running_sessions;
                 running.write().insert("s1".to_owned());
-                let mut perms = ctx.permission;
+                let mut perms = ctx.goose_pending_permissions;
                 perms.set(vec![goose_acp_client::PermissionRequest {
                     request_id: serde_json::Value::from(7),
                     session_id: "s1".to_owned(),

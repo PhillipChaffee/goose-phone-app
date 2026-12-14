@@ -1,3 +1,4 @@
+mod permissions;
 use crate::support::Journey;
 use serde_json::json;
 

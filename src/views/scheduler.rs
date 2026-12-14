@@ -110,7 +110,7 @@ fn use_poll(ctx: &AppCtx, site: PollSite) {
             // loop retires when the tab changes.
             let overlay = ctx.scheduler.sheet.peek().is_open()
                 || *ctx.drawer_open.peek()
-                || !ctx.permission.peek().is_empty();
+                || !ctx.goose_pending_permissions.peek().is_empty();
             let tick = scheduler::poll_tick(
                 mine,
                 *ctx.scheduler.poll.peek(),

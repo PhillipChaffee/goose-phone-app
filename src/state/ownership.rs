@@ -142,13 +142,13 @@ struct Profiles {
 /// Each file keeps its original value schema. Neither endpoint text nor
 /// server-provided resource IDs enter the filesystem path.
 #[derive(Clone, Hash, PartialEq, Eq)]
-struct StoredKey {
-    scope: ServerScope,
+pub(crate) struct StoredKey {
+    pub(super) scope: ServerScope,
     resource_id: String,
 }
 
 impl StoredKey {
-    fn name(&self) -> String {
+    pub(super) fn name(&self) -> String {
         format!("{}.{}", self.resource_id, self.scope.0)
     }
 }
@@ -261,7 +261,7 @@ impl Accounts {
                 // signal, so a valid disk snapshot never rolls back live work.
                 let loaded = read_or_empty::<Vec<AskRecord>>(&name)?;
                 self.commit(next)?;
-                let journal = self.journals.entry(key).or_insert_with(|| {
+                let journal = self.journals.entry(key.clone()).or_insert_with(|| {
                     let entry =
                         dioxus_sdk_storage::SyncedStorageEntry::<Backing, Vec<AskRecord>>::new(
                             name.clone(),
@@ -277,7 +277,7 @@ impl Accounts {
                     }
                     entries
                 });
-                ctx.active_journal.clone().set(Some((name, *journal)));
+                ctx.active_journal.clone().set(Some((key, *journal)));
             }
             Backend::Code => {
                 let loaded = read_cache(&name)?;
@@ -450,7 +450,7 @@ impl AppCtx {
             match backend {
                 Backend::Goose => {
                     self.active_journal.clone().set(None);
-                    self.lost_asks.clone().set(Vec::new());
+                    self.permission_journal.clone().set(Vec::new());
                 }
                 Backend::Code => {
                     self.code_cache.clone().set(Some(Signal::new_in_scope(
@@ -465,8 +465,8 @@ impl AppCtx {
     }
 }
 
-#[derive(Clone)]
-pub(super) struct GooseSessionId(pub(super) String);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GooseSessionId(pub(crate) String);
 
 impl GooseSessionId {
     pub(super) fn is_open(&self, ctx: &AppCtx) -> bool {
