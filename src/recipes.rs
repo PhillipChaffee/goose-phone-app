@@ -21,7 +21,6 @@
 //!     instead of failing it. The recipe still opens, and its detail says why
 //!     there is no button.
 
-use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use goose_acp_client::RecipeListEntry;
 use serde_json::{json, Value};
@@ -99,6 +98,7 @@ pub(crate) async fn load(ctx: &AppCtx) {
         ctx,
         ctx.recipes.list,
         async move { client.recipes_list().await },
+        std::convert::identity,
     )
     .await;
 }
@@ -106,7 +106,7 @@ pub(crate) async fn load(ctx: &AppCtx) {
 /// Load the list from a place that cannot await — a mount, a pull, a tap.
 pub(crate) fn refresh(ctx: &AppCtx) {
     let ctx = *ctx;
-    spawn_forever(async move { load(&ctx).await });
+    crate::state::spawn_goose(&ctx, async move { load(&ctx).await });
 }
 
 /// Open a recipe's detail screen and ask goose what it makes of it.
@@ -123,7 +123,7 @@ pub(crate) fn open(ctx: &AppCtx, entry: RecipeListEntry) {
     screen.set(Screen::Detail);
 
     let ctx = *ctx;
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let Some(client) = ctx.client.peek().clone() else {
             scan.set(ScanState::Unknown);
             return;
@@ -156,7 +156,7 @@ pub(crate) fn close(ctx: &AppCtx) {
 /// trip to confirm the first.
 pub(crate) fn delete(ctx: &AppCtx, id: &str) {
     let (ctx, id) = (*ctx, id.to_owned());
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let Some(client) = ctx.client.peek().clone() else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
@@ -178,7 +178,7 @@ pub(crate) fn delete(ctx: &AppCtx, id: &str) {
 /// text.
 pub(crate) fn set_schedule(ctx: &AppCtx, id: &str, cron: Option<String>) {
     let (ctx, id) = (*ctx, id.to_owned());
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let Some(client) = ctx.client.peek().clone() else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
@@ -287,7 +287,7 @@ pub(crate) enum ListState {
 }
 
 pub(crate) fn list_state<T>(remote: &Remote<T>, connected: bool) -> ListState {
-    if remote.unsupported {
+    if remote.unsupported() {
         return ListState::Unsupported;
     }
     // Rows first: a list loaded before the connection dropped is still worth
@@ -301,7 +301,7 @@ pub(crate) fn list_state<T>(remote: &Remote<T>, connected: bool) -> ListState {
     if let Some(error) = &remote.sticky {
         return ListState::Failed(error.clone());
     }
-    if remote.loading {
+    if remote.loading() {
         return ListState::Loading;
     }
     ListState::Empty
@@ -945,7 +945,7 @@ mod tests {
         assert_eq!(list_state(&remote, true), ListState::Loading);
         remote.settle(Vec::new());
         assert_eq!(list_state(&remote, true), ListState::Empty);
-        remote.unsupported = true;
+        remote.status = crate::state::ListStatus::Unsupported;
         assert_eq!(list_state(&remote, true), ListState::Unsupported);
         // Unsupported outranks offline: it is a fact about the server that
         // stays true whether or not the phone can reach it right now.
@@ -997,7 +997,7 @@ mod tests {
     fn rows_outrank_every_way_of_being_empty() {
         let mut remote = Remote::new();
         remote.settle(vec![1_u8, 2]);
-        remote.loading = true;
+        remote.begin();
         assert_eq!(list_state(&remote, false), ListState::Rows);
     }
 
@@ -1352,7 +1352,7 @@ mod tests {
             let list = ctx.recipes.list.peek();
             assert_eq!(list.items.len(), 2, "the offline refresh emptied the list");
             assert!(
-                !list.loading,
+                !list.loading(),
                 "the offline refresh left the pull-to-refresh spinner running, \
                  and nothing is coming back to stop it"
             );
@@ -1701,7 +1701,7 @@ mod tests {
             );
             let list = ctx.recipes.list.peek();
             assert!(
-                !list.loading,
+                !list.loading(),
                 "the fetch answered and the pull spinner is still going"
             );
             assert_eq!(list_state(&list, true), ListState::Rows);

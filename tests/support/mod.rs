@@ -3,6 +3,7 @@ mod code_ownership;
 pub(crate) use code_ownership::Manager;
 mod goose;
 mod ownership;
+mod replies;
 pub(crate) use ownership::code_manager;
 pub(crate) mod trust;
 
@@ -32,6 +33,7 @@ fn view() -> Element {
         .or_else(|| destination.root.map(|root| root(&ctx)));
     rsx! {
         {screen}
+        crate::views::chat::PermissionModal {}
         if let Some(message) = (ctx.toast)() {
             div { class:"toast", "{message}" }
         }

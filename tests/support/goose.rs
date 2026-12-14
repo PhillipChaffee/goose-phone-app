@@ -59,6 +59,28 @@ pub(super) fn accounts(rt: &Runtime) -> Server {
     server
 }
 
+async fn send_live_permission(
+    ws: &mut tokio_tungstenite::WebSocketStream<TcpStream>,
+    log: &Server,
+) -> bool {
+    let request = json!({"jsonrpc":"2.0","id":7,"method":"session/request_permission",
+        "params":{"sessionId":"chat_1","toolCall":{"toolCallId":"tool-1","kind":"read","title":"B request"},
+            "options":[{"optionId":"once","name":"allow_once","kind":"allow_once"}]}});
+    if ws
+        .send(Message::Text(request.to_string().into()))
+        .await
+        .is_err()
+        || !log.record_http("B/next-chunk", &Value::Null).await
+    {
+        return false;
+    }
+    let update = json!({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"chat_1",
+        "update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"B next chunk"}}}});
+    ws.send(Message::Text(update.to_string().into()))
+        .await
+        .is_ok()
+}
+
 async fn account(socket: TcpStream, log: Server) {
     let mut name = "";
     #[expect(
@@ -84,10 +106,17 @@ async fn account(socket: TcpStream, log: Server) {
     let Ok(mut ws) = tokio_tungstenite::accept_hdr_async(socket, accept).await else {
         return;
     };
+    let mut prompt_id = Value::Null;
     while let Some(Ok(Message::Text(text))) = ws.next().await {
         let Ok(frame) = serde_json::from_str::<Value>(&text) else {
             continue;
         };
+        if !prompt_id.is_null() && frame["id"] == 7 && frame.get("result").is_some() {
+            log.record_http("B/decision", &frame).await;
+            let done = json!({"jsonrpc":"2.0","id":prompt_id,"result":{"stopReason":"end_turn"}});
+            let _ = ws.send(Message::Text(done.to_string().into())).await;
+            continue;
+        }
         let (Some(id), Some(method)) = (frame.get("id"), frame["method"].as_str()) else {
             continue;
         };
@@ -100,6 +129,13 @@ async fn account(socket: TcpStream, log: Server) {
         let result = match method {
             "initialize" => json!({"protocolVersion":1,"agentInfo":{"name":name,"version":"0"}}),
             "session/new" => json!({"sessionId":"fresh"}),
+            "session/prompt" if name == "B" && frame["params"]["prompt"][0]["text"] == "B turn" => {
+                prompt_id = id.clone();
+                if !send_live_permission(&mut ws, &log).await {
+                    return;
+                }
+                continue;
+            }
             "session/prompt" => {
                 let request = json!({"jsonrpc":"2.0","id":7,"method":"session/request_permission",
                     "params":{"sessionId":"chat_1","toolCall":{"toolCallId":"tool-1","kind":"read","title":"A-only request"},

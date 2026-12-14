@@ -114,7 +114,7 @@ fn use_poll(ctx: &AppCtx, site: PollSite) {
                 *ctx.scheduler.poll.peek(),
                 *ctx.tab.peek(),
                 ctx.client.peek().is_some(),
-                ctx.scheduler.list.peek().loading,
+                ctx.scheduler.list.peek().loading(),
                 overlay,
             );
             match tick {
@@ -162,7 +162,7 @@ pub fn SchedulerView() -> Element {
             // has the same timer — `claims_the_poll` above says which screen
             // holds it — and ⌘R for that moment instead of a gesture.
             "data-refresh": "scheduler",
-            "data-refreshing": "{remote.loading}",
+            "data-refreshing": "{remote.loading()}",
 
             match &state {
                 ListState::Unsupported => rsx! {
@@ -364,7 +364,7 @@ pub fn ScheduledJobView() -> Element {
             // One name for both scrollers: pulling here refreshes this job's
             // runs and the list behind it, which are the same fact.
             "data-refresh": "scheduler",
-            "data-refreshing": "{list.loading || history.loading}",
+            "data-refreshing": "{list.loading() || history.loading()}",
 
             if matches!(state, ScheduleState::Paused) {
                 // A banner and not an error box: a pause is something somebody
@@ -671,12 +671,9 @@ mod tests {
     }
 
     fn settled<T>(items: Vec<T>) -> Remote<T> {
-        Remote {
-            items,
-            loading: false,
-            unsupported: false,
-            sticky: None,
-        }
+        let mut list = Remote::new();
+        list.settle(items);
+        list
     }
 
     /// A socket up and the Scheduler destination on screen — the state every
@@ -771,10 +768,7 @@ mod tests {
             |ctx| {
                 go_online(ctx);
                 let mut list = ctx.scheduler.list;
-                list.set(Remote {
-                    unsupported: true,
-                    ..settled(Vec::new())
-                });
+                list.write().status = crate::state::ListStatus::Unsupported;
             },
             list_view,
         );
@@ -816,10 +810,7 @@ mod tests {
             |ctx| {
                 go_online(ctx);
                 let mut list = ctx.scheduler.list;
-                list.set(Remote {
-                    sticky: Some("schedules/list timed out".to_owned()),
-                    ..settled(Vec::new())
-                });
+                list.write().sticky = Some("schedules/list timed out".to_owned());
             },
             list_view,
         );
@@ -844,10 +835,7 @@ mod tests {
             |ctx| {
                 go_online(ctx);
                 let mut list = ctx.scheduler.list;
-                list.set(Remote {
-                    loading: true,
-                    ..settled(Vec::new())
-                });
+                list.write().status = crate::state::ListStatus::Loading;
             },
             list_view,
         );
@@ -1392,10 +1380,7 @@ mod tests {
                 hold(ctx, vec![a_job(JOB, DAILY_3AM)]);
                 opened(ctx, JOB);
                 let mut history = ctx.scheduler.history;
-                history.set(Remote {
-                    unsupported: true,
-                    ..settled(Vec::new())
-                });
+                history.write().status = crate::state::ListStatus::Unsupported;
             },
             detail_view,
         );
@@ -1445,10 +1430,7 @@ mod tests {
                 hold(ctx, vec![a_job(JOB, DAILY_3AM)]);
                 opened(ctx, JOB);
                 let mut history = ctx.scheduler.history;
-                history.set(Remote {
-                    sticky: Some("sessions/list refused the cursor".to_owned()),
-                    ..settled(Vec::new())
-                });
+                history.write().sticky = Some("sessions/list refused the cursor".to_owned());
             },
             detail_view,
         );
@@ -1474,10 +1456,7 @@ mod tests {
                 hold(ctx, vec![a_job(JOB, DAILY_3AM)]);
                 opened(ctx, JOB);
                 let mut history = ctx.scheduler.history;
-                history.set(Remote {
-                    loading: true,
-                    ..settled(Vec::new())
-                });
+                history.write().status = crate::state::ListStatus::Loading;
             },
             detail_view,
         );

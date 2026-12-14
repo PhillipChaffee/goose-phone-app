@@ -78,18 +78,28 @@ impl ReplyGate {
     )]
     pub(crate) async fn release_queued(self) {
         let (queued, sent) = oneshot::channel();
-        let _ = self.release.send(Some(queued));
+        let _ = self.release.send((Some(queued), None));
+        sent.await.expect("held reply was never queued");
+    }
+
+    #[expect(
+        clippy::expect_used,
+        reason = "negative assertions need a queued reply"
+    )]
+    pub(crate) async fn reply(self, body: Result<Value, Value>) {
+        let (queued, sent) = oneshot::channel();
+        let _ = self.release.send((Some(queued), Some(body)));
         sent.await.expect("held reply was never queued");
     }
 
     pub(crate) fn release(self) {
-        let _ = self.release.send(None);
+        let _ = self.release.send((None, None));
     }
 }
 
 // A caller checking the absence of a state change needs proof that the
 // response entered this socket's FIFO outbox before sending a follow-up.
-type Release = Option<oneshot::Sender<()>>;
+type Release = (Option<oneshot::Sender<()>>, Option<Result<Value, Value>>);
 
 struct Pending {
     receipt: oneshot::Sender<Value>,
@@ -497,7 +507,7 @@ impl Harness {
     /// Checking unchanged signals before that point could miss a lost reply.
     pub(crate) fn release_and_wait(&mut self, gate: ReplyGate) {
         let (queued, sent) = oneshot::channel();
-        let _ = gate.release.send(Some(queued));
+        let _ = gate.release.send((Some(queued), None));
 
         let (done, completed) = oneshot::channel();
         self.with(|ctx| {
@@ -595,12 +605,13 @@ async fn session_loop(
             } else {
                 script(&method, &params)
             };
-            let queued = if let Some(release) = release {
+            let (queued, override_body) = if let Some(release) = release {
                 let Ok(queued) = release.await else { return };
                 queued
             } else {
-                None
+                (None, None)
             };
+            let body = override_body.unwrap_or(body);
             if !delay.is_zero() {
                 tokio::time::sleep(delay).await;
             }

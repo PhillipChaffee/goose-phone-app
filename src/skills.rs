@@ -93,7 +93,7 @@ pub(crate) fn ensure_loaded(ctx: &AppCtx) {
     let list = ctx.skills.list;
     let idle = {
         let remote = list.peek();
-        remote.items.is_empty() && !remote.loading
+        remote.items.is_empty() && !remote.loading()
     };
     if idle {
         refresh(ctx);
@@ -102,30 +102,25 @@ pub(crate) fn ensure_loaded(ctx: &AppCtx) {
 
 /// Fetch the list again. The pull gesture, and nothing else.
 pub(crate) fn refresh(ctx: &AppCtx) {
+    let Some(client) = ctx.client.peek().clone() else {
+        return;
+    };
     let ctx = *ctx;
-    spawn_forever(async move {
-        let Some(client) = ctx.client.peek().clone() else {
-            // Not an error to report: the screen already says it is offline,
-            // and a toast on top of that sentence says it twice.
-            return;
-        };
-        let working_dir = ctx.settings.peek().working_dir.clone();
-        load_remote(&ctx, ctx.skills.list, async move {
-            // `includeProjectSources: false` on purpose: `true` makes goose
-            // walk every project in its registry, so asking for it would pull
-            // down the full text of skills belonging to projects that are not
-            // the one the phone is pointed at.
-            let (entries, partial) = client.skills_list(project_dir(&working_dir), false).await?;
+    let working_dir = ctx.settings.peek().working_dir.clone();
+    spawn_forever(load_remote(
+        &ctx,
+        ctx.skills.list,
+        async move {
+            // Asking for every project would download unrelated skills in full.
+            client.skills_list(project_dir(&working_dir), false).await
+        },
+        move |(entries, partial)| {
             if let Some(error) = partial {
-                // The list arrived, so this is a gap in it and not a failure
-                // of it — a toast over something readable, per `Remote`'s
-                // sticky-versus-toast rule.
                 show_toast(&ctx, format!("Some skills are missing: {error}"));
             }
-            Ok(entries)
-        })
-        .await;
-    });
+            entries
+        },
+    ));
 }
 
 /// Push the detail screen for one skill.
@@ -428,11 +423,11 @@ mod tests {
         h.with(|ctx| {
             let list = ctx.skills.list.peek();
             assert!(
-                list.unsupported,
+                list.unsupported(),
                 "a server with no skills feature reads as an empty list, which \
                  says the user has no skills"
             );
-            assert!(!list.loading, "the spinner is still turning");
+            assert!(!list.loading(), "the spinner is still turning");
         });
     }
 
@@ -446,7 +441,7 @@ mod tests {
         assert_eq!(h.toast(), None, "being offline was reported twice");
         h.with(|ctx| {
             let list = ctx.skills.list.peek();
-            assert!(!list.loading, "a disconnected fetch armed a spinner");
+            assert!(!list.loading(), "a disconnected fetch armed a spinner");
             assert!(list.items.is_empty() && list.sticky.is_none());
         });
     }

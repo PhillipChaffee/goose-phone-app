@@ -472,3 +472,13 @@ impl GooseSessionId {
         ctx.chat.peek().session_id.as_ref() == Some(&self.0)
     }
 }
+
+/// An overlapping refresh can supersede a reply even on the same socket.
+pub(crate) fn accepts_reply(
+    active: &Owner,
+    latest: RequestId,
+    source: &Owner,
+    reply: RequestId,
+) -> bool {
+    is_current(active, source) && latest == reply
+}

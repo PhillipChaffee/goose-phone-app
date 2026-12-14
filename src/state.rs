@@ -287,39 +287,32 @@ pub(crate) struct ChatState {
 /// Context-window usage: (tokens used, context limit).
 pub(crate) type Usage = (u64, u64);
 
-/// A list the server owns, and everything a screen needs to say about it.
-///
-/// `unsupported` is not an error, and that is the whole reason it is a field
-/// of its own. goose gates whole feature areas at startup — the scheduler
-/// wants `--enable-scheduler`, older builds simply lack the newer namespaces
-/// — so `-32601` here is a *fact about the server*, not a failure of this
-/// request. It is a different sentence to the user ("Scheduler is not
-/// available on this goose server", not "Couldn't load schedules") and, more
-/// importantly, a different offer: there is no Retry, because retrying is not
-/// a thing that could work.
-///
-/// `sticky` is the other half of the same idea. A toast is right for a
-/// failure you can shrug at and wrong for one that leaves the screen empty:
-/// it fades, and what is left says nothing at all. So a failure with nothing
-/// on screen behind it stays on screen, and a failure over a list you can
-/// still read is a toast.
-#[derive(Debug, Clone, PartialEq, Eq)]
-// The `expect(dead_code)` that stood here is gone rather than moved: the
-// scaffolding wrote it saying "this expectation fails when the first screen
-// to hold a list arrives". Every feature screen in this stack is that screen —
-// Extensions reached it first, and Skills, Recipes and the scheduled runs on
-// Chats all hold one too.
-pub(crate) struct Remote<T> {
-    pub items: Vec<T>,
-    pub loading: bool,
-    /// The server does not offer this feature at all. No Retry.
-    pub unsupported: bool,
-    /// A failure to keep on screen rather than toast away.
-    pub sticky: Option<String>,
+/// Unsupported is a capability verdict. A failed request remains retryable
+/// and leaves the last successful rows available to read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListStatus {
+    Initial,
+    Loading,
+    Ready,
+    Refreshing,
+    Unsupported,
+    Failed,
 }
 
-// Derived `Default` would demand `T: Default`, which no list element owes
-// anyone: an empty Vec is an empty Vec whatever is not in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Remote<T> {
+    pub items: Vec<T>,
+    pub status: ListStatus,
+    /// A failure that must stay on screen after a toast would fade.
+    pub sticky: Option<String>,
+    latest: RequestId,
+}
+
+pub(crate) struct ListRequest {
+    owner: Owner,
+    id: RequestId,
+}
+
 impl<T> Default for Remote<T> {
     fn default() -> Self {
         Self::new()
@@ -327,45 +320,87 @@ impl<T> Default for Remote<T> {
 }
 
 impl<T> Remote<T> {
-    pub(crate) const fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             items: Vec::new(),
-            loading: false,
-            unsupported: false,
+            status: ListStatus::Initial,
             sticky: None,
+            latest: RequestId::default(),
         }
     }
 
-    /// A fetch has started. The previous failure goes now rather than when
-    /// the new one lands, so a retry does not read as still-broken while it
-    /// is in flight.
+    pub(crate) const fn loading(&self) -> bool {
+        matches!(self.status, ListStatus::Loading | ListStatus::Refreshing)
+    }
+
+    pub(crate) const fn unsupported(&self) -> bool {
+        matches!(self.status, ListStatus::Unsupported)
+    }
+
+    /// A quiet poll competes with user refreshes without arming a spinner.
+    pub(crate) fn claim(&mut self, ctx: &AppCtx) -> ListRequest {
+        self.latest = self.latest.next();
+        ListRequest {
+            owner: ctx.goose_owner.peek().clone(),
+            id: self.latest,
+        }
+    }
+
+    pub(crate) fn accepts(&self, ctx: &AppCtx, request: &ListRequest) -> bool {
+        ownership::accepts_reply(
+            &ctx.goose_owner.peek(),
+            self.latest,
+            &request.owner,
+            request.id,
+        )
+    }
+
     pub(crate) fn begin(&mut self) {
-        self.loading = true;
+        self.status = if self.items.is_empty()
+            && !matches!(self.status, ListStatus::Ready | ListStatus::Refreshing)
+        {
+            ListStatus::Loading
+        } else {
+            ListStatus::Refreshing
+        };
         self.sticky = None;
     }
 
-    /// The fetch came back. Everything the last attempt concluded is dropped,
-    /// including `unsupported`: a server that grew the feature (or a phone
-    /// that reconnected to a different one) must be able to say so.
     pub(crate) fn settle(&mut self, items: Vec<T>) {
         self.items = items;
-        self.loading = false;
-        self.unsupported = false;
+        self.status = ListStatus::Ready;
         self.sticky = None;
     }
 
-    /// The fetch failed. Returns the sentence to toast, or `None` when the
-    /// failure has been kept on screen instead — either as `unsupported`, or
-    /// as `sticky` because there was nothing else to look at.
+    /// Reconnecting can fail before any new list starts. Retire the old
+    /// spinner immediately while keeping the last readable rows.
+    fn retire(&mut self) {
+        self.latest = self.latest.next();
+        self.status = match self.status {
+            ListStatus::Loading => ListStatus::Initial,
+            ListStatus::Refreshing => ListStatus::Ready,
+            other => other,
+        };
+    }
+
+    /// Closing and reopening the same job must retire its outstanding history.
+    pub(crate) fn clear(&mut self) {
+        self.latest = self.latest.next();
+        self.items.clear();
+        self.status = ListStatus::Initial;
+        self.sticky = None;
+    }
+
+    /// A failure over readable rows gets a toast. On an empty screen its
+    /// explanation must stay visible until the next attempt.
     pub(crate) fn fail(&mut self, error: &AcpError) -> Option<String> {
-        self.loading = false;
         if error.is_unsupported() {
-            // Not a failure to report: the screen hides itself and says why.
             self.items.clear();
             self.sticky = None;
-            self.unsupported = true;
+            self.status = ListStatus::Unsupported;
             return None;
         }
+        self.status = ListStatus::Failed;
         let message = error.to_string();
         if self.items.is_empty() {
             self.sticky = Some(message);
@@ -375,32 +410,51 @@ impl<T> Remote<T> {
     }
 }
 
-/// Fetch into a [`Remote`], keeping the loading flag, the unsupported flag
-/// and the failure in step with each other.
-///
-/// Every one of the five features does this, and each of them getting it
-/// slightly wrong is five screens that disagree about what a missing feature
-/// looks like.
-pub(crate) async fn load_remote<T: 'static>(
+/// Feature actions survive navigation, but each resumption after an await
+/// must still belong to the connection that accepted the action. In
+/// particular, an old edit must never start a follow-up fetch on a new client.
+pub(crate) fn spawn_goose(ctx: &AppCtx, task: impl std::future::Future<Output = ()> + 'static) {
+    let ctx = *ctx;
+    let owner = ctx.goose_owner.peek().clone();
+    let mut task = Box::pin(task);
+    spawn_forever(std::future::poll_fn(move |cx| {
+        if ctx.owns_goose(&owner) {
+            task.as_mut().poll(cx)
+        } else {
+            std::task::Poll::Ready(())
+        }
+    }));
+}
+
+/// Claim synchronously, before spawning. The callback publishes warnings
+/// only after the same owner and request check that protects the rows.
+pub(crate) fn load_remote<T: 'static, R>(
     ctx: &AppCtx,
     mut slot: Signal<Remote<T>>,
-    fetch: impl std::future::Future<Output = Result<Vec<T>, AcpError>>,
-) {
-    let owner = ctx.goose_owner.peek().clone();
+    fetch: impl std::future::Future<Output = Result<R, AcpError>>,
+    rows: impl FnOnce(R) -> Vec<T>,
+) -> impl std::future::Future<Output = ()> {
+    let ctx = *ctx;
+    let request = slot.write().claim(&ctx);
     slot.write().begin();
-    let result = fetch.await;
-    if !ctx.owns_goose(&owner) {
-        return;
-    }
-    match result {
-        Ok(items) => slot.write().settle(items),
-        Err(e) => {
-            // The guard is dropped before the toast: `show_toast` reads the
-            // context, and holding a write borrow across an unrelated signal
-            // is how a re-entrant read turns into a panic.
-            let toast = slot.write().fail(&e);
-            if let Some(message) = toast {
-                show_toast(ctx, message);
+    async move {
+        if !ctx.owns_goose(&request.owner) {
+            return;
+        }
+        let result = fetch.await;
+        if !slot.peek().accepts(&ctx, &request) {
+            return;
+        }
+        match result {
+            Ok(response) => {
+                let items = rows(response);
+                slot.write().settle(items);
+            }
+            Err(e) => {
+                let toast = slot.write().fail(&e);
+                if let Some(message) = toast {
+                    show_toast(&ctx, message);
+                }
             }
         }
     }
@@ -947,6 +1001,15 @@ pub(crate) async fn establish_with_settings(
 fn invalidate_connection(ctx: &AppCtx) -> RequestId {
     let next = ctx.goose_attempt.peek().next();
     ctx.goose_attempt.clone().set(next);
+    ctx.recipes.list.clone().write().retire();
+    ctx.skills.list.clone().write().retire();
+    ctx.scheduler.list.clone().write().retire();
+    ctx.scheduler.history.clone().write().retire();
+    ctx.extensions.list.clone().write().retire();
+    ctx.recipes.scheduler_off.clone().set(false);
+    ctx.scheduler.started_here.clone().write().clear();
+    ctx.extensions.toggle.clone().set(None);
+    ctx.extensions.busy.clone().set(false);
     let previous = ctx.client.peek().clone();
     if let Some(client) = previous {
         client.close();
@@ -976,10 +1039,8 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.lost_asks.clone().write().clear();
     crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Goose);
     crate::recipes::close(ctx);
-    ctx.recipes.scheduler_off.clone().set(false);
     crate::skills::close(ctx);
     crate::scheduler::close(ctx);
-    ctx.scheduler.started_here.clone().write().clear();
     *ctx.scheduler.poll.clone().write() += 1;
     ctx.extensions.open.clone().set(None);
     ctx.extensions
@@ -990,9 +1051,6 @@ fn end_goose_login(ctx: &AppCtx) {
         .screen
         .clone()
         .set(crate::extensions::Screen::List);
-    ctx.extensions.warnings.clone().write().clear();
-    ctx.extensions.toggle.clone().set(None);
-    ctx.extensions.busy.clone().set(false);
     forget_server_lists(ctx);
 }
 
@@ -1120,6 +1178,8 @@ fn forget_server_lists(ctx: &AppCtx) {
     *skills.write() = Remote::new();
     *scheduler.write() = Remote::new();
     *extensions.write() = Remote::new();
+    ctx.extensions.warnings.clone().write().clear();
+    ctx.scheduler.history.clone().write().clear();
 }
 
 /// Ask the server what a conversation started right now would run on, so the
@@ -2721,9 +2781,9 @@ mod tests {
         let mut remote = Remote::<u8>::new();
         remote.begin();
         assert_eq!(remote.fail(&missing()), None, "nothing to toast");
-        assert!(remote.unsupported);
+        assert!(remote.unsupported());
         assert!(remote.sticky.is_none());
-        assert!(!remote.loading);
+        assert!(!remote.loading());
     }
 
     /// A first load that fails leaves an empty screen behind it, so the
@@ -2735,7 +2795,7 @@ mod tests {
         remote.begin();
         assert_eq!(remote.fail(&AcpError::Timeout), None, "kept on screen");
         assert_eq!(remote.sticky.as_deref(), Some("timed out"));
-        assert!(!remote.unsupported);
+        assert!(!remote.unsupported());
     }
 
     /// A refresh that fails over a list you can still read is a toast: the
@@ -2763,7 +2823,7 @@ mod tests {
         remote.fail(&missing());
         remote.begin();
         remote.settle(vec![7]);
-        assert!(!remote.unsupported);
+        assert!(!remote.unsupported());
         assert!(remote.sticky.is_none());
         assert_eq!(remote.items, vec![7]);
     }
@@ -2775,7 +2835,7 @@ mod tests {
         let mut remote = Remote::<u8>::new();
         remote.fail(&AcpError::Timeout);
         remote.begin();
-        assert!(remote.loading);
+        assert!(remote.loading());
         assert!(remote.sticky.is_none());
     }
 
@@ -3379,10 +3439,10 @@ mod tests {
         let fresh = Remote::<u8>::default();
         assert!(fresh.items.is_empty());
         assert!(
-            !fresh.loading,
+            !fresh.loading(),
             "a screen that has not asked yet is not busy"
         );
-        assert!(!fresh.unsupported);
+        assert!(!fresh.unsupported());
         assert!(fresh.sticky.is_none());
     }
 
@@ -3578,11 +3638,16 @@ mod tests {
             // toast — checked while nothing has toasted yet, which is the only
             // moment the absence can be told apart from a stale sentence.
             let empty: Signal<Remote<u8>> = Signal::new_in_scope(Remote::new(), ScopeId::ROOT);
-            load_remote(ctx, empty, std::future::ready(Err(AcpError::Timeout)))
-                .now_or_never()
-                .expect("a ready fetch settles without an executor");
+            load_remote(
+                ctx,
+                empty,
+                std::future::ready(Err(AcpError::Timeout)),
+                std::convert::identity,
+            )
+            .now_or_never()
+            .expect("a ready fetch settles without an executor");
             assert_eq!(empty.peek().sticky.as_deref(), Some("timed out"));
-            assert!(!empty.peek().loading, "the spinner outlived the failure");
+            assert!(!empty.peek().loading(), "the spinner outlived the failure");
             assert_eq!(
                 *ctx.toast.peek(),
                 None,
@@ -3591,18 +3656,28 @@ mod tests {
             );
 
             let slot: Signal<Remote<u8>> = Signal::new_in_scope(Remote::new(), ScopeId::ROOT);
-            load_remote(ctx, slot, std::future::ready(Ok(vec![1, 2, 3])))
-                .now_or_never()
-                .unwrap();
+            load_remote(
+                ctx,
+                slot,
+                std::future::ready(Ok(vec![1, 2, 3])),
+                std::convert::identity,
+            )
+            .now_or_never()
+            .unwrap();
             assert_eq!(slot.peek().items, vec![1, 2, 3]);
-            assert!(!slot.peek().loading, "the spinner outlived the response");
+            assert!(!slot.peek().loading(), "the spinner outlived the response");
             assert_eq!(*ctx.toast.peek(), None, "a success is not worth a sentence");
 
             // A failure over a list you can still read is a toast, and the
             // rows stay put underneath it.
-            load_remote(ctx, slot, std::future::ready(Err(AcpError::Timeout)))
-                .now_or_never()
-                .unwrap();
+            load_remote(
+                ctx,
+                slot,
+                std::future::ready(Err(AcpError::Timeout)),
+                std::convert::identity,
+            )
+            .now_or_never()
+            .unwrap();
             assert_eq!(slot.peek().items, vec![1, 2, 3], "the list is still there");
             assert!(slot.peek().sticky.is_none());
             assert_eq!(ctx.toast.peek().as_deref(), Some("timed out"));
@@ -5464,7 +5539,7 @@ mod tests {
             let mut skills = ctx.skills.list;
             skills.write().settle(vec![skill.clone()]);
             let mut scheduler = ctx.scheduler.list;
-            scheduler.write().unsupported = true;
+            scheduler.write().status = ListStatus::Unsupported;
             let mut recipes = ctx.recipes.list;
             recipes.write().sticky = Some("the last goose fell over".to_owned());
             let mut extensions = ctx.extensions.list;
@@ -5479,7 +5554,7 @@ mod tests {
                 "the new goose's Skills screen is showing the old goose's skills"
             );
             assert!(
-                !ctx.scheduler.list.peek().unsupported,
+                !ctx.scheduler.list.peek().unsupported(),
                 "a goose without the scheduler taught the app to stop offering \
                  it against every goose after it"
             );

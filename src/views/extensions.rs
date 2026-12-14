@@ -31,7 +31,8 @@ pub(crate) fn ExtensionsView() -> Element {
     let toggle = (ctx.extensions.toggle)();
     let sheet = (ctx.extensions.sheet)();
     let connected = (ctx.conn)().is_connected();
-    let loading = remote.loading;
+    let loading = remote.loading();
+    let unsupported = remote.unsupported();
 
     // First look at this screen after connecting fills it in. `use_effect`
     // reruns when `connected` changes, so reconnecting refreshes too.
@@ -54,7 +55,7 @@ pub(crate) fn ExtensionsView() -> Element {
             "data-refresh": "extensions",
             "data-refreshing": "{loading}",
 
-            if remote.unsupported {
+            if unsupported {
                 // Not a failure and so not a retry: this goose does not have
                 // the extensions plane at all, and asking again cannot change
                 // that.
@@ -79,7 +80,7 @@ pub(crate) fn ExtensionsView() -> Element {
                     div { key: "{warning}", class: "banner", "{warning}" }
                 }
 
-                if connected && remote.items.is_empty() && !loading {
+                if connected && remote.items.is_empty() && !loading && remote.sticky.is_none() {
                     p { class: "empty", "No extensions configured yet." }
                 }
 
@@ -95,7 +96,7 @@ pub(crate) fn ExtensionsView() -> Element {
             }
         }
 
-        if !remote.unsupported {
+        if !unsupported {
             button {
                 class: "fab",
                 disabled: !connected,
@@ -826,7 +827,7 @@ mod tests {
         fn seed(ctx: &AppCtx) {
             connect(ctx);
             let mut list = ctx.extensions.list;
-            list.write().unsupported = true;
+            list.write().status = crate::state::ListStatus::Unsupported;
         }
         let html = render_seeded(seed, list_view);
         assert!(
@@ -899,7 +900,7 @@ mod tests {
         fn seed(ctx: &AppCtx) {
             connect(ctx);
             let mut list = ctx.extensions.list;
-            list.write().loading = true;
+            list.write().begin();
         }
         let html = render_seeded(seed, list_view);
         assert!(

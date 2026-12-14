@@ -48,7 +48,7 @@ pub fn RecipesView() -> Element {
         main {
             class: "scroll",
             "data-refresh": "recipes",
-            "data-refreshing": "{remote.loading}",
+            "data-refreshing": "{remote.loading()}",
 
             match &state {
                 ListState::Unsupported => rsx! {
@@ -817,7 +817,7 @@ mod tests {
     fn unsupported_server(ctx: &AppCtx) {
         connect(ctx);
         let mut list = ctx.recipes.list;
-        list.write().unsupported = true;
+        list.write().status = crate::state::ListStatus::Unsupported;
     }
 
     fn failed_fetch(ctx: &AppCtx) {

@@ -41,7 +41,6 @@
 //! OAuth connector cannot be finished from a phone at all. What works from a
 //! phone is a bearer token or an app password.
 
-use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use goose_acp_client::{
     AcpError, GooseExtension, GooseExtensionEntry, HttpHeader, HttpMcpServer, McpServer,
@@ -443,14 +442,15 @@ pub(crate) async fn refresh(ctx: &AppCtx) {
         return;
     };
     let mut warnings = ctx.extensions.warnings;
-    // `load_remote` keeps loading, unsupported and the sticky failure in step
-    // with each other; the warnings are set from inside the same fetch rather
-    // than by a second pass that could end up disagreeing with it.
-    load_remote(ctx, ctx.extensions.list, async move {
-        let listed = client.config_extensions_list().await?;
-        warnings.set(listed.warnings);
-        Ok(listed.extensions)
-    })
+    load_remote(
+        ctx,
+        ctx.extensions.list,
+        async move { client.config_extensions_list().await },
+        move |listed| {
+            warnings.set(listed.warnings);
+            listed.extensions
+        },
+    )
     .await;
 }
 
@@ -484,7 +484,7 @@ pub(crate) fn set_enabled(ctx: &AppCtx, config_key: &str, enabled: bool) {
         key: config_key.clone(),
         failed: false,
     }));
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let outcome = client
             .config_extension_set_enabled(&config_key, enabled)
             .await;
@@ -532,7 +532,7 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
     let mut list = ctx.extensions.list;
     list.write().sticky = None;
 
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         // 1. Credentials first: an extension that starts without them is a
         //    hard failure for stdio and a silent 401 for a header, and
         //    neither is a useful thing to debug from a phone.
@@ -937,7 +937,10 @@ mod tests {
                 ["todoist"],
                 "the listed extension never reached the screen"
             );
-            assert!(!list.loading, "the list is still spinning after it landed");
+            assert!(
+                !list.loading(),
+                "the list is still spinning after it landed"
+            );
             assert_eq!(
                 *ctx.extensions.warnings.peek(),
                 ["mail-imap: unknown field `timeout_ms`"],
@@ -956,7 +959,7 @@ mod tests {
         h.drive(|ctx| async move { refresh(&ctx).await });
         h.with(|ctx| {
             let list = ctx.extensions.list.peek();
-            assert!(!list.loading, "a disconnected refresh armed a spinner");
+            assert!(!list.loading(), "a disconnected refresh armed a spinner");
             assert!(list.items.is_empty() && list.sticky.is_none());
         });
         assert_eq!(h.toast(), None, "being offline is not news worth a toast");
@@ -977,7 +980,7 @@ mod tests {
                 "the sticky failure does not say what went wrong: {sticky}"
             );
             assert!(
-                !list.unsupported,
+                !list.unsupported(),
                 "a broken config was reported as a server without the feature, \
                  which hides the Retry"
             );
@@ -993,7 +996,7 @@ mod tests {
         h.with(|ctx| {
             let list = ctx.extensions.list.peek();
             assert!(
-                list.unsupported,
+                list.unsupported(),
                 "the screen offers a Retry that cannot work"
             );
             assert_eq!(

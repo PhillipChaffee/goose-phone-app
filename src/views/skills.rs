@@ -34,7 +34,7 @@ pub fn SkillsView() -> Element {
         }
     });
 
-    let loading = remote.loading;
+    let loading = remote.loading();
     let project_less = skills::project_dir(&ctx.settings.read().working_dir).is_none();
 
     rsx! {
@@ -54,7 +54,7 @@ pub fn SkillsView() -> Element {
                 p { class: "error-box",
                     "Not connected. Skills are read from your goose server."
                 }
-            } else if remote.unsupported {
+            } else if remote.unsupported() {
                 // Not a failure and not retryable: this goose has no
                 // `sources/list` at all, so there is nothing to offer but the
                 // sentence.
@@ -396,7 +396,7 @@ mod tests {
         fn seed(ctx: &AppCtx) {
             connect(ctx);
             let mut list = ctx.skills.list;
-            list.write().unsupported = true;
+            list.write().status = crate::state::ListStatus::Unsupported;
         }
         let html = render_seeded(seed, list_view);
         assert!(
@@ -418,7 +418,7 @@ mod tests {
         fn seed(ctx: &AppCtx) {
             connect(ctx);
             let mut list = ctx.skills.list;
-            list.write().loading = true;
+            list.write().begin();
         }
         let html = render_seeded(seed, list_view);
         assert!(

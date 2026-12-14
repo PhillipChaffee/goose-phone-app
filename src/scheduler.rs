@@ -467,7 +467,7 @@ pub(crate) fn history_is_stale(
 pub(crate) fn ensure_loaded(ctx: &AppCtx) {
     let idle = {
         let remote = ctx.scheduler.list.peek();
-        remote.items.is_empty() && !remote.loading
+        remote.items.is_empty() && !remote.loading()
     };
     if idle {
         refresh(ctx);
@@ -479,18 +479,15 @@ pub(crate) fn ensure_loaded(ctx: &AppCtx) {
 /// The first load and the pull gesture, and nothing else. Every other fetch on
 /// this screen is [`poll_once`], which is quiet.
 pub(crate) fn refresh(ctx: &AppCtx) {
-    let ctx = *ctx;
-    spawn_forever(async move {
-        let Some(client) = ctx.client.peek().clone() else {
-            // Not an error to report: the bar's dot already says the phone is
-            // offline, and a toast on top of that sentence says it twice.
-            return;
-        };
-        load_remote(&ctx, ctx.scheduler.list, async move {
-            client.schedules_list().await
-        })
-        .await;
-    });
+    let Some(client) = ctx.client.peek().clone() else {
+        return;
+    };
+    spawn_forever(load_remote(
+        ctx,
+        ctx.scheduler.list,
+        async move { client.schedules_list().await },
+        std::convert::identity,
+    ));
 }
 
 /// The pull gesture. One name for both scrollers, because the dot on a row and
@@ -516,7 +513,15 @@ pub(crate) async fn poll_once(ctx: &AppCtx) {
         return;
     };
     let mut list = ctx.scheduler.list;
-    match client.schedules_list().await {
+    if list.peek().loading() {
+        return;
+    }
+    let request = list.write().claim(ctx);
+    let result = client.schedules_list().await;
+    if !list.peek().accepts(ctx, &request) {
+        return;
+    }
+    match result {
         Ok(jobs) => {
             let open = ctx.scheduler.open.peek().clone();
             let stale = history_is_stale(&list.peek().items, &jobs, open.as_deref());
@@ -555,7 +560,9 @@ pub(crate) fn open(ctx: &AppCtx, id: &str) {
     let (mut open, mut screen) = (ctx.scheduler.open, ctx.scheduler.screen);
     open.set(Some(id.to_owned()));
     screen.set(Screen::Detail);
-    ctx.scheduler.history.clone().write().begin();
+    let mut history = ctx.scheduler.history;
+    history.write().clear();
+    history.write().begin();
 }
 
 /// Back to the list. The history goes with it: it belongs to a job that is no
@@ -569,52 +576,24 @@ pub(crate) fn close(ctx: &AppCtx) {
     screen.set(Screen::List);
     open.set(None);
     sheet.set(Sheet::Closed);
-    ctx.scheduler.history.clone().write().settle(Vec::new());
+    ctx.scheduler.history.clone().write().clear();
     ctx.scheduler.history_of.clone().set(None);
 }
 
-/// Fetch one job's run history.
-///
-/// The one fetch in this app that does **not** go through `load_remote`, and
-/// the reason is the identity check: two opens in quick succession put two
-/// requests in flight for one slot, and the check that decides whether an
-/// answer may be written has to sit between the await and the write —
-/// which is exactly the seam `load_remote` closes over. `Remote`'s three
-/// flags are kept in step by hand here, and the arms below are the same three
-/// it has.
-///
-/// A stale answer returns rather than clearing: settling an empty list would
-/// replace the history the reader is looking at with "No runs yet", which is
-/// a false statement rather than a missing one. The Chats list draws the same
-/// line with `sessions_epoch`.
+/// A close retires the history request. A second pull for the same job
+/// also supersedes it, even though the job ID did not change.
 pub(crate) fn load_history(ctx: &AppCtx, id: &str) {
-    // Claimed before the task starts, so the newest open owns the slot no
-    // matter which request answers first.
     ctx.scheduler.history_of.clone().set(Some(id.to_owned()));
-    let (ctx, id) = (*ctx, id.to_owned());
-    spawn_forever(async move {
-        let Some(client) = ctx.client.peek().clone() else {
-            return;
-        };
-        let mut history = ctx.scheduler.history;
-        history.write().begin();
-        let result = client.schedules_sessions(&id, RUN_HISTORY).await;
-        if ctx.scheduler.history_of.peek().as_deref() != Some(id.as_str()) {
-            return;
-        }
-        match result {
-            Ok(runs) => history.write().settle(runs),
-            Err(e) => {
-                // The guard is dropped before the toast: `show_toast` reads the
-                // context, and holding a write borrow across that is how a
-                // re-entrant read turns into a panic.
-                let toast = history.write().fail(&e);
-                if let Some(message) = toast {
-                    show_toast(&ctx, message);
-                }
-            }
-        }
-    });
+    let Some(client) = ctx.client.peek().clone() else {
+        return;
+    };
+    let id = id.to_owned();
+    spawn_forever(load_remote(
+        ctx,
+        ctx.scheduler.history,
+        async move { client.schedules_sessions(&id, RUN_HISTORY).await },
+        std::convert::identity,
+    ));
 }
 
 /// Move a job to a different cadence.
@@ -624,7 +603,7 @@ pub(crate) fn load_history(ctx: &AppCtx, id: &str) {
 /// text.
 pub(crate) fn set_cadence(ctx: &AppCtx, id: &str, cron: &str) {
     let (ctx, id, cron) = (*ctx, id.to_owned(), cron.to_owned());
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let Some(client) = ctx.client.peek().clone() else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
@@ -645,7 +624,7 @@ pub(crate) fn set_cadence(ctx: &AppCtx, id: &str, cron: &str) {
 /// Pause or resume.
 pub(crate) fn set_paused(ctx: &AppCtx, id: &str, paused: bool) {
     let (ctx, id) = (*ctx, id.to_owned());
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let Some(client) = ctx.client.peek().clone() else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
@@ -663,7 +642,7 @@ pub(crate) fn set_paused(ctx: &AppCtx, id: &str, paused: bool) {
 /// Remove a job. The recipe file it points at stays where it is.
 pub(crate) fn delete(ctx: &AppCtx, id: &str) {
     let (ctx, id) = (*ctx, id.to_owned());
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let Some(client) = ctx.client.peek().clone() else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
@@ -710,7 +689,7 @@ async fn refetch(ctx: &AppCtx, id: &str) {
 /// time.
 pub(crate) fn kill(ctx: &AppCtx, id: &str) {
     let (ctx, id) = (*ctx, id.to_owned());
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let Some(client) = ctx.client.peek().clone() else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
@@ -751,7 +730,7 @@ pub(crate) fn run_now(ctx: &AppCtx, id: &str) {
     show_toast(ctx, "Started — it'll show up in this job's history");
 
     let (ctx, id) = (*ctx, id.to_owned());
-    spawn_forever(async move {
+    crate::state::spawn_goose(&ctx, async move {
         let outcome = client.schedules_run_now(&id).await;
         // The advisory flag's whole life is this request's, including the
         // socket dying: cleared here, on every arm below.
@@ -1317,7 +1296,7 @@ mod tests {
             assert!(s.started_here.peek().is_empty());
             let list = s.list.peek();
             assert!(
-                list.items.is_empty() && !list.loading && !list.unsupported,
+                list.items.is_empty() && !list.loading() && !list.unsupported(),
                 "a list that starts loading has a spinner nothing will ever stop"
             );
         });
@@ -1336,7 +1315,7 @@ mod tests {
             assert!(matches!(*ctx.scheduler.screen.peek(), Screen::Detail));
             assert_eq!(ctx.scheduler.open.peek().as_deref(), Some("nightly"));
             assert!(
-                ctx.scheduler.history.peek().loading,
+                ctx.scheduler.history.peek().loading(),
                 "the detail paints one frame of \"No runs yet\" before its own \
                  fetch is even armed"
             );
@@ -1485,7 +1464,7 @@ mod tests {
         assert_eq!(h.runs(), ["run-1"]);
         h.with(|ctx| {
             assert!(
-                !ctx.scheduler.list.peek().loading && !ctx.scheduler.history.peek().loading,
+                !ctx.scheduler.list.peek().loading() && !ctx.scheduler.history.peek().loading(),
                 "the spinner is armed with no request behind it to ever stop it"
             );
         });
@@ -1583,7 +1562,7 @@ mod tests {
         );
         h.with(|ctx| {
             let list = ctx.scheduler.list.peek();
-            assert!(!list.loading, "the tick armed the pull spinner");
+            assert!(!list.loading(), "the tick armed the pull spinner");
             assert_eq!(list.sticky, None, "the tick left a failure on the screen");
         });
 
@@ -1617,7 +1596,7 @@ mod tests {
         h.with(|ctx| {
             let list = ctx.scheduler.list.peek();
             assert!(
-                list.unsupported,
+                list.unsupported(),
                 "the screen goes on showing a list of jobs a server without \
                  --enable-scheduler cannot run"
             );
