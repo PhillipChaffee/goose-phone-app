@@ -475,6 +475,59 @@ mod desktop {
     }
 
     #[test]
+    fn an_unlisted_first_prompt_can_be_recovered_when_load_fails() {
+        let mut app = desktop_app();
+        let mut prompt = app.hold("session/prompt");
+        app.tap("", "Start a chat");
+        app.received(&mut prompt);
+        app.tap("", "second");
+        assert!(app.wait_for("second model"));
+        app.reply(
+            prompt,
+            Err(json!({"code":-32000,"message":"session unavailable"})),
+        );
+        app.refresh_goose();
+        assert_eq!(app.visible_count("", "Draft · s_new"), 1);
+        let mut load = app.hold("session/load");
+        app.tap("", "Draft · s_new");
+        app.received(&mut load);
+        app.reply(
+            load,
+            Err(json!({"code":-32000,"message":"session unavailable"})),
+        );
+        app.tap("", "Restore unsent message");
+        assert_eq!(app.draft(), "keep me");
+        app.open_chats();
+        let mut other = app.hold("session/new");
+        app.tap("", "New chat");
+        app.received(&mut other);
+        app.reply(other, Ok(json!({"sessionId":"another"})));
+        assert_eq!(app.draft(), "");
+        open_first_chat(&mut app);
+        assert_eq!(app.draft(), "keep me");
+        assert_eq!(app.calls("session/prompt").len(), 1);
+    }
+
+    #[test]
+    fn deleting_the_reserved_chat_retires_its_late_model_reply() {
+        let mut app = desktop_app();
+        let mut selection = app.hold("session/set_config_option");
+        app.tap("", "Start a chat");
+        app.received(&mut selection);
+        app.tap("", "More");
+        app.tap("", "Delete chat");
+        let mut delete = app.hold("session/delete");
+        app.tap("Delete this chat?", "Delete");
+        assert_eq!(app.received(&mut delete)["sessionId"], "s_new");
+        app.release_and_wait(delete);
+        app.reply(selection, model_refused());
+        app.round_trip();
+        assert!(app.calls("session/prompt").is_empty());
+        assert_eq!(app.visible_count("", "Draft · s_new"), 0);
+        drop(app);
+    }
+
+    #[test]
     fn refused_first_prompt_recovers_only_on_its_own_session() {
         let mut app = desktop_app();
         let mut prompt = app.hold("session/prompt");
@@ -507,15 +560,17 @@ fn reopening_a_chat_without_history_keeps_its_tray() {
 }
 
 pub(super) fn open_first_chat(app: &mut Journey) {
-    let mut list = app.hold("session/list");
-    app.refresh_feature("chats");
-    app.received(&mut list);
-    app.reply(
-        list,
-        Ok(json!({"sessions":[{"sessionId":"s_new","title":"first","cwd":"/demo"}]})),
-    );
+    // Goose only lists sessions containing messages. The fixture lists
+    // original and second, never the still-empty s_new.
+    app.refresh_goose();
+    assert_eq!(app.visible_count("", "Draft · s_new"), 1);
     let mut load = app.hold("session/load");
-    app.tap("", "first");
-    assert_eq!(app.received(&mut load)["sessionId"], "s_new");
+    app.tap("", "Draft · s_new");
+    assert_eq!(
+        app.received(&mut load),
+        json!({
+            "sessionId":"s_new","cwd":"/demo","mcpServers":[]
+        })
+    );
     app.release_and_wait(load);
 }

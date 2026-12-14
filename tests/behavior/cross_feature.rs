@@ -1699,3 +1699,75 @@ fn delayed_prepared_drafts_open_only_in_the_created_session() {
         drop(app);
     }
 }
+
+fn delayed_recipe() -> Journey {
+    let mut app = recipe_chat(true);
+    let mut creation = app.hold("session/new");
+    app.tap("", "Run");
+    app.received(&mut creation);
+    app.open_chats();
+    app.tap("", "second");
+    app.release_and_wait(creation);
+    assert!(app.visible("second"));
+    app
+}
+
+#[test]
+fn a_reused_session_id_never_recovers_the_previous_recipe() {
+    let mut app = delayed_recipe();
+    // An external deletion is invisible until Goose returns the same ID
+    // for a distinct create. Both session/new replies return s_new.
+    let mut creation = app.hold("session/new");
+    app.tap("", "New chat");
+    app.received(&mut creation);
+    app.release_and_wait(creation);
+    assert_eq!(app.draft(), "");
+    app.type_text("Message goose…", "replacement");
+    let mut prompt = app.hold("session/prompt");
+    app.tap("", "Send");
+    assert_eq!(app.received(&mut prompt)["sessionId"], "s_new");
+    app.release_and_wait(prompt);
+    app.open_chats();
+    app.tap("", "second");
+    app.open_chats();
+    let mut list = app.hold("session/list");
+    app.refresh_feature("chats");
+    app.received(&mut list);
+    app.reply(
+        list,
+        Ok(json!({"sessions":[
+            {"sessionId":"s_new","title":"replacement","cwd":"/demo","_meta":{"messageCount":1}}
+        ]})),
+    );
+    assert_eq!(app.titles(), ["replacement"]);
+    app.tap("", "replacement");
+    app.round_trip();
+    assert_eq!(app.draft(), "");
+    assert_eq!(app.visible_count("", "Restore unsent message"), 0);
+}
+
+#[test]
+fn deleting_an_unlisted_draft_removes_its_local_row_and_text() {
+    let mut app = delayed_recipe();
+    app.open_chats();
+    app.refresh_goose();
+    assert_eq!(app.visible_count("", "Draft · s_new"), 1);
+    app.tap("Draft · s_new", "Delete");
+    let mut delete = app.hold("session/delete");
+    app.tap("Delete this chat?", "Delete");
+    assert_eq!(app.received(&mut delete)["sessionId"], "s_new");
+    app.release_and_wait(delete);
+    app.refresh_goose();
+    assert_eq!(app.visible_count("", "Draft · s_new"), 0);
+    let mut list = app.hold("session/list");
+    app.refresh_feature("chats");
+    app.received(&mut list);
+    app.reply(
+        list,
+        Ok(json!({"sessions":[
+            {"sessionId":"s_new","title":"replacement","cwd":"/demo","_meta":{"messageCount":1}}
+        ]})),
+    );
+    app.tap("", "replacement");
+    assert_eq!(app.draft(), "");
+}

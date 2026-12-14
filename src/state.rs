@@ -495,8 +495,9 @@ pub(crate) struct AppCtx {
     /// Home has committed the first prompt, but it cannot be cancelled as
     /// a running turn until the model choice has settled.
     pub pending_first_prompts: Signal<HashSet<String>>,
-    /// Editable prefills for successfully created chats that have yet to open.
-    pub prepared_drafts: Signal<HashMap<String, String>>,
+    /// Goose excludes empty chats from session/list. Keep the destination
+    /// alongside its draft until the first prompt succeeds.
+    pub draft_sessions: Signal<HashMap<String, DraftSession>>,
     /// FIFO of unanswered `session/request_permission` requests. Every entry
     /// MUST eventually be answered (or the transport dropped) — the agent's
     /// turn blocks on it.
@@ -869,7 +870,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         chat: use_signal(ChatState::default),
         running_sessions: use_signal(HashSet::new),
         pending_first_prompts: use_signal(HashSet::new),
-        prepared_drafts: use_signal(Default::default),
+        draft_sessions: use_signal(Default::default),
         permission: use_signal(Vec::new),
         lost_asks,
         inspector_open,
@@ -1049,7 +1050,7 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.chat_draft.clone().write().clear();
     ctx.home_draft.clone().write().clear();
     ctx.unsent_prompts.clone().write().clear();
-    ctx.prepared_drafts.clone().write().clear();
+    ctx.draft_sessions.clone().write().clear();
     ctx.attachments.clone().write().clear();
     ctx.usage.clone().set(None);
     ctx.config_options.clone().write().clear();
@@ -1969,6 +1970,113 @@ fn search_changed(current: &str, next: &str) -> bool {
     current.trim() != next.trim()
 }
 
+pub(crate) struct DraftSession {
+    request: RequestId,
+    cwd: String,
+    title: String,
+    text: String,
+}
+
+impl AppCtx {
+    /// Only include local drafts outside message search. Real rows win even
+    /// when a listing arrives before the pending prompt reply.
+    pub(crate) fn listed_sessions(&self) -> Vec<SessionInfo> {
+        let mut sessions = (self.sessions)();
+        if self.sessions_query.read().trim().is_empty() {
+            for (id, draft) in self.draft_sessions.read().iter() {
+                if !sessions.iter().any(|row| &row.session_id == id) {
+                    sessions.push(SessionInfo {
+                        session_id: id.clone(),
+                        cwd: Some(draft.cwd.clone()),
+                        title: Some(draft.title.clone()),
+                        updated_at: None,
+                        meta: None,
+                    });
+                }
+            }
+        }
+        sessions
+    }
+
+    fn switch_chat_draft(&self, session_id: &str) {
+        let mut draft_sessions = self.draft_sessions;
+        let mut drafts = draft_sessions.write();
+        let mut composer = self.chat_draft;
+        let mut text = composer.write();
+        if let Some(previous) = self
+            .chat
+            .peek()
+            .session_id
+            .as_deref()
+            .filter(|id| *id != session_id)
+            .and_then(|id| drafts.get_mut(id))
+        {
+            previous.text = std::mem::take(&mut *text);
+        }
+        *text = drafts
+            .get_mut(session_id)
+            .map(|draft| std::mem::take(&mut draft.text))
+            .unwrap_or_default();
+    }
+
+    fn draft_request(&self, session_id: &str) -> Option<RequestId> {
+        self.draft_sessions
+            .peek()
+            .get(session_id)
+            .map(|d| d.request)
+    }
+
+    // A successful delete or a new creation bearing the same ID retires
+    // every pending recovery for the previous chat.
+    fn forget_session(&self, session_id: &str) {
+        self.draft_sessions.clone().write().remove(session_id);
+        self.unsent_prompts
+            .clone()
+            .write()
+            .retain(|entry| entry.session_id.as_deref() != Some(session_id));
+        self.sessions
+            .clone()
+            .write()
+            .retain(|row| row.session_id != session_id);
+        self.pending_first_prompts
+            .clone()
+            .write()
+            .remove(session_id);
+        self.running_sessions.clone().write().remove(session_id);
+    }
+}
+
+pub(crate) fn delete_session(ctx: &AppCtx, session_id: String) {
+    let Some(client) = ctx.client.peek().clone() else {
+        return;
+    };
+    let owner = ctx.goose_owner.peek().clone();
+    let request = ctx.draft_request(&session_id);
+    let ctx = *ctx;
+    spawn_forever(async move {
+        if !ctx.owns_goose(&owner) || ctx.draft_request(&session_id) != request {
+            return;
+        }
+        let result = client.session_delete(&session_id).await;
+        if !ctx.owns_goose(&owner) || ctx.draft_request(&session_id) != request {
+            return;
+        }
+        if let Err(error) = result {
+            show_toast(&ctx, format!("Delete failed: {error}"));
+            return;
+        }
+        ctx.forget_session(&session_id);
+        if GooseSessionId(session_id).is_open(&ctx) {
+            ctx.chat.clone().set(ChatState::default());
+            ctx.chat_draft.clone().write().clear();
+            ctx.attachments.clone().write().clear();
+            if *ctx.screen.peek() == Screen::Chat {
+                ctx.screen.clone().set(Screen::Sessions);
+            }
+        }
+    });
+}
+
 /// Give a chat the title goose's guess should have been.
 ///
 /// goose names a session from its first message, which is a name chosen before
@@ -1994,6 +2102,9 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
         return;
     }
 
+    if let Some(draft) = ctx.draft_sessions.clone().write().get_mut(session_id) {
+        title.clone_into(&mut draft.title);
+    }
     let mut sessions = ctx.sessions;
     for info in sessions
         .write()
@@ -2092,8 +2203,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     // belong to the conversation, independent of that replay.
     if !same_session {
         ctx.attachments.clone().set(Vec::new());
-        let draft = ctx.prepared_drafts.clone().write().remove(&info.session_id);
-        ctx.chat_draft.clone().set(draft.unwrap_or_default());
+        ctx.switch_chat_draft(&info.session_id);
     }
     chat.set(ChatState {
         marks: Vec::new(),
@@ -2310,14 +2420,29 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             }
         };
         let session = GooseSessionId(resp.session_id);
+        ctx.forget_session(&session.0);
+        let open = *ctx.chat_start_request.peek() == request;
+        let prepared = match &intent {
+            ChatStart::Draft { text, .. } if !text.is_empty() => Some(text.clone()),
+            ChatStart::Send { .. } => Some(String::new()),
+            _ => None,
+        };
+        if let Some(text) = prepared {
+            ctx.draft_sessions.clone().write().insert(
+                session.0.clone(),
+                DraftSession {
+                    request,
+                    cwd: working_dir.clone(),
+                    title: format!("Draft · {}", session.0),
+                    text,
+                },
+            );
+        }
         // Opening another chat supersedes navigation, never an explicit send.
-        if *ctx.chat_start_request.peek() == request {
+        if open {
             ctx.config_options.clone().set(resp.config_options);
             ctx.attachments.clone().set(Vec::new());
-            ctx.chat_draft.clone().set(match &intent {
-                ChatStart::Draft { text, .. } => text.clone(),
-                _ => String::new(),
-            });
+            ctx.switch_chat_draft(&session.0);
             ctx.chat.clone().set(ChatState {
                 session_id: Some(session.0.clone()),
                 cwd: working_dir,
@@ -2326,11 +2451,6 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             });
             ctx.usage.clone().set(None);
             ctx.screen.clone().set(Screen::Chat);
-        } else if let ChatStart::Draft { text, .. } = intent {
-            if !text.is_empty() {
-                ctx.prepared_drafts.clone().write().insert(session.0, text);
-            }
-            return;
         }
         if let ChatStart::Send { text, model, .. } = intent {
             let target = PromptTarget {
@@ -2338,7 +2458,7 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
                 client,
                 session,
             };
-            target.send_first(&ctx, text, model).await;
+            target.send_first(&ctx, text, model, request).await;
         }
     });
 }
@@ -2350,7 +2470,13 @@ struct PromptTarget {
 }
 
 impl PromptTarget {
-    async fn send_first(self, ctx: &AppCtx, text: String, model: Option<String>) {
+    async fn send_first(
+        self,
+        ctx: &AppCtx,
+        text: String,
+        model: Option<String>,
+        request: RequestId,
+    ) {
         if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
             let mut pending = ctx.pending_first_prompts;
             pending.write().insert(self.session.0.clone());
@@ -2358,6 +2484,9 @@ impl PromptTarget {
                 .client
                 .set_config_option(&self.session.0, "model", &model)
                 .await;
+            if ctx.draft_request(&self.session.0) != Some(request) {
+                return;
+            }
             if !ctx.owns_goose(&self.owner) {
                 recover_prompt(ctx, &self.owner, Some(self.session.0), ctx.chat_draft, text);
                 return;
@@ -2467,8 +2596,12 @@ impl PromptTarget {
         // back. It costs a second copy of the payload while the turn runs, which
         // is the price of not making a lost connection eat the photo.
         let carried = files.to_vec();
+        let request = ctx.draft_request(&session_id);
         let ctx = *ctx;
         spawn_forever(async move {
+            if ctx.draft_request(&session_id) != request {
+                return;
+            }
             if !ctx.owns_goose(&owner) {
                 if let Some(text) = first {
                     recover_prompt(&ctx, &owner, Some(session_id), ctx.chat_draft, text);
@@ -2476,6 +2609,9 @@ impl PromptTarget {
                 return;
             }
             let result = client.prompt(&session_id, &blocks).await;
+            if ctx.draft_request(&session_id) != request {
+                return;
+            }
             if result.is_err() {
                 if let Some(text) = first {
                     recover_prompt(&ctx, &owner, Some(session_id.clone()), ctx.chat_draft, text);
@@ -2485,6 +2621,9 @@ impl PromptTarget {
                 return;
             }
 
+            if result.is_ok() && request.is_some() {
+                ctx.draft_sessions.clone().write().remove(&session_id);
+            }
             let mut running_sessions = ctx.running_sessions;
             running_sessions.write().remove(&session_id);
             let mut chat = ctx.chat;

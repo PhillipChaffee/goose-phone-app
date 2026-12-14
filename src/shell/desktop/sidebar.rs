@@ -379,7 +379,8 @@ pub(crate) fn chat_rows(ctx: &AppCtx, now: i64, open_chat: Option<&str>) -> Vec<
             acc
         });
 
-    let mut rows: Vec<Row> = (ctx.sessions)()
+    let mut rows: Vec<Row> = ctx
+        .listed_sessions()
         .iter()
         .map(|info| {
             let epoch = info.updated_at.as_deref().and_then(rfc3339_to_epoch);
@@ -754,7 +755,7 @@ pub(crate) fn SidebarList(plane: Plane) -> Element {
                                     (nav::primary(plane).go)(&ctx);
                                     match plane {
                                         Plane::Chat => {
-                                            if let Some(info) = (ctx.sessions)()
+                                            if let Some(info) = ctx.listed_sessions()
                                                 .iter()
                                                 .find(|s| s.session_id == id)
                                             {
@@ -937,20 +938,7 @@ pub(crate) fn SidebarList(plane: Plane) -> Element {
                 on_confirm: move |()| {
                     let session_id = session_id.clone();
                     deleting.set(None);
-                    spawn_forever(async move {
-                        let Some(client) = ctx.client.peek().clone() else {
-                            return;
-                        };
-                        match client.session_delete(&session_id).await {
-                            Ok(()) => {
-                                let mut sessions = ctx.sessions;
-                                sessions.write().retain(|s| s.session_id != session_id);
-                            }
-                            Err(e) => {
-                                crate::state::show_toast(&ctx, format!("Delete failed: {e}"));
-                            }
-                        }
-                    });
+                    crate::state::delete_session(&ctx, session_id);
                 },
             }
         }

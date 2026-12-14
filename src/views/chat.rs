@@ -8,8 +8,8 @@ use crate::diff::{Block, DiffLine, LineKind};
 use crate::icons::Icon;
 use crate::markdown;
 use crate::state::{
-    answer_permission, send_prompt, show_toast, start_chat, stop_turn, use_app_ctx, AppCtx,
-    ChatItem, Screen, Usage,
+    answer_permission, send_prompt, start_chat, stop_turn, use_app_ctx, AppCtx, ChatItem, Screen,
+    Usage,
 };
 use crate::views::attach::{attachment_list, AttachButton, AttachTray};
 use crate::views::session_settings::{
@@ -229,17 +229,7 @@ pub fn ChatView() -> Element {
                     let Some(session_id) = ctx.chat.peek().session_id.clone() else {
                         return;
                     };
-                    spawn_forever(async move {
-                        let Some(client) = ctx.client.peek().clone() else { return };
-                        match client.session_delete(&session_id).await {
-                            Ok(()) => {
-                                let mut sessions = ctx.sessions;
-                                sessions.write().retain(|s| s.session_id != session_id);
-                                ctx.screen.clone().set(Screen::Sessions);
-                            }
-                            Err(e) => show_toast(&ctx, format!("Delete failed: {e}")),
-                        }
-                    });
+                    crate::state::delete_session(&ctx, session_id);
                 },
             }
         }
@@ -3645,6 +3635,7 @@ pub(crate) mod pressing {
     /// The same, with the chat also present in the list it was opened from —
     /// which is the copy a delete has to remove.
     fn a_listed_chat_on_a_live_socket(ctx: &AppCtx) {
+        ctx.screen.clone().set(Screen::Chat);
         open_chat_on_a_live_socket(ctx);
         let mut sessions = ctx.sessions;
         sessions.set(vec![
