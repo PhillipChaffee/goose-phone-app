@@ -6,6 +6,7 @@ pub(crate) mod extensions;
 mod goose;
 mod ownership;
 mod replies;
+pub(crate) mod scheduled_recipes;
 pub(crate) use ownership::code_manager;
 pub(crate) mod trust;
 
