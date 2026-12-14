@@ -116,7 +116,7 @@ git commit -m "verify the configured certificate on both Goose connection paths"
 - Produces: In `src/state/ownership.rs` add `ServerScope(String)`, `ConnectionId(u64)`, `RequestId(u64)`, `GooseSessionId(String)`, `struct Owner { scope: ServerScope, connection: ConnectionId }`. `fn is_current(active: &Owner, captured: &Owner) -> bool` compares both.
 - Produces: `StoredKey { scope: ServerScope, resource_id: String }` per backend namespace for durable records. Keep the journal’s additional session/tool fields in Task 7. Reserve `Owner` for live work.
 
-- [ ] **Step 1: Write `replacement_never_exposes_previous_account`**
+- [x] **Step 1: Write `replacement_never_exposes_previous_account`**
 
 Register `mod cross_feature;` in `tests/behavior/mod.rs` first. Load Goose chat_1 on A and leave a draft. Test B without saving, refuse replacement, then connect B with the same ID. Reverse two connection completions. Verify settings, interrupted requests, the three legacy formats and unknown ownership on restart. Never derive account identity from a credential hash.
 
@@ -127,7 +127,7 @@ assert!(!app.visible("A-only"));
 assert!(!persisted.contains("mock-secret") && !persisted.contains("mock-code-secret"));
 ```
 
-- [ ] **Step 2: Write `code_manager_restart_isolates_equal_chat_ids`**
+- [x] **Step 2: Write `code_manager_restart_isolates_equal_chat_ids`**
 
 Use two Code managers with the same chat ID and distinct OpenCode session IDs. Warm A’s cache, review a file and queue an approval. Switch Code alone, leave Goose configured, then cold-relaunch on B. Observe offline and waking screens before fresh history. Repeat with a different account at the same URL and a verified same-account restart. Delay A’s polls, models, repositories, chat lists and pull requests.
 
@@ -154,15 +154,15 @@ Expected — Current ID-only reuse can display A with zero B loads. Invalid sett
 
 Determine whether each supported service actually supplies a stable non-secret server/account identifier and record the evidence. A URL alone cannot distinguish users. When none exists, propose explicit local profile binding and get the owner’s decision before durable reuse. Until ownership is proven, isolate prior records, preserve their bytes and use an ephemeral scope. Require same-account restart coverage before declaring persistence complete.
 
-- [ ] **Step 5: Implement isolated replacement**
+- [x] **Step 5: Implement isolated replacement**
 
 Separate form values, probe target and active client. Block ambiguous actions on failure. Only the newest validated attempt replaces the client and scope atomically. Key cache and marks by stable scope and chat. Retain same-account data across reconnects. Check captured connection and request before live effects including cache writes. Isolate drafts, trays, running work, models, lists and pending permissions. Preserve verified legacy recovery.
 
-- [ ] **Step 6: Verify the result**
+- [x] **Step 6: Verify the result**
 
 Repeat both focused commands. Both backends pass old-data, offline, failed replacement, same-account restart and different-account isolation cases. No automatic adoption or destructive migration.
 
-- [ ] **Step 7: Commit the reviewed change**
+- [x] **Step 7: Commit the reviewed change**
 
 ```bash
 git add -- src/state/ownership.rs tests/fixtures/legacy/settings.json tests/fixtures/legacy/code_cache.json tests/fixtures/legacy/lost_asks.json tests/behavior/cross_feature.rs src/state.rs src/views/settings.rs src/code.rs src/ask_journal.rs docs/where-state-lives.md tests/behavior/mod.rs

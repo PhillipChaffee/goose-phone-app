@@ -66,3 +66,35 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	behavior::cross_feature::resubmitting_saved_code_after_a_refusal_only_reconnects_code	Phase 2A Task 2 connection replacement and restart controls
 				goose-mobile	bin	goose-mobile	behavior::cross_feature::reverting_pending_code_replacement_keeps_a_and_does_not_reconnect_goose	Phase 2A Task 2 connection replacement and restart controls
 				goose-mobile	bin	goose-mobile	behavior::cross_feature::testing_a_draft_endpoint_keeps_saved_and_active_settings	Phase 2A Task 2 connection replacement and restart controls
+				goose-mobile	bin	goose-mobile	behavior::accounts::changed_live_goose_key_previews_a_new_account_unless_one_is_chosen	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::code_account_switch_restores_only_the_selected_history_and_marks	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::code_finishing_after_leaving_settings_keeps_the_open_goose_chat	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::code_only_account_switch_does_not_require_goose	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::editing_the_endpoint_clears_the_pending_choice_and_probing_does_not_save_it	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::goose_finishing_after_settings_reopens_keeps_the_new_form	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::new_goose_account_isolates_the_same_key_and_session	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::rejected_goose_switch_leaves_the_saved_account_selected	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::retrying_goose_after_a_combined_switch_does_not_create_another_code_account	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::returning_to_a_saved_goose_account_recovers_its_interrupted_permission	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::accounts::selecting_new_again_during_code_health_preserves_the_newer_choice	Phase 2A Task 2 local account choice and navigation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::code_reconnect_after_relaunch_restores_waking_transcript_and_reviewed_patch	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::goose_reconnect_after_relaunch_recovers_and_dismisses_interrupted_permission	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::reconfiguring_cleared_code_does_not_reuse_previous_account	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::reconnect_preserves_a_journal_damaged_after_opening	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::reconnect_preserves_a_journal_damaged_while_a_permission_is_open	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::restart_preserves_unowned_journal_without_reporting_it_on_b	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::returning_to_code_endpoint_does_not_reuse_previous_account	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::returning_to_goose_endpoint_requires_explicit_account_to_recover_notices	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::switching_back_preserves_a_cache_damaged_after_opening	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unavailable_journal_does_not_disable_recovery_on_a_different_endpoint	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unchanged_reconnect_leaves_account_directory_untouched	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unknown_code_cache_stays_unassigned_and_intact	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unreadable_account_directory_is_preserved_during_connection	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unreadable_saved_profile_cannot_change_the_selected_account	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unreadable_scoped_cache_is_preserved_during_connection	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unreadable_scoped_journal_is_preserved_during_connection	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::unreadable_unassigned_code_cache_is_never_reinitialized	Phase 2A Task 2 account recovery and storage isolation
+				goose-mobile	bin	goose-mobile	code::tests::account_cache::a_queued_review_write_cannot_replace_a_cache_detected_as_unreadable	Phase 2A Task 2 queued cache write controls
+				goose-mobile	bin	goose-mobile	code::tests::account_cache::returning_while_a_review_write_is_queued_keeps_the_latest_mark	Phase 2A Task 2 queued cache write controls
+				goose-mobile	bin	goose-mobile	state::tests::accounts::account_selection_respects_normalized_endpoints_backend_and_trust	Phase 2A Task 2 local endpoint identity
+				goose-mobile	bin	goose-mobile	state::tests::accounts::unassigned_journal_is_silent_before_connecting	Phase 2A Task 2 local endpoint identity
