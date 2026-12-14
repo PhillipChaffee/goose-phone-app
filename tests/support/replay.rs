@@ -42,4 +42,30 @@ impl Journey {
             .pump_until(client.request("test/drop", json!({})))
             .is_err());
     }
+
+    // Drive only the socket actor until both the update batch and the
+    // following load result have arrived. The mounted pump still has work.
+    #[expect(
+        clippy::expect_used,
+        reason = "the round trip must reach the same socket"
+    )]
+    pub(crate) fn queued_replay(&mut self, gate: super::ReplyGate, updates: &[Value]) {
+        use dioxus::prelude::*;
+        let client = self
+            .screen
+            .with(|ctx| ctx.client.peek().clone().expect("client"));
+        self.server.notify(&json!(updates));
+        self.screen.runtime().block_on(async {
+            gate.release_queued().await;
+            client
+                .request_with_timeout(
+                    "test/round-trip",
+                    json!({}),
+                    std::time::Duration::from_secs(5),
+                )
+                .await
+                .expect("same socket");
+        });
+        self.round_trip();
+    }
 }

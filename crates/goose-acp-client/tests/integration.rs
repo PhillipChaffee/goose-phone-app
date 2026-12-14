@@ -200,6 +200,16 @@ async fn notify(tx: &mut WsTx, session_id: &str, update: Value) {
     .await;
 }
 
+fn replay_batch(id: Option<&Value>) -> Value {
+    json!([
+        {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"A",
+            "update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"inspect notes"}}}},
+        {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"A",
+            "update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"reply"}}}},
+        {"jsonrpc":"2.0","id":id,"result":{}}
+    ])
+}
+
 async fn handle_ws(sock: TcpStream, behavior: PromptBehavior, renames: Arc<AtomicUsize>) {
     let Ok(ws) = tokio_tungstenite::accept_hdr_async(sock, check_secret).await else {
         return;
@@ -243,6 +253,7 @@ async fn handle_ws(sock: TcpStream, behavior: PromptBehavior, renames: Arc<Atomi
                 };
                 send(&mut tx, out).await;
             }
+            "session/load" => send(&mut tx, replay_batch(id.as_ref())).await,
             "session/list" => {
                 // The stub holds one session and it is a `user` one, so the
                 // filter the client sent decides whether it comes back — the
@@ -952,6 +963,20 @@ async fn server_errors_surface_as_rpc_errors() {
 
 // ---------------------------------------------------------------------------
 // Streaming a turn
+
+#[tokio::test]
+async fn replay_batch_is_queued_in_order_when_load_returns() {
+    let addr = spawn_ws_stub(PromptBehavior::Stream).await;
+    let (client, mut events, _) = AcpClient::connect(&config(addr, SECRET)).await.unwrap();
+    client.session_load("A", "/demo").await.unwrap();
+    assert!(
+        matches!(events.try_recv(), Ok(AcpEvent::Update{session_id, update:SessionUpdate::UserMessageChunk(chunk)}) if session_id=="A" && chunk.content.text_repr()=="inspect notes")
+    );
+    assert!(
+        matches!(events.try_recv(), Ok(AcpEvent::Update{session_id, update:SessionUpdate::AgentMessageChunk(chunk)}) if session_id=="A" && chunk.content.text_repr()=="reply")
+    );
+    client.close();
+}
 
 #[tokio::test]
 async fn prompt_completion_requires_a_string_reason_and_preserves_unknown_reasons() {

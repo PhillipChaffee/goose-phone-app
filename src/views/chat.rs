@@ -433,7 +433,7 @@ fn ChatCompose(
 /// newer typing, even when more than one creation was refused.
 #[component]
 pub(crate) fn RestoreUnsentMessage(
-    mut composer: Signal<String>,
+    composer: Signal<String>,
     session_id: Option<String>,
 ) -> Element {
     let ctx = use_app_ctx();
@@ -442,7 +442,7 @@ pub(crate) fn RestoreUnsentMessage(
         .read()
         .iter()
         .find(|item| item.session_id == session_id)
-        .map(|item| item.uncertain)
+        .map(crate::state::UnsentPrompt::uncertain)
     else {
         return rsx! {};
     };
@@ -453,20 +453,8 @@ pub(crate) fn RestoreUnsentMessage(
                 let mut entries = unsent.write();
                 if let Some(index) = entries.iter().position(|item|item.session_id == session_id) {
                     let mut item = entries.remove(index);
-                    if let Some(session) = &item.session_id {
-                        crate::attach::restore_goose_files(&ctx, session, &mut item.files);
-                        if !item.files.is_empty() {
-                            entries.insert(index,item);
-                            crate::state::show_toast(&ctx,"Make room in the attachment tray before restoring this message.");
-                            return;
-                        }
-                    }
-                    if item.text.is_empty() {
-                        return;
-                    }
-                    std::mem::swap(&mut *composer.write(), &mut item.text);
-                    if !item.text.is_empty() {
-                        item.uncertain = false;
+                    item.restore(&ctx,composer);
+                    if !item.text.is_empty() || !item.files.is_empty() {
                         entries.push(item);
                     }
                 }

@@ -520,6 +520,7 @@ pub(crate) struct AppCtx {
     /// Each session has one active turn. Keep its recovery in the same
     /// account across a reconnect, including while another chat is open.
     pub goose_turns: Signal<HashMap<String, GooseTurn>>,
+    pub replay_drain: Signal<Option<mpsc::UnboundedSender<tokio::sync::oneshot::Sender<()>>>>,
     /// Home has committed the first prompt, but it cannot be cancelled as
     /// a running turn until the model choice has settled.
     pub pending_first_prompts: Signal<HashSet<String>>,
@@ -908,6 +909,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         chat: use_signal(ChatState::default),
         running_sessions: use_signal(HashSet::new),
         goose_turns: use_signal(HashMap::new),
+        replay_drain: use_signal(|| None),
         pending_first_prompts: use_signal(HashSet::new),
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
@@ -1076,6 +1078,7 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
         ctx.client.clone().set(None);
         ctx.update_journal(|entries| ask_journal::forget_open(entries, now_secs()));
     }
+    ctx.replay_drain.clone().set(None);
     ctx.interrupt_turns();
     ctx.running_sessions.clone().write().clear();
     ctx.pending_first_prompts.clone().write().clear();
@@ -1192,7 +1195,8 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
             conn.set(ConnState::Connected { agent });
             let ctx = *ctx;
             let owner = ctx.goose_owner.peek().clone();
-            spawn_forever(async move { pump_for(&ctx, events, &owner).await });
+            let drain = ReplayDrain::new(&ctx);
+            spawn_forever(async move { pump_for(&ctx, events, &owner, drain).await });
             // Beside the pump rather than awaited before the return, because
             // this is three round trips and `establish` is what the Save &
             // Connect button is waiting on. Nothing on screen depends on it
@@ -1316,11 +1320,66 @@ pub(crate) fn disconnect(ctx: &AppCtx) {
     ctx.conn.clone().set(ConnState::Disconnected);
 }
 
+// ACP sends history notifications before the load reply, but the actor
+// delivers them on a different channel from the RPC result. Acknowledge
+// only after folding the queue present when this pump receives the fence.
+// Later traffic cannot extend the snapshot or starve the load.
+struct ReplayDrain {
+    requests: mpsc::UnboundedReceiver<tokio::sync::oneshot::Sender<()>>,
+    pending: Option<(usize, tokio::sync::oneshot::Sender<()>)>,
+}
+
+impl ReplayDrain {
+    fn new(ctx: &AppCtx) -> Self {
+        let (tx, requests) = mpsc::unbounded_channel();
+        ctx.replay_drain.clone().set(Some(tx));
+        Self {
+            requests,
+            pending: None,
+        }
+    }
+
+    async fn next<T>(&mut self, events: &mut mpsc::Receiver<T>) -> Option<T> {
+        loop {
+            if let Some((remaining, done)) = self.pending.take() {
+                if remaining > 0 {
+                    self.pending = Some((remaining - 1, done));
+                    return events.recv().await;
+                }
+                let _ = done.send(());
+            }
+            tokio::select! {
+                biased;
+                request = self.requests.recv() => {
+                    self.pending = Some((events.len(),request?));
+                }
+                event = events.recv() => return event,
+            }
+        }
+    }
+}
+
+async fn drain_replay(ctx: &AppCtx, owner: &Owner) {
+    if !ctx.owns_goose(owner) {
+        return;
+    }
+    let (tx, done) = tokio::sync::oneshot::channel();
+    if ctx
+        .replay_drain
+        .peek()
+        .as_ref()
+        .is_some_and(|requests| requests.send(tx).is_ok())
+    {
+        let _ = done.await;
+    }
+}
+
 /// Read events off the connection and fold them into UI state.
 async fn pump_for(
     ctx: &AppCtx,
     mut events: mpsc::Receiver<(AcpEvent, Option<PermissionToken>)>,
     owner: &Owner,
+    mut drain: ReplayDrain,
 ) {
     let mut chat = ctx.chat;
     let mut permission = ctx.goose_pending_permissions;
@@ -1329,7 +1388,7 @@ async fn pump_for(
     let mut client_slot = ctx.client;
     let mut running_sessions = ctx.running_sessions;
 
-    while let Some((event, token)) = events.recv().await {
+    while let Some((event, token)) = drain.next(&mut events).await {
         if !ctx.owns_goose(owner) {
             break;
         }
@@ -1638,6 +1697,7 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     let config_revision = ConfigRequests::begin_load(ctx);
     let load = ctx.config_requests.peek().session;
     let result = client.session_load(&session_id, &cwd).await;
+    drain_replay(ctx, &owner).await;
     if !ctx.owns_goose(&owner) {
         return;
     }
@@ -1672,9 +1732,30 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
             push_chunk(&mut chat, chunk, ChunkKind::Thought);
         }
         SessionUpdate::UserMessageChunk(chunk) if is_current => {
-            if chat.peek().loading() {
-                if let Some(turn) = ctx.goose_turns.clone().write().get_mut(session_id) {
-                    turn.check_file(&chunk);
+            if chat.peek().loading() && chunk.content.is_attachment() {
+                let load = ctx.replay_id();
+                let current = chat.peek();
+                // push_user_attachment extends a trailing user bubble or
+                // opens a new one. Match its bytes before it drops them.
+                let index = current.items.len()
+                    - usize::from(matches!(current.items.last(), Some(ChatItem::User { .. })));
+                if let Some(prompt) = ctx
+                    .goose_turns
+                    .clone()
+                    .write()
+                    .get_mut(session_id)
+                    .and_then(|turn| turn.recovery.as_mut())
+                {
+                    prompt.check_file(load, index, &chunk);
+                }
+                for prompt in ctx
+                    .unsent_prompts
+                    .clone()
+                    .write()
+                    .iter_mut()
+                    .filter(|item| item.session_id.as_deref() == Some(session_id))
+                {
+                    prompt.check_file(load, index, &chunk);
                 }
             }
             push_chunk(&mut chat, chunk, ChunkKind::User);
@@ -2284,6 +2365,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         #[cfg(debug_assertions)]
         crate::timing::watch_replay("session/load.first-frame", &session.0, t);
         let result = client.session_load(&session.0, &cwd).await;
+        drain_replay(&ctx, &owner).await;
         if !ctx.owns_goose(&owner) {
             return;
         }
@@ -2357,7 +2439,8 @@ pub(crate) fn start_chat_and_send_prompt(
 }
 
 pub(crate) struct UnsentPrompt {
-    pub uncertain: bool,
+    review: Option<Receipt>,
+    previewed: bool,
     pub files: Vec<crate::attach::PendingAttachment>,
     pub session_id: Option<String>,
     pub text: String,
@@ -2387,7 +2470,8 @@ fn recover_prompt(
         }
     }
     ctx.unsent_prompts.clone().write().push(UnsentPrompt {
-        uncertain: false,
+        review: None,
+        previewed: false,
         session_id,
         text,
         files: Vec::new(),
@@ -2542,38 +2626,97 @@ pub(crate) struct GooseTurn {
     pub stop_target: Rc<StopTarget>,
     pub delivery: Delivery,
     pub stop_requested: bool,
-    previous_users: usize,
-    replayed_files: usize,
-    text: String,
-    files: Vec<crate::attach::PendingAttachment>,
+    recovery: Option<UnsentPrompt>,
 }
 
-impl GooseTurn {
+// Config request numbers restart when the socket changes.
+type ReplayId = (RequestId, RequestId);
+
+#[derive(Default)]
+struct Receipt {
+    previous_users: usize,
+    load: ReplayId,
+    replayed_files: HashMap<usize, usize>,
+}
+
+impl UnsentPrompt {
+    pub(crate) const fn uncertain(&self) -> bool {
+        self.review.is_some()
+    }
+
+    // Keep the tray and text together even for a photo with no caption.
+    // A preview in the original tray already belongs to this recovery.
+    pub(crate) fn restore(&mut self, ctx: &AppCtx, mut composer: Signal<String>) {
+        if self.session_id.is_some() {
+            let mut tray = ctx.attachments;
+            let mut tray = tray.write();
+            if self.previewed && tray.starts_with(&self.files) {
+                tray.drain(..self.files.len());
+            }
+            std::mem::swap(&mut *tray, &mut self.files);
+        }
+        std::mem::swap(&mut *composer.write(), &mut self.text);
+        self.review = None;
+        self.previewed = false;
+    }
+
     // Compare the attachment before folding drops the original bytes.
     // Anything ambiguous stays available for explicit review.
-    fn check_file(&mut self, chunk: &MessageChunk) {
-        if !chunk.content.is_attachment() {
-            self.replayed_files = 0;
-        } else if let Some(file) = self.files.get(self.replayed_files) {
+    fn check_file(&mut self, load: ReplayId, index: usize, chunk: &MessageChunk) {
+        let Some(receipt) = &mut self.review else {
+            return;
+        };
+        if receipt.load != load {
+            receipt.load = load;
+            receipt.replayed_files.clear();
+        }
+        let matched = receipt
+            .replayed_files
+            .get(&index)
+            .copied()
+            .unwrap_or_default();
+        if let Some(file) = self.files.get(matched) {
             if crate::attach::goose_blocks("", std::slice::from_ref(file)).first()
                 == Some(&chunk.content)
             {
-                self.replayed_files += 1;
+                receipt.replayed_files.insert(index, matched + 1);
             }
         }
     }
 
     // ACP v1 has no prompt receipt ID. A matching new entry is evidence
-    // of submission but cannot establish the outcome of a tool.
-    fn in_history(&self, chat: &ChatState) -> bool {
-        let latest = chat
+    // of submission but cannot establish the outcome of a tool. One row
+    // cannot reconcile two identical submissions, even on repeated loads.
+    fn in_history(
+        &mut self,
+        chat: &ChatState,
+        load: ReplayId,
+        claimed: &mut HashSet<usize>,
+    ) -> bool {
+        let Some(receipt) = &mut self.review else {
+            return false;
+        };
+        let users = chat
             .items
             .iter()
-            .filter(|item| matches!(item, ChatItem::User { .. }))
-            .skip(self.previous_users)
-            .last();
-        matches!(latest, Some(ChatItem::User {text, attachments}) if text == self.text.trim()
-            && attachments.len() == self.files.len() && self.replayed_files == self.files.len())
+            .enumerate()
+            .filter(|(_, item)| matches!(item, ChatItem::User { .. }));
+        for (ordinal, (index, item)) in users.enumerate().skip(receipt.previous_users) {
+            let matches = matches!(item, ChatItem::User { text, attachments }
+                if text == self.text.trim() && attachments.len() == self.files.len());
+            if !matches
+                || (!self.files.is_empty()
+                    && (receipt.load != load
+                        || receipt.replayed_files.get(&index) != Some(&self.files.len())))
+            {
+                continue;
+            }
+            if claimed.insert(index) {
+                return true;
+            }
+            receipt.previous_users = ordinal + 1;
+        }
+        false
     }
 }
 
@@ -2613,16 +2756,14 @@ impl AppCtx {
         turn.delivery = delivery;
         match delivery {
             Delivery::Refused => {
-                let note = crate::attach::restore_goose_files(self, session_id, &mut turn.files);
-                if !turn.text.is_empty() || !turn.files.is_empty() {
-                    self.unsent_prompts.clone().write().push(UnsentPrompt {
-                        uncertain: false,
-                        session_id: Some(session_id.to_owned()),
-                        text: std::mem::take(&mut turn.text),
-                        files: std::mem::take(&mut turn.files),
-                    });
-                }
-                note
+                let Some(mut prompt) = turn.recovery.take() else {
+                    return String::new();
+                };
+                prompt.review = None;
+                let note = crate::attach::preview_goose_files(self, session_id, &prompt.files);
+                prompt.previewed = note.is_some();
+                self.unsent_prompts.clone().write().push(prompt);
+                note.unwrap_or_default()
             }
             Delivery::Confirmed => {
                 turns.remove(session_id);
@@ -2632,35 +2773,40 @@ impl AppCtx {
         }
     }
 
+    fn replay_id(&self) -> ReplayId {
+        (
+            *self.goose_attempt.peek(),
+            self.config_requests.peek().session,
+        )
+    }
+
     fn finish_replay(&self, session_id: &str, complete: bool) {
         self.chat.clone().write().replay = Some(if complete {
             ReplayStatus::Complete
         } else {
             ReplayStatus::Incomplete
         });
-        let mut turns = self.goose_turns;
-        let mut turns = turns.write();
-        let Some(turn) = turns.get_mut(session_id) else {
-            return;
-        };
         if !complete {
-            turn.replayed_files = 0;
             return;
         }
-        if turn.delivery != Delivery::Unknown || (turn.text.is_empty() && turn.files.is_empty()) {
-            return;
+        let mut entries = self.unsent_prompts;
+        let mut entries = entries.write();
+        if let Some(turn) = self.goose_turns.clone().write().get_mut(session_id) {
+            if turn.delivery == Delivery::Unknown {
+                if let Some(prompt) = turn.recovery.take() {
+                    entries.push(prompt);
+                }
+            }
         }
-        if turn.in_history(&self.chat.peek()) {
-            turn.text = String::new();
-            turn.files = Vec::new();
-        } else {
-            self.unsent_prompts.clone().write().push(UnsentPrompt {
-                uncertain: true,
-                session_id: Some(session_id.to_owned()),
-                text: std::mem::take(&mut turn.text),
-                files: std::mem::take(&mut turn.files),
-            });
-        }
+        // A receipt can appear on a later reconnect. Keep evidence with
+        // each review entry until the user reviews it or Goose returns it.
+        let chat = self.chat.peek();
+        let load = self.replay_id();
+        let mut claimed = HashSet::new();
+        entries.retain_mut(|item| {
+            item.session_id.as_deref() != Some(session_id)
+                || !item.in_history(&chat, load, &mut claimed)
+        });
     }
 }
 
@@ -2758,6 +2904,71 @@ pub(crate) fn send_prompt(
 }
 
 impl PromptTarget {
+    fn begin_turn(&self, ctx: &AppCtx, text: String, files: &[crate::attach::PendingAttachment]) {
+        if self.session.is_open(ctx)
+            && ctx.session_creation(&self.session.0).is_some()
+            && ctx.chat.peek().items.is_empty()
+        {
+            ctx.draft_sessions
+                .clone()
+                .write()
+                .entry(self.session.0.clone())
+                .or_insert_with(|| DraftSession {
+                    cwd: ctx.chat.peek().cwd.clone(),
+                    title: format!("Draft · {}", self.session.0),
+                    text: String::new(),
+                });
+        }
+        let previous_users = if self.session.is_open(ctx) {
+            let chat = ctx.chat.peek();
+            let users = chat
+                .items
+                .iter()
+                .filter(|item| matches!(item, ChatItem::User { .. }))
+                .count();
+            let refused = chat
+                .deliveries
+                .iter()
+                .filter(|(_, delivery)| *delivery == Delivery::Refused)
+                .count();
+            users.saturating_sub(refused)
+        } else {
+            0
+        };
+        // Sending a preview directly consumes its matching backup once.
+        let mut recoveries = ctx.unsent_prompts;
+        let preview = recoveries.peek().iter().position(|item| {
+            item.previewed
+                && item.session_id.as_ref() == Some(&self.session.0)
+                && item.text.trim() == text.trim()
+                && item.files == files
+        });
+        if let Some(index) = preview {
+            recoveries.write().remove(index);
+        }
+        ctx.goose_turns.clone().write().insert(
+            self.session.0.clone(),
+            GooseTurn {
+                stop_target: Rc::new(StopTarget {
+                    owner: self.owner.clone(),
+                    session: self.session.clone(),
+                }),
+                delivery: Delivery::Pending,
+                stop_requested: false,
+                recovery: Some(UnsentPrompt {
+                    session_id: Some(self.session.0.clone()),
+                    review: Some(Receipt {
+                        previous_users,
+                        ..Receipt::default()
+                    }),
+                    previewed: false,
+                    text,
+                    files: files.to_vec(),
+                }),
+            },
+        );
+    }
+
     fn send(
         self,
         ctx: &AppCtx,
@@ -2769,30 +2980,7 @@ impl PromptTarget {
         if blocks.is_empty() {
             return false;
         }
-        ctx.goose_turns.clone().write().insert(
-            self.session.0.clone(),
-            GooseTurn {
-                stop_target: Rc::new(StopTarget {
-                    owner: self.owner.clone(),
-                    session: self.session.clone(),
-                }),
-                delivery: Delivery::Pending,
-                stop_requested: false,
-                previous_users: if self.session.is_open(ctx) {
-                    ctx.chat
-                        .peek()
-                        .items
-                        .iter()
-                        .filter(|item| matches!(item, ChatItem::User { .. }))
-                        .count()
-                } else {
-                    0
-                },
-                replayed_files: 0,
-                text: first.unwrap_or_else(|| text.clone()),
-                files: files.to_vec(),
-            },
-        );
+        self.begin_turn(ctx, first.unwrap_or_else(|| text.clone()), files);
         if self.session.is_open(ctx) {
             let mut chat = ctx.chat;
             let mut c = chat.write();
@@ -4167,7 +4355,7 @@ mod tests {
             }
             drop(tx);
             let owner = ctx.goose_owner.peek().clone();
-            pump_for(ctx, rx, &owner)
+            pump_for(ctx, rx, &owner, ReplayDrain::new(ctx))
                 .now_or_never()
                 .expect("the pump parked on an event it should have taken from the buffer");
         });
