@@ -12,8 +12,8 @@ use crate::cron::{self, Schedule};
 use crate::icons::Icon;
 use crate::nav::Crumb;
 use crate::recipes::{
-    close, facts, list_state, open, refresh, row_meta, run, run_offer, schedule_rows, set_schedule,
-    ListState, RunOffer, ScanState,
+    close, facts, list_state, open, refresh, row_meta, run_offer, schedule_rows, set_schedule,
+    start_chat_from_recipe, ListState, RunOffer, ScanState,
 };
 use crate::shell::Shell;
 use crate::state::{relative_time, rfc3339_to_epoch, use_app_ctx, AppCtx};
@@ -236,7 +236,7 @@ pub fn RecipeDetailView() -> Element {
                     class: "fab",
                     onclick: {
                         let entry = entry.clone();
-                        move |_| run(&ctx, &entry)
+                        move |_| start_chat_from_recipe(&ctx, &entry)
                     },
                     Icon { name: "play" }
                     "Run"
@@ -266,7 +266,7 @@ pub fn RecipeDetailView() -> Element {
                     let entry = entry.clone();
                     move |()| {
                         confirm_run.set(false);
-                        run(&ctx, &entry);
+                        start_chat_from_recipe(&ctx, &entry);
                     }
                 },
             }

@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 
 use crate::cron::{self, Repeat, Schedule};
 use crate::shell::{this_device, Shell};
-use crate::state::{load_remote, new_session_with, show_toast, AppCtx, RemoteList, Tab};
+use crate::state::{load_remote, show_toast, start_chat_with_metadata, AppCtx, RemoteList, Tab};
 use crate::views::session_settings::{SettingChoice, SettingRow};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -234,20 +234,12 @@ fn apply_schedule(ctx: &AppCtx, id: &str, cron: Option<&str>) {
 /// stores it, template markers and all, and the reader gets to read it before
 /// an agent acts on it. Auto-sending would make the second tap of a two-tap
 /// flow the point of no return.
-/// Set unconditionally, not only when there is a prompt. The draft lives on
-/// the context so this function can reach it, which also means it holds
-/// whatever was last typed anywhere — and a recipe with no prompt of its own
-/// would otherwise open its session with a stranger's half-written message
-/// already in the composer, looking exactly like something the recipe put
-/// there. A recipe with no prompt means an empty composer.
-pub(crate) fn run(ctx: &AppCtx, entry: &RecipeListEntry) {
-    let mut draft = ctx.chat_draft;
-    draft.set(entry.recipe.prompt.clone().unwrap_or_default());
-    new_session_with(ctx, run_meta(&entry.id));
-    // The chat lives in the Home stack, so the drawer's destination has to
-    // change with it. `new_session_with` navigates that stack on success and
-    // toasts on failure, landing on the chat list — the same place the
-    // failure would leave you if you had started the chat from there.
+pub(crate) fn start_chat_from_recipe(ctx: &AppCtx, entry: &RecipeListEntry) {
+    start_chat_with_metadata(
+        ctx,
+        entry.recipe.prompt.clone().unwrap_or_default(),
+        run_meta(&entry.id),
+    );
     let mut tab = ctx.tab;
     tab.set(Tab::Home);
 }
@@ -1254,7 +1246,7 @@ mod tests {
     /// row opens the recipe, it does not run it.**
     ///
     /// Running one starts an agent on the reader's own machine with their own
-    /// tools. The two things `run` does that `open` must not — replace the
+    /// tools. The two things `start_chat_from_recipe` does that `open` must not — replace the
     /// composer's draft and move the drawer to Home — are both silent and
     /// both destructive, so this seeds a draft and a tab that would visibly
     /// change if a tap ever started doing double duty.
@@ -1582,7 +1574,7 @@ mod tests {
             let mut tab = ctx.tab;
             tab.set(Tab::Recipes);
         });
-        h.act(|ctx| run(ctx, &entry));
+        h.act(|ctx| start_chat_from_recipe(ctx, &entry));
         h.with(|ctx| {
             assert_eq!(
                 ctx.chat_draft.peek().as_str(),
@@ -1613,7 +1605,7 @@ mod tests {
             let mut draft = ctx.chat_draft;
             draft.set("rm -rf the staging bucket".to_owned());
         });
-        h.act(|ctx| run(ctx, &entry));
+        h.act(|ctx| start_chat_from_recipe(ctx, &entry));
         h.with(|ctx| {
             assert_eq!(
                 ctx.chat_draft.peek().as_str(),

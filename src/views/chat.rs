@@ -8,8 +8,8 @@ use crate::diff::{Block, DiffLine, LineKind};
 use crate::icons::Icon;
 use crate::markdown;
 use crate::state::{
-    answer_permission, new_session, send_prompt, show_toast, stop_turn, use_app_ctx, AppCtx,
-    ChatItem, Screen, Usage,
+    answer_permission, send_prompt, start_chat, stop_turn, use_app_ctx, AppCtx, ChatItem, Screen,
+    Usage,
 };
 use crate::views::attach::{attachment_list, AttachButton, AttachTray};
 use crate::views::session_settings::{
@@ -48,11 +48,12 @@ pub fn ChatView() -> Element {
     });
 
     let running = chat.running;
-    let can_send = !running && !chat.loading;
     // Which conversation the composer's picks belong to. Passed down rather
     // than read off the context inside the three components below it, so none
     // of them subscribes to a signal that changes on every streamed token.
     let conversation = chat.session_id.clone().unwrap_or_default();
+    let can_send =
+        !running && !chat.loading && !ctx.pending_first_prompts.read().contains(&conversation);
 
     // Whatever the agent says it has, in the order it says it: provider,
     // mode, model and thinking effort today. Reading the list rather than
@@ -111,7 +112,7 @@ pub fn ChatView() -> Element {
                 button {
                     class: "icon-btn",
                     title: "New chat",
-                    onclick: move |_| new_session(&ctx),
+                    onclick: move |_| start_chat(&ctx),
                     Icon { name: "plus" }
                 }
                 OverflowButton { onopen: move |()| menu.set(true) }
@@ -231,17 +232,7 @@ pub fn ChatView() -> Element {
                     let Some(session_id) = ctx.chat.peek().session_id.clone() else {
                         return;
                     };
-                    spawn_forever(async move {
-                        let Some(client) = ctx.client.peek().clone() else { return };
-                        match client.session_delete(&session_id).await {
-                            Ok(()) => {
-                                let mut sessions = ctx.sessions;
-                                sessions.write().retain(|s| s.session_id != session_id);
-                                ctx.screen.clone().set(Screen::Sessions);
-                            }
-                            Err(e) => show_toast(&ctx, format!("Delete failed: {e}")),
-                        }
-                    });
+                    crate::state::delete_session(&ctx, session_id);
                 },
             }
         }
@@ -270,15 +261,9 @@ pub fn ChatView() -> Element {
 /// **0.028-0.029 ms at all three of those sizes** — flat in the length of the
 /// conversation, which is the actual defect.
 ///
-/// THE DESKTOP SHELL ALREADY DID THIS. `HomeCompose` in
-/// `src/shell/desktop/home.rs` — *"It owns the draft as well, which `Home`
-/// used to. Nothing outside the composer ever read that signal."* — and this
-/// is the same move with ONE difference kept on purpose: the draft stays on
-/// `AppCtx` rather than becoming a `use_signal` here. `AppCtx::chat_draft`
-/// argues that, and it is not a style preference — navigating away unmounts
-/// this component and a `use_signal` draft would die with it, while a recipe's
-/// prompt and a scheduled run's instructions are both written into that signal
-/// by screens that run BEFORE this one mounts.
+/// The Goose drafts on Home and here both live on `AppCtx`. Navigating
+/// away unmounts each composer, and the desktop Home component can be gone
+/// before Goose replies to its creation request.
 ///
 /// EVERYTHING ELSE ARRIVES AS PROPS rather than being read off the context
 /// here, extending the rule `conversation` was already passed down under. A
@@ -336,6 +321,7 @@ fn ChatCompose(
 
     rsx! {
         footer { class: "composer",
+            RestoreUnsentMessage { composer: draft, session_id: conversation.clone() }
             AttachTray { target: AttachTarget::Goose, conversation: conversation.clone() }
             textarea {
                 class: "input",
@@ -409,6 +395,40 @@ fn ChatCompose(
                     }
                 }
             }
+        }
+    }
+}
+
+/// Rotate the displaced draft to the end so recovery never overwrites
+/// newer typing, even when more than one creation was refused.
+#[component]
+pub(crate) fn RestoreUnsentMessage(
+    mut composer: Signal<String>,
+    session_id: Option<String>,
+) -> Element {
+    let ctx = use_app_ctx();
+    let mut unsent = ctx.unsent_prompts;
+    if !unsent
+        .read()
+        .iter()
+        .any(|item| item.session_id == session_id)
+    {
+        return rsx! {};
+    }
+    rsx! {
+        button {
+            class: "btn",
+            onclick: move |_| {
+                let mut entries = unsent.write();
+                if let Some(index) = entries.iter().position(|item|item.session_id == session_id) {
+                    let mut item = entries.remove(index);
+                    std::mem::swap(&mut *composer.write(), &mut item.text);
+                    if !item.text.is_empty() {
+                        entries.push(item);
+                    }
+                }
+            },
+            "Restore unsent message"
         }
     }
 }
@@ -3618,6 +3638,7 @@ pub(crate) mod pressing {
     /// The same, with the chat also present in the list it was opened from —
     /// which is the copy a delete has to remove.
     fn a_listed_chat_on_a_live_socket(ctx: &AppCtx) {
+        ctx.screen.clone().set(Screen::Chat);
         open_chat_on_a_live_socket(ctx);
         let mut sessions = ctx.sessions;
         sessions.set(vec![

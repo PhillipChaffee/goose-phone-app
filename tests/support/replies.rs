@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use goose_acp_client::AcpClient;
 use serde_json::{json, Value};
 
-fn features(method: &str, params: &Value) -> serverkit::Reply {
+pub(super) fn features(method: &str, params: &Value) -> serverkit::Reply {
     match serverkit::short(method) {
         "recipes/list" => serverkit::ok(json!({"recipes":[{
             "id":"r1","recipe":{"title":"Daily notes","description":"Summary"},

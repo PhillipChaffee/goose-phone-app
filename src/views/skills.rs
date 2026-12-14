@@ -216,7 +216,7 @@ pub fn SkillDetailView() -> Element {
         if connected {
             button {
                 class: "fab",
-                onclick: move |_| skills::use_skill(&ctx, &name),
+                onclick: move |_| skills::prepare_skill_draft(&ctx, &name),
                 Icon { name: "message" }
                 "Use this skill"
             }

@@ -1,3 +1,4 @@
+pub(crate) mod chat_start;
 mod code;
 mod code_ownership;
 pub(crate) use code_ownership::Manager;

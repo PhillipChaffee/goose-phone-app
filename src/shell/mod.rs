@@ -39,6 +39,8 @@ pub(crate) use mobile::AppShell;
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod desktop;
+#[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
+pub(crate) use desktop::home::Home;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub(crate) use desktop::AppShell;
 /// The window's floor, re-exported for `main.rs`, which is where a window is

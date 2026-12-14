@@ -493,6 +493,12 @@ pub(crate) struct AppCtx {
     pub chat: Signal<ChatState>,
     /// Sessions with a turn currently in flight (client-side view).
     pub running_sessions: Signal<HashSet<String>>,
+    /// Home has committed the first prompt, but it cannot be cancelled as
+    /// a running turn until the model choice has settled.
+    pub pending_first_prompts: Signal<HashSet<String>>,
+    /// Goose excludes empty chats from session/list. Keep the destination
+    /// alongside its draft until the first prompt succeeds.
+    pub draft_sessions: Signal<HashMap<String, DraftSession>>,
     /// FIFO of unanswered `session/request_permission` requests. Every entry
     /// MUST eventually be answered (or the transport dropped) — the agent's
     /// turn blocks on it.
@@ -525,6 +531,10 @@ pub(crate) struct AppCtx {
     /// elsewhere — a recipe's prompt, a scheduled run's instructions — which
     /// only works if the draft outlives the screen that shows it.
     pub chat_draft: Signal<String>,
+    pub home_draft: Signal<String>,
+    /// A later open or create supersedes a pending request to navigate.
+    pub chat_start_request: Signal<RequestId>,
+    pub unsent_prompts: Signal<Vec<UnsentPrompt>>,
     pub toast: Signal<Option<String>>,
     /// Files picked in the goose composer and not yet sent.
     ///
@@ -861,6 +871,8 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         sessions_epoch: use_signal(|| 0),
         chat: use_signal(ChatState::default),
         running_sessions: use_signal(HashSet::new),
+        pending_first_prompts: use_signal(HashSet::new),
+        draft_sessions: use_signal(Default::default),
         permission: use_signal(Vec::new),
         lost_asks,
         inspector_open,
@@ -868,6 +880,9 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         config_options: use_signal(Vec::new),
         config_requests: use_signal(ConfigRequests::default),
         chat_draft: use_signal(String::new),
+        home_draft: use_signal(String::new),
+        chat_start_request: use_signal(Default::default),
+        unsent_prompts: use_signal(Vec::new),
         toast: use_signal(|| None),
         attachments: use_signal(Vec::new),
         attach_reading: use_signal(Vec::new),
@@ -1021,6 +1036,7 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
         ctx.update_journal(crate::ask_journal::forget_open);
     }
     ctx.running_sessions.clone().write().clear();
+    ctx.pending_first_prompts.clone().write().clear();
     ctx.chat.clone().write().running = false;
     ctx.permission.clone().write().clear();
     *ctx.sessions_epoch.clone().write() += 1;
@@ -1036,6 +1052,9 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.sessions_query.clone().write().clear();
     ctx.chat.clone().set(ChatState::default());
     ctx.chat_draft.clone().write().clear();
+    ctx.home_draft.clone().write().clear();
+    ctx.unsent_prompts.clone().write().clear();
+    ctx.draft_sessions.clone().write().clear();
     ctx.attachments.clone().write().clear();
     ctx.usage.clone().set(None);
     ctx.config_options.clone().write().clear();
@@ -1341,6 +1360,7 @@ async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Ow
                 }
                 chat.write().running = false;
                 running_sessions.write().clear();
+                ctx.pending_first_prompts.clone().write().clear();
 
                 // MEASURED (docs/permission-durability.md section 0): the
                 // round is DISCARDED on the server, within 75 seconds, even
@@ -1948,6 +1968,113 @@ fn search_changed(current: &str, next: &str) -> bool {
     current.trim() != next.trim()
 }
 
+pub(crate) struct DraftSession {
+    request: RequestId,
+    cwd: String,
+    title: String,
+    text: String,
+}
+
+impl AppCtx {
+    /// Only include local drafts outside message search. Real rows win even
+    /// when a listing arrives before the pending prompt reply.
+    pub(crate) fn listed_sessions(&self) -> Vec<SessionInfo> {
+        let mut sessions = (self.sessions)();
+        if self.sessions_query.read().trim().is_empty() {
+            for (id, draft) in self.draft_sessions.read().iter() {
+                if !sessions.iter().any(|row| &row.session_id == id) {
+                    sessions.push(SessionInfo {
+                        session_id: id.clone(),
+                        cwd: Some(draft.cwd.clone()),
+                        title: Some(draft.title.clone()),
+                        updated_at: None,
+                        meta: None,
+                    });
+                }
+            }
+        }
+        sessions
+    }
+
+    fn switch_chat_draft(&self, session_id: &str) {
+        let mut draft_sessions = self.draft_sessions;
+        let mut drafts = draft_sessions.write();
+        let mut composer = self.chat_draft;
+        let mut text = composer.write();
+        if let Some(previous) = self
+            .chat
+            .peek()
+            .session_id
+            .as_deref()
+            .filter(|id| *id != session_id)
+            .and_then(|id| drafts.get_mut(id))
+        {
+            previous.text = std::mem::take(&mut *text);
+        }
+        *text = drafts
+            .get_mut(session_id)
+            .map(|draft| std::mem::take(&mut draft.text))
+            .unwrap_or_default();
+    }
+
+    fn draft_request(&self, session_id: &str) -> Option<RequestId> {
+        self.draft_sessions
+            .peek()
+            .get(session_id)
+            .map(|d| d.request)
+    }
+
+    // A successful delete or a new creation bearing the same ID retires
+    // every pending recovery for the previous chat.
+    fn forget_session(&self, session_id: &str) {
+        self.draft_sessions.clone().write().remove(session_id);
+        self.unsent_prompts
+            .clone()
+            .write()
+            .retain(|entry| entry.session_id.as_deref() != Some(session_id));
+        self.sessions
+            .clone()
+            .write()
+            .retain(|row| row.session_id != session_id);
+        self.pending_first_prompts
+            .clone()
+            .write()
+            .remove(session_id);
+        self.running_sessions.clone().write().remove(session_id);
+    }
+}
+
+pub(crate) fn delete_session(ctx: &AppCtx, session_id: String) {
+    let Some(client) = ctx.client.peek().clone() else {
+        return;
+    };
+    let owner = ctx.goose_owner.peek().clone();
+    let request = ctx.draft_request(&session_id);
+    let ctx = *ctx;
+    spawn_forever(async move {
+        if !ctx.owns_goose(&owner) || ctx.draft_request(&session_id) != request {
+            return;
+        }
+        let result = client.session_delete(&session_id).await;
+        if !ctx.owns_goose(&owner) || ctx.draft_request(&session_id) != request {
+            return;
+        }
+        if let Err(error) = result {
+            show_toast(&ctx, format!("Delete failed: {error}"));
+            return;
+        }
+        ctx.forget_session(&session_id);
+        if GooseSessionId(session_id).is_open(&ctx) {
+            ctx.chat.clone().set(ChatState::default());
+            ctx.chat_draft.clone().write().clear();
+            ctx.attachments.clone().write().clear();
+            if *ctx.screen.peek() == Screen::Chat {
+                ctx.screen.clone().set(Screen::Sessions);
+            }
+        }
+    });
+}
+
 /// Give a chat the title goose's guess should have been.
 ///
 /// goose names a session from its first message, which is a name chosen before
@@ -1973,6 +2100,9 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
         return;
     }
 
+    if let Some(draft) = ctx.draft_sessions.clone().write().get_mut(session_id) {
+        title.clone_into(&mut draft.title);
+    }
     let mut sessions = ctx.sessions;
     for info in sessions
         .write()
@@ -2034,6 +2164,7 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
 /// auto-reconnect, on purpose: the argument for that is in place at its call
 /// site and this guard does not reach it.
 pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
+    claim_chat_navigation(ctx);
     let mut screen = ctx.screen;
     let mut chat = ctx.chat;
     let mut usage = ctx.usage;
@@ -2054,11 +2185,6 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         return;
     }
 
-    // An attachment belongs to the message it was picked for, and the tray
-    // lives on the context (the picker has to be able to reach it from the app
-    // root), so it has to be told.
-    ctx.attachments.clone().set(Vec::new());
-
     // Walking out of a chat and back into it replays it from scratch, and the
     // replay cannot say what a photo was called or what it looked like. Only
     // from the same session: two conversations' attachments have nothing to
@@ -2071,15 +2197,11 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     } else {
         Vec::new()
     };
-    // The draft belongs to the conversation for the same reason. It used to be
-    // a `use_signal` that died with the screen; hoisting it onto the context
-    // (so a recipe can fill it in before its chat exists) means half-typed
-    // text would otherwise follow you out of one conversation and into the
-    // next with the send button lit. Cleared only when the conversation
-    // actually changes, so leaving a chat and coming back keeps what you were
-    // writing — exactly what `open_code_chat` already does for `code_draft`.
+    // An empty chat may still need a history reload. Its tray and draft
+    // belong to the conversation, independent of that replay.
     if !same_session {
-        ctx.chat_draft.clone().set(String::new());
+        ctx.attachments.clone().set(Vec::new());
+        ctx.switch_chat_draft(&info.session_id);
     }
     let config_revision = ConfigRequests::begin_load(ctx);
     chat.set(ChatState {
@@ -2137,202 +2259,260 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     });
 }
 
-/// Create a fresh session in the configured working directory and open it.
-pub(crate) fn new_session(ctx: &AppCtx) {
-    create_session(ctx, Value::Null, None, None);
+/// A newer choice of chat supersedes navigation from an older create.
+pub(crate) fn claim_chat_navigation(ctx: &AppCtx) -> RequestId {
+    let request = ctx.chat_start_request.peek().next();
+    ctx.chat_start_request.clone().set(request);
+    request
 }
 
-/// Create a session that exists for a reason, and say what the reason is.
-///
-/// `_meta` is how goose is told *why* a session was started — launching a
-/// recipe means `_meta.recipeId` — and it is the server that acts on it, so
-/// the app cannot fake it after the fact by prompting the session into
-/// character. `Value::Null` means "no reason", which is [`new_session`].
-pub(crate) fn new_session_with(ctx: &AppCtx, meta: Value) {
-    create_session(ctx, meta, None, None);
+enum ChatStart {
+    Blank,
+    Draft {
+        text: String,
+        meta: Value,
+    },
+    Send {
+        text: String,
+        model: Option<String>,
+        composer: Signal<String>,
+    },
 }
 
-/// Create a session AND send what is in `composer` as its first turn.
-///
-/// THIS OVERRULES A WRITTEN ARGUMENT, so it states the disagreement. The
-/// desktop home screen's composer said of itself:
-///
-/// > It does NOT send. `send_prompt` returns false without a `session_id`, and
-/// > the session's id only arrives after a round trip, so "type here and it is
-/// > sent" would mean a task waiting on a signal to change.
-///
-/// The first clause is true and the conclusion does not follow. The round trip
-/// is made *here*, and after `chat.set(…)` below this function is holding the
-/// id — a `send_prompt` on the next line finds one. Nothing waits on a signal;
-/// the obstacle the comment named is not in the way, and what the reader got
-/// instead was their own sentence sitting unsent in a composer they had already
-/// pressed send on.
-///
-/// `recipes::run`'s argument is a different one and survives: *"Pre-filled,
-/// never auto-sent … auto-sending would make the second tap of a two-tap flow
-/// the point of no return."* That is about a prompt the RECIPE AUTHOR wrote,
-/// which the reader has not read yet. It does not reach a sentence the reader
-/// typed themselves and then pressed the arrow on — which is why this is a
-/// second entry point rather than a change to [`new_session_with`], the one
-/// `recipes::run` calls.
+/// A new chat starts empty even when another chat's composer holds a draft.
+pub(crate) fn start_chat(ctx: &AppCtx) {
+    create_session(ctx, ChatStart::Blank);
+}
+
+/// Pass Recipe metadata to Goose with creation. Prepared text remains editable.
+pub(crate) fn start_chat_with_metadata(ctx: &AppCtx, text: String, meta: Value) {
+    create_session(ctx, ChatStart::Draft { text, meta });
+}
+
 #[cfg_attr(
     any(target_os = "ios", target_os = "android"),
     expect(
         dead_code,
-        reason = "the home screen with a composer on it is the desktop shell's; \
-                  the phone opens a new chat from a bare button and has nothing \
-                  to send with it. When it grows one, this expectation fails and \
-                  takes itself out"
+        reason = "only desktop Home sends a prompt with session creation"
     )
 )]
-/// `model` IS THE ONE THING THE HOME SCREEN COULD NOT SAY, and #194 is that
-/// report: *"i can't actually change the model or anything else from this
-/// thing."* The composer's chip row names the model and could not change it,
-/// because [`set_config_option`] needs a `session_id` and the home screen's
-/// whole point is that there is not one yet. So the choice travels here as a
-/// value and is applied to the session this call makes, on the round trip
-/// between creating it and sending the first word — see [`create_session`].
-///
-/// `None` means "whatever the server starts the session on", which is every
-/// caller that is not that chip.
-pub(crate) fn new_session_sending(ctx: &AppCtx, composer: Signal<String>, model: Option<String>) {
-    create_session(ctx, Value::Null, Some(composer), model);
+pub(crate) fn start_chat_and_send_prompt(
+    ctx: &AppCtx,
+    mut composer: Signal<String>,
+    model: Option<String>,
+) {
+    // Lift before the first await so a second press cannot duplicate the create.
+    if composer.peek().trim().is_empty() {
+        return;
+    }
+    let text = std::mem::take(&mut *composer.write());
+    create_session(
+        ctx,
+        ChatStart::Send {
+            text,
+            model,
+            composer,
+        },
+    );
 }
 
-/// Put a lifted first message back where it was typed.
-///
-/// `try_write`, not `write`. `composer` is a signal owned by whichever screen
-/// took the press, and the failure paths below run after a round trip: the
-/// reader can have navigated out of that screen while it was in flight, which
-/// drops the signal, and writing to a dropped one panics. There is nowhere to
-/// give the text back to in that case, and there is no reader to give it to.
-fn give_back(composer: Option<Signal<String>>, text: String) {
-    if let Some(mut composer) = composer {
+pub(crate) struct UnsentPrompt {
+    pub session_id: Option<String>,
+    pub text: String,
+}
+
+fn recover_prompt(
+    ctx: &AppCtx,
+    owner: &Owner,
+    session_id: Option<String>,
+    mut composer: Signal<String>,
+    text: String,
+) {
+    // A reconnect can still return a draft, but replacing an account ends
+    // access even if its successor has a session with the same ID.
+    if ctx.goose_owner.peek().scope != owner.scope {
+        return;
+    }
+    if session_id
+        .as_ref()
+        .is_none_or(|id| ctx.chat.peek().session_id.as_ref() == Some(id))
+    {
         if let Ok(mut slot) = composer.try_write() {
-            *slot = text;
+            if slot.is_empty() {
+                *slot = text;
+                return;
+            }
+        }
+    }
+    ctx.unsent_prompts
+        .clone()
+        .write()
+        .push(UnsentPrompt { session_id, text });
+}
+
+impl ChatStart {
+    // Prepare an offline draft only when there is no conversation to displace.
+    fn recover_offline(self, ctx: &AppCtx, owner: &Owner) {
+        if let Self::Draft { text, .. } = self {
+            if ctx.chat.peek().session_id.is_none() {
+                ctx.chat_draft.clone().set(text);
+            }
+        } else {
+            self.recover(ctx, owner);
+        }
+    }
+
+    fn recover(self, ctx: &AppCtx, owner: &Owner) {
+        if let Self::Send { text, composer, .. } = self {
+            recover_prompt(ctx, owner, None, composer, text);
         }
     }
 }
 
-fn create_session(
-    ctx: &AppCtx,
-    meta: Value,
-    composer: Option<Signal<String>>,
-    model: Option<String>,
-) {
-    // THE FIRST MESSAGE IS LIFTED BEFORE THE ROUND TRIP AND PUT BACK BY EVERY
-    // PATH THAT FAILS, which is the second half of #198 and was the undocumented
-    // one. The home screen used to blank its own composer unconditionally the
-    // moment the arrow was pressed — before it could know whether a session had
-    // been made — so a reader who typed a prompt while disconnected, or with no
-    // working directory set, lost it to a toast with nothing to paste and no
-    // undo.
-    //
-    // Lifted rather than merely read, because the clear is load-bearing in the
-    // other direction: while the create is in flight the send button has to be
-    // dead, or a second press makes a second session on the server — a real
-    // object with a real id that nobody asked for, which is the harm
-    // `an_empty_composer_offers_nothing_to_press` already guards.
-    let carried = composer.map_or_else(String::new, |mut composer| {
-        let text = composer.peek().trim().to_owned();
-        composer.set(String::new());
-        text
-    });
-
+fn create_session(ctx: &AppCtx, intent: ChatStart) {
+    let owner = ctx.goose_owner.peek().clone();
     let working_dir = ctx.settings.peek().working_dir.trim().to_string();
-    if working_dir.is_empty() || !working_dir.starts_with('/') {
+    let client = ctx.client.peek().clone();
+    if !working_dir.starts_with('/') {
         show_toast(
             ctx,
             "Set an absolute working directory (a path on the server) in Settings first",
         );
-        give_back(composer, carried);
+        intent.recover_offline(ctx, &owner);
         return;
     }
+    let request = claim_chat_navigation(ctx);
     let ctx = *ctx;
-    let owner = ctx.goose_owner.peek().clone();
     spawn_forever(async move {
         if !ctx.owns_goose(&owner) {
+            intent.recover(&ctx, &owner);
             return;
         }
-        let Some(client) = ctx.client.peek().clone() else {
+        let Some(client) = client else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
-            give_back(composer, carried);
+            intent.recover_offline(&ctx, &owner);
             return;
         };
-        let meta = (!meta.is_null()).then_some(&meta);
+        let meta = match &intent {
+            ChatStart::Draft { meta, .. } if !meta.is_null() => Some(meta),
+            _ => None,
+        };
         let result = client.session_new_with(&working_dir, meta).await;
         if !ctx.owns_goose(&owner) {
+            intent.recover(&ctx, &owner);
             return;
         }
-        match result {
-            Ok(resp) => {
-                let mut chat = ctx.chat;
-                let mut screen = ctx.screen;
-                let mut usage = ctx.usage;
-                ctx.config_requests.clone().write().retire();
-                ctx.config_options.clone().set(resp.config_options);
-                ctx.attachments.clone().set(Vec::new());
-                let session_id = resp.session_id.clone();
-                chat.set(ChatState {
-                    marks: Vec::new(),
-                    last_at: 0,
-                    session_id: Some(resp.session_id),
-                    cwd: working_dir,
-                    title: "New chat".to_string(),
-                    items: Vec::new(),
-                    running: false,
-                    loading: false,
-                    attach_replay: Vec::new(),
-                });
-                usage.set(None);
-                screen.set(Screen::Chat);
-                // THE MODEL THE HOME COMPOSER CHOSE, APPLIED BEFORE THE FIRST
-                // WORD GOES OUT — which is the whole of #194's second half.
-                //
-                // Here rather than at the chip, because `set_config_option`
-                // needs a `session_id` and on the home screen there is not one:
-                // a picker that wrote through it would have been a control that
-                // silently did nothing, which is worse than the read-only chip
-                // it replaced. Here rather than after `send_prompt`, because a
-                // model applied to the session AFTER its first turn has already
-                // run is a model that did not answer the message it was chosen
-                // for.
-                //
-                // A refusal is said out loud and the send still happens. The
-                // session exists, the reader's sentence is in hand, and losing
-                // it to a model the server would not take would be spending
-                // their message on the app's own bookkeeping.
-                if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
-                    let result = client.set_config_option(&session_id, "model", &model).await;
-                    if !ctx.owns_goose(&owner) {
-                        return;
-                    }
-                    match result {
-                        Ok(opts) if !opts.is_empty() => ctx.config_options.clone().set(opts),
-                        Ok(_) => {}
-                        Err(e) => show_toast(&ctx, format!("Could not start on {model}: {e}")),
-                    }
-                }
-                // AND HERE IS THE ID THE OLD COMMENT SAID ONLY ARRIVED LATER.
-                // No files: the screens that send from here have no attach
-                // control, and `send_prompt` takes what the CALLER decides
-                // rather than reading the tray — which is just as well, since
-                // the tray was emptied four lines up.
-                //
-                // A send that could not be handed to the transport leaves the
-                // sentence in the chat's own composer rather than dropping it:
-                // the session exists and its screen is up, so that is where the
-                // reader can see it and press send again.
-                if !carried.is_empty() && !send_prompt(&ctx, carried.clone(), &[]) {
-                    ctx.chat_draft.clone().set(carried);
-                }
+        let resp = match result {
+            Ok(resp) if !resp.session_id.trim().is_empty() => resp,
+            invalid => {
+                let reason = invalid
+                    .err()
+                    .map_or_else(|| "missing session ID".to_owned(), |e| e.to_string());
+                show_toast(&ctx, format!("Failed to create session: {reason}"));
+                intent.recover(&ctx, &owner);
+                return;
             }
-            Err(e) => {
-                show_toast(&ctx, format!("Failed to create session: {e}"));
-                give_back(composer, carried);
-            }
+        };
+        let session = GooseSessionId(resp.session_id);
+        ctx.forget_session(&session.0);
+        let open = *ctx.chat_start_request.peek() == request;
+        let prepared = match &intent {
+            ChatStart::Draft { text, .. } if !text.is_empty() => Some(text.clone()),
+            ChatStart::Send { .. } => Some(String::new()),
+            _ => None,
+        };
+        if let Some(text) = prepared {
+            ctx.draft_sessions.clone().write().insert(
+                session.0.clone(),
+                DraftSession {
+                    request,
+                    cwd: working_dir.clone(),
+                    title: format!("Draft · {}", session.0),
+                    text,
+                },
+            );
+        }
+        // Opening another chat supersedes navigation, never an explicit send.
+        if open {
+            ctx.config_options.clone().set(resp.config_options);
+            ctx.attachments.clone().set(Vec::new());
+            ctx.switch_chat_draft(&session.0);
+            ctx.chat.clone().set(ChatState {
+                session_id: Some(session.0.clone()),
+                cwd: working_dir,
+                title: "New chat".to_owned(),
+                ..ChatState::default()
+            });
+            ctx.usage.clone().set(None);
+            ctx.screen.clone().set(Screen::Chat);
+        }
+        if let ChatStart::Send { text, model, .. } = intent {
+            let target = PromptTarget {
+                owner,
+                client,
+                session,
+            };
+            target.send_first(&ctx, text, model, request).await;
         }
     });
+}
+
+struct PromptTarget {
+    owner: Owner,
+    client: AcpClient,
+    session: GooseSessionId,
+}
+
+impl PromptTarget {
+    async fn send_first(
+        self,
+        ctx: &AppCtx,
+        text: String,
+        model: Option<String>,
+        request: RequestId,
+    ) {
+        if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
+            let mut pending = ctx.pending_first_prompts;
+            pending.write().insert(self.session.0.clone());
+            let result = self
+                .client
+                .set_config_option(&self.session.0, "model", &model)
+                .await;
+            if ctx.draft_request(&self.session.0) != Some(request) {
+                return;
+            }
+            if !ctx.owns_goose(&self.owner) {
+                recover_prompt(ctx, &self.owner, Some(self.session.0), ctx.chat_draft, text);
+                return;
+            }
+            // Retirement clears the previous socket's reservations. An old
+            // reply cannot release an equal session ID on the next socket.
+            pending.write().remove(&self.session.0);
+            match result {
+                Ok(opts) if self.session.is_open(ctx) && !opts.is_empty() => {
+                    ctx.config_options.clone().set(opts);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    show_toast(ctx, format!("Could not start on {model}: {error}"));
+                    // Explicit refusal leaves the original model in place. A
+                    // timeout or transport failure leaves the outcome unknown.
+                    if !matches!(error, AcpError::Rpc { .. } | AcpError::Unsupported { .. }) {
+                        recover_prompt(
+                            ctx,
+                            &self.owner,
+                            Some(self.session.0),
+                            ctx.chat_draft,
+                            text,
+                        );
+                        return;
+                    }
+                }
+            }
+        }
+        let prompt = text.trim().to_owned();
+        self.send(ctx, prompt, &[], Some(text));
+    }
 }
 
 /// Send the user's message, with whatever they attached to it, and run the
@@ -2350,96 +2530,140 @@ pub(crate) fn send_prompt(
     text: String,
     files: &[crate::attach::PendingAttachment],
 ) -> bool {
-    let mut chat = ctx.chat;
-    let Some(session_id) = chat.peek().session_id.clone() else {
+    let Some(session_id) = ctx.chat.peek().session_id.clone() else {
         return false;
     };
+    if ctx.pending_first_prompts.peek().contains(&session_id)
+        || ctx.running_sessions.peek().contains(&session_id)
+    {
+        return false;
+    }
     let Some(client) = ctx.client.peek().clone() else {
         show_toast(ctx, "Not connected — reconnect in Settings");
         return false;
     };
-    let blocks = crate::attach::goose_blocks(&text, files);
-    if blocks.is_empty() {
-        return false;
-    }
-    {
-        let mut c = chat.write();
-        let ChatState {
-            items,
-            marks,
-            last_at,
-            ..
-        } = &mut *c;
-        mark_gap(items.len(), marks, last_at);
-        items.push(ChatItem::User {
-            text,
-            attachments: crate::attach::records(files),
-        });
-        c.running = true;
-    }
-    let mut running_sessions = ctx.running_sessions;
-    running_sessions.write().insert(session_id.clone());
+    let target = PromptTarget {
+        session: GooseSessionId(session_id),
+        client,
+        owner: ctx.goose_owner.peek().clone(),
+    };
+    target.send(ctx, text, files, None)
+}
 
-    // Held for the length of the request, so a failure has something to give
-    // back. It costs a second copy of the payload while the turn runs, which
-    // is the price of not making a lost connection eat the photo.
-    let carried = files.to_vec();
-    let ctx = *ctx;
-    let owner = ctx.goose_owner.peek().clone();
-    spawn_forever(async move {
-        if !ctx.owns_goose(&owner) {
-            return;
+impl PromptTarget {
+    fn send(
+        self,
+        ctx: &AppCtx,
+        text: String,
+        files: &[crate::attach::PendingAttachment],
+        first: Option<String>,
+    ) -> bool {
+        let blocks = crate::attach::goose_blocks(&text, files);
+        if blocks.is_empty() {
+            return false;
         }
-        let result = client.prompt(&session_id, &blocks).await;
-        if !ctx.owns_goose(&owner) {
-            return;
+        if self.session.is_open(ctx) {
+            let mut chat = ctx.chat;
+            let mut c = chat.write();
+            let ChatState {
+                items,
+                marks,
+                last_at,
+                ..
+            } = &mut *c;
+            mark_gap(items.len(), marks, last_at);
+            items.push(ChatItem::User {
+                text,
+                attachments: crate::attach::records(files),
+            });
+            c.running = true;
         }
-
+        let Self {
+            client,
+            owner,
+            session: GooseSessionId(session_id),
+        } = self;
         let mut running_sessions = ctx.running_sessions;
-        running_sessions.write().remove(&session_id);
-        let mut chat = ctx.chat;
-        if chat.peek().session_id.as_deref() == Some(session_id.as_str()) {
-            chat.write().running = false;
-        }
-        // The turn is over; deal with any permission prompt it left behind.
-        // Which of the two ways depends on whether there is still a socket:
-        // `AcpError::Closed` is exactly what the transport's own drain sends
-        // when it is shutting down, and answering into that is theatre.
-        // Everything else — an RPC error, a timeout, an unsupported method —
-        // leaves a live connection, and those keep today's behaviour.
-        match &result {
-            Err(AcpError::Closed) => abandon_pending_permissions(&ctx, &session_id),
-            _ => answer_pending_permissions(&ctx, &client, &session_id),
-        }
+        running_sessions.write().insert(session_id.clone());
 
-        match result {
-            Ok(stop) => match stop.as_str() {
-                "end_turn" | "cancelled" => {}
-                "max_tokens" => show_toast(&ctx, "Stopped: max tokens reached"),
-                "refusal" => show_toast(&ctx, "The agent declined to continue"),
-                other => show_toast(&ctx, format!("Turn ended: {other}")),
-            },
-            Err(e) => {
-                // The transport can also die mid-turn, in which case the
-                // message did arrive and these chips reappear next to a
-                // bubble that already shows them. That is a thing the reader
-                // can see and undo; a photo that is simply gone is not.
-                //
-                // Named with the session it was sent in, for the same reason
-                // `running` is guarded on it three lines up: this answers long
-                // after the send, and the tray it empties into is the one on
-                // screen now.
-                let note = crate::attach::return_to_tray(
-                    &ctx,
-                    crate::attach::AttachTarget::Goose,
-                    &session_id,
-                    carried,
-                );
-                show_toast(&ctx, format!("Prompt failed: {e}{note}"));
+        // Held for the length of the request, so a failure has something to give
+        // back. It costs a second copy of the payload while the turn runs, which
+        // is the price of not making a lost connection eat the photo.
+        let carried = files.to_vec();
+        let request = ctx.draft_request(&session_id);
+        let ctx = *ctx;
+        spawn_forever(async move {
+            if ctx.draft_request(&session_id) != request {
+                return;
             }
-        }
-    });
-    true
+            if !ctx.owns_goose(&owner) {
+                if let Some(text) = first {
+                    recover_prompt(&ctx, &owner, Some(session_id), ctx.chat_draft, text);
+                }
+                return;
+            }
+            let result = client.prompt(&session_id, &blocks).await;
+            if ctx.draft_request(&session_id) != request {
+                return;
+            }
+            if result.is_err() {
+                if let Some(text) = first {
+                    recover_prompt(&ctx, &owner, Some(session_id.clone()), ctx.chat_draft, text);
+                }
+            }
+            if !ctx.owns_goose(&owner) {
+                return;
+            }
+
+            if result.is_ok() && request.is_some() {
+                ctx.draft_sessions.clone().write().remove(&session_id);
+            }
+            let mut running_sessions = ctx.running_sessions;
+            running_sessions.write().remove(&session_id);
+            let mut chat = ctx.chat;
+            if chat.peek().session_id.as_deref() == Some(session_id.as_str()) {
+                chat.write().running = false;
+            }
+            // The turn is over; deal with any permission prompt it left behind.
+            // Which of the two ways depends on whether there is still a socket:
+            // `AcpError::Closed` is exactly what the transport's own drain sends
+            // when it is shutting down, and answering into that is theatre.
+            // Everything else — an RPC error, a timeout, an unsupported method —
+            // leaves a live connection, and those keep today's behaviour.
+            match &result {
+                Err(AcpError::Closed) => abandon_pending_permissions(&ctx, &session_id),
+                _ => answer_pending_permissions(&ctx, &client, &session_id),
+            }
+
+            match result {
+                Ok(stop) => match stop.as_str() {
+                    "end_turn" | "cancelled" => {}
+                    "max_tokens" => show_toast(&ctx, "Stopped: max tokens reached"),
+                    "refusal" => show_toast(&ctx, "The agent declined to continue"),
+                    other => show_toast(&ctx, format!("Turn ended: {other}")),
+                },
+                Err(e) => {
+                    // The transport can also die mid-turn, in which case the
+                    // message did arrive and these chips reappear next to a
+                    // bubble that already shows them. That is a thing the reader
+                    // can see and undo; a photo that is simply gone is not.
+                    //
+                    // Named with the session it was sent in, for the same reason
+                    // `running` is guarded on it three lines up: this answers long
+                    // after the send, and the tray it empties into is the one on
+                    // screen now.
+                    let note = crate::attach::return_to_tray(
+                        &ctx,
+                        crate::attach::AttachTarget::Goose,
+                        &session_id,
+                        carried,
+                    );
+                    show_toast(&ctx, format!("Prompt failed: {e}{note}"));
+                }
+            }
+        });
+        true
+    }
 }
 
 /// Stop the current chat's running turn. Any open permission prompt for the
@@ -5314,7 +5538,7 @@ mod tests {
                     working_dir: bad.to_owned(),
                     ..Settings::default()
                 });
-                new_session(ctx);
+                start_chat(ctx);
             });
             let toast = app.toast();
             assert_eq!(
@@ -5335,7 +5559,7 @@ mod tests {
                 working_dir: "  /srv/work  ".to_owned(),
                 ..Settings::default()
             });
-            new_session_with(ctx, json!({"recipeId": "standup"}));
+            start_chat_with_metadata(ctx, String::new(), json!({"recipeId": "standup"}));
         });
         assert_eq!(app.toast(), None, "the request has not been made yet");
         app.drain();
@@ -7023,7 +7247,7 @@ mod tests {
         });
 
         // The refusal first, so that "the screen stayed put" means something.
-        app.run(|ctx| new_session_with(ctx, json!({"recipeId": "boom"})));
+        app.run(|ctx| start_chat_with_metadata(ctx, String::new(), json!({"recipeId": "boom"})));
         app.settle_until(Duration::from_secs(5), |ctx| ctx.toast.peek().is_some());
         assert_eq!(
             app.toast().as_deref(),
@@ -7040,7 +7264,7 @@ mod tests {
         app.run(|ctx| {
             ctx.usage.clone().set(Some((10, 100)));
             ctx.attachments.clone().set(vec![pending("roof.jpg")]);
-            new_session_with(ctx, json!({"recipeId": "standup"}));
+            start_chat_with_metadata(ctx, String::new(), json!({"recipeId": "standup"}));
         });
         app.settle_until(Duration::from_secs(5), |ctx| {
             matches!(*ctx.screen.peek(), Screen::Chat)
@@ -7116,7 +7340,7 @@ mod tests {
             ctx.chat_draft
                 .clone()
                 .set("  rotate the tailscale cert  ".to_owned());
-            new_session_sending(ctx, ctx.chat_draft, None);
+            start_chat_and_send_prompt(ctx, ctx.chat_draft, None);
         });
         app.settle_until(Duration::from_secs(5), |ctx| {
             matches!(*ctx.screen.peek(), Screen::Chat)
@@ -7186,7 +7410,7 @@ mod tests {
                 ..Settings::default()
             });
             ctx.chat_draft.clone().set("summarise the run".to_owned());
-            new_session_sending(ctx, ctx.chat_draft, Some("claude-opus-5".to_owned()));
+            start_chat_and_send_prompt(ctx, ctx.chat_draft, Some("claude-opus-5".to_owned()));
         });
         app.settle_until(Duration::from_secs(5), |ctx| {
             matches!(*ctx.screen.peek(), Screen::Chat)
@@ -7231,7 +7455,7 @@ mod tests {
                 ..Settings::default()
             });
             ctx.chat_draft.clone().set("summarise the run".to_owned());
-            new_session_sending(ctx, ctx.chat_draft, Some("   ".to_owned()));
+            start_chat_and_send_prompt(ctx, ctx.chat_draft, Some("   ".to_owned()));
         });
         app.settle_until(Duration::from_secs(5), |ctx| {
             matches!(*ctx.screen.peek(), Screen::Chat)
@@ -7269,7 +7493,7 @@ mod tests {
                 ..Settings::default()
             });
             ctx.chat_draft.clone().set("summarise the run".to_owned());
-            new_session_sending(ctx, ctx.chat_draft, Some("gpt-9".to_owned()));
+            start_chat_and_send_prompt(ctx, ctx.chat_draft, Some("gpt-9".to_owned()));
         });
         app.settle_until(Duration::from_secs(5), |ctx| ctx.toast.peek().is_some());
         app.settle();
