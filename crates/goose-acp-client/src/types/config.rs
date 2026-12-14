@@ -17,7 +17,7 @@ use serde_json::Value;
 /// degraded session: no session at all, so the app could not open a chat
 /// against that server. The rest of the shape is unchanged, including
 /// `ConfigChoice` keying on `value`, which was checked at the same time.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigOption {
     /// `alias`, not `rename`, so BOTH spellings parse. Which server a user
@@ -82,7 +82,7 @@ impl ConfigOption {
 }
 
 /// One selectable value of a `select` config option.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigChoice {
     /// The id this choice goes by on the wire — the string sent back as

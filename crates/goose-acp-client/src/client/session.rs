@@ -14,8 +14,8 @@ use super::{AcpClient, Cmd, CLIENT_NAME};
 use crate::error::AcpError;
 use crate::goose::{LIST_TIMEOUT, MUTATE_TIMEOUT};
 use crate::types::{
-    config_options_from, ConfigOption, ContentBlock, NewSessionResponse, SessionListResponse,
-    SessionQuery,
+    config_options_from, ConfigOption, ContentBlock, NewSessionResponse, SessionInfo,
+    SessionListResponse, SessionQuery,
 };
 
 /// The `_meta` object `session/new` sends: the client's own marker, with any
@@ -204,8 +204,9 @@ impl AcpClient {
     /// # Errors
     ///
     /// [`AcpError::Rpc`] if the server rejects the option or its value,
-    /// [`AcpError::Timeout`], or [`AcpError::Closed`] if the connection
-    /// drops.
+    /// [`AcpError::Timeout`] after 30 s, or [`AcpError::Closed`] on disconnect.
+    /// A timeout leaves the outcome unknown. Read the effective selection
+    /// before considering another write.
     pub async fn set_config_option(
         &self,
         session_id: &str,
@@ -215,7 +216,7 @@ impl AcpClient {
         // `type: "id"` is the discriminator every id-based option kind uses;
         // `value` is flattened alongside it, not nested under it.
         let raw = self
-            .request(
+            .request_with_timeout(
                 "session/set_config_option",
                 json!({
                     "sessionId": session_id,
@@ -223,9 +224,41 @@ impl AcpClient {
                     "type": "id",
                     "value": value,
                 }),
+                MUTATE_TIMEOUT,
             )
             .await?;
         Ok(config_options_from(&raw))
+    }
+
+    /// Read the saved session metadata without replaying history. Goose can
+    /// include `modelId` and `providerId` in `_meta` even if a write timed out.
+    ///
+    /// # Errors
+    ///
+    /// [`AcpError::Unsupported`] if the server lacks this method,
+    /// [`AcpError::Transport`] on a malformed or mismatched response.
+    /// Otherwise as [`Self::session_list`].
+    pub async fn session_info(&self, session_id: &str) -> Result<SessionInfo, AcpError> {
+        let mut result = self
+            .goose_request(
+                "_goose/unstable/session/info",
+                json!({"sessionId":session_id}),
+                LIST_TIMEOUT,
+            )
+            .await?;
+        let session: SessionInfo = serde_json::from_value(
+            result
+                .get_mut("session")
+                .map(Value::take)
+                .unwrap_or_default(),
+        )
+        .map_err(|error| AcpError::Transport(error.to_string()))?;
+        if session.session_id != session_id {
+            return Err(AcpError::Transport(
+                "unexpected session in session/info response".into(),
+            ));
+        }
+        Ok(session)
     }
 
     /// Delete a session on the server.
@@ -408,7 +441,7 @@ mod tests {
     // answers `-32602` to, or worse answers happily while ignoring the half it
     // could not read.
 
-    fn detached() -> (AcpClient, mpsc::UnboundedReceiver<Cmd>) {
+    pub(super) fn detached() -> (AcpClient, mpsc::UnboundedReceiver<Cmd>) {
         let (tx, rx) = mpsc::unbounded_channel();
         (
             AcpClient {
@@ -554,3 +587,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod timeout_tests;

@@ -277,6 +277,13 @@ async fn handle_ws(sock: TcpStream, behavior: PromptBehavior, renames: Arc<Atomi
             "session/delete" => {
                 send(&mut tx, json!({"jsonrpc":"2.0","id":id,"result":{}})).await;
             }
+            "_goose/unstable/session/info" => {
+                let result = json!({"session":{"sessionId":"B","title":"Notes","cwd":"/demo/B",
+                    "_meta":{"providerId":"anthropic","modelId":"sonnet","messageCount":1,
+                    "createdAt":"2026-01-01T00:00:00Z","userSetName":true,"sessionType":"user",
+                    "hasRecipe":false,"futureField":"kept"}}});
+                send(&mut tx, json!({"jsonrpc":"2.0","id":id,"result":result})).await;
+            }
             "_goose/unstable/session/rename" => {
                 serve_rename(&mut tx, id, behavior, &renames, &mut delayed).await;
             }
@@ -1511,4 +1518,19 @@ async fn a_socket_that_dies_under_us_is_not_a_local_close() {
             None => panic!("event stream ended without a Disconnected"),
         }
     }
+}
+
+#[tokio::test]
+async fn session_info_accepts_only_the_requested_sessions_metadata() {
+    let addr = spawn_ws_stub(PromptBehavior::Stream).await;
+    let (client, _events, _) = AcpClient::connect(&config(addr, SECRET)).await.unwrap();
+    let session = client.session_info("B").await.unwrap();
+    let meta = session.meta.unwrap();
+    assert_eq!(meta["modelId"], "sonnet");
+    assert_eq!(meta["providerId"], "anthropic");
+    assert_eq!(meta["futureField"], "kept");
+    assert!(matches!(
+        client.session_info("A").await,
+        Err(AcpError::Transport(_))
+    ));
 }

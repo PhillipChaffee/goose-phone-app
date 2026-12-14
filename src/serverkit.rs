@@ -108,6 +108,7 @@ struct Pending {
 
 #[derive(Default)]
 struct Requests {
+    outbox: Option<tokio::sync::mpsc::WeakUnboundedSender<Message>>,
     calls: Vec<(String, Value)>,
     holds: HashMap<String, VecDeque<Pending>>,
 }
@@ -175,6 +176,7 @@ pub(crate) fn memory_ctx() -> AppCtx {
         lost_asks: use_signal(Vec::new),
         usage: use_signal(|| None),
         config_options: use_signal(Vec::new),
+        config_requests: use_signal(Default::default),
         chat_draft: use_signal(String::new),
         toast: use_signal(|| None),
         attachments: use_signal(Vec::new),
@@ -275,6 +277,16 @@ impl Server {
             return release.await.is_ok();
         }
         true
+    }
+
+    pub(crate) fn notify(&self, frame: &Value) {
+        self.requests()
+            .outbox
+            .as_ref()
+            .and_then(tokio::sync::mpsc::WeakUnboundedSender::upgrade)
+            .expect("connected test socket")
+            .send(Message::Text(frame.to_string().into()))
+            .expect("connected test client");
     }
 
     /// Reserve the next matching request in FIFO order. Accept the full
@@ -566,6 +578,9 @@ async fn session_loop(
     };
     let (mut sink, mut stream) = ws.split();
     let (out, mut outbox) = tokio::sync::mpsc::unbounded_channel::<Message>();
+    log.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .outbox = Some(out.downgrade());
     tokio::spawn(async move {
         while let Some(message) = outbox.recv().await {
             let closing = message.is_close();

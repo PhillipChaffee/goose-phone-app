@@ -82,6 +82,24 @@ impl Journey {
         self.screen.settle_for(2);
     }
 
+    // Advance the mounted clock only after receipt, outside the network
+    // barriers. Resume before waiting on a socket or polling the DOM.
+    pub(crate) fn advance_config_deadline(&self) {
+        self.screen.runtime().block_on(async {
+            tokio::time::pause();
+            tokio::time::advance(std::time::Duration::from_secs(31)).await;
+            tokio::time::resume();
+        });
+    }
+
+    pub(crate) fn push_config(&mut self, session: &str, mut update: Value) {
+        update["sessionUpdate"] = json!("config_option_update");
+        self.server
+            .notify(&json!({"jsonrpc":"2.0","method":"session/update",
+            "params":{"sessionId":session,"update":update}}));
+        self.round_trip();
+    }
+
     pub(crate) fn reply(&mut self, gate: ReplyGate, body: Result<Value, Value>) {
         self.screen.pump_until(gate.reply(body));
         self.round_trip();
