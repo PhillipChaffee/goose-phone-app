@@ -2516,7 +2516,30 @@ pub(crate) enum Delivery {
     Unknown,
 }
 
+/// A fresh allocation per prompt distinguishes consecutive turns even
+/// when both the session and connection stay the same.
+pub(crate) struct StopTarget {
+    owner: Owner,
+    session: GooseSessionId,
+}
+
+impl StopTarget {
+    pub(crate) fn stop(self: &Rc<Self>, ctx: &AppCtx) {
+        if ctx.owns_goose(&self.owner)
+            && self.session.is_open(ctx)
+            && ctx
+                .goose_turns
+                .peek()
+                .get(&self.session.0)
+                .is_some_and(|turn| Rc::ptr_eq(&turn.stop_target, self))
+        {
+            stop_turn(ctx);
+        }
+    }
+}
+
 pub(crate) struct GooseTurn {
+    pub stop_target: Rc<StopTarget>,
     pub delivery: Delivery,
     pub stop_requested: bool,
     previous_users: usize,
@@ -2749,6 +2772,10 @@ impl PromptTarget {
         ctx.goose_turns.clone().write().insert(
             self.session.0.clone(),
             GooseTurn {
+                stop_target: Rc::new(StopTarget {
+                    owner: self.owner.clone(),
+                    session: self.session.clone(),
+                }),
                 delivery: Delivery::Pending,
                 stop_requested: false,
                 previous_users: if self.session.is_open(ctx) {

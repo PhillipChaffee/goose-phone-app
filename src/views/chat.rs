@@ -8,7 +8,7 @@ use crate::diff::{Block, DiffLine, LineKind};
 use crate::icons::Icon;
 use crate::markdown;
 use crate::state::{
-    answer_permission, send_prompt, start_chat, stop_turn, use_app_ctx, AppCtx, ChatItem, Delivery,
+    answer_permission, send_prompt, start_chat, use_app_ctx, AppCtx, ChatItem, Delivery,
     ReplayStatus, Screen, Usage,
 };
 use crate::views::attach::{attachment_list, AttachButton, AttachTray};
@@ -312,12 +312,15 @@ fn ChatCompose(
     // Not a `use_signal`: the draft outlives this screen (see
     // `AppCtx::chat_draft`).
     let mut draft = ctx.chat_draft;
-    let stopping = running
-        && ctx
-            .goose_turns
+    let stop = if running {
+        ctx.goose_turns
             .read()
             .get(&conversation)
-            .is_some_and(|turn| turn.stop_requested);
+            .map(|turn| (turn.stop_target.clone(), turn.stop_requested))
+    } else {
+        None
+    };
+    let stopping = matches!(stop, Some((_, true)));
 
     let mut submit = move || {
         let text = draft.peek().trim().to_string();
@@ -405,7 +408,11 @@ fn ChatCompose(
                         class: "send stop",
                         title: if stopping { "Stopping…" } else { "Stop" },
                         disabled: stopping,
-                        onclick: move |_| stop_turn(&ctx),
+                        onclick: move |_| {
+                            if let Some((target, _)) = &stop {
+                                target.stop(&ctx);
+                            }
+                        },
                         Icon { name: "stop" }
                     }
                 } else {

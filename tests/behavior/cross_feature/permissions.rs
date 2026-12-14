@@ -1,3 +1,5 @@
+mod stop;
+
 use super::{Journey, KEY, URL};
 use serde_json::{json, Value};
 
@@ -53,7 +55,7 @@ fn interrupted_chats(app: &mut Journey) -> Vec<&'static str> {
 fn decisions_preserve_request_types_and_opaque_options() {
     let mut app = connected();
     pair(&mut app);
-    let repeat = app.hold_answer("Always allow");
+    let repeat = app.hold_click("Always allow");
     app.tap("", "Allow once");
     assert!(app.wait_for("B request"));
     repeat(&mut app);
@@ -102,7 +104,7 @@ fn retired_click_cannot_answer_reused_request_id() {
     let mut app = connected();
     app.emit(ask("A", &json!(7)));
     assert!(app.wait_for("A request"));
-    let retired = app.hold_answer("Allow once");
+    let retired = app.hold_click("Allow once");
     let next = app.start_dial("synthetic-b");
     assert!(app.finish_dial(next));
     app.emit(ask("B", &json!(7)));
@@ -149,7 +151,7 @@ fn unoffered_choice_leaves_the_request_actionable() {
 fn cancelled_permission_ignores_a_late_answer() {
     let mut app = connected();
     pair(&mut app);
-    let late = app.hold_answer("Allow once");
+    let late = app.hold_click("Allow once");
     app.emit(json!({"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":7}}));
     assert!(app.wait_for("B request"));
     late(&mut app);
@@ -193,7 +195,7 @@ fn withdrawn_click_cannot_answer_reuse_on_the_same_connection() {
     let mut app = connected();
     app.emit(ask("A", &json!(7)));
     assert!(app.wait_for("A request"));
-    let withdrawn = app.hold_answer("Allow once");
+    let withdrawn = app.hold_click("Allow once");
     app.emit(json!([
         {"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":7}},
         ask("B", &json!(7))

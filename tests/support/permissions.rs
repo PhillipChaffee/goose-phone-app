@@ -18,7 +18,7 @@ impl Journey {
         self.round_trip();
     }
 
-    pub(crate) fn hold_answer(&self, label: &str) -> impl Fn(&mut Self) + use<> {
+    pub(crate) fn hold_click(&self, label: &str) -> impl Fn(&mut Self) + use<> {
         let click = super::press::hold_click(self.screen.dom(), label);
         move |app| {
             let timer = app.screen.runtime().enter();
@@ -62,5 +62,15 @@ impl Journey {
             .with(|ctx| ctx.client.clone().write().take().expect("connected"));
         self.tap("", label);
         self.screen.with(|ctx| ctx.client.clone().set(Some(client)));
+    }
+}
+
+impl Journey {
+    pub(crate) fn stop_traffic(&self) -> Vec<(String, Value)> {
+        self.server
+            .log()
+            .into_iter()
+            .filter(|(method, _)| matches!(method.as_str(), "test/response" | "session/cancel"))
+            .collect()
     }
 }
