@@ -752,7 +752,17 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
                 .configure(progress, &client, &extension, &keys, values)
                 .await?;
             client
-                .verify_extension_starts(session_id.as_deref(), &cwd, &extension)
+                .verify_extension_starts_with_callback(
+                    session_id.as_deref(),
+                    &cwd,
+                    &extension,
+                    || {
+                        // A reconnect can retire the future during cleanup. The
+                        // acknowledged handshake must already be off the retry path.
+                        progress.set(None);
+                        ctx.extensions.sheet.clone().set(Sheet::Closed);
+                    },
+                )
                 .await
                 .map_err(|_| {
                     format!(
@@ -762,15 +772,11 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
                 })
         }
         .await;
-        // The follow-up list belongs to this transport. The setup result
-        // must survive even if a reconnect retires that request.
+        // Keep any failure visible even if a reconnect retires the refresh.
         let started = result.is_ok();
         if let Err(message) = result {
             setup.error = message;
             progress.set(Some(setup));
-        } else {
-            progress.set(None);
-            ctx.extensions.sheet.clone().set(Sheet::Closed);
         }
         refresh(&ctx).await;
         busy.set(false);

@@ -670,3 +670,32 @@ fn extension_reconnect_after_secret_ack_retries_only_the_pending_secret() {
     assert_eq!(writes.len(), 3);
     assert_eq!(writes[2]["key"], "SAMPLE_TOKEN");
 }
+
+#[test]
+fn extension_reconnect_during_cleanup_keeps_the_successful_start() {
+    let mut app = fill_extension();
+    let mut cleanup = app.hold("session/delete");
+    app.tap("", "Connect");
+    assert_eq!(app.received(&mut cleanup), json!({"sessionId":"created"}));
+    assert_eq!(app.calls(START).len(), 1);
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, cleanup, Ok(json!({})));
+    // Exercise the retry if the interrupted cleanup has reopened the form.
+    if app.visible("SAMPLE_TOKEN") {
+        complete_setup(&mut app);
+    }
+    assert_eq!(app.calls(START).len(), 1);
+    assert_eq!(
+        app.calls("session/delete"),
+        [json!({"sessionId":"created"})]
+    );
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+    assert!(!app.visible("SAMPLE_TOKEN"));
+    assert!(app.visible("Off · Local command"));
+    drop(app);
+}

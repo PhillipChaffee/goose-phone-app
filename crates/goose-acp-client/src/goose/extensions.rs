@@ -839,14 +839,40 @@ impl AcpClient {
         cwd: &str,
         extension: &GooseExtension,
     ) -> Result<(), AcpError> {
-        if let Some(session_id) = session_id {
-            return self.session_extension_add(session_id, extension).await;
+        self.verify_extension_starts_with_callback(session_id, cwd, extension, || {})
+            .await
+    }
+
+    /// Like [`Self::verify_extension_starts`], with an acknowledgement before
+    /// cleanup. A caller can record success even if a reconnect interrupts
+    /// deletion of the temporary session. The callback runs synchronously
+    /// only when the server confirms startup.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::verify_extension_starts`]. Cleanup is best-effort on both
+    /// success and failure, and a borrowed session is never deleted.
+    pub async fn verify_extension_starts_with_callback(
+        &self,
+        session_id: Option<&str>,
+        cwd: &str,
+        extension: &GooseExtension,
+        on_started: impl FnOnce(),
+    ) -> Result<(), AcpError> {
+        let temporary;
+        let target = if let Some(id) = session_id {
+            id
+        } else {
+            temporary = self.session_new(cwd).await?;
+            &temporary.session_id
+        };
+        let outcome = self.session_extension_add(target, extension).await;
+        if outcome.is_ok() {
+            on_started();
         }
-        let session = self.session_new(cwd).await?;
-        let outcome = self
-            .session_extension_add(&session.session_id, extension)
-            .await;
-        let _ = self.session_delete(&session.session_id).await;
+        if session_id.is_none() {
+            let _ = self.session_delete(target).await;
+        }
         outcome
     }
 
