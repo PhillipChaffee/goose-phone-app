@@ -345,7 +345,7 @@ git commit -m "bound config waits and reject stale session replies"
 - Consumes: `async fn prompt(&self, session_id: &str, blocks: &[ContentBlock]) -> Result<String, AcpError>` and `open_session(ctx: &AppCtx, info: SessionInfo)`.
 - Produces: `ReplayStatus::{Loading,Incomplete,Complete}` per scoped Goose session and `Delivery::{Pending,Confirmed,Refused,Unknown}` per originating turn in state.rs. Keep the client signature.
 
-- [ ] **Step 1: Write `partial_replay_reloads_without_resending`**
+- [x] **Step 1: Write `partial_replay_reloads_without_resending`**
 
 Inject a chunk then fail session/load. Reopen twice after successful reload. Compare ordered Markdown, lists, table, code, reasoning, photo and failed tool with live output. Disconnect after receipt, switch chats, then reconcile history.
 
@@ -359,21 +359,21 @@ assert_eq!(empty_success_then_reopen_load_counts, [1, 1]);
 assert!(empty_history_visible && send_enabled_after_empty_success);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one partial_replay_reloads_without_resending`, then `cargo test --locked -p goose-mobile --bin goose-mobile behavior::`.
 
 Expected — Incomplete history suppresses reload. A missing stop reason can report end_turn.
 
-- [ ] **Step 3: Validate completion**
+- [x] **Step 3: Validate completion**
 
 Record supported version samples before tightening. Preserve explicit cancellation, refusal, token limit and unfamiliar reason strings. Missing result, missing reason and wrong types must not synthesize a successful end. Report uncertainty without resubmission.
 
-- [ ] **Step 4: Reconcile by owner**
+- [x] **Step 4: Reconcile by owner**
 
 Mark partial replay visibly. Retry incomplete history and deduplicate the partial chunk. Record an empty successful load as complete even with zero turns. A failed load with zero frames remains retryable. Verify both on reopen. Make refused text recoverable beyond the toast. Keep new drafts and full trays intact. Stop only the intended turn and never repeat an uncertain tool or prompt automatically.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -384,7 +384,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::
 
 Expected — Live and replay order agree. Exactly one cancel for Stop. Refusal, explicit retry and post-receipt loss preserve the intended destination and content.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- crates/goose-acp-client/src/client.rs crates/goose-acp-client/src/client/session.rs src/state.rs src/views/chat.rs src/attach.rs crates/goose-acp-client/tests/integration.rs tests/behavior/goose.rs tests/behavior/cross_feature.rs
@@ -403,7 +403,7 @@ git commit -m "distinguish incomplete history and uncertain Goose sends"
 - Consumes: ACP request ID as `serde_json::Value`, `Owner`, `GooseSessionId`, existing `AskRecord` and `AskState`.
 - Produces: `JournalKey { scope: ServerScope, session: GooseSessionId, tool_call_id: String }` passed by reference to resolve and acknowledge. `async fn write_permission(&self, request_id: Value, option_id: Option<String>) -> Result<(), AcpError>` reports socket write. Define `LivePermission { owner: Owner, request_id: Value }` and `answer_permission(ctx: &AppCtx, target: &LivePermission, option_id: Option<String>)` in state.rs. Keep `respond_permission` for compatible callers.
 
-- [ ] **Step 1: Write `permission_delivery_retains_unresolved_owner`**
+- [x] **Step 1: Write `permission_delivery_retains_unresolved_owner`**
 
 Inject requests 7 and "7" for tool ID repeat in different sessions. In the successful variant answer each once, including A while B is visible. Cancel one before answering and restart in a separate trial. In `retired_click_cannot_answer_reused_request_id` hold an A response action, install B with the same numeric request ID 7, then release A’s click. B stays actionable until its own choice. Exercise no client, closed channel, failure during write and later server cancellation. Include malformed session, tool or options and unknown option IDs.
 
@@ -416,7 +416,7 @@ assert_eq!(automatic_replies_after_restart, 0);
 assert_eq!(invalid_grants, 0);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one behavior::cross_feature::permission_delivery_retains_unresolved_owner`
 
@@ -424,15 +424,15 @@ Also run `python3 scripts/test-inventory.py one behavior::cross_feature::retired
 
 Expected — A tool-only key collapses two records. An unsent answer can disappear.
 
-- [ ] **Step 3: Validate and deliver once**
+- [x] **Step 3: Validate and deliver once**
 
 Require usable IDs, tool and options at decode. Return an explicit protocol error for malformed requests. Preserve extensions. Capture the connection in the rendered action. Reject stale owners before queue lookup and check ownership again after writing. Route live replies by connection and original JSON request ID, deliver the offered Allow once, Always allow or Reject ID verbatim, and report enqueue and socket errors separately from remote outcome.
 
-- [ ] **Step 4: Partition the journal**
+- [x] **Step 4: Partition the journal**
 
 Apply the full key to note, lookup, resolve and acknowledge. Keep actionable requests pending or mark interruption visibly. Verify legacy loss, restart, dismissal and no automatic grant. Use `goose_pending_permissions` and `permission_journal` internally, preserve `lost_asks` on disk.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -443,7 +443,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::cross_feature
 
 Expected — Both IDs round-trip independently in the successful variant. Missing writes preserve unresolved state and one dismissal clears only its notice.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- crates/goose-acp-client/src/client.rs crates/goose-acp-client/src/client/session.rs crates/goose-acp-client/src/types/mod.rs src/ask_journal.rs src/state.rs src/views/chat.rs crates/goose-acp-client/tests/integration.rs tests/behavior/cross_feature.rs
