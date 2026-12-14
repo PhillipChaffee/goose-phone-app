@@ -2434,6 +2434,7 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         }
         // Opening another chat supersedes navigation, never an explicit send.
         if open {
+            ctx.config_requests.clone().write().retire();
             ctx.config_options.clone().set(resp.config_options);
             ctx.attachments.clone().set(Vec::new());
             ctx.switch_chat_draft(&session.0);
@@ -2474,11 +2475,20 @@ impl PromptTarget {
         if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
             let mut pending = ctx.pending_first_prompts;
             pending.write().insert(self.session.0.clone());
+            let choice = ConfigRequest::start(ctx, &self.session.0, "model", &model);
             let result = self
                 .client
                 .set_config_option(&self.session.0, "model", &model)
                 .await;
             if ctx.draft_request(&self.session.0) != Some(request) {
+                // The chat is gone, but this connection can still deliver a
+                // matching notification after the RPC.
+                if ctx.owns_goose(&self.owner) {
+                    ctx.config_requests
+                        .clone()
+                        .write()
+                        .finish(choice.id, &result);
+                }
                 return;
             }
             if !ctx.owns_goose(&self.owner) {
@@ -2488,25 +2498,16 @@ impl PromptTarget {
             // Retirement clears the previous socket's reservations. An old
             // reply cannot release an equal session ID on the next socket.
             pending.write().remove(&self.session.0);
-            match result {
-                Ok(opts) if self.session.is_open(ctx) && !opts.is_empty() => {
-                    ctx.config_options.clone().set(opts);
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    show_toast(ctx, format!("Could not start on {model}: {error}"));
-                    // Explicit refusal leaves the original model in place. A
-                    // timeout or transport failure leaves the outcome unknown.
-                    if !matches!(error, AcpError::Rpc { .. } | AcpError::Unsupported { .. }) {
-                        recover_prompt(
-                            ctx,
-                            &self.owner,
-                            Some(self.session.0),
-                            ctx.chat_draft,
-                            text,
-                        );
-                        return;
-                    }
+            // A newer selection or navigation can retire the picker result
+            // without cancelling the explicit first send to this session.
+            choice.apply(ctx, &result);
+            if let Err(error) = result {
+                show_toast(ctx, format!("Could not start on {model}: {error}"));
+                // Explicit refusal leaves the original model in place. A
+                // timeout or transport failure leaves the outcome unknown.
+                if !matches!(error, AcpError::Rpc { .. } | AcpError::Unsupported { .. }) {
+                    recover_prompt(ctx, &self.owner, Some(self.session.0), ctx.chat_draft, text);
+                    return;
                 }
             }
         }

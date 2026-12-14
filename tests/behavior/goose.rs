@@ -298,6 +298,8 @@ fn blank_chat_clears_only_after_creation() {
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod desktop {
+    mod first_model;
+
     use super::*;
 
     fn desktop_app() -> Journey {
