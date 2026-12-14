@@ -232,7 +232,7 @@ git commit -m "guard connection teardown and remote list completions"
 - Consumes: `GooseSessionId`, `Owner`, `Signal<String>`, `serde_json::Value` metadata and existing `send_prompt` file conversion.
 - Produces: `enum ChatStart { Blank, Draft { text: String, meta: Value }, Send { text: String, model: Option<String>, composer: Signal<String> } }`. `start_chat(ctx: &AppCtx)`, `start_chat_with_metadata(ctx: &AppCtx, text: String, meta: Value)`, `start_chat_and_send_prompt(ctx: &AppCtx, composer: Signal<String>, model: Option<String>)` call `fn create_session(ctx: &AppCtx, intent: ChatStart)` in state.rs.
 
-- [ ] **Step 1: Write `first_send_keeps_the_created_session`**
+- [x] **Step 1: Write `first_send_keeps_the_created_session`**
 
 Start blank with an old draft and file, select a Skill with and without an active chat, start a Recipe with and without a prompt, reopen the same chat, refuse creation with original text and a.txt, type a newer draft while another attempt is pending, then hold first model selection for s_new and open second. Refuse only the model in a separate run.
 
@@ -247,21 +247,21 @@ assert_eq!(model_refusal_targets, ["s_new"]);
 assert_eq!(second_draft, "B");
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one first_send_keeps_the_created_session`, then `cargo test --locked -p goose-mobile --bin goose-mobile behavior::`.
 
 Expected — The old blank flow inherits text. A delayed desktop prompt can reach second.
 
-- [ ] **Step 3: Capture the creation intent**
+- [x] **Step 3: Capture the creation intent**
 
 Preserve Recipe ID in `_meta.recipeId`. Leave prepared drafts editable. Reuse the open chat for a Skill. Clear stale text and attachments only for the new blank chat. Leave the source session and tray intact until creation succeeds. Restore refused text to its originating composer, preserving newer input with separate unsent recovery. Bind first send to the returned ID and originating client. Model refusal reports the error and still sends once to that ID. Unusable targets keep unsent content for their owner.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Repeat Step 2. All variants pass including the desktop Home action. Check a late success too. No automatic Skill or Recipe submission.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/state.rs src/skills.rs src/recipes.rs src/views/sessions.rs src/views/skills.rs src/views/recipes.rs src/shell/desktop/home.rs tests/behavior/goose.rs tests/behavior/cross_feature.rs
@@ -281,7 +281,7 @@ git commit -m "bind new Goose chats and first prompts to their origin"
 - Consumes: `set_config_option(&self, session_id: &str, config_id: &str, value: &str) -> Result<Vec<ConfigOption>, AcpError>` and `MUTATE_TIMEOUT`.
 - Produces: Same public signature. In state.rs add `fn accepts_config_reply(active: &GooseSessionId, target: &GooseSessionId, latest: RequestId, reply: RequestId) -> bool` after the Owner check.
 
-- [ ] **Step 1: Write `late_config_preserves_newer_selection`**
+- [x] **Step 1: Write `late_config_preserves_newer_selection`**
 
 Hold A’s mode reply, load B with sonnet, release A. Reverse two choices in B. Send a valid agent-wide push. Test a late released reply using receipt barriers. Exercise the deadline independently without a socket.
 
@@ -292,7 +292,7 @@ assert!(push_applied);
 assert_eq!(automatic_config_resends, 0);
 ```
 
-- [ ] **Step 2: Register `config_timeout_does_not_retry` with a paused clock**
+- [x] **Step 2: Register `config_timeout_does_not_retry` with a paused clock**
 
 Add `test-util` to Tokio’s ACP client dev features. Wire `#[cfg(test)] mod timeout_tests;` in `client/session.rs`. Use `#[tokio::test(start_paused = true)]` with the client’s in-memory request and response channels. Poll until the configuration request is received, hold its response, advance 29 seconds, then one more. At each boundary let ready work run and use a nonblocking result check. Keep the five-second wall deadline for live network ordering only.
 
@@ -303,7 +303,7 @@ assert_eq!(config_requests, 1);
 assert!(!long_prompt_finished_at_30_seconds);
 ```
 
-- [ ] **Step 3: Check the starting behavior**
+- [x] **Step 3: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one behavior::cross_feature::late_config_preserves_newer_selection`
 
@@ -311,11 +311,11 @@ Separately run `cargo test --locked -p goose-acp-client --lib client::session::t
 
 Expected — A’s reply overwrites B or an unbounded operation leaves the composer waiting.
 
-- [ ] **Step 4: Apply the bounded request**
+- [x] **Step 4: Apply the bounded request**
 
 Use `request_with_timeout` and the existing 30 s `MUTATE_TIMEOUT` for config alone. Confirm scope from supported Goose responses. Track latest choice per session and option. On timeout reread effective config and retain the initial text without replaying a write. Preserve legitimate agent-wide notifications and refused selections.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -326,7 +326,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::cross_feature
 
 Expected — Provider, model, effort and mode affect the next prompt only as confirmed. Test a late answer after timeout and a long prompt unaffected by the config deadline.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- crates/goose-acp-client/Cargo.toml Cargo.lock crates/goose-acp-client/src/client/session/timeout_tests.rs crates/goose-acp-client/src/client/session.rs src/state.rs src/views/session_settings.rs crates/goose-acp-client/tests/integration.rs tests/behavior/cross_feature.rs
@@ -463,7 +463,7 @@ git commit -m "route live permission replies separately from journal recovery"
 - Consumes: Task 4 chat intents, `rfc3339_to_epoch(ts: &str) -> Option<i64>`, existing cron grammar and mock jobs.
 - Produces: Keep the timestamp signature. Rename `prepare_skill_draft(ctx: &AppCtx, name: &str)` and `start_chat_from_recipe(ctx: &AppCtx, entry: &RecipeListEntry)` at their owners. Retain `scheduler::run_now(ctx: &AppCtx, id: &str)`.
 
-- [ ] **Step 1: Write `schedule_offsets_are_instants`**
+- [x] **Step 1: Write `schedule_offsets_are_instants`**
 
 Declare `#[cfg(test)] mod date_tests;` in state.rs. Assert the exact cases below in the private date test. Separately add `recipe_and_schedule_actions_are_scoped`. Browse, inspect scan warnings, launch an editable recipe, schedule and remove it. Create a job, edit frequency, pause, resume, run, stop and refresh history. Refuse then accept mock recipe deletion.
 
@@ -484,11 +484,11 @@ Expected — The current parser differs by 7,200 seconds and accepts invalid inp
 
 Reject invalid dates and times, subtract signed offsets and retain supported bare dates, missing timestamps and fractional seconds. Check leap-day boundaries and UTC values independently.
 
-- [ ] **Step 4: Separate action names**
+- [x] **Step 4: Separate action names**
 
 Apply the two handler renames in a separate commit after the date fix. Verify an existing Skill chat is reused, a new one is created only when needed and only Run now starts an immediate job.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -499,7 +499,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::goose
 
 Expected — Date assertions pass. The refreshed job ID and history match, no stray prompts are logged and a refused deletion preserves the saved recipe.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/state/date_tests.rs src/recipes.rs src/skills.rs src/scheduler.rs src/state.rs src/views/recipes.rs src/views/skills.rs src/views/scheduler.rs tests/behavior/goose.rs
