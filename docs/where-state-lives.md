@@ -41,6 +41,8 @@ Goose and Code each remember a local account for each server. After reopening th
 | `inspector_open` | Remembers the desktop inspector preference across accounts. |
 | Drafts and pending files | Stay in memory and do not follow an account switch. |
 
+The permission journal records when a reply is waiting to be written. It never stores the chosen answer. If the app closes mid-write, it can report an unknown outcome after restart. Sending the bytes to the socket does not prove Goose received them. After reconnecting, check the chat before taking another action. A notice cannot approve or retry the request.
+
 The file suffix is a random local identifier. Account keys contain no password, secret or credential hash. The app leaves earlier unassigned `lost_asks` and `code_cache` records intact and does not display them as another account’s data. When it cannot read an account file, the app warns that local recovery is unavailable and keeps the affected connection’s new data in memory. See the [connection and restart tests](refactor/results.md#account-identity).
 
 ## Historical measurements
