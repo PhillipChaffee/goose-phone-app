@@ -1024,6 +1024,33 @@ pub(crate) fn adopt_sent(sent: &mut Vec<Attachment>, record: &mut Attachment) {
 
 // ------------------------------------------------------- a send that failed
 
+/// A refused Goose prompt can be recovered later. Keep its files together
+/// until the original tray has room for the entire set.
+pub(crate) fn restore_goose_files(
+    ctx: &AppCtx,
+    session_id: &str,
+    files: &mut Vec<PendingAttachment>,
+) -> String {
+    if files.is_empty() || conversation_key(ctx, AttachTarget::Goose) != session_id {
+        return String::new();
+    }
+    let mut tray = ctx.attachments;
+    let mut tray = tray.write();
+    let count = files.len();
+    if tray.len() + count > MAX_ATTACHMENTS
+        || tray
+            .iter()
+            .chain(files.iter())
+            .map(|file| file.record.size)
+            .sum::<u64>()
+            > MAX_TOTAL_BYTES
+    {
+        return restored_note(0, count);
+    }
+    tray.append(files);
+    restored_note(count, count)
+}
+
 /// Put a failed message's attachments back in the composer they were picked
 /// in, and say what became of them.
 ///

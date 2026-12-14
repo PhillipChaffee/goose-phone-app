@@ -262,6 +262,23 @@ pub(crate) enum ChatItem {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReplayStatus {
+    Loading,
+    Incomplete,
+    Complete,
+}
+
+impl ChatState {
+    pub(crate) const fn loading(&self) -> bool {
+        matches!(self.replay, Some(ReplayStatus::Loading))
+    }
+
+    pub(crate) const fn can_send(&self) -> bool {
+        !self.running && matches!(self.replay, None | Some(ReplayStatus::Complete))
+    }
+}
+
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct ChatState {
     pub session_id: Option<String>,
@@ -276,7 +293,12 @@ pub(crate) struct ChatState {
     /// When the last item was appended, for deciding the above.
     pub last_at: i64,
     pub running: bool,
-    pub loading: bool,
+    /// None means no replay attempted. A new draft can send immediately
+    /// but its first reopen still asks Goose for history.
+    pub replay: Option<ReplayStatus>,
+    /// Local bubbles have no ACP message ID. Their indices remain stable
+    /// until the entire transcript is replaced by a session/load.
+    pub deliveries: Vec<(usize, Delivery)>,
     /// What the transcript knew about its attachments before a replay
     /// cleared it, waiting for the replay to bring them back so it can hand
     /// each one its name and its picture again. See
@@ -493,6 +515,9 @@ pub(crate) struct AppCtx {
     pub chat: Signal<ChatState>,
     /// Sessions with a turn currently in flight (client-side view).
     pub running_sessions: Signal<HashSet<String>>,
+    /// Each session has one active turn. Keep its recovery in the same
+    /// account across a reconnect, including while another chat is open.
+    pub goose_turns: Signal<HashMap<String, GooseTurn>>,
     /// Home has committed the first prompt, but it cannot be cancelled as
     /// a running turn until the model choice has settled.
     pub pending_first_prompts: Signal<HashSet<String>>,
@@ -874,6 +899,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         sessions_epoch: use_signal(|| 0),
         chat: use_signal(ChatState::default),
         running_sessions: use_signal(HashSet::new),
+        goose_turns: use_signal(HashMap::new),
         pending_first_prompts: use_signal(HashSet::new),
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
@@ -1039,6 +1065,7 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
         ctx.client.clone().set(None);
         ctx.update_journal(crate::ask_journal::forget_open);
     }
+    ctx.interrupt_turns();
     ctx.running_sessions.clone().write().clear();
     ctx.pending_first_prompts.clone().write().clear();
     ctx.chat.clone().write().running = false;
@@ -1058,6 +1085,7 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.chat_draft.clone().write().clear();
     ctx.home_draft.clone().write().clear();
     ctx.unsent_prompts.clone().write().clear();
+    ctx.goose_turns.clone().write().clear();
     ctx.session_creations.clone().write().clear();
     ctx.draft_sessions.clone().write().clear();
     ctx.attachments.clone().write().clear();
@@ -1566,9 +1594,13 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     {
         let mut c = chat.write();
         let carry = crate::attach::sent_attachments(&c.items);
-        c.attach_replay = carry;
+        // A partial replay may not have reached every photo yet.
+        c.attach_replay.splice(..0, carry);
         c.items.clear();
-        c.loading = true;
+        c.deliveries.clear();
+        c.marks.clear();
+        c.last_at = 0;
+        c.replay = Some(ReplayStatus::Loading);
     }
     #[cfg(debug_assertions)]
     let t = crate::timing::start();
@@ -1576,14 +1608,17 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     crate::timing::watch_replay("session/load.reload.first-frame", &session_id, t);
     let owner = ctx.goose_owner.peek().clone();
     let config_revision = ConfigRequests::begin_load(ctx);
+    let load = ctx.config_requests.peek().session;
     let result = client.session_load(&session_id, &cwd).await;
     if !ctx.owns_goose(&owner) {
         return;
     }
     #[cfg(debug_assertions)]
     crate::timing::done("session/load.reload.resolve", t);
-    if chat.peek().session_id.as_deref() == Some(session_id.as_str()) {
-        chat.write().loading = false;
+    if chat.peek().session_id.as_deref() == Some(session_id.as_str())
+        && ctx.config_requests.peek().session == load
+    {
+        ctx.finish_replay(&session_id, result.is_ok());
         match result {
             Ok(raw) => ConfigRequests::apply_load(ctx, config_revision, &raw),
             Err(e) => show_toast(ctx, format!("Failed to reload session: {e}")),
@@ -1609,6 +1644,11 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
             push_chunk(&mut chat, chunk, ChunkKind::Thought);
         }
         SessionUpdate::UserMessageChunk(chunk) if is_current => {
+            if chat.peek().loading() {
+                if let Some(turn) = ctx.goose_turns.clone().write().get_mut(session_id) {
+                    turn.check_file(&chunk);
+                }
+            }
             push_chunk(&mut chat, chunk, ChunkKind::User);
         }
         SessionUpdate::ToolCall(call) if is_current => {
@@ -2030,6 +2070,7 @@ impl AppCtx {
     // every pending recovery for the previous chat.
     fn forget_session(&self, session_id: &str) {
         self.session_creations.clone().write().remove(session_id);
+        self.goose_turns.clone().write().remove(session_id);
         self.draft_sessions.clone().write().remove(session_id);
         self.unsent_prompts
             .clone()
@@ -2123,49 +2164,9 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
     }
 }
 
-/// Open an existing session: switch to the chat screen, and replay history
-/// unless it is already on screen.
-///
-/// THE CONVERSATION YOU ARE ALREADY READING IS NOT RE-FETCHED (#309). Every
-/// caller reaches this unguarded — the desktop sidebar row that *knows* it is
-/// the selected one, the chat home's list, the phone's list, a scheduled run —
-/// and the three-column shell invites the gesture, because the list sits
-/// permanently beside the conversation it lists. Without the guard below, a
-/// re-click threw away `items`, raised the spinner, and asked goose to replay
-/// a transcript already on screen: one round trip, a transcript that flickers
-/// out and streams back, a composer disabled for the duration
-/// (`can_send = !running && !chat.loading`, `src/views/chat.rs`) and a lost
-/// scroll position, all for no new information.
-///
-/// WHAT THE GUARD ASKS IS NOT "THE SAME ID". It is "the same id, with a
-/// transcript in it, and nothing in flight", and the two extra clauses are
-/// each a button that would otherwise stop working:
-///
-/// * `items` empty means the last attempt brought nothing back — a load that
-///   failed, or one that never went out because there was no connection. The
-///   row is the only retry those two have, so a bare id check would answer a
-///   toast that says "reconnect in Settings" with a screen that then refuses
-///   to. It costs a re-click on a genuinely empty conversation one request,
-///   which flickers nothing because there is nothing on screen to flicker.
-/// * `loading` means a replay is in flight; re-clicking is the reader's way
-///   of restarting one that is taking too long, and there is no transcript to
-///   protect yet either.
-///
-/// WHAT IS DELIBERATELY NOT REFRESHED ON THE SKIPPED PATH is the title, and it
-/// is not an oversight: both channels that can change it already write the open
-/// chat directly — goose's own `session_info` update ([`apply_update`]) and
-/// [`rename_session`] — so `info` has nothing to tell a conversation that is
-/// already up.
-///
-/// WHY NOT KEEP `items` AND STILL RELOAD, which is the other shape #309
-/// offers: goose replays history as live-shaped notifications that
-/// [`apply_update`] APPENDS, so a transcript left in place would be added to
-/// rather than replaced — every message twice. That needs a
-/// clear-on-first-replayed-item rule and an answer for a replay that arrives
-/// empty, which is the transcript cache's design problem (#312), not this
-/// one's. And note that [`reload_chat`] still clears and reloads on every
-/// auto-reconnect, on purpose: the argument for that is in place at its call
-/// site and this guard does not reach it.
+/// Keep a completed replay on a warm reopen, including an empty history.
+/// Each retry replaces the partial transcript because Goose replays chunks
+/// as ordinary updates with no boundary between repeated loads.
 pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     claim_chat_navigation(ctx);
     let mut screen = ctx.screen;
@@ -2177,7 +2178,11 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     let (same_session, worth_keeping) = {
         let current = ctx.chat.peek();
         let same = current.session_id.as_deref() == Some(info.session_id.as_str());
-        (same, same && !current.loading && !current.items.is_empty())
+        let warm = match current.replay {
+            Some(status) => status == ReplayStatus::Complete,
+            None => !current.items.is_empty(),
+        };
+        (same, same && warm)
     };
     if worth_keeping {
         // Everything below this line is a write, and the reader asked for
@@ -2196,7 +2201,10 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     // is still running — but each of those still ends in a replay that has to
     // hand the photos back their names.
     let carry = if same_session {
-        crate::attach::sent_attachments(&ctx.chat.peek().items)
+        let current = ctx.chat.peek();
+        let mut photos = crate::attach::sent_attachments(&current.items);
+        photos.extend_from_slice(&current.attach_replay);
+        photos
     } else {
         Vec::new()
     };
@@ -2207,6 +2215,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         ctx.switch_chat_draft(&info.session_id);
     }
     let config_revision = ConfigRequests::begin_load(ctx);
+    let load = ctx.config_requests.peek().session;
     chat.set(ChatState {
         marks: Vec::new(),
         last_at: 0,
@@ -2215,7 +2224,8 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         title: info.display_title(),
         items: Vec::new(),
         running,
-        loading: true,
+        replay: Some(ReplayStatus::Loading),
+        deliveries: Vec::new(),
         attach_replay: carry,
     });
     usage.set(None);
@@ -2225,13 +2235,13 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     let session = GooseSessionId(info.session_id);
     let owner = ctx.goose_owner.peek().clone();
     spawn_forever(async move {
-        if !ctx.owns_goose(&owner) {
+        if !ctx.owns_goose(&owner) || ctx.config_requests.peek().session != load {
             return;
         }
         let Some(client) = ctx.client.peek().clone() else {
             let mut chat = ctx.chat;
             if session.is_open(&ctx) {
-                chat.write().loading = false;
+                chat.write().replay = Some(ReplayStatus::Incomplete);
             }
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
@@ -2251,9 +2261,8 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         }
         #[cfg(debug_assertions)]
         crate::timing::done("session/load.resolve", t);
-        let mut chat = ctx.chat;
-        if session.is_open(&ctx) {
-            chat.write().loading = false;
+        if session.is_open(&ctx) && ctx.config_requests.peek().session == load {
+            ctx.finish_replay(&session.0, result.is_ok());
             match result {
                 Ok(raw) => ConfigRequests::apply_load(&ctx, config_revision, &raw),
                 Err(e) => show_toast(&ctx, format!("Failed to load session: {e}")),
@@ -2320,6 +2329,8 @@ pub(crate) fn start_chat_and_send_prompt(
 }
 
 pub(crate) struct UnsentPrompt {
+    pub uncertain: bool,
+    pub files: Vec<crate::attach::PendingAttachment>,
     pub session_id: Option<String>,
     pub text: String,
 }
@@ -2347,10 +2358,12 @@ fn recover_prompt(
             }
         }
     }
-    ctx.unsent_prompts
-        .clone()
-        .write()
-        .push(UnsentPrompt { session_id, text });
+    ctx.unsent_prompts.clone().write().push(UnsentPrompt {
+        uncertain: false,
+        session_id,
+        text,
+        files: Vec::new(),
+    });
 }
 
 impl ChatStart {
@@ -2467,6 +2480,139 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
     });
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Delivery {
+    Pending,
+    Confirmed,
+    Refused,
+    Unknown,
+}
+
+pub(crate) struct GooseTurn {
+    pub delivery: Delivery,
+    pub stop_requested: bool,
+    previous_users: usize,
+    replayed_files: usize,
+    text: String,
+    files: Vec<crate::attach::PendingAttachment>,
+}
+
+impl GooseTurn {
+    // Compare the attachment before folding drops the original bytes.
+    // Anything ambiguous stays available for explicit review.
+    fn check_file(&mut self, chunk: &MessageChunk) {
+        if !chunk.content.is_attachment() {
+            self.replayed_files = 0;
+        } else if let Some(file) = self.files.get(self.replayed_files) {
+            if crate::attach::goose_blocks("", std::slice::from_ref(file)).first()
+                == Some(&chunk.content)
+            {
+                self.replayed_files += 1;
+            }
+        }
+    }
+
+    // ACP v1 has no prompt receipt ID. A matching new entry is evidence
+    // of submission but cannot establish the outcome of a tool.
+    fn in_history(&self, chat: &ChatState) -> bool {
+        let latest = chat
+            .items
+            .iter()
+            .filter(|item| matches!(item, ChatItem::User { .. }))
+            .skip(self.previous_users)
+            .last();
+        matches!(latest, Some(ChatItem::User {text, attachments}) if text == self.text.trim()
+            && attachments.len() == self.files.len() && self.replayed_files == self.files.len())
+    }
+}
+
+impl AppCtx {
+    // A new socket can retire the old owner before its prompt task wakes.
+    // Recover on the owner transition, never from a stale completion.
+    fn interrupt_turns(&self) {
+        let mut chat = self.chat;
+        let mut chat = chat.write();
+        if chat.loading() || chat.running {
+            chat.replay = Some(ReplayStatus::Incomplete);
+        }
+        for turn in self.goose_turns.clone().write().values_mut() {
+            if turn.delivery == Delivery::Pending {
+                turn.delivery = Delivery::Unknown;
+            }
+        }
+    }
+
+    fn finish_turn(&self, session_id: &str, delivery: Delivery) -> String {
+        if self.chat.peek().session_id.as_deref() == Some(session_id) {
+            let mut chat = self.chat;
+            let mut chat = chat.write();
+            chat.running = false;
+            if let Some((_, state @ Delivery::Pending)) = chat.deliveries.last_mut() {
+                *state = delivery;
+            }
+            if delivery == Delivery::Unknown {
+                chat.replay = Some(ReplayStatus::Incomplete);
+            }
+        }
+        let mut turns = self.goose_turns;
+        let mut turns = turns.write();
+        let Some(turn) = turns.get_mut(session_id) else {
+            return String::new();
+        };
+        turn.delivery = delivery;
+        match delivery {
+            Delivery::Refused => {
+                let note = crate::attach::restore_goose_files(self, session_id, &mut turn.files);
+                if !turn.text.is_empty() || !turn.files.is_empty() {
+                    self.unsent_prompts.clone().write().push(UnsentPrompt {
+                        uncertain: false,
+                        session_id: Some(session_id.to_owned()),
+                        text: std::mem::take(&mut turn.text),
+                        files: std::mem::take(&mut turn.files),
+                    });
+                }
+                note
+            }
+            Delivery::Confirmed => {
+                turns.remove(session_id);
+                String::new()
+            }
+            Delivery::Pending | Delivery::Unknown => String::new(),
+        }
+    }
+
+    fn finish_replay(&self, session_id: &str, complete: bool) {
+        self.chat.clone().write().replay = Some(if complete {
+            ReplayStatus::Complete
+        } else {
+            ReplayStatus::Incomplete
+        });
+        let mut turns = self.goose_turns;
+        let mut turns = turns.write();
+        let Some(turn) = turns.get_mut(session_id) else {
+            return;
+        };
+        if !complete {
+            turn.replayed_files = 0;
+            return;
+        }
+        if turn.delivery != Delivery::Unknown || (turn.text.is_empty() && turn.files.is_empty()) {
+            return;
+        }
+        if turn.in_history(&self.chat.peek()) {
+            turn.text = String::new();
+            turn.files = Vec::new();
+        } else {
+            self.unsent_prompts.clone().write().push(UnsentPrompt {
+                uncertain: true,
+                session_id: Some(session_id.to_owned()),
+                text: std::mem::take(&mut turn.text),
+                files: std::mem::take(&mut turn.files),
+            });
+        }
+    }
+}
+
 struct PromptTarget {
     owner: Owner,
     client: AcpClient,
@@ -2529,9 +2675,8 @@ impl PromptTarget {
 /// agent turn. Returns false (leaving the caller's draft and attachments
 /// untouched) if the message could not be handed to the transport at all.
 ///
-/// True does not mean delivered — the request is answered on a task of its
-/// own — so a send that fails on the wire puts the files back in the tray
-/// itself, which is the only place they can come back to.
+/// On refusal, restore files to the originating chat. An unknown outcome
+/// requires a successful history check before offering recovery.
 ///
 /// `files` is passed in rather than read off the context so that a message
 /// the *app* composes carries nothing: the caller decides.
@@ -2543,7 +2688,8 @@ pub(crate) fn send_prompt(
     let Some(session_id) = ctx.chat.peek().session_id.clone() else {
         return false;
     };
-    if ctx.pending_first_prompts.peek().contains(&session_id)
+    if !ctx.chat.peek().can_send()
+        || ctx.pending_first_prompts.peek().contains(&session_id)
         || ctx.running_sessions.peek().contains(&session_id)
     {
         return false;
@@ -2572,6 +2718,26 @@ impl PromptTarget {
         if blocks.is_empty() {
             return false;
         }
+        ctx.goose_turns.clone().write().insert(
+            self.session.0.clone(),
+            GooseTurn {
+                delivery: Delivery::Pending,
+                stop_requested: false,
+                previous_users: if self.session.is_open(ctx) {
+                    ctx.chat
+                        .peek()
+                        .items
+                        .iter()
+                        .filter(|item| matches!(item, ChatItem::User { .. }))
+                        .count()
+                } else {
+                    0
+                },
+                replayed_files: 0,
+                text: first.unwrap_or_else(|| text.clone()),
+                files: files.to_vec(),
+            },
+        );
         if self.session.is_open(ctx) {
             let mut chat = ctx.chat;
             let mut c = chat.write();
@@ -2586,6 +2752,8 @@ impl PromptTarget {
                 text,
                 attachments: crate::attach::records(files),
             });
+            let index = c.items.len() - 1;
+            c.deliveries.push((index, Delivery::Pending));
             c.running = true;
         }
         let Self {
@@ -2596,44 +2764,28 @@ impl PromptTarget {
         let mut running_sessions = ctx.running_sessions;
         running_sessions.write().insert(session_id.clone());
 
-        // Held for the length of the request, so a failure has something to give
-        // back. It costs a second copy of the payload while the turn runs, which
-        // is the price of not making a lost connection eat the photo.
-        let carried = files.to_vec();
         let request = ctx.session_creation(&session_id);
         let ctx = *ctx;
         spawn_forever(async move {
-            if ctx.session_creation(&session_id) != request {
-                return;
-            }
-            if !ctx.owns_goose(&owner) {
-                if let Some(text) = first {
-                    recover_prompt(&ctx, &owner, Some(session_id), ctx.chat_draft, text);
-                }
+            let current = || ctx.owns_goose(&owner) && ctx.session_creation(&session_id) == request;
+            if !current() {
                 return;
             }
             let result = client.prompt(&session_id, &blocks).await;
-            if ctx.session_creation(&session_id) != request {
+            if !current() {
                 return;
             }
-            if result.is_err() {
-                if let Some(text) = first {
-                    recover_prompt(&ctx, &owner, Some(session_id.clone()), ctx.chat_draft, text);
-                }
-            }
-            if !ctx.owns_goose(&owner) {
-                return;
-            }
-
-            if result.is_ok() && request.is_some() {
+            let delivery = match &result {
+                Ok(reason) if reason == "refusal" => Delivery::Refused,
+                Ok(_) => Delivery::Confirmed,
+                Err(AcpError::Rpc { .. } | AcpError::Unsupported { .. }) => Delivery::Refused,
+                Err(_) => Delivery::Unknown,
+            };
+            let note = ctx.finish_turn(&session_id, delivery);
+            if delivery == Delivery::Confirmed && request.is_some() {
                 ctx.draft_sessions.clone().write().remove(&session_id);
             }
-            let mut running_sessions = ctx.running_sessions;
-            running_sessions.write().remove(&session_id);
-            let mut chat = ctx.chat;
-            if chat.peek().session_id.as_deref() == Some(session_id.as_str()) {
-                chat.write().running = false;
-            }
+            ctx.running_sessions.clone().write().remove(&session_id);
             // The turn is over; deal with any permission prompt it left behind.
             // Which of the two ways depends on whether there is still a socket:
             // `AcpError::Closed` is exactly what the transport's own drain sends
@@ -2645,6 +2797,9 @@ impl PromptTarget {
                 _ => answer_pending_permissions(&ctx, &client, &session_id),
             }
 
+            if ctx.chat.peek().session_id.as_deref() != Some(&session_id) {
+                return;
+            }
             match result {
                 Ok(stop) => match stop.as_str() {
                     "end_turn" | "cancelled" => {}
@@ -2652,24 +2807,10 @@ impl PromptTarget {
                     "refusal" => show_toast(&ctx, "The agent declined to continue"),
                     other => show_toast(&ctx, format!("Turn ended: {other}")),
                 },
-                Err(e) => {
-                    // The transport can also die mid-turn, in which case the
-                    // message did arrive and these chips reappear next to a
-                    // bubble that already shows them. That is a thing the reader
-                    // can see and undo; a photo that is simply gone is not.
-                    //
-                    // Named with the session it was sent in, for the same reason
-                    // `running` is guarded on it three lines up: this answers long
-                    // after the send, and the tray it empties into is the one on
-                    // screen now.
-                    let note = crate::attach::return_to_tray(
-                        &ctx,
-                        crate::attach::AttachTarget::Goose,
-                        &session_id,
-                        carried,
-                    );
+                Err(e) if delivery == Delivery::Refused || matches!(e, AcpError::Closed) => {
                     show_toast(&ctx, format!("Prompt failed: {e}{note}"));
                 }
+                Err(_) => {}
             }
         });
         true
@@ -2686,6 +2827,12 @@ pub(crate) fn stop_turn(ctx: &AppCtx) {
     let Some(client) = ctx.client.peek().clone() else {
         return;
     };
+    if let Some(turn) = ctx.goose_turns.clone().write().get_mut(&session_id) {
+        if turn.delivery != Delivery::Pending || turn.stop_requested {
+            return;
+        }
+        turn.stop_requested = true;
+    }
     answer_pending_permissions(ctx, &client, &session_id);
     client.cancel(&session_id);
 }
@@ -5316,7 +5463,10 @@ mod tests {
                 chat.items.is_empty(),
                 "the last chat's transcript is still on screen"
             );
-            assert!(chat.loading, "the replay is under way and nothing says so");
+            assert!(
+                chat.loading(),
+                "the replay is under way and nothing says so"
+            );
             assert!(chat.running, "a session with a turn in flight opened idle");
             assert!(
                 chat.attach_replay.is_empty(),
@@ -5382,7 +5532,7 @@ mod tests {
                 "the conversation on screen was thrown away and asked for again"
             );
             assert!(
-                !chat.loading,
+                !chat.loading(),
                 "the spinner went up over a transcript that never left, and the \
                  composer is disabled while it is"
             );
@@ -5411,7 +5561,7 @@ mod tests {
         let info = session("chat_7", Some("Roof"));
 
         app.run(|ctx| open_session(ctx, info.clone()));
-        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading);
+        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
         pump_events(
             &app,
             vec![notify(
@@ -5461,10 +5611,10 @@ mod tests {
             "the offline open is the setup for this test and it did not happen"
         );
         app.run(|ctx| {
-            assert!(!ctx.chat.peek().loading, "the spinner is still up");
+            assert!(!ctx.chat.peek().loading(), "the spinner is still up");
             open_session(ctx, session("s2", Some("Nightly standup")));
             assert!(
-                ctx.chat.peek().loading,
+                ctx.chat.peek().loading(),
                 "the second try was refused, so the only way back into an empty \
                  chat is to open a different one first"
             );
@@ -5480,7 +5630,7 @@ mod tests {
         app.run(|ctx| {
             ctx.chat.clone().set(ChatState {
                 session_id: Some("s3".to_owned()),
-                loading: true,
+                replay: Some(ReplayStatus::Loading),
                 items: vec![ChatItem::User {
                     text: "look".to_owned(),
                     attachments: vec![crate::attach::Attachment {
@@ -5498,7 +5648,7 @@ mod tests {
 
             let chat = ctx.chat.peek();
             assert!(chat.items.is_empty(), "the restarted replay will double up");
-            assert!(chat.loading);
+            assert!(chat.loading());
             let carried: Vec<&str> = chat.attach_replay.iter().map(|a| a.name.as_str()).collect();
             assert_eq!(
                 carried,
@@ -5521,7 +5671,7 @@ mod tests {
     fn opening_a_chat_offline_stops_the_spinner_and_says_so() {
         let mut app = App::mount();
         app.run(|ctx| open_session(ctx, session("s2", Some("Nightly standup"))));
-        assert!(app.run(|ctx| ctx.chat.peek().loading));
+        assert!(app.run(|ctx| ctx.chat.peek().loading()));
         assert_eq!(app.toast(), None, "nothing has been tried yet");
 
         app.drain();
@@ -5530,7 +5680,7 @@ mod tests {
             Some("Not connected — reconnect in Settings")
         );
         assert!(
-            !app.run(|ctx| ctx.chat.peek().loading),
+            !app.run(|ctx| ctx.chat.peek().loading()),
             "the chat is stuck showing a replay that will never arrive"
         );
     }
@@ -5694,7 +5844,7 @@ mod tests {
                 ["assistant:-:yesterday's answer"],
                 "an offline reload blanked the chat and left it blank"
             );
-            assert!(!ctx.chat.peek().loading);
+            assert!(!ctx.chat.peek().loading());
 
             // And a tap on the mode chip must not redraw it as though it took.
             set_config_option(ctx, "mode", "chat");
@@ -6315,7 +6465,7 @@ mod tests {
                 "the transcript survived the reconnect, so the replay lands underneath \
                  a copy of itself"
             );
-            assert!(!chat.loading, "the replay's spinner was never taken down");
+            assert!(!chat.loading(), "the replay's spinner was never taken down");
             assert_eq!(
                 ctx.config_options.peek()[0].config_id,
                 "model",
@@ -6528,7 +6678,7 @@ mod tests {
         );
         app.run(|ctx| {
             assert_eq!(ctx.chat.peek().session_id.as_deref(), Some("quick"));
-            assert!(!ctx.chat.peek().loading);
+            assert!(!ctx.chat.peek().loading());
         });
         assert_eq!(server.count("session/load"), 2);
 
@@ -6543,7 +6693,7 @@ mod tests {
         app.run(|ctx| {
             ctx.chat.clone().set(ChatState {
                 session_id: Some("quick".to_owned()),
-                loading: true,
+                replay: Some(ReplayStatus::Loading),
                 ..ChatState::default()
             });
         });
@@ -6551,7 +6701,7 @@ mod tests {
         assert_eq!(app.toast(), None, "the same failure, one function over");
         app.run(|ctx| {
             assert!(
-                ctx.chat.peek().loading,
+                ctx.chat.peek().loading(),
                 "a reload belonging to a chat the reader had left took down the \
                  spinner of the chat that replaced it"
             );
@@ -6599,7 +6749,7 @@ mod tests {
         app.run(|ctx| {
             let chat = ctx.chat.peek();
             assert!(
-                !chat.loading,
+                !chat.loading(),
                 "the chat is stuck showing a replay that is not coming"
             );
             let carried: Vec<&str> = chat.attach_replay.iter().map(|a| a.name.as_str()).collect();
@@ -6886,7 +7036,7 @@ mod tests {
         )
         .unwrap();
         app.run(|ctx| open_session(ctx, info));
-        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading);
+        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
         assert_eq!(
             server.params("session/load", 0),
             json!({"sessionId": "s2", "cwd": "/srv/work", "mcpServers": []}),
@@ -6911,7 +7061,7 @@ mod tests {
         );
         app.run(|ctx| {
             assert!(
-                !ctx.chat.peek().loading,
+                !ctx.chat.peek().loading(),
                 "the chat is stuck on a replay that will never arrive"
             );
         });
@@ -7025,7 +7175,7 @@ mod tests {
         )
         .unwrap();
         app.run(|ctx| open_session(ctx, info));
-        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading);
+        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
 
         assert_eq!(
             app.run(home_model_chip),
@@ -7293,7 +7443,7 @@ mod tests {
                 "the chat runs in the untrimmed directory the box held"
             );
             assert_eq!(chat.title, "New chat");
-            assert!(!chat.loading && !chat.running);
+            assert!(!chat.loading() && !chat.running);
             assert_eq!(
                 ctx.config_options.peek()[0].config_id,
                 "mode",

@@ -103,6 +103,8 @@ enum PromptBehavior {
     /// frame is otherwise unobservable from a test, and the whole point of an
     /// attachment is what it puts on the wire.
     EchoPrompt,
+    /// Test supplies a literal JSON-RPC response body.
+    Completion,
 }
 
 async fn spawn_ws_stub(behavior: PromptBehavior) -> SocketAddr {
@@ -339,6 +341,14 @@ async fn serve_prompt(
         .unwrap_or("")
         .to_string();
 
+    if behavior == PromptBehavior::Completion {
+        let mut reply: Value =
+            serde_json::from_str(frame["params"]["prompt"][0]["text"].as_str().unwrap()).unwrap();
+        reply["jsonrpc"] = json!("2.0");
+        reply["id"] = json!(id);
+        send(tx, reply).await;
+        return true;
+    }
     if behavior == PromptBehavior::Disconnect {
         return false;
     }
@@ -939,6 +949,46 @@ async fn server_errors_surface_as_rpc_errors() {
 
 // ---------------------------------------------------------------------------
 // Streaming a turn
+
+#[tokio::test]
+async fn prompt_completion_requires_a_string_reason_and_preserves_unknown_reasons() {
+    let addr = spawn_ws_stub(PromptBehavior::Completion).await;
+    let (client, _events, _) = AcpClient::connect(&config(addr, SECRET)).await.unwrap();
+    for reason in [
+        "end_turn",
+        "cancelled",
+        "refusal",
+        "max_tokens",
+        "max_turn_requests",
+        "future_reason",
+    ] {
+        let response = json!({"result":{"stopReason":reason, "future":true}});
+        assert_eq!(
+            client
+                .prompt("A", &[ContentBlock::text(response.to_string())])
+                .await
+                .unwrap(),
+            reason
+        );
+    }
+    for response in [
+        json!({}),
+        json!({"result":null}),
+        json!({"result":{}}),
+        json!({"result":"end_turn"}),
+        json!({"result":{"stopReason":4}}),
+        json!({"result":{"stopReason":null}}),
+    ] {
+        let outcome = client
+            .prompt("A", &[ContentBlock::text(response.to_string())])
+            .await;
+        assert!(
+            matches!(outcome, Err(AcpError::Transport(_))),
+            "{response} gave {outcome:?}"
+        );
+    }
+    client.close();
+}
 
 #[tokio::test]
 async fn prompt_streams_updates_and_ends_the_turn() {

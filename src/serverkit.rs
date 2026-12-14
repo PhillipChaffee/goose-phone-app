@@ -172,6 +172,7 @@ pub(crate) fn memory_ctx() -> AppCtx {
         sessions_epoch: use_signal(|| 0),
         chat: use_signal(crate::state::ChatState::default),
         running_sessions: use_signal(HashSet::new),
+        goose_turns: use_signal(Default::default),
         pending_first_prompts: use_signal(HashSet::new),
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
@@ -601,6 +602,11 @@ async fn session_loop(
             continue;
         };
         let Some(id) = frame.get("id").cloned() else {
+            if frame["method"] == "session/cancel" {
+                log.lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .record("session/cancel", &frame["params"], "session/cancel");
+            }
             continue;
         };
         let method = frame

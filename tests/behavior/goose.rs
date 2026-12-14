@@ -1,4 +1,5 @@
 mod actions;
+mod replay;
 
 use crate::support::{
     extensions::listed,

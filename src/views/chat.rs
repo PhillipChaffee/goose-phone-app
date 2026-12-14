@@ -8,8 +8,8 @@ use crate::diff::{Block, DiffLine, LineKind};
 use crate::icons::Icon;
 use crate::markdown;
 use crate::state::{
-    answer_permission, send_prompt, start_chat, stop_turn, use_app_ctx, AppCtx, ChatItem, Screen,
-    Usage,
+    answer_permission, send_prompt, start_chat, stop_turn, use_app_ctx, AppCtx, ChatItem, Delivery,
+    ReplayStatus, Screen, Usage,
 };
 use crate::views::attach::{attachment_list, AttachButton, AttachTray};
 use crate::views::session_settings::{
@@ -52,8 +52,12 @@ pub fn ChatView() -> Element {
     // than read off the context inside the three components below it, so none
     // of them subscribes to a signal that changes on every streamed token.
     let conversation = chat.session_id.clone().unwrap_or_default();
-    let can_send =
-        !running && !chat.loading && !ctx.pending_first_prompts.read().contains(&conversation);
+    let delivery = ctx
+        .goose_turns
+        .read()
+        .get(&conversation)
+        .map(|turn| turn.delivery);
+    let can_send = chat.can_send() && !ctx.pending_first_prompts.read().contains(&conversation);
 
     // Whatever the agent says it has, in the order it says it: provider,
     // mode, model and thinking effort today. Reading the list rather than
@@ -120,10 +124,23 @@ pub fn ChatView() -> Element {
         }
 
         main { class: "scroll chat", id: SCROLL_ID,
-            if chat.loading {
+            if chat.loading() {
                 p { class: "empty", "Loading history…" }
+            } else if chat.replay == Some(ReplayStatus::Incomplete) {
+                p { class: "error-box warn", "History incomplete. Reopen this chat to reload." }
+            } else if chat.items.is_empty() && !running {
+                p { class: "empty", "No messages yet." }
             }
-            {render_transcript(&chat.items, &chat.marks)}
+            {transcript_with_delivery(&chat.items, &chat.marks, &chat.deliveries)}
+            if delivery == Some(Delivery::Refused) && !chat.deliveries.last().is_some_and(|(_, status)| *status == Delivery::Refused) {
+                p { class: "error-box warn", "Message refused." }
+            } else if delivery == Some(Delivery::Unknown) {
+                if chat.replay == Some(ReplayStatus::Complete) {
+                    p { class: "error-box warn", "Turn outcome unknown." }
+                } else if !chat.loading() {
+                    p { class: "error-box warn", "Turn outcome unknown. Reopen this chat to check history." }
+                }
+            }
             {render_lost_asks(&ctx, chat.session_id.as_deref())}
             for option in config.iter().filter(|option| ctx.config_requests.read().unconfirmed(option)) {
                 p { class: "error-box warn", "{option.name} change unconfirmed" }
@@ -295,6 +312,12 @@ fn ChatCompose(
     // Not a `use_signal`: the draft outlives this screen (see
     // `AppCtx::chat_draft`).
     let mut draft = ctx.chat_draft;
+    let stopping = running
+        && ctx
+            .goose_turns
+            .read()
+            .get(&conversation)
+            .is_some_and(|turn| turn.stop_requested);
 
     let mut submit = move || {
         let text = draft.peek().trim().to_string();
@@ -306,9 +329,8 @@ fn ChatCompose(
         }
         // Cleared only once the message is on its way, so a send that never
         // starts — disconnected, no session — leaves the typed text and the
-        // picked files where they were. A send that starts and then fails on
-        // the wire is `send_prompt`'s to put right: it answers long after
-        // this returns, and it hands the files back to the tray itself.
+        // picked files where they were. Delivery and recovery can outlive
+        // this composer, so they belong to the originating turn.
         if send_prompt(&ctx, text, &files) {
             draft.set(String::new());
             // Your own message always takes you back to the bottom, whatever
@@ -381,7 +403,8 @@ fn ChatCompose(
                 if running {
                     button {
                         class: "send stop",
-                        title: "Stop",
+                        title: if stopping { "Stopping…" } else { "Stop" },
+                        disabled: stopping,
                         onclick: move |_| stop_turn(&ctx),
                         Icon { name: "stop" }
                     }
@@ -408,13 +431,14 @@ pub(crate) fn RestoreUnsentMessage(
 ) -> Element {
     let ctx = use_app_ctx();
     let mut unsent = ctx.unsent_prompts;
-    if !unsent
+    let Some(uncertain) = unsent
         .read()
         .iter()
-        .any(|item| item.session_id == session_id)
-    {
+        .find(|item| item.session_id == session_id)
+        .map(|item| item.uncertain)
+    else {
         return rsx! {};
-    }
+    };
     rsx! {
         button {
             class: "btn",
@@ -422,13 +446,25 @@ pub(crate) fn RestoreUnsentMessage(
                 let mut entries = unsent.write();
                 if let Some(index) = entries.iter().position(|item|item.session_id == session_id) {
                     let mut item = entries.remove(index);
+                    if let Some(session) = &item.session_id {
+                        crate::attach::restore_goose_files(&ctx, session, &mut item.files);
+                        if !item.files.is_empty() {
+                            entries.insert(index,item);
+                            crate::state::show_toast(&ctx,"Make room in the attachment tray before restoring this message.");
+                            return;
+                        }
+                    }
+                    if item.text.is_empty() {
+                        return;
+                    }
                     std::mem::swap(&mut *composer.write(), &mut item.text);
                     if !item.text.is_empty() {
+                        item.uncertain = false;
                         entries.push(item);
                     }
                 }
             },
-            "Restore unsent message"
+            if uncertain { "Review message" } else { "Restore unsent message" }
         }
     }
 }
@@ -724,7 +760,16 @@ const fn speaker(item: &ChatItem) -> &'static str {
 }
 
 pub(crate) fn render_transcript(items: &[ChatItem], marks: &[(usize, i64)]) -> Element {
+    transcript_with_delivery(items, marks, &[])
+}
+
+fn transcript_with_delivery(
+    items: &[ChatItem],
+    marks: &[(usize, i64)],
+    deliveries: &[(usize, Delivery)],
+) -> Element {
     let mut out: Vec<Element> = Vec::new();
+    let mut deliveries = deliveries.iter().peekable();
     let mut said: Option<&'static str> = None;
     let mut i = 0;
     while i < items.len() {
@@ -752,6 +797,11 @@ pub(crate) fn render_transcript(items: &[ChatItem], marks: &[(usize, i64)]) -> E
         }
         if !matches!(items[i], ChatItem::Tool { .. }) {
             out.push(item_card(i, &items[i]));
+            if let Some((_, Delivery::Refused)) = deliveries.next_if(|(index, _)| *index == i) {
+                out.push(rsx! {
+                    p { key:"refused-{i}", class:"error-box warn", "Message refused." }
+                });
+            }
             i += 1;
             continue;
         }
@@ -2182,7 +2232,7 @@ mod tests {
                 let mut chat = ctx.chat;
                 chat.set(ChatState {
                     session_id: Some("s-1".to_owned()),
-                    loading: true,
+                    replay: Some(crate::state::ReplayStatus::Loading),
                     ..ChatState::default()
                 });
             },

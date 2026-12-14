@@ -5,6 +5,7 @@ pub(crate) use code_ownership::Manager;
 pub(crate) mod extensions;
 mod goose;
 mod ownership;
+mod replay;
 mod replies;
 pub(crate) mod scheduled_recipes;
 pub(crate) use ownership::code_manager;
