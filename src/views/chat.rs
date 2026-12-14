@@ -48,11 +48,12 @@ pub fn ChatView() -> Element {
     });
 
     let running = chat.running;
-    let can_send = !running && !chat.loading;
     // Which conversation the composer's picks belong to. Passed down rather
     // than read off the context inside the three components below it, so none
     // of them subscribes to a signal that changes on every streamed token.
     let conversation = chat.session_id.clone().unwrap_or_default();
+    let can_send =
+        !running && !chat.loading && !ctx.pending_first_prompts.read().contains(&conversation);
 
     // Whatever the agent says it has, in the order it says it: provider,
     // mode, model and thinking effort today. Reading the list rather than

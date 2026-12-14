@@ -427,6 +427,54 @@ mod desktop {
     }
 
     #[test]
+    fn model_selection_reserves_the_first_turn_even_after_reopening() {
+        for reopen in [false, true] {
+            for response in [
+                Ok(crate::support::chat_start::model_reply("picked")),
+                model_refused(),
+            ] {
+                let mut app = desktop_app();
+                let mut selection = app.hold("session/set_config_option");
+                app.tap("", "Start a chat");
+                assert_eq!(app.received(&mut selection)["sessionId"], "s_new");
+                if reopen {
+                    app.tap("", "second");
+                    assert!(app.wait_for("second model"));
+                    open_first_chat(&mut app);
+                }
+                app.type_text("Message goose…", "follow-up");
+                // The mounted driver can call a disabled control. Both the
+                // control and the action must keep this draft in place.
+                app.tap("", "Send");
+                app.round_trip();
+                assert_eq!(app.calls("session/prompt"), Vec::<serde_json::Value>::new());
+                assert_eq!(app.draft(), "follow-up");
+                let mut first = app.hold("session/prompt");
+                app.reply(selection, response);
+                assert_eq!(
+                    app.received(&mut first),
+                    json!({
+                        "sessionId":"s_new","prompt":[{"type":"text","text":"keep me"}]
+                    })
+                );
+                assert_eq!(app.visible_count("", "Stop"), 1);
+                assert_eq!(app.draft(), "follow-up");
+                app.release_and_wait(first);
+                let mut next = app.hold("session/prompt");
+                app.tap("", "Send");
+                assert_eq!(
+                    app.received(&mut next),
+                    json!({
+                        "sessionId":"s_new","prompt":[{"type":"text","text":"follow-up"}]
+                    })
+                );
+                app.release_and_wait(next);
+                assert_eq!(app.calls("session/prompt").len(), 2);
+            }
+        }
+    }
+
+    #[test]
     fn refused_first_prompt_recovers_only_on_its_own_session() {
         let mut app = desktop_app();
         let mut prompt = app.hold("session/prompt");
@@ -438,14 +486,7 @@ mod desktop {
         app.reply(prompt, Err(json!({"code":-32000,"message":"refused"})));
         assert_eq!(app.draft(), "B");
         assert_eq!(app.visible_count("", "Restore unsent message"), 0);
-        let mut list = app.hold("session/list");
-        app.refresh_feature("chats");
-        app.received(&mut list);
-        app.reply(
-            list,
-            Ok(json!({"sessions":[{"sessionId":"s_new","title":"first","cwd":"/demo"}]})),
-        );
-        app.tap("", "first");
+        open_first_chat(&mut app);
         app.tap("", "Restore unsent message");
         assert_eq!(app.draft(), "keep me");
         assert_eq!(app.calls("session/prompt").len(), 1);
@@ -463,4 +504,18 @@ fn reopening_a_chat_without_history_keeps_its_tray() {
     app.tap("", "original");
     assert_eq!(app.draft(), "keep me");
     assert_eq!(app.visible_count("", "Remove a.txt"), 1);
+}
+
+pub(super) fn open_first_chat(app: &mut Journey) {
+    let mut list = app.hold("session/list");
+    app.refresh_feature("chats");
+    app.received(&mut list);
+    app.reply(
+        list,
+        Ok(json!({"sessions":[{"sessionId":"s_new","title":"first","cwd":"/demo"}]})),
+    );
+    let mut load = app.hold("session/load");
+    app.tap("", "first");
+    assert_eq!(app.received(&mut load)["sessionId"], "s_new");
+    app.release_and_wait(load);
 }

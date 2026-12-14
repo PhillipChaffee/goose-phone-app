@@ -171,6 +171,8 @@ pub(crate) fn memory_ctx() -> AppCtx {
         sessions_epoch: use_signal(|| 0),
         chat: use_signal(crate::state::ChatState::default),
         running_sessions: use_signal(HashSet::new),
+        pending_first_prompts: use_signal(HashSet::new),
+        prepared_drafts: use_signal(Default::default),
         permission: use_signal(Vec::new),
         lost_asks: use_signal(Vec::new),
         usage: use_signal(|| None),

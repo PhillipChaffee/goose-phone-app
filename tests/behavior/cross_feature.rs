@@ -1629,3 +1629,73 @@ fn refused_recipe_keeps_the_source_session_and_tray() {
     );
     assert_eq!(sent["prompt"][0]["text"], "keep me");
 }
+
+fn select_skill(app: &mut Journey) {
+    app.visit_root("Skills");
+    assert!(app.wait_for("B skill"));
+    app.tap("", "B skill");
+    app.tap("", "Use this skill");
+}
+
+#[test]
+fn skill_preparation_supersedes_a_pending_chat_start() {
+    for recipe in [false, true] {
+        let mut app = if recipe {
+            recipe_chat(true)
+        } else {
+            let mut app = super::goose::chat_app(Journey::chat_start());
+            app.tap("", "original");
+            let pick = app.pick_file("a.txt");
+            app.finish_pick(&pick);
+            app
+        };
+        let mut create = app.hold("session/new");
+        app.tap("", if recipe { "Run" } else { "New chat" });
+        app.received(&mut create);
+        select_skill(&mut app);
+        assert_eq!(app.draft(), "Use the B skill skill: ");
+        app.release_and_wait(create);
+        assert_eq!(app.draft(), "Use the B skill skill: ");
+        assert!(app.visible("original"));
+        assert_eq!(app.visible_count("", "Remove a.txt"), 1);
+        assert_eq!(app.calls("session/new").len(), 1);
+        assert!(app.calls("session/prompt").is_empty());
+        drop(app);
+    }
+}
+
+#[test]
+fn delayed_prepared_drafts_open_only_in_the_created_session() {
+    for (recipe, expected) in [(true, "recipe prompt"), (false, "Use the B skill skill: ")] {
+        let mut app = if recipe {
+            recipe_chat(true)
+        } else {
+            super::goose::chat_app(Journey::chat_start())
+        };
+        let mut creation = app.hold("session/new");
+        if recipe {
+            app.tap("", "Run");
+        } else {
+            select_skill(&mut app);
+        }
+        app.received(&mut creation);
+        app.open_chats();
+        app.tap("", "second");
+        assert!(app.wait_for("second model"));
+        app.type_text("Message goose…", "B");
+        let pick = app.pick_file("b.txt");
+        app.finish_pick(&pick);
+        app.release_and_wait(creation);
+        assert_eq!(app.draft(), "B");
+        assert!(app.visible("second"));
+        assert_eq!(app.visible_count("", "Remove b.txt"), 1);
+        assert_eq!(app.visible_count("", "Restore unsent message"), 0);
+        app.open_chats();
+        super::goose::open_first_chat(&mut app);
+        assert_eq!(app.draft(), expected);
+        assert_eq!(app.visible_count("", "Remove b.txt"), 0);
+        assert_eq!(app.calls("session/new").len(), 1);
+        assert!(app.calls("session/prompt").is_empty());
+        drop(app);
+    }
+}

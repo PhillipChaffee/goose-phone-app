@@ -152,6 +152,7 @@ pub(crate) fn prepare_skill_draft(ctx: &AppCtx, name: &str) {
     if ctx.chat.peek().session_id.is_some() {
         // A chat is already open: this belongs in it, rather than in a new
         // session that has none of the context the user just built up.
+        crate::state::claim_chat_navigation(ctx);
         draft.set(text);
         screen.set(HomeScreen::Chat);
         return;

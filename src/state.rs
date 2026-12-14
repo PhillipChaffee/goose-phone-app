@@ -9,7 +9,7 @@
 pub(crate) mod ownership;
 use dioxus_sdk_storage::StorageBacking as _;
 use ownership::{is_current, AccountChoice, Accounts, Backend, GooseSessionId, Owner, RequestId};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -492,6 +492,11 @@ pub(crate) struct AppCtx {
     pub chat: Signal<ChatState>,
     /// Sessions with a turn currently in flight (client-side view).
     pub running_sessions: Signal<HashSet<String>>,
+    /// Home has committed the first prompt, but it cannot be cancelled as
+    /// a running turn until the model choice has settled.
+    pub pending_first_prompts: Signal<HashSet<String>>,
+    /// Editable prefills for successfully created chats that have yet to open.
+    pub prepared_drafts: Signal<HashMap<String, String>>,
     /// FIFO of unanswered `session/request_permission` requests. Every entry
     /// MUST eventually be answered (or the transport dropped) — the agent's
     /// turn blocks on it.
@@ -863,6 +868,8 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         sessions_epoch: use_signal(|| 0),
         chat: use_signal(ChatState::default),
         running_sessions: use_signal(HashSet::new),
+        pending_first_prompts: use_signal(HashSet::new),
+        prepared_drafts: use_signal(Default::default),
         permission: use_signal(Vec::new),
         lost_asks,
         inspector_open,
@@ -1024,6 +1031,7 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
         ctx.update_journal(crate::ask_journal::forget_open);
     }
     ctx.running_sessions.clone().write().clear();
+    ctx.pending_first_prompts.clone().write().clear();
     ctx.chat.clone().write().running = false;
     ctx.permission.clone().write().clear();
     *ctx.sessions_epoch.clone().write() += 1;
@@ -1041,6 +1049,7 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.chat_draft.clone().write().clear();
     ctx.home_draft.clone().write().clear();
     ctx.unsent_prompts.clone().write().clear();
+    ctx.prepared_drafts.clone().write().clear();
     ctx.attachments.clone().write().clear();
     ctx.usage.clone().set(None);
     ctx.config_options.clone().write().clear();
@@ -1343,6 +1352,7 @@ async fn pump_for(ctx: &AppCtx, mut events: mpsc::Receiver<AcpEvent>, owner: &Ow
                 }
                 chat.write().running = false;
                 running_sessions.write().clear();
+                ctx.pending_first_prompts.clone().write().clear();
 
                 // MEASURED (docs/permission-durability.md section 0): the
                 // round is DISCARDED on the server, within 75 seconds, even
@@ -2045,8 +2055,7 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
 /// auto-reconnect, on purpose: the argument for that is in place at its call
 /// site and this guard does not reach it.
 pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
-    let next = ctx.chat_start_request.peek().next();
-    ctx.chat_start_request.clone().set(next);
+    claim_chat_navigation(ctx);
     let mut screen = ctx.screen;
     let mut chat = ctx.chat;
     let mut usage = ctx.usage;
@@ -2083,7 +2092,8 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     // belong to the conversation, independent of that replay.
     if !same_session {
         ctx.attachments.clone().set(Vec::new());
-        ctx.chat_draft.clone().set(String::new());
+        let draft = ctx.prepared_drafts.clone().write().remove(&info.session_id);
+        ctx.chat_draft.clone().set(draft.unwrap_or_default());
     }
     chat.set(ChatState {
         marks: Vec::new(),
@@ -2143,6 +2153,13 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
             }
         }
     });
+}
+
+/// A newer choice of chat supersedes navigation from an older create.
+pub(crate) fn claim_chat_navigation(ctx: &AppCtx) -> RequestId {
+    let request = ctx.chat_start_request.peek().next();
+    ctx.chat_start_request.clone().set(request);
+    request
 }
 
 enum ChatStart {
@@ -2260,8 +2277,7 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         intent.recover_offline(ctx, &owner);
         return;
     }
-    let request = ctx.chat_start_request.peek().next();
-    ctx.chat_start_request.clone().set(request);
+    let request = claim_chat_navigation(ctx);
     let ctx = *ctx;
     spawn_forever(async move {
         if !ctx.owns_goose(&owner) {
@@ -2310,6 +2326,11 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             });
             ctx.usage.clone().set(None);
             ctx.screen.clone().set(Screen::Chat);
+        } else if let ChatStart::Draft { text, .. } = intent {
+            if !text.is_empty() {
+                ctx.prepared_drafts.clone().write().insert(session.0, text);
+            }
+            return;
         }
         if let ChatStart::Send { text, model, .. } = intent {
             let target = PromptTarget {
@@ -2331,6 +2352,8 @@ struct PromptTarget {
 impl PromptTarget {
     async fn send_first(self, ctx: &AppCtx, text: String, model: Option<String>) {
         if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
+            let mut pending = ctx.pending_first_prompts;
+            pending.write().insert(self.session.0.clone());
             let result = self
                 .client
                 .set_config_option(&self.session.0, "model", &model)
@@ -2339,6 +2362,9 @@ impl PromptTarget {
                 recover_prompt(ctx, &self.owner, Some(self.session.0), ctx.chat_draft, text);
                 return;
             }
+            // Retirement clears the previous socket's reservations. An old
+            // reply cannot release an equal session ID on the next socket.
+            pending.write().remove(&self.session.0);
             match result {
                 Ok(opts) if self.session.is_open(ctx) && !opts.is_empty() => {
                     ctx.config_options.clone().set(opts);
@@ -2384,6 +2410,11 @@ pub(crate) fn send_prompt(
     let Some(session_id) = ctx.chat.peek().session_id.clone() else {
         return false;
     };
+    if ctx.pending_first_prompts.peek().contains(&session_id)
+        || ctx.running_sessions.peek().contains(&session_id)
+    {
+        return false;
+    }
     let Some(client) = ctx.client.peek().clone() else {
         show_toast(ctx, "Not connected — reconnect in Settings");
         return false;
