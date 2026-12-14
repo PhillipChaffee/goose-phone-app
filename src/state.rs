@@ -495,6 +495,9 @@ pub(crate) struct AppCtx {
     /// Home has committed the first prompt, but it cannot be cancelled as
     /// a running turn until the model choice has settled.
     pub pending_first_prompts: Signal<HashSet<String>>,
+    /// A session/new reply can reuse an ID. Keep its identity after the
+    /// first prompt succeeds so pending deletes still match the same chat.
+    pub session_creations: Signal<HashMap<String, RequestId>>,
     /// Goose excludes empty chats from session/list. Keep the destination
     /// alongside its draft until the first prompt succeeds.
     pub draft_sessions: Signal<HashMap<String, DraftSession>>,
@@ -870,6 +873,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         chat: use_signal(ChatState::default),
         running_sessions: use_signal(HashSet::new),
         pending_first_prompts: use_signal(HashSet::new),
+        session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
         permission: use_signal(Vec::new),
         lost_asks,
@@ -1050,6 +1054,7 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.chat_draft.clone().write().clear();
     ctx.home_draft.clone().write().clear();
     ctx.unsent_prompts.clone().write().clear();
+    ctx.session_creations.clone().write().clear();
     ctx.draft_sessions.clone().write().clear();
     ctx.attachments.clone().write().clear();
     ctx.usage.clone().set(None);
@@ -1971,7 +1976,6 @@ fn search_changed(current: &str, next: &str) -> bool {
 }
 
 pub(crate) struct DraftSession {
-    request: RequestId,
     cwd: String,
     title: String,
     text: String,
@@ -2019,16 +2023,14 @@ impl AppCtx {
             .unwrap_or_default();
     }
 
-    fn draft_request(&self, session_id: &str) -> Option<RequestId> {
-        self.draft_sessions
-            .peek()
-            .get(session_id)
-            .map(|d| d.request)
+    fn session_creation(&self, session_id: &str) -> Option<RequestId> {
+        self.session_creations.peek().get(session_id).copied()
     }
 
     // A successful delete or a new creation bearing the same ID retires
     // every pending recovery for the previous chat.
     fn forget_session(&self, session_id: &str) {
+        self.session_creations.clone().write().remove(session_id);
         self.draft_sessions.clone().write().remove(session_id);
         self.unsent_prompts
             .clone()
@@ -2051,14 +2053,14 @@ pub(crate) fn delete_session(ctx: &AppCtx, session_id: String) {
         return;
     };
     let owner = ctx.goose_owner.peek().clone();
-    let request = ctx.draft_request(&session_id);
+    let request = ctx.session_creation(&session_id);
     let ctx = *ctx;
     spawn_forever(async move {
-        if !ctx.owns_goose(&owner) || ctx.draft_request(&session_id) != request {
+        if !ctx.owns_goose(&owner) || ctx.session_creation(&session_id) != request {
             return;
         }
         let result = client.session_delete(&session_id).await;
-        if !ctx.owns_goose(&owner) || ctx.draft_request(&session_id) != request {
+        if !ctx.owns_goose(&owner) || ctx.session_creation(&session_id) != request {
             return;
         }
         if let Err(error) = result {
@@ -2421,6 +2423,10 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         };
         let session = GooseSessionId(resp.session_id);
         ctx.forget_session(&session.0);
+        ctx.session_creations
+            .clone()
+            .write()
+            .insert(session.0.clone(), request);
         let open = *ctx.chat_start_request.peek() == request;
         let prepared = match &intent {
             ChatStart::Draft { text, .. } if !text.is_empty() => Some(text.clone()),
@@ -2431,15 +2437,15 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             ctx.draft_sessions.clone().write().insert(
                 session.0.clone(),
                 DraftSession {
-                    request,
                     cwd: working_dir.clone(),
                     title: format!("Draft · {}", session.0),
                     text,
                 },
             );
         }
-        // Opening another chat supersedes navigation, never an explicit send.
-        if open {
+        // Superseded navigation stays put. If Goose reused the current
+        // ID, replace its old transcript, composer and tray on this route.
+        if open || session.is_open(&ctx) {
             ctx.config_options.clone().set(resp.config_options);
             ctx.attachments.clone().set(Vec::new());
             ctx.switch_chat_draft(&session.0);
@@ -2450,7 +2456,9 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
                 ..ChatState::default()
             });
             ctx.usage.clone().set(None);
-            ctx.screen.clone().set(Screen::Chat);
+            if open {
+                ctx.screen.clone().set(Screen::Chat);
+            }
         }
         if let ChatStart::Send { text, model, .. } = intent {
             let target = PromptTarget {
@@ -2484,7 +2492,7 @@ impl PromptTarget {
                 .client
                 .set_config_option(&self.session.0, "model", &model)
                 .await;
-            if ctx.draft_request(&self.session.0) != Some(request) {
+            if ctx.session_creation(&self.session.0) != Some(request) {
                 return;
             }
             if !ctx.owns_goose(&self.owner) {
@@ -2596,10 +2604,10 @@ impl PromptTarget {
         // back. It costs a second copy of the payload while the turn runs, which
         // is the price of not making a lost connection eat the photo.
         let carried = files.to_vec();
-        let request = ctx.draft_request(&session_id);
+        let request = ctx.session_creation(&session_id);
         let ctx = *ctx;
         spawn_forever(async move {
-            if ctx.draft_request(&session_id) != request {
+            if ctx.session_creation(&session_id) != request {
                 return;
             }
             if !ctx.owns_goose(&owner) {
@@ -2609,7 +2617,7 @@ impl PromptTarget {
                 return;
             }
             let result = client.prompt(&session_id, &blocks).await;
-            if ctx.draft_request(&session_id) != request {
+            if ctx.session_creation(&session_id) != request {
                 return;
             }
             if result.is_err() {
