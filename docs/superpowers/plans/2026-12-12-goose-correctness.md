@@ -181,7 +181,7 @@ git commit -m "scope connection state and storage to a verified owner"
 - Consumes: Task 2 `Owner`, `RequestId` and the existing `load_remote` and `pump` call sites.
 - Produces: `fn accepts_reply(active: &Owner, latest: RequestId, source: &Owner, reply: RequestId) -> bool` in ownership.rs. `RemoteList<T>` keeps prior data beside `ListStatus::{Initial,Loading,Ready,Refreshing,Unsupported,Failed}` and `inline_error: Option<String>`.
 
-- [ ] **Step 1: Write `retired_connection_cannot_clear_replacement`**
+- [x] **Step 1: Write `retired_connection_cannot_clear_replacement`**
 
 Deliver an old local close and transport close after B has a live turn, a request and a journal entry. Return success, unsupported and partial warnings from A after B refreshes. Reverse refreshes on B. Release a further B chunk and check its interrupted approval on restart in a separate run. For `scheduling_save_reaches_only_b` deliver A’s unsupported result after switching to B. Open B’s editor and save once. Reconnect to B and deliver an old response before and after the latest refresh in separate trials.
 
@@ -193,7 +193,7 @@ assert!(app.visible("Schedule") && refreshed_b_job_visible);
 assert!(!stale_skills_toast_visible && !stale_extension_warning_visible);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one behavior::cross_feature::retired_connection_cannot_clear_replacement`
 
@@ -201,19 +201,19 @@ Run `python3 scripts/test-inventory.py one behavior::cross_feature::scheduling_s
 
 Expected — An old close clears state or late unsupported disables a capability.
 
-- [ ] **Step 3: Check ownership at each completion**
+- [x] **Step 3: Check ownership at each completion**
 
 Advance generations at attempt and request boundaries. Check before success, error, warning, poll, disconnect and spinner cleanup. Guard the partial Skills toast inside `src/skills.rs` and the Extensions warning write inside `src/extensions.rs` with the same captured owner and request. Both occur before the outer loader settles. Guard scheduler history polling too. Retire A’s own work once. Reset scheduling support when changing owners, retain valid background messages from the current connection.
 
-- [ ] **Step 4: Make names explicit**
+- [x] **Step 4: Make names explicit**
 
 In a pure follow-up rename `scheduler_off` to `scheduling_unsupported`, `Remote` to `RemoteList`, `sticky` to `inline_error` and `use_recipes` to `recipes::use_ctx() -> Ctx`. Cover initial failure, refresh with prior data, empty success and retry in each feature.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Repeat Step 2. New state survives both close causes, latest refresh wins and B can schedule after A lacked support.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/state.rs src/recipes.rs src/skills.rs src/scheduler.rs src/extensions.rs src/views/recipes.rs src/views/scheduler.rs src/state/ownership.rs tests/behavior/cross_feature.rs
