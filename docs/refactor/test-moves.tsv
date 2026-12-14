@@ -127,3 +127,53 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	extensions::setup_tests::extension_identity_ignores_optional_server_and_header_metadata	Phase 2A Task 9 extension validation, identity and retry
 				goose-mobile	bin	goose-mobile	extensions::setup_tests::extension_identity_rejects_a_different_socket	Phase 2A Task 9 extension validation, identity and retry
 				goose-mobile	bin	goose-mobile	extensions::setup_tests::malformed_extension_fields_identify_the_first_invalid_pair	Phase 2A Task 9 extension validation, identity and retry
+				goose-acp-client	lib	goose_acp_client	client::session::timeout_tests::config_timeout_does_not_retry	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-acp-client	test	integration	session_info_accepts_only_the_requested_sessions_metadata	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::a_delete_after_the_first_prompt_still_closes_the_same_chat	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::a_reused_open_id_replaces_the_old_composer_and_tray	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::a_reused_session_id_never_recovers_the_previous_recipe	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_delayed_notification_after_rpc_cannot_replace_a_different_chat	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_effort_choices_update_does_not_consume_a_delayed_mode_notification	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_held_load_cannot_replace_a_confirmed_selection	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_loading_a_chat_does_not_offer_the_previous_chats_choices	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_model_reply_cannot_overwrite_a_newer_providers_selection	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_provider_refreshes_the_model_and_effort_despite_a_refused_mode	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_provider_timeout_recovers_model_even_after_a_refused_mode	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_push_does_not_retire_an_open_chats_pending_choice	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_push_does_not_silence_a_timeout_or_cancel_its_read	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_recovered_provider_model_survives_an_older_timed_out_models_notification	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_refusal_preserves_the_last_successful_choice	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_timeout_late_notification_and_reply_cannot_replace_a_newer_selection	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_timeout_leaves_missing_mode_unconfirmed_until_a_fresh_choice	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_timeout_read_cannot_rollback_a_fresh_snapshot	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_timeout_reads_effective_model_once_without_replay	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_timeout_recovers_a_providers_selected_model_before_the_next_turn	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::config_unrelated_model_update_that_keeps_the_mode_is_not_a_mode_echo	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::delayed_prepared_drafts_open_only_in_the_created_session	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::deleting_an_unlisted_draft_removes_its_local_row_and_text	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::independent_option_replies_do_not_rollback_a_newer_choice	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::late_config_preserves_newer_selection	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::recipe_starts_an_editable_draft_and_never_submits_it	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::refused_recipe_keeps_the_source_session_and_tray	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::skill_drafts_reuse_an_open_chat_or_start_one	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::skill_preparation_supersedes_a_pending_chat_start	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::actions::inspected_skill_opens_a_draft_without_running_a_job	Phase 2A Task 8 Recipe, Skill and schedule actions
+				goose-mobile	bin	goose-mobile	behavior::goose::actions::recipe_and_schedule_actions_are_scoped	Phase 2A Task 8 Recipe, Skill and schedule actions
+				goose-mobile	bin	goose-mobile	behavior::goose::blank_chat_clears_only_after_creation	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::an_unlisted_first_prompt_can_be_recovered_when_load_fails	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::delayed_create_keeps_the_second_chat_open	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::deleting_the_reserved_chat_retires_its_late_model_reply	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_model::a_background_timeout_leaves_one_recoverable_message_only_in_its_own_chat	Phase 2A Tasks 4 and 5 first prompt with model selection
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_model::a_new_chat_retires_unconfirmed_settings_from_the_previous_chat	Phase 2A Tasks 4 and 5 first prompt with model selection
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_model::a_newer_model_choice_survives_the_first_reply_without_losing_the_prompt	Phase 2A Tasks 4 and 5 first prompt with model selection
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_model::a_retired_first_reply_only_filters_its_matching_notification	Phase 2A Tasks 4 and 5 first prompt with model selection
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_model::first_model_timeout_confirms_the_saved_model_and_returns_one_unsent_message	Phase 2A Tasks 4 and 5 first prompt with model selection
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_model::opening_another_chat_during_creation_keeps_its_settings	Phase 2A Tasks 4 and 5 first prompt with model selection
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_model::opening_another_chat_during_model_selection_keeps_its_settings	Phase 2A Tasks 4 and 5 first prompt with model selection
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::first_send_keeps_the_created_session	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::interrupted_model_selection_recovers_the_unsent_message	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::model_selection_reserves_the_first_turn_even_after_reopening	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::refused_desktop_create_protects_new_input_and_recovers_the_original	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::desktop::refused_first_prompt_recovers_only_on_its_own_session	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	behavior::goose::reopening_a_chat_without_history_keeps_its_tray	Phase 2A Task 4 creation, draft recovery and first prompt ownership
+				goose-mobile	bin	goose-mobile	state::config_tests::a_new_background_session_cannot_take_the_open_sessions_model_request	Phase 2A Task 5 config deadlines, recovery and notification order
