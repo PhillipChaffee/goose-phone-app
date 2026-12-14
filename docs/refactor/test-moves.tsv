@@ -177,3 +177,48 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	behavior::goose::desktop::refused_first_prompt_recovers_only_on_its_own_session	Phase 2A Task 4 creation, draft recovery and first prompt ownership
 				goose-mobile	bin	goose-mobile	behavior::goose::reopening_a_chat_without_history_keeps_its_tray	Phase 2A Task 4 creation, draft recovery and first prompt ownership
 				goose-mobile	bin	goose-mobile	state::config_tests::a_new_background_session_cannot_take_the_open_sessions_model_request	Phase 2A Task 5 config deadlines, recovery and notification order
+				goose-acp-client	lib	goose_acp_client	client::tests::permissions::later_withdrawal_cannot_retract_a_dispatched_write	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-acp-client	lib	goose_acp_client	client::tests::permissions::permission_write_distinguishes_enqueue_failure_from_socket_failure	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-acp-client	lib	goose_acp_client	client::tests::permissions::withdrawal_alone_invalidates_a_response_before_dispatch	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-acp-client	lib	goose_acp_client	client::tests::permissions::withdrawal_before_dispatch_invalidates_only_the_queued_response	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-acp-client	test	integration	permissions::malformed_permission_is_answered_with_a_protocol_error	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-acp-client	test	integration	prompt_completion_requires_a_string_reason_and_preserves_unknown_reasons	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-acp-client	test	integration	replay_batch_is_queued_in_order_when_load_returns	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	ask_journal::tests::overflow::journal_overflow_preserves_live_requests_through_reconciliation	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::cancelled_permission_ignores_a_late_answer	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::closed_actor_cannot_consume_a_permission	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::decisions_preserve_request_types_and_opaque_options	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::disconnect_with_a_write_outstanding_keeps_an_unknown_outcome	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::dismiss_only_one_interrupted_chat	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::permission_delivery_retains_unresolved_owner	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::retired_click_cannot_answer_reused_request_id	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::stop::completed_stop_cannot_cancel_a_later_turn_in_the_same_chat	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::stop::desktop_stop_cannot_follow_a_sidebar_switch	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::stop::stale_stop_and_late_replay_leave_the_open_chats_permission_actionable	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::unoffered_choice_leaves_the_request_actionable	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::unsent_answer_survives_as_an_interruption	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::withdrawn_click_cannot_answer_reuse_on_the_same_connection	Phase 2A Task 7 permission ownership, journal and Stop ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_background_refusal_recovers_only_in_its_original_chat	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_later_unrelated_history_row_does_not_hide_a_received_photo	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_load_result_waits_for_queued_replay_before_offering_review	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_local_refusal_does_not_hide_a_later_receipt	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_new_pick_of_the_same_photo_is_independent_of_the_preview	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_new_success_does_not_hide_the_previous_refused_turn	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_partial_reconnect_cannot_confirm_the_wrong_photo_on_the_next_socket	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::a_partial_reconnect_carries_the_unreplayed_photo_into_the_retry	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::disconnect_after_receipt_reconciles_the_originating_turn_only	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::each_replayed_row_reconciles_only_one_matching_turn	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::empty_success_is_warm_but_failure_before_the_first_frame_retries	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::first_unconfirmed_send_in_a_blank_chat_stays_reachable	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::later_history_withdraws_only_the_matching_review	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::malformed_completion_requires_history_before_recovery	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::older_failure_cannot_retire_the_current_replay	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::older_identical_prompt_cannot_confirm_the_new_turn	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::only_sending_the_live_preview_consumes_its_backup	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::partial_replay_reloads_without_resending	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::refusal_preserves_new_draft_and_full_tray_until_explicit_retry	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::refused_photos_return_intact_after_leaving_the_chat	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::restoring_a_refused_prompt_swaps_its_entire_tray_and_draft	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::restoring_an_earlier_refusal_does_not_park_a_later_preview_twice	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::same_caption_with_a_different_file_cannot_confirm_the_new_turn	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::stop_targets_one_turn_once	Phase 2A Task 6 prompt recovery and replay ordering
