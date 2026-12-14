@@ -99,8 +99,11 @@ pub(crate) fn ExtensionsView() -> Element {
         if !unsupported {
             button {
                 class: "fab",
-                disabled: !connected,
+                disabled: !connected || (ctx.extensions.busy)(),
                 onclick: move |_| {
+                    if *ctx.extensions.busy.peek() {
+                        return;
+                    }
                     let mut sheet = ctx.extensions.sheet;
                     ctx.extensions.setup.clone().set(None);
                     sheet.set(Sheet::Picking);
@@ -494,6 +497,7 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
         .setup
         .read()
         .as_ref()
+        .filter(|_| !busy)
         .map(|setup| setup.error.clone());
 
     // ONE DRAFT PER SECRET, SIZED FROM THE ENTRY RATHER THAN FROM THE TAP THAT

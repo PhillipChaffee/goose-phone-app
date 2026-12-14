@@ -237,6 +237,33 @@ pub enum McpServer {
 }
 
 impl McpServer {
+    /// Compare the fields that choose the service and its launch inputs.
+    /// Optional ACP annotations such as `_meta` on a server or HTTP header
+    /// can differ between a configuration write and its read-back.
+    #[must_use]
+    pub fn same_launch_settings(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Stdio(a), Self::Stdio(b)) => {
+                a.name == b.name
+                    && a.command == b.command
+                    && a.args == b.args
+                    && a.env
+                        .iter()
+                        .map(|v| (&v.name, &v.value))
+                        .eq(b.env.iter().map(|v| (&v.name, &v.value)))
+            }
+            (Self::Http(a), Self::Http(b)) => {
+                a.name == b.name
+                    && a.url == b.url
+                    && a.headers
+                        .iter()
+                        .map(|h| (&h.name, &h.value))
+                        .eq(b.headers.iter().map(|h| (&h.name, &h.value)))
+            }
+            _ => false,
+        }
+    }
+
     /// The wrapped server's name, whichever transport it rides on.
     #[must_use]
     pub fn name(&self) -> &str {

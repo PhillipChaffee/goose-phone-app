@@ -562,3 +562,111 @@ fn extension_setup_retires_on_server_switch() {
     assert!(!app.visible("Sample connected"));
     drop(app);
 }
+
+#[test]
+fn extension_reconnect_at_startup_preserves_acknowledged_writes() {
+    let mut app = fill_extension();
+    let mut startup = app.hold(START);
+    app.tap("", "Connect");
+    app.received(&mut startup);
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, startup, Ok(json!({})));
+    assert!(app.visible("SAMPLE_TOKEN"));
+    assert!(!app.visible("Sample connected"));
+    complete_setup(&mut app);
+    assert_eq!(app.calls(WRITE).len(), 2);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(ENABLE).len(), 1);
+    assert_eq!(app.calls(START).len(), 2);
+    drop(app);
+}
+
+#[test]
+fn extension_reconnect_during_final_refresh_keeps_the_startup_result() {
+    let mut app = fill_extension();
+    let mut startup = app.hold(START);
+    app.tap("", "Connect");
+    app.received(&mut startup);
+    let mut list = app.hold(LIST);
+    app.release_and_wait(startup);
+    app.received(&mut list);
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, list, Ok(listed(true)));
+    assert!(!app.visible("SAMPLE_TOKEN"));
+    assert!(app.visible("Off · Local command"));
+    assert_eq!(app.calls(START).len(), 1);
+    drop(app);
+}
+
+#[test]
+fn extension_retry_checks_the_current_service_before_replacing_a_secret() {
+    let mut app = fail_extension_setup(START, "Sample is configured, but would not start");
+    app.type_text("SAMPLE_TOKEN", "corrected");
+    for key in ["command", "permissions", "socket"] {
+        let mut list = app.hold(LIST);
+        app.tap("", "Connect");
+        app.received(&mut list);
+        let mut changed = listed(true);
+        let extension = &mut changed["extensions"][0]["extension"];
+        match key {
+            "command" => extension["server"]["command"] = json!("other"),
+            "permissions" => extension["available_tools"] = json!(["other"]),
+            _ => extension["socket"] = json!("/tmp/other.sock"),
+        }
+        app.reply(list, Ok(changed));
+        app.round_trip();
+        assert_eq!(app.calls(WRITE).len(), 2, "{key}");
+        assert_eq!(app.calls(START).len(), 1);
+        assert!(app.setup_error().contains("Could not verify Sample"));
+    }
+    complete_setup(&mut app);
+    assert_eq!(app.calls(WRITE).len(), 3);
+    assert_eq!(app.calls(WRITE)[2]["value"], "corrected");
+}
+
+#[test]
+fn extension_retry_waits_for_a_clean_list_before_repeating_an_add() {
+    let mut app = fail_extension_setup(ADD, "Could not add Sample");
+    let mut list = app.hold(LIST);
+    app.tap("", "Connect");
+    app.received(&mut list);
+    app.reply(
+        list,
+        Ok(json!({"extensions":[],"warnings":["cannot parse sample"]})),
+    );
+    app.round_trip();
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert!(app.calls(ENABLE).is_empty());
+    assert!(app.setup_error().contains("Could not verify Sample"));
+    complete_setup(&mut app);
+    assert_eq!(app.calls(ADD).len(), 1);
+    assert_eq!(app.calls(WRITE).len(), 2);
+}
+
+#[test]
+fn extension_reconnect_after_secret_ack_retries_only_the_pending_secret() {
+    let mut app = fill_extension();
+    let mut first = app.hold(WRITE);
+    let mut second = app.hold(WRITE);
+    app.tap("", "Connect");
+    assert_eq!(app.received(&mut first)["key"], "SAMPLE_USER");
+    app.release_and_wait(first);
+    assert_eq!(app.received(&mut second)["key"], "SAMPLE_TOKEN");
+    let old = app.defer_close();
+    let reconnect = app.start_dial("synthetic-secret");
+    assert!(app.finish_dial(reconnect));
+    assert!(app.wait_for("Off · Local command"));
+    app.reply_on(&old, second, Ok(json!({})));
+    assert!(app.calls(ADD).is_empty());
+    complete_setup(&mut app);
+    let writes = app.calls(WRITE);
+    drop(app);
+    assert_eq!(writes.len(), 3);
+    assert_eq!(writes[2]["key"], "SAMPLE_TOKEN");
+}

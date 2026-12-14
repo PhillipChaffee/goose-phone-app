@@ -530,6 +530,7 @@ enum SetupStage {
 /// Acknowledged writes stay acknowledged unless the user edits that field.
 /// Config and startup have independent outcomes, even if an edited credential
 /// subsequently fails to save.
+#[derive(Clone)]
 pub(crate) struct Setup {
     index: usize,
     edited: std::collections::BTreeSet<usize>,
@@ -570,6 +571,7 @@ impl Setup {
 
     async fn store(
         &mut self,
+        mut progress: Signal<Option<Self>>,
         client: &AcpClient,
         keys: &[String],
         values: Vec<String>,
@@ -586,41 +588,42 @@ impl Setup {
             if next {
                 self.stage = SetupStage::Secret(position + 1);
             }
+            progress.set(Some(self.clone()));
         }
         Ok(())
     }
 
-    async fn configure(
-        &mut self,
+    fn verification_error(&self) -> String {
+        let name = CATALOG[self.index].display_name;
+        format!("Could not verify {name}. Check the server configuration and retry.")
+    }
+
+    // A warning can mean an unreadable configuration is missing from this
+    // list. Only a clean absence after an uncertain add permits another add.
+    async fn verified_row(
+        &self,
         client: &AcpClient,
         extension: &GooseExtension,
-    ) -> Result<(), String> {
+    ) -> Result<Option<GooseExtensionEntry>, String> {
         let name = CATALOG[self.index].display_name;
-        let verify_error =
-            || format!("Could not verify {name}. Check the server configuration and retry.");
-        if extension.available_tools().is_empty() {
-            return Err(verify_error());
-        }
-        // A lost add or enable reply can mean the server committed it.
-        // Recheck on explicit retry before sending another mutation.
-        let mut row = if matches!(self.stage, SetupStage::Secret(_)) {
-            None
-        } else {
-            configured(client, extension.name())
-                .await
-                .map_err(|()| verify_error())?
+        let reply = client
+            .config_extensions_list()
+            .await
+            .map_err(|_| self.verification_error())?;
+        let mut rows = reply
+            .extensions
+            .into_iter()
+            .filter(|row| row.extension.name() == extension.name());
+        let Some(row) = rows.next() else {
+            return if self.stage == SetupStage::Configure && reply.warnings.is_empty() {
+                Ok(None)
+            } else {
+                Err(self.verification_error())
+            };
         };
-        if row.is_none() && matches!(self.stage, SetupStage::Secret(_) | SetupStage::Configure) {
-            self.stage = SetupStage::Configure;
-            client.config_extension_add(extension, false).await.map_err(|_| {
-                format!("Could not add {name}. Credentials are saved. Retry to check the configuration.")
-            })?;
-            self.stage = SetupStage::Verify;
-            row = configured(client, extension.name())
-                .await
-                .map_err(|()| verify_error())?;
+        if rows.next().is_some() || !same_service(extension, &row.extension) {
+            return Err(self.verification_error());
         }
-        let row = row.ok_or_else(verify_error)?;
         if extension.verify_allowlist(&row.extension).is_err() {
             let problem = if row.extension.available_tools().is_empty() {
                 "NO tool allowlist"
@@ -634,14 +637,50 @@ impl Setup {
             };
             return Err(format!("Could not verify {name}. It has {problem}.{status} Check the server configuration and retry."));
         }
-        if !same_service(extension, &row.extension) {
-            return Err(verify_error());
+        Ok(Some(row))
+    }
+
+    async fn configure(
+        &mut self,
+        mut progress: Signal<Option<Self>>,
+        client: &AcpClient,
+        extension: &GooseExtension,
+        keys: &[String],
+        values: Vec<String>,
+    ) -> Result<(), String> {
+        let name = CATALOG[self.index].display_name;
+        if extension.available_tools().is_empty() {
+            return Err(self.verification_error());
         }
+        // An edited secret would also be available to a replacement command.
+        // Verify the current configuration before writing any edits on retry.
+        let existing = if matches!(self.stage, SetupStage::Secret(_)) {
+            None
+        } else {
+            self.verified_row(client, extension).await?
+        };
+        self.store(progress, client, keys, values).await?;
+        let row = if let Some(row) = existing {
+            row
+        } else {
+            // Checkpoint before dispatch too. If the transport changes before
+            // the acknowledgement, the next attempt must look for the add.
+            self.stage = SetupStage::Configure;
+            progress.set(Some(self.clone()));
+            client.config_extension_add(extension, false).await.map_err(|_| {
+                format!("Could not add {name}. Credentials are saved. Retry to check the configuration.")
+            })?;
+            self.stage = SetupStage::Verify;
+            progress.set(Some(self.clone()));
+            self.verified_row(client, extension)
+                .await?
+                .ok_or_else(|| self.verification_error())?
+        };
         if self.stage != SetupStage::Start && !row.enabled {
             let key = row
                 .config_key
                 .filter(|key| !key.is_empty())
-                .ok_or_else(verify_error)?;
+                .ok_or_else(|| self.verification_error())?;
             client
                 .config_extension_set_enabled(&key, true)
                 .await
@@ -650,6 +689,7 @@ impl Setup {
                 })?;
         }
         self.stage = SetupStage::Start;
+        progress.set(Some(self.clone()));
         Ok(())
     }
 }
@@ -658,21 +698,9 @@ impl Setup {
 // reply. A different executable or endpoint must never inherit this retry.
 fn same_service(expected: &GooseExtension, actual: &GooseExtension) -> bool {
     matches!((expected, actual),
-        (GooseExtension::Mcp { server: a, env_keys: ak, .. },
-         GooseExtension::Mcp { server: b, env_keys: bk, .. }) if a == b && ak == bk)
-}
-
-async fn configured(client: &AcpClient, id: &str) -> Result<Option<GooseExtensionEntry>, ()> {
-    let reply = client.config_extensions_list().await.map_err(|_| ())?;
-    let mut rows = reply
-        .extensions
-        .into_iter()
-        .filter(|row| row.extension.name() == id);
-    let row = rows.next();
-    if rows.next().is_some() {
-        return Err(());
-    }
-    Ok(row)
+        (GooseExtension::Mcp { server: a, env_keys: ak, socket: a_socket, .. },
+         GooseExtension::Mcp { server: b, env_keys: bk, socket: b_socket, .. })
+            if a.same_launch_settings(b) && ak == bk && a_socket == b_socket)
 }
 
 /// Values are parallel to the selected catalogue entry. Only acknowledged
@@ -692,8 +720,8 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
     let ctx = *ctx;
     let mut progress = ctx.extensions.setup;
     let mut setup = progress
-        .write()
-        .take()
+        .peek()
+        .clone()
         .filter(|setup| setup.index == index)
         .unwrap_or_else(|| Setup::new(index));
     let keys: Vec<_> = entry
@@ -714,12 +742,15 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
     let cwd = handshake_cwd(&ctx);
     let mut busy = ctx.extensions.busy;
     busy.set(true);
+    "Setup was interrupted. Try again to continue.".clone_into(&mut setup.error);
+    progress.set(Some(setup.clone()));
     crate::state::spawn_goose(&ctx, async move {
         let name = entry.display_name;
         let result = async {
-            setup.store(&client, &keys, values).await?;
             let extension = (entry.build)();
-            setup.configure(&client, &extension).await?;
+            setup
+                .configure(progress, &client, &extension, &keys, values)
+                .await?;
             client
                 .verify_extension_starts(session_id.as_deref(), &cwd, &extension)
                 .await
@@ -731,16 +762,21 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
                 })
         }
         .await;
-        refresh(&ctx).await;
-        busy.set(false);
+        // The follow-up list belongs to this transport. The setup result
+        // must survive even if a reconnect retires that request.
+        let started = result.is_ok();
         if let Err(message) = result {
             setup.error = message;
             progress.set(Some(setup));
-            return;
+        } else {
+            progress.set(None);
+            ctx.extensions.sheet.clone().set(Sheet::Closed);
         }
-        let mut sheet = ctx.extensions.sheet;
-        sheet.set(Sheet::Closed);
-        show_toast(&ctx, format!("{name} connected"));
+        refresh(&ctx).await;
+        busy.set(false);
+        if started {
+            show_toast(&ctx, format!("{name} connected"));
+        }
     });
 }
 
