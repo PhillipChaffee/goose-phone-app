@@ -54,7 +54,7 @@ impl Journey {
         clippy::expect_used,
         reason = "A file pick must originate at a mounted attach button"
     )]
-    pub(crate) fn pick_file(&mut self, name: &str) -> String {
+    pub(crate) fn begin_pick(&mut self, count: usize) -> serde_json::Value {
         let html = self.screen.html();
         let button = html
             .split("<button")
@@ -73,12 +73,31 @@ impl Journey {
         let owner = button
             .split_once("value=\"")
             .and_then(|(_, v)| v.split('"').next());
-        let mut pick = serde_json::json!({"target":attr("attach"), "conversation":attr("conversation"), "owner":owner,"pick":1,"reading":1});
+        let mut pick = serde_json::json!({"target":attr("attach"), "conversation":attr("conversation"), "owner":owner,"pick":1,"reading":count});
         self.finish_pick(&pick.to_string());
         pick["reading"] = serde_json::Value::Null;
+        pick
+    }
+
+    pub(crate) fn pick_file(&mut self, name: &str) -> String {
+        let mut pick = self.begin_pick(1);
         pick["files"] =
             serde_json::json!([{"name":name,"mime":"text/plain","data":"YQ==","text":"a"}]);
         pick.to_string()
+    }
+
+    pub(crate) fn error_text(&self) -> String {
+        super::press::rendered(self.screen.dom(), Some("toast")).join(" ")
+    }
+
+    pub(crate) fn shows_thumbnail(&self, class: &str, name: &str, thumb: &str) -> bool {
+        self.screen.html().split("<img ").skip(1).any(|img| {
+            img.split_once('>').is_some_and(|(tag, _)| {
+                tag.contains(&format!(r#"class="{class}""#))
+                    && tag.contains(&format!(r#"alt="{name}""#))
+                    && tag.contains(&format!(r#"src="data:image/jpeg;base64,{thumb}""#))
+            })
+        })
     }
 
     pub(crate) fn finish_pick(&mut self, pick: &str) {

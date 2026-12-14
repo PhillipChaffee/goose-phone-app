@@ -699,3 +699,30 @@ fn extension_reconnect_during_cleanup_keeps_the_successful_start() {
     assert!(app.visible("Off · Local command"));
     drop(app);
 }
+
+#[test]
+fn attachments_keep_owner_and_limits() {
+    use super::attachments::{check_limits, Destination};
+
+    let open = || {
+        let mut app = connect(Journey::goose());
+        let mut load = app.hold("session/load");
+        app.tap("", "A");
+        app.received(&mut load);
+        app.release_and_wait(load);
+        app
+    };
+    check_limits(open, Destination::Goose("A"));
+
+    let mut app = open();
+    let ready = app.pick_file("ready.txt");
+    app.finish_pick(&ready);
+    assert!(app.visible("ready.txt"));
+    let late = app.pick_file("late.txt");
+    app.open_chats();
+    app.tap("", "New chat");
+    assert!(app.wait_for("Session"));
+    assert!(app.calls("session/prompt").is_empty());
+    app.type_text("Message goose…", "Other chat");
+    Destination::Goose("created").check_late_pick(app, &late);
+}
