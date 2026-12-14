@@ -20,6 +20,18 @@ The [Code client](../../crates/opencode-client/src/lib.rs) uses the fixed userna
 
 **Recovery checks.** An address change clears the previous secret. Changing a live credential or returning after clearing the connection defaults to a new local account. Choose a saved account explicitly to resume it. Unassigned data stays hidden because it has no known owner. If account storage is unreadable, the app warns and can continue in memory. Both [restart controls](../../tests/behavior/cross_feature.rs) that failed at `325b90f` now pass. Repeat with `cargo test --locked -p goose-mobile --bin goose-mobile -- unknown_code_cache_stays_unassigned_and_intact restart_preserves_unowned_journal_without_reporting_it_on_b`.
 
+## Goose prompt completion
+
+**Phase 2A Task 6, source inspection only.** The [phone client](../../crates/goose-acp-client/src/client.rs) requests ACP version 1. Goose [1.46.0](https://github.com/PhillipChaffee/goose/blob/3810898a7447ec3299be72e223d3570a7aabf0ab/crates/goose/src/acp/server.rs#L1990) and [1.51.0](https://github.com/PhillipChaffee/goose/blob/477657de30609775e8fb57aa8ea776e73677327f/crates/goose/src/acp/server.rs#L2363) both construct version 1 prompt responses. The [version 1 schema](https://docs.rs/agent-client-protocol-schema/1.5.0/src/agent_client_protocol_schema/v1/agent.rs.html#3268) pinned by both servers requires a string `stopReason`. These are examples derived from source. No live responses were captured.
+
+| Situation | Example result |
+| --- | --- |
+| Normal completion | `{"stopReason":"end_turn"}` |
+| Output limit | `{"stopReason":"max_tokens"}` |
+| Cancelled, including when the limit was also reached | `{"stopReason":"cancelled"}` |
+
+The schema also defines `refusal` and `max_turn_requests`. Preserve unfamiliar strings. In this protocol a missing result, an absent reason or the wrong type provides no confirmation of completion. Do not resend automatically. Revisit this rule before supporting ACP version 2, whose prompt response has a different shape.
+
 ## Reviewed reference
 
 - Source revision from `git rev-parse HEAD` before the checkpoint was `06415837a9694b4267baf38b2a5d5a2e557c3716`.
