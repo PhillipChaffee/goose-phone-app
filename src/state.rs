@@ -527,9 +527,12 @@ pub(crate) struct AppCtx {
     /// A session/new reply can reuse an ID. Keep its identity after the
     /// first prompt succeeds so pending deletes still match the same chat.
     pub session_creations: Signal<HashMap<String, RequestId>>,
-    /// Goose excludes empty chats from session/list. Keep the destination
-    /// alongside its draft until the first prompt succeeds.
+    /// A local row makes a newly created draft reachable before Goose
+    /// includes it in session/list.
     pub draft_sessions: Signal<HashMap<String, DraftSession>>,
+    /// Only inactive composers live here. An existing chat can have
+    /// unsent input without acquiring a local row.
+    pub chat_drafts: Signal<HashMap<String, ChatDraft>>,
     /// FIFO of unanswered `session/request_permission` requests. Every entry
     /// MUST eventually be answered (or the transport dropped) — the agent's
     /// turn blocks on it.
@@ -913,6 +916,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         pending_first_prompts: use_signal(HashSet::new),
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
+        chat_drafts: use_signal(Default::default),
         goose_pending_permissions: use_signal(Vec::new),
         permission_tokens: use_signal(HashMap::new),
         permission_writes: use_signal(HashMap::new),
@@ -1104,6 +1108,7 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.goose_turns.clone().write().clear();
     ctx.session_creations.clone().write().clear();
     ctx.draft_sessions.clone().write().clear();
+    ctx.chat_drafts.clone().write().clear();
     ctx.attachments.clone().write().clear();
     ctx.usage.clone().set(None);
     ctx.config_options.clone().write().clear();
@@ -2126,7 +2131,15 @@ fn search_changed(current: &str, next: &str) -> bool {
 pub(crate) struct DraftSession {
     cwd: String,
     title: String,
+    // Prepared sessions and pending first sends can need a destination
+    // even while the composer is empty.
+    keep_empty: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct ChatDraft {
     text: String,
+    files: Vec<crate::attach::PendingAttachment>,
 }
 
 impl AppCtx {
@@ -2136,6 +2149,14 @@ impl AppCtx {
         let mut sessions = (self.sessions)();
         if self.sessions_query.read().trim().is_empty() {
             for (id, draft) in self.draft_sessions.read().iter() {
+                let visible = draft.keep_empty
+                    || self.chat_drafts.read().contains_key(id)
+                    || (self.chat.read().session_id.as_ref() == Some(id)
+                        && (!self.chat_draft.read().is_empty()
+                            || !self.attachments.read().is_empty()));
+                if !visible {
+                    continue;
+                }
                 if !sessions.iter().any(|row| &row.session_id == id) {
                     sessions.push(SessionInfo {
                         session_id: id.clone(),
@@ -2151,24 +2172,34 @@ impl AppCtx {
     }
 
     fn switch_chat_draft(&self, session_id: &str) {
-        let mut draft_sessions = self.draft_sessions;
-        let mut drafts = draft_sessions.write();
+        let mut drafts = self.chat_drafts;
+        let mut drafts = drafts.write();
         let mut composer = self.chat_draft;
         let mut text = composer.write();
+        let mut tray = self.attachments;
+        let mut files = tray.write();
+        // The preview still belongs to its recovery. Only independently
+        // picked files should come back with the user's current text.
+        let preview = UnsentPrompt::take_preview(&mut self.unsent_prompts.clone().write());
+        files.drain(..preview);
         if let Some(previous) = self
             .chat
             .peek()
             .session_id
-            .as_deref()
-            .filter(|id| *id != session_id)
-            .and_then(|id| drafts.get_mut(id))
+            .as_ref()
+            .filter(|id| *id != session_id && (!text.is_empty() || !files.is_empty()))
         {
-            previous.text = std::mem::take(&mut *text);
+            drafts.insert(
+                previous.clone(),
+                ChatDraft {
+                    text: std::mem::take(&mut *text),
+                    files: std::mem::take(&mut *files),
+                },
+            );
         }
-        *text = drafts
-            .get_mut(session_id)
-            .map(|draft| std::mem::take(&mut draft.text))
-            .unwrap_or_default();
+        let next = drafts.remove(session_id).unwrap_or_default();
+        *text = next.text;
+        *files = next.files;
     }
 
     fn session_creation(&self, session_id: &str) -> Option<RequestId> {
@@ -2181,6 +2212,7 @@ impl AppCtx {
         self.session_creations.clone().write().remove(session_id);
         self.goose_turns.clone().write().remove(session_id);
         self.draft_sessions.clone().write().remove(session_id);
+        self.chat_drafts.clone().write().remove(session_id);
         self.unsent_prompts
             .clone()
             .write()
@@ -2320,7 +2352,6 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     // An empty chat may still need a history reload. Its tray and draft
     // belong to the conversation, independent of that replay.
     if !same_session {
-        ctx.clear_goose_tray();
         ctx.switch_chat_draft(&info.session_id);
     }
     let config_revision = ConfigRequests::begin_load(ctx);
@@ -2553,16 +2584,22 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         let open = *ctx.chat_start_request.peek() == request;
         let prepared = match &intent {
             ChatStart::Draft { text, .. } if !text.is_empty() => Some(text.clone()),
-            ChatStart::Send { .. } => Some(String::new()),
             _ => None,
         };
+        ctx.draft_sessions.clone().write().insert(
+            session.0.clone(),
+            DraftSession {
+                cwd: working_dir.clone(),
+                title: format!("Draft · {}", session.0),
+                keep_empty: prepared.is_some() || matches!(intent, ChatStart::Send { .. }),
+            },
+        );
         if let Some(text) = prepared {
-            ctx.draft_sessions.clone().write().insert(
+            ctx.chat_drafts.clone().write().insert(
                 session.0.clone(),
-                DraftSession {
-                    cwd: working_dir.clone(),
-                    title: format!("Draft · {}", session.0),
+                ChatDraft {
                     text,
+                    files: Vec::new(),
                 },
             );
         }
@@ -2571,7 +2608,6 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         if open || session.is_open(&ctx) {
             ctx.config_requests.clone().write().retire();
             ctx.config_options.clone().set(resp.config_options);
-            ctx.clear_goose_tray();
             ctx.switch_chat_draft(&session.0);
             ctx.chat.clone().set(ChatState {
                 session_id: Some(session.0.clone()),
@@ -2951,19 +2987,8 @@ pub(crate) fn send_prompt(
 
 impl PromptTarget {
     fn begin_turn(&self, ctx: &AppCtx, text: String, files: &[crate::attach::PendingAttachment]) {
-        if self.session.is_open(ctx)
-            && ctx.session_creation(&self.session.0).is_some()
-            && ctx.chat.peek().items.is_empty()
-        {
-            ctx.draft_sessions
-                .clone()
-                .write()
-                .entry(self.session.0.clone())
-                .or_insert_with(|| DraftSession {
-                    cwd: ctx.chat.peek().cwd.clone(),
-                    title: format!("Draft · {}", self.session.0),
-                    text: String::new(),
-                });
+        if let Some(draft) = ctx.draft_sessions.clone().write().get_mut(&self.session.0) {
+            draft.keep_empty = true;
         }
         let previous_users = if self.session.is_open(ctx) {
             let chat = ctx.chat.peek();
