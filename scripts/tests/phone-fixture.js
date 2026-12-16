@@ -43,4 +43,27 @@ async function hitCount(locator) {
   });
 }
 
-module.exports = { launchBrowser, mountPhone, hitCount };
+async function showNotice(page, message) {
+  await page.evaluate(text => {
+    const app = document.querySelector('.app');
+    let status = app.querySelector('#toast-status');
+    if (!status) {
+      status = document.createElement('div');
+      status.id = 'toast-status';
+      status.setAttribute('role', 'status');
+      app.insertBefore(status, app.querySelector('.toast'));
+    }
+    const toast = app.querySelector('.toast') || document.createElement('div');
+    status.textContent = text ?? toast.textContent;
+    toast.className = 'toast';
+    toast.tabIndex = 0;
+    toast.setAttribute('aria-describedby', status.id);
+    const copy = document.createElement('span');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.textContent = status.textContent;
+    toast.replaceChildren(copy);
+    if (!toast.isConnected) app.append(toast);
+  }, message);
+}
+
+module.exports = { launchBrowser, mountPhone, hitCount, showNotice };

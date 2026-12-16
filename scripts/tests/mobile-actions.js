@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const gallery = require('../../docs/gallery-states.json');
-const { launchBrowser, mountPhone, hitCount } = require('./phone-fixture');
+const { launchBrowser, mountPhone, hitCount, showNotice } = require('./phone-fixture');
 
 const sizes = [[320, 568], [360, 800], [375, 667], [390, 844], [402, 874], [440, 956]];
 
@@ -122,29 +122,6 @@ async function pendingCodePermission(page) {
   });
 }
 
-async function showNotice(page, message) {
-  await page.evaluate(text => {
-    const app = document.querySelector('.app');
-    let status = app.querySelector('#toast-status');
-    if (!status) {
-      status = document.createElement('div');
-      status.id = 'toast-status';
-      status.setAttribute('role', 'status');
-      app.append(status);
-    }
-    const toast = app.querySelector('.toast') || document.createElement('div');
-    status.textContent = text ?? toast.textContent;
-    toast.className = 'toast';
-    toast.tabIndex = 0;
-    toast.setAttribute('aria-describedby', status.id);
-    const copy = document.createElement('span');
-    copy.setAttribute('aria-hidden', 'true');
-    copy.textContent = status.textContent;
-    toast.replaceChildren(copy);
-    if (!toast.isConnected) app.append(toast);
-  }, message);
-}
-
 async function dailyStandup(page, saved) {
   await page.evaluate(saved => {
     document.querySelector('.topbar .title').outerHTML = `
@@ -260,6 +237,7 @@ test('a recipe without Run leaves Back and the full failure message reachable', 
   await mountPhone(page, 'recipes-detail-toast', { width: 320, height: 568, root: 53 });
   assert.equal(await page.locator('.fab').count(), 0);
   await showNotice(page);
+  assert.equal(await page.locator('#toast-status + .toast').count(), 1, 'status precedes the captured notice');
   assert.equal(await hitCount(page.locator('.back')), 9, 'Back');
   assert.equal(await hitCount(page.locator('.toast')), 9, 'recipe error');
   await readErrorWithKeyboard(page);

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launchBrowser, mountPhone, hitCount } = require('./phone-fixture');
+const { launchBrowser, mountPhone, hitCount, showNotice } = require('./phone-fixture');
 const gallery = require('../../docs/gallery-states.json');
 const { FONT_CSS, STYLESHEETS, AT_REST_CSS } = require('../../docs/audit');
 
@@ -26,17 +26,16 @@ async function refused(page, { toast = false, long = false } = {}) {
     <button class="attach-remove" title="Remove ${name}" aria-label="Remove ${name}">${icon('M6 6l12 12M18 6 6 18')}</button></div>`;
   const count = long ? 6 : 1;
   const reason = long ? 'The file could not be read in the current session. Review the attachment and try again.' : 'refused';
-  await page.evaluate(({ composer, message, toast }) => {
+  await page.evaluate(({ composer, message }) => {
     document.querySelector('#chat-scroll').insertAdjacentHTML('beforeend', message);
     document.querySelector('footer.composer').insertAdjacentHTML('afterbegin', composer);
-    if (toast) document.querySelector('.app').insertAdjacentHTML('beforeend', toast);
   }, {
     composer: `<button class="btn">Restore unsent message</button>
       <div class="attach-tray" role="list" aria-label="Attachments">${chip.repeat(count)}</div>`,
     message: `<div class="bubble user"><div class="attach-list">${`<span class="attach-file">${file}${meta}</span>`.repeat(count)}</div>
       <div class="bubble-text">refuse this file</div></div><p class="error-box warn">Message refused.</p>`,
-    toast: toast && `<div class="toast" role="status" tabindex="0">Prompt failed: ${reason} — its attachments are back in the composer</div>`,
   });
+  if (toast) await showNotice(page, `Prompt failed: ${reason} — its attachments are back in the composer`);
 }
 
 // SessionSettingsSheet drills into Model inside the same sheet.
@@ -204,6 +203,13 @@ for (const theme of ['light', 'dark']) {
       await t.test(`Remove is clear of the toast at ${size.width}`, async () => {
         await mount();
         await refused(page, { toast: true });
+        const message = page.locator('.toast');
+        const status = page.getByRole('status').filter({ hasText: 'Prompt failed' });
+        assert.equal(await status.count(), 1, 'one live announcement for the refusal');
+        const id = await status.getAttribute('id');
+        assert.ok(id, 'the visible notice must reference its live status');
+        assert.equal(await message.getAttribute('aria-describedby'), id);
+        assert.equal(await message.textContent(), await status.textContent());
         if (size === common) assert.equal(await hitCount(page.locator('.attach-remove')), 9);
         await fits(page);
         await reachable(page.locator('.attach-remove'));
