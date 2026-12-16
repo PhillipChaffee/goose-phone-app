@@ -106,8 +106,8 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - name: Attachment picker
-        run: node --test scripts/tests/attachment-picker.js
+      - name: Attachment picker and phone controls
+        run: node --test scripts/tests/attachment-picker.js scripts/tests/chat-recovery.js scripts/tests/mobile-actions.js
 
       - name: Audit both themes
         run: node docs/audit.js both

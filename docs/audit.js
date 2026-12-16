@@ -1283,9 +1283,6 @@ for (const [desktop, found] of Object.entries(REFERENCE)) {
 //                  sidebar's own rows — the second half of #209, one element
 //                  further out. There is no overlay in that band now and the
 //                  pair stopped producing.
-//   div.toast      A toast is `position: fixed; z-index: 60` and at AX5 it is
-//                  440px tall on a 568px phone, so it reaches the bar: 7px of
-//                  the 44px back chevron on `recipes-detail-toast` at 320x568.
 //
 // `button.scroll-bottom >> summary` HAS COME OFF THIS LIST, and it is the
 // entry #250's axis was added to find — filed as #261 the same day, fixed now.
@@ -1301,7 +1298,6 @@ for (const [desktop, found] of Object.entries(REFERENCE)) {
 // for that shell since #209, and it is unchanged.
 const OCCLUSION_KNOWN = [
   'button.fab >> button.btn.secondary.grow',
-  'div.toast >> button.icon-btn.back',
 ];
 
 // ── the fill-contrast ledger ────────────────────────────────────────────
