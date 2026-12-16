@@ -2450,7 +2450,8 @@ body.away-from-bottom .scroll-bottom {
  * a line of transcript clear of the scrim and let the composer scroll
  * vertically, preserving the tray and chip row's own horizontal scroll. */
 .app > #chat-scroll {
-  min-height: calc(var(--safe-top) + var(--chrome-gap) + var(--topbar-h) + var(--scrim-fade) + var(--lh-md));
+  min-height: calc(var(--safe-top) + var(--chrome-gap) + var(--topbar-h)
+    + var(--scrim-fade) + var(--lh-md));
 }
 
 .app > #chat-scroll ~ .composer {
@@ -2461,6 +2462,42 @@ body.away-from-bottom .scroll-bottom {
 
 .app > #chat-scroll ~ .composer > * {
   flex-shrink: 0;
+}
+
+/* The keyboard changes --vv-height without changing the layout viewport.
+ * In a short chat, put Jump beside the composer and budget for one input
+ * line below the toast. Compact the bar spacing, keeping the title scale. */
+.app:has(> #chat-scroll) {
+  container: goose-chat / size;
+}
+
+@container goose-chat (max-height: calc(240px + 6rem)) {
+  .app::before,
+  .app > .topbar,
+  .app > #chat-scroll {
+    --topbar-h: max(52px, var(--lh-md));
+    --scrim-fade: 8px;
+  }
+
+  /* A single line at root 53 needs 74px plus 20px of card insets. */
+  .app > #chat-scroll {
+    min-height: min(50%, calc(100% - var(--chat-toast-height)
+      - var(--safe-bottom) - 2 * var(--chrome-gap) - 96px));
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+    height: 0;
+    order: 1;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot .scroll-bottom {
+    top: 0;
+    bottom: auto;
+  }
+
+  body.away-from-bottom .app > #chat-scroll ~ .composer {
+    margin-right: calc(var(--edge) + 52px);
+  }
 }
 
 /* The new-session composer holds no field — the page is the field — so it
@@ -3886,13 +3923,17 @@ body.away-from-bottom .scroll-bottom {
 /* A refusal puts both Restore and the file back above the input. Give
  * the toast its own space before the phone composer or below the desktop
  * shell. A long server reason can scroll without displacing either. */
+.app:has(#chat-scroll) {
+  --chat-toast-height: 18%;
+}
+
 .app:has(#chat-scroll) > .toast {
   position: relative;
   bottom: auto;
   align-self: flex-start;
   flex-shrink: 0;
   margin-bottom: var(--chrome-gap);
-  max-height: 18%;
+  max-height: var(--chat-toast-height);
   overflow-y: auto;
   overflow-wrap: anywhere;
   border-radius: var(--radius-lg);

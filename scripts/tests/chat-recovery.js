@@ -1,8 +1,11 @@
 // Synthetic states missing from the captured gallery. Run with node --test.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
 const { launchBrowser, mountPhone, hitCount } = require('./phone-fixture');
 const gallery = require('../../docs/gallery-states.json');
+const { FONT_CSS, STYLESHEETS, AT_REST_CSS } = require('../../docs/audit');
 
 const small = { width: 320, height: 568, root: 53 };
 const common = { width: 402, height: 874, root: 16 };
@@ -32,7 +35,7 @@ async function refused(page, { toast = false, long = false } = {}) {
       <div class="attach-tray" role="list" aria-label="Attachments">${chip.repeat(count)}</div>`,
     message: `<div class="bubble user"><div class="attach-list">${`<span class="attach-file">${file}${meta}</span>`.repeat(count)}</div>
       <div class="bubble-text">refuse this file</div></div><p class="error-box warn">Message refused.</p>`,
-    toast: toast && `<div class="toast">Prompt failed: ${reason} — its attachments are back in the composer</div>`,
+    toast: toast && `<div class="toast" role="status" tabindex="0">Prompt failed: ${reason} — its attachments are back in the composer</div>`,
   });
 }
 
@@ -86,11 +89,80 @@ async function reachable(control) {
   assert.equal(await hitCount(control), 9, `${control} must receive all nine taps after scrolling`);
 }
 
+async function readBack(page) {
+  const source = fs.readFileSync(path.join(__dirname, '../../src/viewport.rs'), 'utf8');
+  const listener = source.match(/const TRANSCRIPT_BOTTOM: &str = r"([\s\S]*?)";/)[1];
+  await page.evaluate(() => {
+    const chat = document.querySelector('#chat-scroll');
+    chat.insertAdjacentHTML('afterbegin', chat.querySelector('.assistant').outerHTML.repeat(24));
+    window.__transcript = chat;
+  });
+  await page.addScriptTag({ content: listener });
+  await page.evaluate(() => { window.__transcript.scrollTop = window.__transcript.scrollHeight; });
+  await page.waitForFunction(() => window.__atBottom === true);
+  await page.evaluate(() => { window.__transcript.scrollTop = 0; });
+  await page.waitForSelector('body.away-from-bottom');
+}
+
 for (const theme of ['light', 'dark']) {
   test(`chat recovery in ${theme}`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage();
+    await t.test('desktop refusal leaves the tray and composer unobstructed', async () => {
+      await page.setViewportSize({ width: 480, height: 560 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setContent(`<!doctype html><body>${gallery['desktop-chat']}</body>`);
+      await page.locator('.shell').evaluate(el => { el.dataset.nav = 'closed'; });
+      const desktop = path.join(__dirname, '../../assets/desktop');
+      const sheets = fs.readdirSync(desktop).filter(file => file.endsWith('.css')).sort();
+      for (const file of STYLESHEETS) await page.addStyleTag({ path: file });
+      for (const file of sheets) await page.addStyleTag({ path: path.join(desktop, file) });
+      await page.addStyleTag({ path: path.join(desktop, '../platform/macos.css') });
+      await page.addStyleTag({ content: AT_REST_CSS + FONT_CSS });
+      await refused(page, { toast: true });
+      await page.evaluate(() => document.fonts.ready);
+      const toast = await page.locator('.toast').boundingBox();
+      const composer = await page.locator('.composer').boundingBox();
+      assert.ok(toast.y >= composer.y + composer.height || toast.y + toast.height <= composer.y);
+      for (const selector of ['.toast', '.composer > .btn', '.input', '.send']) {
+        assert.equal(await hitCount(page.locator(selector)), 9, selector);
+      }
+      // The bottom-right sample can land outside the circular remove button.
+      assert.ok(await hitCount(page.locator('.attach-remove')) >= 8);
+      await fits(page);
+    });
+
+    for (const toast of [true, false]) {
+      await t.test(`keyboard leaves room to edit and Send while reading back, toast ${toast}`, async () => {
+        await mountPhone(page, 'chat', { ...small, theme });
+        await refused(page, { toast, long: true });
+        await page.evaluate(() => {
+          const style = document.documentElement.style;
+          style.setProperty('--vv-height', '320px');
+          style.setProperty('--vv-top', '32px');
+          style.setProperty('--safe-top', '20px');
+        });
+        await readBack(page);
+        const input = page.locator('.input');
+        await input.focus();
+        const pinned = () => page.locator('.app').evaluate(app =>
+          [app.getBoundingClientRect().top, app.clientHeight, app.scrollHeight, app.scrollTop]);
+        assert.deepEqual(await pinned(), [32, 320, 320, 0]);
+        assert.ok(await input.evaluate(el => el === document.activeElement));
+        assert.equal(await hitCount(input), 9);
+        assert.equal(await hitCount(page.locator('.scroll-bottom')), 9);
+        if (toast) {
+          await scrollEnds(page.locator('.toast'));
+          assert.equal(await hitCount(page.locator('.toast')), 9);
+        }
+        await scrollEnds(page.locator('.composer'));
+        await page.locator('.composer').evaluate(el => { el.scrollTop = el.scrollHeight; });
+        assert.equal(await hitCount(page.locator('.send')), 9);
+        assert.deepEqual(await pinned(), [32, 320, 320, 0]);
+      });
+    }
+
     for (const size of [common, small]) {
       const mount = () => mountPhone(page, 'chat', { ...size, theme });
       await t.test(`Remove is clear of the toast at ${size.width}`, async () => {
