@@ -146,7 +146,7 @@ async function dailyStandup(page, saved) {
     const play = main.querySelector('button.setting-row svg').cloneNode(true);
     play.innerHTML = '<path d="M8 5.5v13l11-6.5z"></path>';
     main.insertAdjacentHTML('afterend', `<button class="fab">${play.outerHTML}Run</button>`);
-    if (saved) document.querySelector('.app').insertAdjacentHTML('beforeend', `<div class="toast">${schedule}</div>`);
+    if (saved) document.querySelector('.app').insertAdjacentHTML('beforeend', `<div class="toast" role="status" tabindex="0">${schedule}</div>`);
   }, saved);
 }
 
@@ -195,24 +195,54 @@ phoneTest('Run leaves Schedule reachable', 'recipes-detail', page => dailyStandu
 phoneTest('the saved schedule toast leaves Run and Schedule reachable', 'recipes-detail',
   page => dailyStandup(page, true), checkActions);
 
-test('a long recipe error scrolls while Run and Schedule remain available at AX5', async t => {
+test('a long recipe error scrolls while Schedule remains available with or without Run', async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage();
-  await mountPhone(page, 'recipes-detail', { width: 320, height: 568, root: 53 });
-  await dailyStandup(page, false);
-  await page.evaluate(() => {
-    document.querySelector('.app').insertAdjacentHTML('beforeend',
-      '<div class="toast">Schedule not saved: The connection to the server was interrupted.</div>');
+  for (const runnable of [true, false]) {
+    await mountPhone(page, 'recipes-detail', { width: 320, height: 568, root: 53 });
+    if (runnable) await dailyStandup(page, false);
+    await page.evaluate(() => {
+      document.querySelector('.app').insertAdjacentHTML('beforeend',
+        '<div class="toast" role="status" tabindex="0">Schedule not saved: The connection to the server was interrupted.</div>');
+    });
+    if (runnable) assert.equal(await hitCount(page.locator('.fab')), 9, 'Run');
+    else assert.equal(await page.locator('.fab').count(), 0);
+    assert.equal(await hitCount(page.locator('.toast')), 9, 'recipe error');
+    await readErrorWithKeyboard(page);
+    const row = page.locator('button.setting-row');
+    await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    assert.equal(await hitCount(row), 9, 'Schedule');
+  }
+});
+
+// The Rust mount checks the status and focus attributes and the actual timer.
+// In Chromium, require the same element to be reachable via sequential focus.
+async function readErrorWithKeyboard(page) {
+  const status = page.getByRole('status');
+  assert.ok(await status.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollTop === 0));
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await status.evaluate(el => document.activeElement === el), 'Tab reaches the message');
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => {
+    const el = document.activeElement;
+    return el.matches('.toast') && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
   });
-  assert.equal(await hitCount(page.locator('.fab')), 9, 'Run');
-  const toast = page.locator('.toast');
-  assert.equal(await hitCount(toast), 9, 'recipe error');
-  assert.ok(await toast.evaluate(el => {
-    el.scrollTop = el.scrollHeight;
-    return getComputedStyle(el).overflowY === 'auto' && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-  }), 'end of the error is reachable');
-  const row = page.locator('button.setting-row');
-  await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
-  assert.equal(await hitCount(row), 9, 'Schedule');
+  await page.keyboard.press('Tab');
+  assert.ok(await status.evaluate(el => document.activeElement !== el), 'Tab leaves the message');
+}
+
+test('a recipe without Run leaves Back and the full failure message reachable', async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await mountPhone(page, 'recipes-detail-toast', { width: 320, height: 568, root: 53 });
+  assert.equal(await page.locator('.fab').count(), 0);
+  await page.locator('.toast').evaluate(el => {
+    el.setAttribute('role', 'status');
+    el.tabIndex = 0;
+  });
+  assert.equal(await hitCount(page.locator('.back')), 9, 'Back');
+  assert.equal(await hitCount(page.locator('.toast')), 9, 'recipe error');
+  await readErrorWithKeyboard(page);
 });

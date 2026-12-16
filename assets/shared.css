@@ -1140,7 +1140,7 @@ html:has(.titlegroup) {
 /* The schedule confirmation takes its own line above Run. Keep its
  * horizontal centring through toast-in. A longer server error can scroll
  * without taking the screen away from the action that caused it. */
-.app > .scroll.has-fab:has(.recipe-prose) ~ .toast {
+.app > .scroll:has(.recipe-prose) ~ .toast {
   position: relative;
   bottom: auto;
   align-self: flex-start;
@@ -1149,6 +1149,12 @@ html:has(.titlegroup) {
   overflow-y: auto;
   overflow-wrap: anywhere;
   border-radius: var(--radius-xl);
+}
+
+/* A recipe requiring inputs can still be scheduled. Without Run the
+ * status itself sits at the lower edge and needs the safe-area inset. */
+.app > .scroll:not(.has-fab):has(.recipe-prose) ~ .toast {
+  margin-bottom: calc(var(--safe-bottom) + var(--chrome-gap));
 }
 
 /* At AX5 a full em for the chevron forces Schedule onto a second line,

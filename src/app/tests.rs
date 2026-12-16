@@ -1,0 +1,83 @@
+use std::any::Any;
+use std::rc::Rc;
+use std::time::Duration;
+
+use crate::state::show_toast;
+use crate::views::{press, sessions::pressing::Mounted};
+use dioxus::html::{PlatformEventData, SerializedFocusData};
+use dioxus::prelude::Event;
+
+fn notice() -> Mounted {
+    let mut screen = Mounted::mount(|_| {}, super::toast);
+    screen.runtime().block_on(async { tokio::time::pause() });
+    screen.with(|ctx| show_toast(ctx, "Schedule not saved"));
+    screen.settle_for(3);
+    screen
+}
+
+fn advance(screen: &mut Mounted, seconds: u64) {
+    screen
+        .runtime()
+        .block_on(tokio::time::advance(Duration::from_secs(seconds)));
+    screen.settle_for(3);
+}
+
+fn focus_event(screen: &mut Mounted, event: &str) {
+    let controls = press::controls(screen.dom(), "", event, "Schedule not saved");
+    assert_eq!(controls.len(), 1, "the status handles {event}");
+    let id = controls[0];
+    let payload: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(
+        SerializedFocusData::default(),
+    )));
+    {
+        let _timer = screen.runtime().enter();
+        screen
+            .dom()
+            .runtime()
+            .handle_event(event, Event::new(payload, true), id);
+    }
+    screen.settle_for(3);
+}
+
+#[test]
+fn toast_is_announced_and_keyboard_reachable_without_taking_focus() {
+    let screen = notice();
+    let html = screen.html();
+    drop(screen);
+    assert!(html.contains(r#"role="status""#), "{html}");
+    assert!(html.contains(r#"tabindex="0""#), "{html}");
+    assert!(!html.contains("autofocus"), "{html}");
+}
+
+#[test]
+fn toast_stays_while_focused_and_restarts_its_timeout_on_blur() {
+    let mut screen = notice();
+    advance(&mut screen, 3);
+    focus_event(&mut screen, "focusin");
+    advance(&mut screen, 8);
+    assert!(screen.html().contains("Schedule not saved"));
+    screen.with(|ctx| show_toast(ctx, "Schedule not saved"));
+    screen.settle_for(3);
+    advance(&mut screen, 5);
+    assert!(screen.html().contains("Schedule not saved"));
+    focus_event(&mut screen, "focusout");
+    advance(&mut screen, 3);
+    assert!(screen.html().contains("Schedule not saved"));
+    advance(&mut screen, 1);
+    assert!(!screen.html().contains("Schedule not saved"));
+    let empty = screen.html();
+    assert!(empty.contains(r#"role="status""#));
+    assert!(!empty.contains(r#"tabindex="0""#));
+}
+
+#[test]
+fn toast_replacement_gets_its_own_four_seconds_even_when_the_text_repeats() {
+    let mut screen = notice();
+    advance(&mut screen, 3);
+    screen.with(|ctx| show_toast(ctx, "Schedule not saved"));
+    screen.settle_for(3);
+    advance(&mut screen, 3);
+    assert!(screen.html().contains("Schedule not saved"));
+    advance(&mut screen, 1);
+    assert!(!screen.html().contains("Schedule not saved"));
+}
