@@ -1121,6 +1121,42 @@ html:has(.titlegroup) {
     + max(60px, 3 * 1.2 * var(--text-sm)));
 }
 
+/* A decision in a scrollable row can meet the floating button at any
+ * offset. Give each its own space in the phone column. The button keeps
+ * the same corner and grows with its label. */
+.app > .scroll.has-fab:has(.session-ask-actions, .recipe-prose) {
+  padding-bottom: 12px;
+  scroll-padding-top: calc(var(--safe-top) + var(--chrome-gap) + var(--topbar-h));
+}
+
+.app > .scroll.has-fab:has(.session-ask-actions, .recipe-prose) + .fab {
+  position: static;
+  order: 1;
+  flex: none;
+  align-self: flex-end;
+  margin: 8px var(--edge) calc(var(--safe-bottom) + var(--chrome-gap) + 12px);
+}
+
+/* The schedule confirmation takes its own line above Run. Keep its
+ * horizontal centring through toast-in. A longer server error can scroll
+ * without taking the screen away from the action that caused it. */
+.app > .scroll.has-fab:has(.recipe-prose) ~ .toast {
+  position: relative;
+  bottom: auto;
+  align-self: flex-start;
+  flex: none;
+  max-height: 33%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-xl);
+}
+
+/* At AX5 a full em for the chevron forces Schedule onto a second line,
+ * leaving the row taller than the space between the header and toast. */
+.app > .scroll.has-fab:has(.recipe-prose) .setting-row .icon {
+  font-size: min(1em, var(--icon-md));
+}
+
 /* A lone refresh keeps its place in the bar rather than joining the fab. */
 .list-actions {
   grid-template-columns: 1fr auto;
@@ -3323,6 +3359,7 @@ body.away-from-bottom .scroll-bottom {
 }
 
 .modal h2 {
+  overflow-wrap: anywhere;
   margin-bottom: 16px;
   font-size: var(--text-lg);
   font-weight: 500;
