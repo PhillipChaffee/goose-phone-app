@@ -3903,6 +3903,18 @@ body.away-from-bottom .scroll-bottom {
   animation: toast-in 150ms ease;
 }
 
+/* A modal covers the status even when the reader was already tabbed into
+ * it. Releasing focus also lets the dismissal timer resume. */
+.app:has(.modal-backdrop, .drawer.open) > .toast {
+  interactivity: inert;
+}
+
+@supports not (interactivity: inert) {
+  .app:has(.modal-backdrop, .drawer.open) > .toast {
+    visibility: hidden;
+  }
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
