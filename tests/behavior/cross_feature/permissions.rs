@@ -1,3 +1,4 @@
+mod notice;
 mod stop;
 
 use super::{Journey, KEY, URL};

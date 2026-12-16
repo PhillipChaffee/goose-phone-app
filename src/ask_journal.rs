@@ -1,5 +1,4 @@
-//! A durable note of every permission ask that never got its answer back to
-//! goose.
+//! A durable record of permission asks and interruptions on this client.
 //!
 //! # Why this exists, and why it is written when it is
 //!
@@ -7,12 +6,11 @@
 //! 1.46.0, `mode = approve`, a client that receives an ask and never answers.
 //! Seventy-five seconds later a fresh client called `session/load` and got
 //! back four things — the user's message, two usage reports and the command
-//! list. No tool call. No assistant message. No decline. **The round is
-//! destroyed on the server, and nothing on this side can bring it back.** The
-//! prompt survives, and so does the title goose generated from it, so the
-//! session comes back named after work that has no trace of having happened.
+//! list. No tool call. No assistant message. No decline. The prompt and its
+//! generated title survived that disconnect.
 //!
-//! This file cannot fix that. What it can do is stop the loss being silent.
+//! The journal reports the local interruption independently of what the
+//! server replays.
 //!
 //! The one design decision worth defending is *when* the note is written: at
 //! the moment the ask **arrives**, not at the moment it is lost. The case
@@ -195,8 +193,8 @@ impl AskRecord {
 /// Replaces the same session’s `tool_call_id` rather than adding a second
 /// one. That is not tidiness: `session/load` makes goose re-raise the asks it
 /// still holds, so an ask this journal already gave up for lost can arrive
-/// again on the next connection, and the entry has to become `Open` again or
-/// the reader is told a round was lost while looking at it.
+/// again on the next connection. Reopening the entry clears the old notice
+/// while the new request is actionable.
 pub(crate) fn note(journal: &mut Vec<AskRecord>, record: AskRecord, now: i64) {
     journal.retain(|entry| {
         entry.unassigned
@@ -353,11 +351,8 @@ pub(crate) fn loss_count(journal: &[AskRecord], session_id: &str) -> usize {
 
 /// The sentence a lost ask gets, in the open chat's transcript.
 ///
-/// Written against the measurement rather than against the account it
-/// falsified. There is no declined tool and no "the user declined it" note in
-/// the transcript — there is nothing at all — so the copy says the round was
-/// discarded and points at the prompt, which is the part that survived and
-/// the part the reader can act on.
+/// The local cause distinguishes an unanswered request from a reply whose
+/// delivery is uncertain. Either can be reported before history loads.
 fn sentence(record: &AskRecord) -> String {
     let when = match record.state {
         AskState::Lost {
@@ -373,8 +368,7 @@ fn sentence(record: &AskRecord) -> String {
         _ => "when the connection dropped",
     };
     format!(
-        "{} was waiting on your answer {when}. goose discarded the reply it \
-         was working on — your message is still above. Ask again to retry.",
+        "{} was waiting on your answer {when}. Review the chat before trying again.",
         record.title
     )
 }
@@ -493,8 +487,8 @@ mod tests {
     }
 
     /// goose re-raises the asks it still holds when a session is loaded. An
-    /// entry this journal already gave up for lost has to become open again,
-    /// or the reader is told the round was lost while it is in front of them.
+    /// entry this journal already gave up for lost becomes open again and
+    /// clears the old notice.
     #[test]
     fn a_re_raised_ask_takes_its_own_record_back() {
         let mut journal = Vec::new();

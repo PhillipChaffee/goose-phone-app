@@ -674,7 +674,7 @@ pub(crate) const GOOSE_CONTEXT_NOTE: &str =
     "Fixed by the model. goose offers no route for changing it — that starts \
      upstream.";
 
-/// The tail of the transcript: asks this chat lost, and what that cost.
+/// Permission interruption notices at the tail of this chat's transcript.
 ///
 /// Rendered FROM THE JOURNAL, not pushed into `chat.items`, and that is not a
 /// stylistic choice. `reload_chat` clears `items` and rebuilds them from
@@ -682,12 +682,6 @@ pub(crate) const GOOSE_CONTEXT_NOTE: &str =
 /// reconnect that reveals the loss. Derived and appended after the items loop,
 /// it is also immune to `ChatState::marks` and `CodeChatState::part_index`,
 /// both of which hold indices into that vector.
-///
-/// It says what was measured rather than what was believed. There is no
-/// declined tool in the transcript and no "you declined this" note — the round
-/// was discarded whole (`docs/permission-durability.md` section 0) — so the
-/// card points at the prompt, which survived, and at asking again, which is
-/// the only thing the reader can actually do.
 fn render_lost_asks(ctx: &AppCtx, session_id: Option<&str>) -> Element {
     let Some(session_id) = session_id else {
         return rsx! {};
@@ -3097,13 +3091,8 @@ mod tests {
         );
     }
 
-    /// The measured case `docs/permission-durability.md` section 0 is about:
-    /// an ask the app answered into a dead socket, whose whole round goose
-    /// discarded. There is no declined tool in the transcript and nothing at
-    /// all to see, so the loss has to be narrated or it is silent — and the
-    /// narration is rendered from the journal rather than pushed into
-    /// `items`, because the reconnect that reveals the loss also rebuilds
-    /// `items` from `session/load`.
+    /// The notice comes from the journal so it can appear even if
+    /// `session/load` replays an empty transcript.
     #[test]
     fn an_ask_lost_with_the_connection_is_narrated_in_the_chat_it_belonged_to() {
         let html = render_seeded(
@@ -3127,12 +3116,11 @@ mod tests {
                 "shell · uname -a was waiting on your answer when the \
                  connection dropped."
             ),
-            "the lost ask is not narrated, so a discarded round looks exactly \
-             like an agent that stopped talking: {html}"
+            "the notice must identify the tool and connection interruption: {html}"
         );
         assert!(
-            html.contains("Ask again to retry."),
-            "the card does not say the one thing the reader can do about it: {html}"
+            html.contains("Review the chat before trying again."),
+            "the notice must prompt the reader to review the chat: {html}"
         );
         assert!(
             html.contains("<div class=\"error-box warn\"><div class=\"lost-ask\">")
