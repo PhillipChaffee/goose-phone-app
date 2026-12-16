@@ -3903,7 +3903,20 @@ body.away-from-bottom .scroll-bottom {
   animation: toast-in 150ms ease;
 }
 
-/* A modal covers the status even when the reader was already tabbed into
+/* The status announces updates even when a sheet covers the keyboard
+ * scroll target. Clip its ink without hiding it from assistive technology
+ * or spending any of the app column on a second copy. */
+#toast-status {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  clip-path: inset(50%);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* A modal covers the notice even when the reader was already tabbed into
  * it. Releasing focus also lets the dismissal timer resume. */
 .app:has(.modal-backdrop, .drawer.open) > .toast {
   interactivity: inert;

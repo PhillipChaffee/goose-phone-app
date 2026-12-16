@@ -35,7 +35,7 @@ async function permission(page) {
   await page.evaluate(html => {
     const desktop = new DOMParser().parseFromString(html, 'text/html');
     const app = document.querySelector('.app');
-    app.insertBefore(desktop.querySelector('.modal-backdrop'), app.querySelector('.toast'));
+    app.insertBefore(desktop.querySelector('.modal-backdrop'), app.querySelector('#toast-status'));
   }, gallery['desktop-chat-confirm']);
 }
 
@@ -122,6 +122,29 @@ async function pendingCodePermission(page) {
   });
 }
 
+async function showNotice(page, message) {
+  await page.evaluate(text => {
+    const app = document.querySelector('.app');
+    let status = app.querySelector('#toast-status');
+    if (!status) {
+      status = document.createElement('div');
+      status.id = 'toast-status';
+      status.setAttribute('role', 'status');
+      app.append(status);
+    }
+    const toast = app.querySelector('.toast') || document.createElement('div');
+    status.textContent = text ?? toast.textContent;
+    toast.className = 'toast';
+    toast.tabIndex = 0;
+    toast.setAttribute('aria-describedby', status.id);
+    const copy = document.createElement('span');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.textContent = status.textContent;
+    toast.replaceChildren(copy);
+    if (!toast.isConnected) app.append(toast);
+  }, message);
+}
+
 async function dailyStandup(page, saved) {
   await page.evaluate(saved => {
     document.querySelector('.topbar .title').outerHTML = `
@@ -147,8 +170,8 @@ async function dailyStandup(page, saved) {
     const play = main.querySelector('button.setting-row svg').cloneNode(true);
     play.innerHTML = '<path d="M8 5.5v13l11-6.5z"></path>';
     main.insertAdjacentHTML('afterend', `<button class="fab">${play.outerHTML}Run</button>`);
-    if (saved) document.querySelector('.app').insertAdjacentHTML('beforeend', `<div class="toast" role="status" tabindex="0">${schedule}</div>`);
   }, saved);
+  if (saved) await showNotice(page, 'Runs every day at 8:30 AM');
 }
 
 async function checkActions(page, root, cell) {
@@ -203,10 +226,7 @@ test('a long recipe error scrolls while Schedule remains available with or witho
   for (const runnable of [true, false]) {
     await mountPhone(page, 'recipes-detail', { width: 320, height: 568, root: 53 });
     if (runnable) await dailyStandup(page, false);
-    await page.evaluate(() => {
-      document.querySelector('.app').insertAdjacentHTML('beforeend',
-        '<div class="toast" role="status" tabindex="0">Schedule not saved: The connection to the server was interrupted.</div>');
-    });
+    await showNotice(page, 'Schedule not saved: The connection to the server was interrupted.');
     if (runnable) assert.equal(await hitCount(page.locator('.fab')), 9, 'Run');
     else assert.equal(await page.locator('.fab').count(), 0);
     assert.equal(await hitCount(page.locator('.toast')), 9, 'recipe error');
@@ -220,17 +240,17 @@ test('a long recipe error scrolls while Schedule remains available with or witho
 // The Rust mount checks the status and focus attributes and the actual timer.
 // In Chromium, require the same element to be reachable via sequential focus.
 async function readErrorWithKeyboard(page) {
-  const status = page.getByRole('status');
-  assert.ok(await status.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollTop === 0));
+  const toast = page.locator('.toast');
+  assert.ok(await toast.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollTop === 0));
   await page.keyboard.press('Shift+Tab');
-  assert.ok(await status.evaluate(el => document.activeElement === el), 'Tab reaches the message');
+  assert.ok(await toast.evaluate(el => document.activeElement === el), 'Tab reaches the message');
   await page.keyboard.press('End');
   await page.waitForFunction(() => {
     const el = document.activeElement;
     return el.matches('.toast') && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
   });
   await page.keyboard.press('Tab');
-  assert.ok(await status.evaluate(el => document.activeElement !== el), 'Tab leaves the message');
+  assert.ok(await toast.evaluate(el => document.activeElement !== el), 'Tab leaves the message');
 }
 
 test('a recipe without Run leaves Back and the full failure message reachable', async t => {
@@ -239,14 +259,26 @@ test('a recipe without Run leaves Back and the full failure message reachable', 
   const page = await browser.newPage();
   await mountPhone(page, 'recipes-detail-toast', { width: 320, height: 568, root: 53 });
   assert.equal(await page.locator('.fab').count(), 0);
-  await page.locator('.toast').evaluate(el => {
-    el.setAttribute('role', 'status');
-    el.tabIndex = 0;
-  });
+  await showNotice(page);
   assert.equal(await hitCount(page.locator('.back')), 9, 'Back');
   assert.equal(await hitCount(page.locator('.toast')), 9, 'recipe error');
   await readErrorWithKeyboard(page);
 });
+
+// A status in the DOM can still be missing from the platform accessibility
+// tree. Inspect the exposed node, its live property and the actual message.
+async function assertAnnouncement(page, message) {
+  const session = await page.context().newCDPSession(page);
+  const { nodes } = await session.send('Accessibility.getFullAXTree');
+  await session.detach();
+  const live = nodes.filter(node => !node.ignored && node.role.value === 'status');
+  assert.equal(live.length, 1, 'one accessible status');
+  assert.ok(live[0].properties.some(p => p.name === 'live' && p.value.value === 'polite'));
+  const copies = nodes.filter(node => !node.ignored &&
+    node.role.value === 'StaticText' && node.name.value === message);
+  assert.equal(copies.length, 1, message);
+  assert.equal(copies[0].parentId, live[0].nodeId, 'the message belongs to the live status');
+}
 
 test('a permission sheet keeps keyboard focus off the recipe notice underneath', async t => {
   const browser = await launchBrowser();
@@ -256,11 +288,14 @@ test('a permission sheet keeps keyboard focus off the recipe notice underneath',
   await dailyStandup(page, true);
   const toast = page.locator('.toast');
   await permission(page);
+  await showNotice(page, 'Schedule not saved');
+  await assertAnnouncement(page, 'Schedule not saved');
   await page.getByRole('button', { name: 'Always reject' }).focus();
   await page.keyboard.press('Tab');
   assert.ok(await toast.evaluate(el => document.activeElement !== el), 'Tab skips the covered notice');
 
   await page.locator('.modal-backdrop').evaluate(el => el.remove());
+  await assertAnnouncement(page, 'Schedule not saved');
   await toast.focus();
   assert.ok(await toast.evaluate(el => document.activeElement === el), 'the notice is reachable after close');
   await toast.evaluate(el => {
@@ -277,9 +312,8 @@ test('Tab from the last drawer item skips a notice behind the drawer', async t =
   t.after(() => browser.close());
   const page = await browser.newPage();
   await mountPhone(page, 'chats-drawer');
-  await page.locator('.app').evaluate(app => {
-    app.insertAdjacentHTML('beforeend', '<div class="toast" role="status" tabindex="0">Rename failed</div>');
-  });
+  await showNotice(page, 'Rename failed');
+  await assertAnnouncement(page, 'Rename failed');
   await page.locator('.drawer.open').getByRole('button', { name: 'Settings' }).focus();
   await page.keyboard.press('Tab');
   assert.ok(await page.locator('.toast').evaluate(el => document.activeElement !== el));
