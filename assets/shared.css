@@ -2479,10 +2479,12 @@ body.away-from-bottom .scroll-bottom {
     --scrim-fade: 8px;
   }
 
-  /* A single line at root 53 needs 74px plus 20px of card insets. */
   .app > #chat-scroll {
-    min-height: min(50%, calc(100% - var(--chat-toast-height)
-      - var(--safe-bottom) - 2 * var(--chrome-gap) - 96px));
+    padding-bottom: 0;
+  }
+
+  .app > #chat-scroll > .error-box:last-child {
+    margin-bottom: 0;
   }
 
   body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
@@ -2497,6 +2499,54 @@ body.away-from-bottom .scroll-bottom {
 
   body.away-from-bottom .app > #chat-scroll ~ .composer {
     margin-right: calc(var(--edge) + 52px);
+  }
+}
+
+/* At 320px high with a 62px safe inset, a title line, a transcript
+ * line, a long toast and a single input line cannot stack. Let the
+ * controls share the leading column, as wide as the two-button pill. */
+@container goose-chat (max-height: calc(170px + 5rem)) {
+  .app::before {
+    height: var(--safe-top);
+  }
+
+  .app > .topbar {
+    left: 4px;
+    width: 94px;
+    flex-direction: column;
+  }
+
+  .app > .topbar > .title {
+    position: static;
+    transform: none;
+    max-width: 100%;
+  }
+
+  .app > #chat-scroll {
+    margin: var(--safe-top) 0 0 102px;
+    padding: 0 8px;
+    min-height: 1.65rem;
+  }
+
+  .app > #chat-scroll ~ .toast {
+    left: calc(50% + 51px);
+    max-width: calc(100% - 110px);
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+    position: static;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot .scroll-bottom {
+    top: auto;
+    left: 29px;
+    bottom: calc(var(--safe-bottom) + var(--chrome-gap));
+  }
+
+  .app > #chat-scroll ~ .composer,
+  body.away-from-bottom .app > #chat-scroll ~ .composer {
+    margin-inline: 102px 8px;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -3923,17 +3973,13 @@ body.away-from-bottom .scroll-bottom {
 /* A refusal puts both Restore and the file back above the input. Give
  * the toast its own space before the phone composer or below the desktop
  * shell. A long server reason can scroll without displacing either. */
-.app:has(#chat-scroll) {
-  --chat-toast-height: 18%;
-}
-
 .app:has(#chat-scroll) > .toast {
   position: relative;
   bottom: auto;
   align-self: flex-start;
   flex-shrink: 0;
   margin-bottom: var(--chrome-gap);
-  max-height: var(--chat-toast-height);
+  max-height: 18%;
   overflow-y: auto;
   overflow-wrap: anywhere;
   border-radius: var(--radius-lg);

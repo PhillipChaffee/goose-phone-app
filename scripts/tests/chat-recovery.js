@@ -104,6 +104,29 @@ async function readBack(page) {
   await page.waitForSelector('body.away-from-bottom');
 }
 
+// A scrollTop at the bottom tells us nothing about how much of the last
+// line made it past the scrim. Measure its painted text and hit-test it.
+async function pinnedLine(page) {
+  await page.evaluate(() => { window.__transcript.scrollTop = window.__transcript.scrollHeight; });
+  await page.waitForFunction(() => window.__atBottom === true);
+  const line = await page.locator('#chat-scroll > .error-box:last-child').evaluate(message => {
+    const app = document.querySelector('.app');
+    const chat = message.parentElement.getBoundingClientRect();
+    const scrim = parseFloat(getComputedStyle(app, '::before').height);
+    const range = document.createRange();
+    range.selectNodeContents(message);
+    const last = Array.from(range.getClientRects()).at(-1);
+    const hit = document.elementFromPoint(last.x + last.width / 2, last.y + last.height / 2);
+    return {
+      top: last.top, bottom: last.bottom,
+      visibleTop: Math.max(chat.top, app.getBoundingClientRect().top + scrim),
+      visibleBottom: chat.bottom, hit: message.contains(hit),
+    };
+  });
+  assert.ok(line.hit && line.top >= line.visibleTop - 1 && line.bottom <= line.visibleBottom + 1,
+    `last line must clear the scrim and stay in the transcript: ${JSON.stringify(line)}`);
+}
+
 for (const theme of ['light', 'dark']) {
   test(`chat recovery in ${theme}`, async t => {
     const browser = await launchBrowser();
@@ -133,25 +156,32 @@ for (const theme of ['light', 'dark']) {
       await fits(page);
     });
 
-    for (const toast of [true, false]) {
-      await t.test(`keyboard leaves room to edit and Send while reading back, toast ${toast}`, async () => {
+    for (const [height, safe, toast] of [
+      [320, 20, true], [320, 20, false], [320, 62, true], [450, 62, false],
+    ]) {
+      await t.test(`keyboard at ${height}px with ${safe}px safe top and toast ${toast}`, async () => {
         await mountPhone(page, 'chat', { ...small, theme });
         await refused(page, { toast, long: true });
-        await page.evaluate(() => {
+        await page.evaluate(({ height, safe }) => {
           const style = document.documentElement.style;
-          style.setProperty('--vv-height', '320px');
+          style.setProperty('--vv-height', `${height}px`);
           style.setProperty('--vv-top', '32px');
-          style.setProperty('--safe-top', '20px');
-        });
+          style.setProperty('--safe-top', `${safe}px`);
+        }, { height, safe });
         await readBack(page);
         const input = page.locator('.input');
         await input.focus();
         const pinned = () => page.locator('.app').evaluate(app =>
           [app.getBoundingClientRect().top, app.clientHeight, app.scrollHeight, app.scrollTop]);
-        assert.deepEqual(await pinned(), [32, 320, 320, 0]);
+        assert.deepEqual(await pinned(), [32, height, height, 0]);
         assert.ok(await input.evaluate(el => el === document.activeElement));
         assert.equal(await hitCount(input), 9);
         assert.equal(await hitCount(page.locator('.scroll-bottom')), 9);
+        const heading = await page.locator('.topbar .title').boundingBox();
+        assert.ok(heading.height >= small.root, 'the title keeps its line');
+        for (const button of await page.locator('.topbar button').all()) {
+          assert.equal(await hitCount(button), 9);
+        }
         if (toast) {
           await scrollEnds(page.locator('.toast'));
           assert.equal(await hitCount(page.locator('.toast')), 9);
@@ -159,7 +189,9 @@ for (const theme of ['light', 'dark']) {
         await scrollEnds(page.locator('.composer'));
         await page.locator('.composer').evaluate(el => { el.scrollTop = el.scrollHeight; });
         assert.equal(await hitCount(page.locator('.send')), 9);
-        assert.deepEqual(await pinned(), [32, 320, 320, 0]);
+        assert.deepEqual(await pinned(), [32, height, height, 0]);
+        await pinnedLine(page);
+        assert.deepEqual(await pinned(), [32, height, height, 0]);
       });
     }
 
