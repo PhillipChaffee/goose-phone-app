@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use crate::nav;
 use crate::shell::AppShell;
-use crate::state::use_app_ctx_provider;
+use crate::state::{set_toast_focus, use_app_ctx, use_app_ctx_provider};
 use crate::views;
 
 #[component]
@@ -35,7 +35,6 @@ pub fn App() -> Element {
         (dest.key)(&ctx).unwrap_or(dest.id)
     ));
 
-    let toast = (ctx.toast)();
     // Two independent, backend-tagged queues; the goose modal wins ties.
     //
     // The code queue now holds asks for chats you are not in — the manager's
@@ -81,9 +80,29 @@ pub fn App() -> Element {
             } else if code_permission_open {
                 views::code::CodePermissionModal {}
             }
-            if let Some(message) = toast {
-                div { class: "toast", "{message}" }
+            {toast()}
+        }
+    }
+}
+
+fn toast() -> Element {
+    let ctx = use_app_ctx();
+    let message = (ctx.toast)();
+    // Keep the live region mounted before its first update. Only an actual
+    // notice belongs in the tab order or takes up space in the phone column.
+    rsx! {
+        div {
+            role: "status",
+            class: if message.is_some() { "toast" } else { "" },
+            tabindex: message.as_ref().map(|_| "0"),
+            onfocusin: move |_| set_toast_focus(&ctx, true),
+            onfocusout: move |_| set_toast_focus(&ctx, false),
+            if let Some(text) = message.as_deref() {
+                "{text}"
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

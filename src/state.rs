@@ -13,10 +13,9 @@ use ownership::{is_current, AccountChoice, Accounts, Backend, GooseSessionId, Ow
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{BuildHasher as _, RandomState};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use dioxus::dioxus_core::spawn_forever;
+use dioxus::dioxus_core::{spawn_forever, Task};
 use dioxus::prelude::*;
 use goose_acp_client::{
     AcpClient, AcpError, AcpEvent, ConfigOption, ConnectConfig, DisconnectCause, MessageChunk,
@@ -578,6 +577,7 @@ pub(crate) struct AppCtx {
     pub chat_start_request: Signal<RequestId>,
     pub unsent_prompts: Signal<Vec<UnsentPrompt>>,
     pub toast: Signal<Option<String>>,
+    pub toast_timer: Signal<ToastTimer>,
     /// Files picked in the goose composer and not yet sent.
     ///
     /// On the context rather than in the view because the picker is one
@@ -934,6 +934,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         chat_start_request: use_signal(Default::default),
         unsent_prompts: use_signal(Vec::new),
         toast: use_signal(|| None),
+        toast_timer: use_signal(Default::default),
         attachments: use_signal(Vec::new),
         attach_reading: use_signal(Vec::new),
         tab: use_signal(|| Tab::Home),
@@ -986,19 +987,41 @@ pub(crate) fn use_app_ctx() -> AppCtx {
     use_context()
 }
 
-static TOAST_SEQ: AtomicU64 = AtomicU64::new(0);
+/// Each app owns one timer. A replacement updates the same status element,
+/// so it retains keyboard focus even when its message changes.
+#[derive(Clone, Copy, Default)]
+pub(crate) enum ToastTimer {
+    #[default]
+    Idle,
+    Focused,
+    Running(Task),
+}
 
 pub(crate) fn show_toast(ctx: &AppCtx, message: impl Into<String>) {
     let mut toast = ctx.toast;
-    let id = TOAST_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     toast.set(Some(message.into()));
-    spawn_forever(async move {
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        // Only clear if no newer toast was shown since.
-        if TOAST_SEQ.load(Ordering::Relaxed) == id {
+    if !matches!(*ctx.toast_timer.peek(), ToastTimer::Focused) {
+        set_toast_focus(ctx, false);
+    }
+}
+
+pub(crate) fn set_toast_focus(ctx: &AppCtx, focused: bool) {
+    let mut timer = ctx.toast_timer;
+    let mut toast = ctx.toast;
+    if let ToastTimer::Running(task) = *timer.peek() {
+        task.cancel();
+    }
+    if toast.peek().is_none() {
+        timer.set(ToastTimer::Idle);
+    } else if focused {
+        timer.set(ToastTimer::Focused);
+    } else {
+        timer.set(ToastTimer::Running(spawn_forever(async move {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            timer.set(ToastTimer::Idle);
             toast.set(None);
-        }
-    });
+        })));
+    }
 }
 
 /// Both Settings actions must reject malformed input before starting a request.
@@ -8487,13 +8510,10 @@ mod tests {
     // ------------------------------------------------------- the leftover bits
 
     /// A toast takes itself off the screen, and the timer that does it belongs
-    /// to the toast that armed it. Without the sequence check, the older
+    /// to the toast that armed it. Without cancellation, the older
     /// toast's timer wipes whatever is on screen when it fires — so a failure
     /// reported three seconds after another one is shown for one second and
     /// then silently withdrawn.
-    ///
-    /// Real seconds, because `tokio`'s clock cannot be paused without the
-    /// `test-util` feature and this crate does not carry it.
     #[test]
     fn a_toast_clears_itself_and_the_older_ones_timer_does_not_clear_it() {
         let mut app = App::mount();

@@ -191,6 +191,7 @@ pub(crate) fn memory_ctx() -> AppCtx {
         chat_start_request: use_signal(Default::default),
         unsent_prompts: use_signal(Vec::new),
         toast: use_signal(|| None),
+        toast_timer: use_signal(Default::default),
         attachments: use_signal(Vec::new),
         attach_reading: use_signal(Vec::new),
         tab: use_signal(|| Tab::Home),
