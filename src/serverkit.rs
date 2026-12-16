@@ -177,6 +177,8 @@ pub(crate) fn memory_ctx() -> AppCtx {
         pending_first_prompts: use_signal(HashSet::new),
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
+        chat_drafts: use_signal(Default::default),
+        goose_picker_generations: use_signal(Default::default),
         goose_pending_permissions: use_signal(Vec::new),
         permission_tokens: use_signal(HashMap::new),
         permission_writes: use_signal(HashMap::new),

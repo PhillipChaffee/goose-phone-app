@@ -25,8 +25,7 @@ use crate::state::use_app_ctx;
 /// (`crate::attach::conversation_key`).
 #[component]
 pub fn AttachButton(target: AttachTarget, conversation: String) -> Element {
-    let owner = crate::attach::picker_owner(&use_app_ctx(), target);
-    let tag = owner.read().picker_tag().to_owned();
+    let tag = crate::attach::picker_tag(&use_app_ctx(), target, &conversation);
     rsx! {
         button {
             class: "composer-chip action attach",

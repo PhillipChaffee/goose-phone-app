@@ -346,9 +346,7 @@ const PICK_FILES: &str = r#"
     const btn = e.target.closest && e.target.closest('.attach');
     if (!btn) return;
     target = btn.dataset.attach || 'goose';
-    // Which chat, not just which composer: the read finishes seconds later
-    // and the tray it was picked for is emptied the moment you walk out of
-    // the conversation.
+    // The chat on screen can change while the sheet is open.
     conversation = btn.dataset.conversation || '';
     owner = btn.value || '';
     // Picking the same file twice in a row is a real thing to do, and without
@@ -499,11 +497,8 @@ pub(crate) fn reading_for(picks: &[Pick], target: AttachTarget, conversation: &s
 /// The conversation a composer's picks belong to.
 ///
 /// `AttachTarget` says which composer; this says which chat inside it, and
-/// the two are not the same thing. A read takes seconds, `open_session`
-/// empties the tray the moment you walk into another session, and a pick
-/// bound only to "goose" then lands in whichever session is open when it
-/// finishes — carrying a photo picked for one conversation into the next
-/// message sent in another.
+/// the two are not the same thing. A read takes seconds. A pick bound
+/// only to "goose" could land in a different chat after navigation.
 ///
 /// The Code tab keys on the chat id and not on `code_epoch`, matching
 /// `open_code_chat`: re-opening the same chat deliberately keeps its tray, so
@@ -590,15 +585,31 @@ struct PickedRejection {
     mime: String,
 }
 
-/// The picker can remain open through a manager or account replacement.
-pub(crate) const fn picker_owner(
-    ctx: &AppCtx,
-    target: AttachTarget,
-) -> Signal<crate::state::ownership::Owner> {
+/// The sheet captures this tag when opened, before the first progress
+/// update can tell Rust that a selection is in flight.
+pub(crate) fn picker_tag(ctx: &AppCtx, target: AttachTarget, conversation: &str) -> String {
     match target {
-        AttachTarget::Goose => ctx.goose_owner,
-        AttachTarget::Code => ctx.code_owner,
+        AttachTarget::Goose => {
+            let owner = ctx.goose_owner.read();
+            let scope = owner.picker_tag();
+            match ctx.goose_picker_generations.read().get(conversation) {
+                Some(generation) => format!("{scope}.{generation}"),
+                None => scope.to_owned(),
+            }
+        }
+        AttachTarget::Code => ctx.code_owner.read().picker_tag().to_owned(),
     }
+}
+
+pub(crate) fn retire_goose_picks(ctx: &AppCtx, session_id: &str) {
+    let mut generations = ctx.goose_picker_generations;
+    let mut generations = generations.write();
+    let generation = generations.entry(session_id.to_owned()).or_default();
+    *generation = generation.wrapping_add(1);
+    ctx.attach_reading
+        .clone()
+        .write()
+        .retain(|pick| pick.target != AttachTarget::Goose || pick.conversation != session_id);
 }
 
 pub(crate) fn clear_picks(ctx: &AppCtx, target: AttachTarget) {
@@ -619,7 +630,7 @@ pub(crate) fn receive(ctx: &AppCtx, payload: &str) {
     };
 
     if let Some(owner) = &msg.owner {
-        if owner != picker_owner(ctx, target).peek().picker_tag() {
+        if *owner != picker_tag(ctx, target, &msg.conversation) {
             return;
         }
     } else if msg.reading.is_none() {
@@ -639,10 +650,8 @@ pub(crate) fn receive(ctx: &AppCtx, payload: &str) {
         return;
     }
 
-    // The tray this was picked for is not necessarily the one on screen: the
-    // read takes seconds and walking into another chat empties the tray as it
-    // goes. Landing the files anyway would put a photo picked in one
-    // conversation on the next message sent in another.
+    // A file that finished reading after navigation must not join the
+    // next message in a different chat.
     if conversation_key(ctx, target) != msg.conversation {
         if !msg.files.is_empty() {
             show_toast(ctx, "Not attached: the chat they were picked in is closed");
