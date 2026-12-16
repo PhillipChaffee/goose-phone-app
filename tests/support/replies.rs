@@ -100,8 +100,12 @@ impl Journey {
         self.round_trip();
     }
 
-    pub(crate) fn reply(&mut self, gate: ReplyGate, body: Result<Value, Value>) {
+    pub(crate) fn queue_reply(&mut self, gate: ReplyGate, body: Result<Value, Value>) {
         self.screen.pump_until(gate.reply(body));
+    }
+
+    pub(crate) fn reply(&mut self, gate: ReplyGate, body: Result<Value, Value>) {
+        self.queue_reply(gate, body);
         self.round_trip();
     }
 

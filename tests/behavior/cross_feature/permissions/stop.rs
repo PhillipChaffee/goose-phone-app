@@ -36,7 +36,12 @@ fn completed_stop_cannot_cancel_a_later_turn_in_the_same_chat() {
     assert_eq!((after_completion, app.stop_traffic()), (vec![], vec![]));
     assert!(app.visible("B request"));
     assert_eq!(app.visible_count("", "Stop"), 1);
-    app.reply(next, Ok(json!({"stopReason":"end_turn"})));
+    // Prompt completion queues a permission reply on the client. Fence the
+    // socket after the server receives it so extra frames count too.
+    let mut response = app.hold("response");
+    app.queue_reply(next, Ok(json!({"stopReason":"end_turn"})));
+    app.received(&mut response);
+    app.round_trip();
     assert_eq!(app.stop_traffic(), [cancelled(&json!(9))]);
 }
 
