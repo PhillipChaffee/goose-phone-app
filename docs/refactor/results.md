@@ -2,17 +2,23 @@
 
 ## Current status
 
-**Phase 2A passed the Linux checks. Device verification remains open.** All 1,615 workspace tests passed at `f786a24`. The [test ledger](test-moves.tsv) reconciles the original 1,394 tests with splits and additions. The [placement check](mixed-files.txt) still guards the same 55 mixed files.
+**Phase 2A needs follow-up before sign-off.** The [Mac run](platforms.md#phase-2a-on-mac-2026-12-16) tested `66861b7289fceeb01eacce85cf612c021c2d9a42` on 2026-12-16. The installed iOS 26.5 pilot passed with one test, zero skips and both independent observers. Goose and Code each worked alone. The device-target check and development desktop launch passed.
+
+**Open findings.** Switching away from an existing conversation and back lost unsent text. The interruption notice claimed a message remained visible when the default mock omitted it. A [Mac cancellation assertion](platforms.md#intermittent-mac-assertion) sometimes sampled before the expected reply arrived. The unchanged workspace rerun passed all 1,615 tests. The [fresh gallery audit](visual-reference.md#phase-2a-mac-comparison) failed twice with 418 observations even though the checked-in gallery passed. Review these before freezing the baseline.
+
+**Platform gaps.** iOS 27.2 reproduced the known UIKit lifecycle failure. No physical iPhone was visible. The existing installation was untouched. [Signed and private checks](platforms.md#signed-device-and-live-services), Android and the pinned visual comparison remain open.
+
+### Earlier evidence
+
+All 1,615 workspace tests passed at `f786a24`. The [test ledger](test-moves.tsv) reconciles the original 1,394 tests with splits and additions. The [placement check](mixed-files.txt) still guards the same 55 mixed files.
 
 [Local accounts](#account-identity) separate saved history, review marks and interruption notices. First messages stay with their intended chat. A missing completion now leads to review without automatic resubmission. Stop and permission actions expire with their original targets.
 
 **Installed pilot passed on iOS 26.5.** The [six Simulator trials](platforms.md#installed-trial-results) cover the installed journey, three caught faults, a harmless handler move and restoration. Together with the recorded Linux checks, this satisfies the Phase 1 behavioral exit gate. The [WebView inspection](platforms.md#installed-ios-pilot-ios-01-core-03) used XCUITest snapshots and manual screenshots. The separate Inspector GUI check remains open.
 
-**Platform gaps.** The same reference app crashed before rendering on iOS 27.2 because UIKit required the UIScene lifecycle. The signed iPhone already had Goose installed and was left untouched. Android and private services remain untested here. The [fresh iOS gallery](visual-reference.md#fresh-ios-capture) covered all original phone keys. The pinned two-shell rerun and 84 Linux composer findings remain open. The Mac handoff itself changed no product behavior.
-
 ## Phase 2A device verification
 
-Use the current `refactor/mobile` branch containing `f786a24`. The previous installed pilot is reference evidence. Record the tested revision, hardware, OS and outcomes separately.
+See the [installed checks](platforms.md#additional-installed-checks-on-265) and [fresh gallery results](visual-reference.md#phase-2a-mac-comparison) for the current pass, failures and unrun cases. Keep the following checklist for repeats.
 
 1. On the Mac, run the [installed pilot](platforms.md#reproduce-the-trials) once on a fresh dedicated iOS 26.5 Simulator using the current app and the clean mock. Require the original test and both observers to pass. Check that switching local accounts cannot reveal the first account’s drafts, approvals or review marks. Record the separate iOS 27.2 launch issue even if the 26.5 rerun passes.
 2. Keep the existing signed installation intact. On an isolated signed install with private access to mocks, test keyboard show and dismissal, large text, VoiceOver, picking and cancelling files, switching chats while a reply is pending, and background and resume. Confirm the original draft, target and send count. Verify that old Stop and permission actions have no effect on a replacement.

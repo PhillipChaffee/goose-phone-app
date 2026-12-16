@@ -312,3 +312,36 @@ capture font-reference-inter node docs/measure-composer.js 360 --root=23
 ```
 
 Require a green gallery audit. Compare composer observations by width, root, composition, model label, file count, context and control. Review every new, worsened or unexplained measurement even when the total is unchanged. Keep the reference result red until the findings are resolved and the corrected reference has been reviewed. Repeat the synthetic app capture using both shells after markup changes and compare the full key sets before regenerating the tracked gallery. [Refactor acceptance criteria](../review-findings.md#when-refactoring-can-start)
+
+## Phase 2A Mac comparison
+
+**2026-12-16, `66861b7289fceeb01eacce85cf612c021c2d9a42`.** See [installed results](platforms.md#phase-2a-on-mac-2026-12-16) for the builds. The tracked JSON and HTML retain the [original hashes](#checked-in-gallery). The assets and audit scripts have no diff against `0641583`.
+
+### Capture and repeat
+
+1. Use the [fresh iOS procedure](#fresh-ios-capture) on the current unseeded bundle. In a temporary XCUITest copy attach to the console-launched process with activate, save each log across restarts and allow at least 1.5 seconds after the last DOM change. Drive all seven destinations with full mocks. Include the drawer both before and after row swipes, rename and confirmation sheets, Daily standup schedule choices and save toast, running job confirmation and Developer swipe. Capture chat permission, interrupted permission recovery, a refused file and model choices as in the [installed scenarios](platforms.md#additional-installed-checks-on-265). On a fresh Code-only install capture the pending ask before Reject, open the repository picker, review a diff and cancel the merge confirmation.
+2. The unmodified fast Mac bundle emitted desktop-settings. The temporary Mac XCUITest runner exposed the app menu without the window controls. For the other states use an isolated source export with the same fast profile and loopback seeds. A temporary click sequence in the debug DOM hook used DOM input events, button clicks and Escape with a settling interval between screens. Connect, visit each library list and detail, open the seed and More, submit a mock prompt and Reject. In a separate pass go Back before the permission arrives. In Code open Repository, inspect the seeded ask, Reject, then open Give the sidebar a search box, Diff, Pull requests and New session. These are running WebView captures with test instrumentation. They do not verify native Mac pointer or keyboard behavior.
+3. In a fresh `git archive` export run `python3 scripts/capture-gallery.py <desktop logs> <phone logs>` in one invocation, with neither merge nor carry-over. Compare the key set and each value to the last complete nonempty record for that key. Run `node docs/audit.js both` twice on the result. Keep the original checkout for the separate checked-in audit and `node docs/measure-composer.js`.
+4. Use Node 22.23.3, Playwright 1.62.1 installed outside the repo, Chromium 151.0.7922.34 (headless shell 1234, SHA-256 `7687bff7cb2db075f250e6d5848bbc8838cac3802ac3952a899c574f8eccab45`), en-US, scale 1 on macOS. This host cannot establish the digest-pinned Linux comparison.
+
+**Pass for capture coverage.** All 49 original phone keys and 21 desktop keys were present. The 76 values matched the last records from 158 complete dumps. Additional keys were `chat-choices`, `chat-confirm`, `chat-toast`, `chats-ask`, `code-list-ask` and `desktop-code-chat-menu`. The last two also appeared in previous fresh runs. The new scratch JSON hashed to `23513cd06966c9f410395da7665cbc5d4457ad50bb963cf540f288f2a9c856e9`. Chromium mounted all 70 original and 76 fresh frames, the latter 54 at 402×874 and 22 at 1440×860.
+
+### Audit outcomes
+
+- **Checked-in gallery passed.** Both themes, 98 phone and 42 desktop states including stress cases. The two known occlusion pairs and two known indicators remain recorded.
+- **Mac composer sweep passed.** All 15,552 cases ran across six widths and four roots. The [84 Linux Min findings](#composer-findings) remain open. The stock font environments differ.
+- **Fresh gallery failed twice with identical logs.** Each exit was 1 with 418 observations across 108 phone and 44 desktop states, including stress variants. There were 386 occlusions, 16 vertical clipping observations and 16 heading spills. All were on the phone grid. No contrast failures were reported at the audited 402×874 and 1440×860 root 16 cells. Counts include repeated sizes, scroll positions and themes.
+
+| Captured state | Observations | Reproduction and interpretation |
+| --- | ---: | --- |
+| chat-toast | 348 | Refuse a caption plus file. At 402×874 root 16 the toast covers all nine sampled points of Remove. The Simulator screenshot also shows the toast over the tray. Restore and removal worked after it cleared. The new recovery controls need clearance. |
+| chat-choices | 8 | Open Model while recovery and the file are present. At 320×568 root 53 the app scroll height is 648 for 568 available. |
+| chat-confirm | 8 | Trigger a Goose permission. The heading spills by 12 px at 320×568 root 53. This state is absent from the checked-in gallery. |
+| chat | 4 | With the interruption notice and tool summary, scroll away from the bottom at 320×568 root 53. Jump to latest overlaps the summary. |
+| code-list-ask | 12 | With a pending mock ask the floating New session control overlaps a decision button, including at 320×568 root 16. Phase 1 captured this key outside the checked-in store. |
+| code-new-picker | 8 | Repositories (3) spills by 49 and 9 px at widths 320 and 360, root 53. The stored picker showed Select model. |
+| recipes-detail and recipes-detail-toast | 10 and 20 | At 320×568 root 16 the floating Run action or toast overlaps the Schedule row. This run used Daily standup. The reference used the longer research recipe and a different toast. |
+
+A separate scratch audit added eight earlier records under temporary sample suffixes to preserve repeated keys, after a sample-only input lacked full shell coverage. It exited 1 with 454 observations. It reproduced the 648/568 clipping even with the model sheet closed in the refused-file state. Two-account Settings, the photo tray and the restored composer added no findings. The new findings above require review. Changed content and previously absent states limit attribution to a particular commit.
+
+**Simulator inspection.** In light mode and again with `simctl ui "$UDID" content_size accessibility-large` and dark appearance, the form scrolled, and the focused composer and Send stayed above the keyboard. At the larger size the account controls stacked in one column and the model and effort labels both ellipsized, though the accessibility tree retained Claude Sonnet 5 Off. The unnamed chat Back control noted in Phase 1 remains. VoiceOver traversal and smaller physical screens are unrun.

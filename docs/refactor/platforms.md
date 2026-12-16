@@ -138,3 +138,68 @@ For each app variant use a separate worktree at `0641583` and change only `src/v
 Require exactly one named test pass and both observers to succeed. Repeat on disposable mock copies that acknowledge deletion without removal and that remove the seeded survivor instead. Both must fail. Restore the reference and repeat with clean data. Keep raw results local. For a signed device, configure the local test runner's `PILOT_MOCK_URL` with an authenticated private route to the same isolated mock. Use only the synthetic secret. Keep signing and routing details outside the shared scheme.
 
 Linux ACP-only controls used a disposable observer on loopback port 13285 while 3285 was occupied. The clean sequence passed, an early delete failed, both broken mocks failed and the restored mock passed. The Mac results above cover Swift compilation, installation and gestures separately.
+
+## Phase 2A on Mac, 2026-12-16
+
+Tested `66861b7289fceeb01eacce85cf612c021c2d9a42` in a clean linked checkout. Both app targets and the mocks came from this revision (Cargo.lock blob `60beecce849770b20cc0187c04f41c14a29d4954`). The Phase 1 trials above used a different app.
+
+| Environment | Recorded value |
+| --- | --- |
+| Host | Apple silicon arm64, macOS 26.6.1 (25G76), Xcode 27.2 (27B52) |
+| SDKs | iPhoneOS and iPhoneSimulator 27.2 (24B8118), macOS 27.2 (26B118) |
+| Tools | Rust 1.98.0 (88d9e12ae), Cargo 1.98.0 (797e8a9bc), Cargo-installed Dioxus 0.7.10 (57d6794). Put Cargo first on PATH to avoid the Deno dx. |
+| Dedicated Simulators | iPhone 17 on iOS 26.5 (23F77) and 27.2 (24B8117) |
+
+### Build and pilot
+
+Follow the [Mac procedure](#mac-verification-2026-12-13) with one source checkout and cleared development seeds. Use a fresh target directory for the Simulator build. Keep raw logs, device identifiers and screenshots outside Git.
+
+- **Pass, compile.** `cargo check --locked -p goose-mobile --target aarch64-apple-ios` exited 0. Two unfulfilled dead_code expectations at `src/nav.rs:265` and `:401` warned. `dx build --ios` produced the arm64 Simulator bundle.
+- **Pass, desktop.** `dx build --desktop --profile fast` and direct launch of the bundled executable with fresh HOME and CFFIXED_USER_HOME emitted `desktop-settings` with `shell-chrome`. The empty 26.5 Simulator returned 2 from the container lookup before installation, including after desktop launch.
+- **Pass, 26.5.** Install explicitly by UDID. Container lookup succeeded. Disconnected Settings showed the connection form, with the seven destinations in the drawer. The first boot took just over five minutes including migration.
+- **Fail, 27.2, pre-existing.** Install the same bundle, launch with `simctl launch --console-pty` and inspect the Simulator log for process `goose-mobile`. Launch returned a PID but went back to Home without a DOM record. UIKit logged `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption` and required the UIScene life cycle for this SDK. No workaround applied.
+- **Pass, installed pilot after Simulator setup.** Repeat [the clean trial](#reproduce-the-trials) with Code blank. Both observer unit tests and build-for-testing passed. On a new Simulator the slide-to-type tutorial covered the keyboard. The first run failed at Phone.swift:57 with UI 65 and after 1 before authentication. Dismiss Continue and Done, reinstall on the disposable Simulator and use a new full mock, run directory and result bundle. The unchanged `GooseTests/testConnectSendReplayAndSwipe` passed in 46.426 s. xcresult reported 1 total, 1 passed, 0 failed, 0 skipped. Before, UI and after all exited 0. Seven sessions over three pages became exactly six. The 17 events included one seed prompt, a certificate load, no delete on Cancel, just the certificate ID deleted at event 14 and a real seed reload last. The original question, prompt and final reply each appeared once. No new negative variants were needed for the OS tutorial.
+
+### Additional installed checks on 26.5
+
+These were directed inspections with screenshots, WebView accessibility snapshots, action logs and mock observations, separate from the counted pilot. Start the same unseeded app with `simctl launch --console-pty`. Attach with `XCUIApplication.activate()` from a temporary copy of the Xcode project. Use field placeholders and labels, character-wise input and Done. Some exploratory taps used observed screen positions. The auxiliary driver needed reattachment after a missing Reconnect button and a keyboard focus failure. Its execution status is not the acceptance criterion. Check the resulting UI and traffic. Build both mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`. Start each binary with the indicated port as its argument. Use independent full loopback mocks, synthetic credentials, `/home/demo` and a separate MOCK_PILOT_LOG per Goose server.
+
+| Exercise | Installed observation |
+| --- | --- |
+| Goose alone, first send and navigation | **Pass for targeting.** With Code blank and Goose on port 13285, send `slow notool` in the seed. Stop appeared while chunks 1–5 were visible. Open the certificate chat and type a distinct draft during streaming. Only the seed received that prompt. Background and activate retained the certificate draft. On the seed, scroll up and Jump to the latest reached chunk 40. New chat opened blank and its first prompt went once to its own ID. Stop returned to Send after six chunks. Reopening showed the stopped history. This log does not count cancellation frames. |
+| Existing chat drafts | **Fail.** Type `retain123` in the stopped chat, dismiss the keyboard, go Back and reopen the same row. The text remains. Go Back, open the seed, return to the list and reopen the stopped chat. The composer is empty. Also lost the certificate draft after visiting the seed. No accidental send. [switch_chat_draft](../../src/state.rs#L2153) saves only entries already in draft_sessions and otherwise defaults to empty. Reproduce with two existing chats. Prepared unsent sessions have a different lifetime. |
+| Recipe and Skill | **Pass.** Open code-review, Use this skill, edit the invocation. Run Daily standup from Recipes and edit the prepared prompt. Each accepted added text, neither sent a prompt. Opened the repeat picker and saved a mock schedule. Inspected scheduler swipe and Kill confirmations, cancelled both. No real jobs or extensions changed. |
+| Permission interruption and account choice | **Pass for notice isolation.** Send ordinary text in the stopped chat, observe the permission sheet, terminate without answering and relaunch with data intact. Settings retained account 1 and URL with blank secret. Re-enter the key and open the same row. A notice replaced the live decision. No new prompt or sign of an automatic grant. Select New account on the same server and reconnect. Account 2 saw the server history without the notice. After visiting another server, explicitly select account 1 and reconnect. Its notice returned. The observer logs session traffic only. The no-grant wire assertion and expired listener checks remain in the mounted suite. |
+| Recovery copy | **Mismatch with the default mock.** The notice says the user's message is above and the reply was discarded. The interrupted text was absent from the reloaded transcript. The full mock parks unanswered turns by default. Repeat with the default mock and compare [the disconnect modes](../../crates/mock-goose-server/src/main.rs#L18) before drawing conclusions about a live server. |
+| Failed replacement and server switch | **Pass for the observed path.** A bad synthetic key on a new selection showed authentication failure and removed Disconnect. Valid credentials restored service. Changing the URL to port 13288 cleared the secret and hid the old account choices. Returning offered both saved accounts. Equal session IDs reloaded from the new mock. |
+| Partial history | **Pass.** In a disposable mock export, return RPC error -32603 immediately after the first update of the first session/load only. The installed seed showed the incomplete-history notice. Reopen it. Two loads for the same ID, the original question once and the full assistant response, no prompt. |
+| Refused prompt | **Pass.** On that mock return -32603 for a prompt containing `refuse`. Send it with one text file. One prompt with two blocks reached the seed. Message refused and Restore unsent message appeared. Restore put the text and one removable file in the composer. No automatic retry. |
+| Late model reply | **Pass for this switch.** Delay dispatch of session/set_config_option by 14 seconds in a separate mock task. Choose Claude Opus 5 in the seed, dismiss the sheet, open the certificate chat. Its Claude Sonnet 5 Off control was unchanged before and after the logged release. |
+| Keyboard, pickers and display | **Pass for sampled interactions.** The software keyboard opened and Done dismissed it. The composer and Send remained visible. Photo Library added a synthetic PNG. Files added a 28-byte text file from On My iPhone. Removed each individually. Cancelling Files kept the visible draft and sent nothing. Bulk automation dropped one character as in Phase 1. Use character-wise entry for exact values. See [visual checks](visual-reference.md#phase-2a-mac-comparison). |
+| Code alone and review marks | **Pass.** Reinstall on the dedicated Simulator. Leave Goose blank and connect only to the Code mock on 14399. Open the waiting chat and Reject. Inspect the separate session, repository and pull request sheets, cancelling deletion and merge. In Give the sidebar a search box, open Diff and Mark all. Account 1 showed 2 of 2. Select New account on the same URL, re-enter the password and reopen the same diff. Account 2 showed 0 of 2. Selecting account 1 restored 2 of 2. Terminate and launch, re-enter the password for the restored selection and verify 2 of 2 again. Changing to the independent manager on 14400 cleared the password and showed 0 of 2. |
+
+**What the installed runs do not prove.** The identical Code fixtures cannot distinguish two different cached histories. Reused IDs with divergent cached data, stale permission callbacks, holding a Stop across a later turn, delayed creation, concurrent first sends, unacknowledged delivery and picker completion after a switch remain mounted or protocol tests. The Mac workspace rerun exercised the same cases as the Linux checks, including 175 behavior tests. Only the installed cases above count as native observations. Full real-device accessibility, multiline entry, network switching, all attachment limits, permission replacement races and real background suspension were not verified here.
+
+### Intermittent Mac assertion
+
+`cargo check --locked -p goose-acp-client --examples` passed. The first `cargo test --locked --workspace` stopped at [stop.rs:40](../../tests/behavior/cross_feature/permissions/stop.rs#L40). The unchanged workspace rerun passed 1,615 with zero failures or ignores. Preserve both results.
+
+```bash
+for i in {1..20}; do
+  cargo test --locked -p goose-mobile --bin goose-mobile -- --exact \
+    behavior::cross_feature::permissions::stop::completed_stop_cannot_cancel_a_later_turn_in_the_same_chat
+done
+```
+
+**Flaky, 4 failures in 20.** The stale Stop checks passed. After the later turn ended, the test expected a cancelled response to permission 9 and immediately saw an empty list. In a disposable export, save the original `app.stop_traffic()` before the final assertion. If empty, call `app.round_trip()` once and log the next observation, still asserting on the first. Forty Cargo repeats passed. In 250 direct repeats of the resulting test binary, all 14 initially empty reads had exactly the expected cancellation at the second observation. This points to test timing. [Journey::reply](../../tests/support/replies.rs#L103) waits for a queued reply and one round trip. That does not establish when the mounted completion handler's outbound cancellation reached the mock. Review a bounded wait for receipt while preserving the exact count and earlier negative assertions. No production or tracked test changes were made.
+
+### Signed device and live services
+
+| Check | Status and next evidence |
+| --- | --- |
+| Signed iPhone | **Unrun.** Unlike the previous Mac check, `xcrun devicectl list devices` exposed only simulated devices. No signing, installation or data change on the physical phone. Preserve the existing production bundle. Repeat in a separately provisioned development install with a matching runner and private access to the fixtures. Include camera, access denial, hardware keyboard and scrolling behavior, VoiceOver focus and activation, accessibility sizes, background suspension, process death and Wi-Fi to cellular recovery. |
+| LIVE-01 | **Unrun.** No dedicated private endpoint, test credentials, working directory or known test chat supplied to this environment. Authenticate and initialize ACP, list and open the known chat without sending. |
+| LIVE-02 | **Unrun.** No isolated live conversation with confirmed model budget. On that route send one short tool-free prompt, observe the stream, terminate, reopen and verify a single complete exchange from history. |
+| LIVE-03 | **Unrun.** Requires the LIVE-02 exchange. Background or disconnect and reopen on the same server. Verify recovery without resubmission. |
+
+No private traffic or model usage. Server version, model and network measurements are unavailable. Android and the separate Accessibility Inspector GUI check remain open.
