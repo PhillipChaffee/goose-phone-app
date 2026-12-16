@@ -577,21 +577,17 @@ can raise `Failed to reload session` at `:739`. A report delivered there is a
 report that loses a race to itself, and on iOS its timer runs while the app is
 suspended.
 
-Shape, per the design guide: a tint and a hairline with a dot, not a slab (rule
-7), sitting above the composer on the chat screen and dismissible; the wording
-names the tool and the session. **The wording changes now that section 0 is
-measured.** "goose may have cancelled it" was hedging against account 1, and
-account 1 is dead: nothing was cancelled, the round was thrown away. Say that —
-"`shell: rm -rf build/` was waiting on you when the connection dropped. goose
-discarded the reply it was working on; your prompt is still there." Where an ask
-belonged to a session that is not on screen, the chat row in the Chats list is
-the place, in the register rule 8 gives it.
+The dismissible notice above the composer names the tool and describes the
+local interruption. For example, "`shell · uname -a` was waiting on your answer
+when the connection dropped. Review the chat before trying again." A reply
+whose delivery is uncertain asks the user to check the result before trying
+again. Sending another message is a separate user action.
 
-Note what this collides with: rule 13 says the Chats list must show nothing, and
-section 0 says its *conclusion* is right. This surface does not contradict it —
-rule 13 is about reporting an ask that is still live and answerable, and there
-is no such thing on the goose plane. This reports an ask that is **already
-lost**, which is a different claim and a different register.
+Section 0 measured replay on goose 1.46.0. The default mock parks the unanswered
+turn and omits it from replay, including the user's message. With
+`MOCK_DIE_ON_CLOSE=abort`, the mock replays the user's message and keeps the
+generated title. The local notice applies to either history. The Chats list
+reports the interruption on the owning row. [Mock replay tests](../crates/mock-goose-server/tests/permission_loss.rs)
 
 > **BUILT**, in the two registers rule 8 and rule 7 give it and no others:
 > a card at the tail of the open chat's transcript, derived from the journal
