@@ -203,3 +203,20 @@ done
 | LIVE-03 | **Unrun.** Requires the LIVE-02 exchange. Background or disconnect and reopen on the same server. Verify recovery without resubmission. |
 
 No private traffic or model usage. Server version, model and network measurements are unavailable. Android and the separate Accessibility Inspector GUI check remain open.
+
+### Phase 2A follow-up from Linux
+
+The Mac results above describe `66861b7`. The corrective work starts from the documentation commit `b0a6021`. The following checks use synthetic inputs and loopback mocks only.
+
+**Stop timing.** The original assertion passed 100 direct repeats here. Delaying the mounted completion handler after queueing the prompt reply made the first observation empty in three of three trials. Even a same-socket round trip could finish while the handler was still waiting to run. This explains how all 14 early Mac reads could recover on a second observation without making a second read a reliable fix.
+
+The [test](../../tests/behavior/cross_feature/permissions/stop.rs) now reserves the mock response before completion, pumps the mounted app until receipt with the existing five-second bound, then sends a round trip to check traffic queued behind the reply. It still checks both earlier empty observations and the complete ordered traffic, including exactly one cancellation for numeric request 9 and no session cancellation. The revised case passed 100 direct repeats. Temporary controls failed for a missing response, string ID `"9"`, a duplicate response and an extra session cancellation. The last two were queued after receipt. No production Stop behavior changed.
+
+**Permission replay.** Build `mock-goose-server` and the ACP examples separately. In each of two isolated full mocks, run `perm_loss <url> <mock-secret> ask`, wait for `PARKED`, terminate just that example, then run `perm_loss <url> <mock-secret> inspect <session-id>` on the same server. With default park behavior, history loaded without replaying the prompt. With `MOCK_DIE_ON_CLOSE=abort`, history replayed one user message. Neither replay established the tool outcome. The mounted [notice checks](../../tests/behavior/cross_feature/permissions/notice.rs) cover both transcripts and unknown delivery during a write. Dismissal sends nothing.
+
+### Repeat on the corrected Mac build
+
+1. Use a clean build, a fresh output directory and a dedicated iOS 26.5 Simulator. Repeat the [installed pilot](#reproduce-the-trials) unchanged, requiring one pass, zero skips and both independent observers. Run the workspace and the [20 exact repeats](#intermittent-mac-assertion) again. Build and launch the development desktop shell.
+2. Follow the [additional installed checks](#additional-installed-checks-on-265). Type character by character. In two **existing** chats, put `retain123` and `a.txt` in A and `draft B` and `b.txt` in B. Alternate twice through the list and edit both. Each chat must show just its own text and file with no prompt sent. Check file-only input, clearing, sending once and returning to an empty composer. Repeat with a refused message and an independent draft. Restore must keep each caption with its files.
+3. Interrupt an unanswered mock permission in both modes above. On relaunch, compare the list and transcript to actual replay. Require an accurate local interruption notice, a separate uncertain-delivery message for an interrupted write when reproducible, and no grant or resend on Dismiss. Repeat [the visual checks](visual-reference.md#phase-2a-layout-follow-up) in both shells.
+4. Keep the known iOS 27.2 UIScene issue separate for owner review. Preserve the existing physical installation. Record [signed-device and LIVE-01 through LIVE-03 results](#signed-device-and-live-services) individually when available. Android, Accessibility Inspector and the digest-pinned visual comparison are still open.

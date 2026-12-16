@@ -222,3 +222,18 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	behavior::goose::replay::restoring_an_earlier_refusal_does_not_park_a_later_preview_twice	Phase 2A Task 6 prompt recovery and replay ordering
 				goose-mobile	bin	goose-mobile	behavior::goose::replay::same_caption_with_a_different_file_cannot_confirm_the_new_turn	Phase 2A Task 6 prompt recovery and replay ordering
 				goose-mobile	bin	goose-mobile	behavior::goose::replay::stop_targets_one_turn_once	Phase 2A Task 6 prompt recovery and replay ordering
+				goose-mobile	bin	goose-mobile	app::tests::toast_is_announced_and_keyboard_reachable_without_taking_focus	Phase 2A Mac follow-up keep status messages keyboard accessible and dismiss them after focus leaves
+				goose-mobile	bin	goose-mobile	app::tests::toast_replacement_gets_its_own_four_seconds_even_when_the_text_repeats	Phase 2A Mac follow-up keep status messages keyboard accessible and dismiss them after focus leaves
+				goose-mobile	bin	goose-mobile	app::tests::toast_stays_while_focused_and_restarts_its_timeout_on_blur	Phase 2A Mac follow-up keep status messages keyboard accessible and dismiss them after focus leaves
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::notice::chats_reports_interruption_when_permission_delivery_is_unknown	Phase 2A Mac follow-up report the local interruption independently of history replay
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::notice::unanswered_permission_notice_with_replayed_message	Phase 2A Mac follow-up report the local interruption independently of history replay
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::permissions::notice::unanswered_permission_notice_without_replayed_message	Phase 2A Mac follow-up report the local interruption independently of history replay
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::a_draft_on_a_later_page_never_adds_a_local_row	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::a_late_pick_cannot_enter_a_replacement_chat_with_the_same_id	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::a_new_blank_chat_becomes_reachable_once_it_has_unsent_input	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::clearing_or_sending_a_restored_draft_leaves_an_empty_composer	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::confirming_the_desktop_first_prompt_keeps_a_parked_follow_up	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::deleting_a_background_chat_forgets_its_draft_only_on_success	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::listed_chats_keep_their_edited_drafts_and_files	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::only_a_reconnect_within_the_same_login_keeps_background_drafts	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::goose::drafts::switching_chats_keeps_independent_picks_separate_from_a_refusal_preview	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
