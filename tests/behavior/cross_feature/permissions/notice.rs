@@ -49,6 +49,7 @@ fn check_unanswered_notice(replays_message: bool) {
     assert_eq!(app.visible_count("", "Dismiss"), 0);
     assert_eq!(app.calls("session/prompt").len(), 1);
     assert!(app.calls("test/response").is_empty());
+    drop(app);
 }
 
 #[test]
@@ -79,6 +80,7 @@ fn chats_reports_interruption_when_permission_delivery_is_unknown() {
     assert_eq!(app.visible_count("", "Dismiss"), 1);
     assert!(app.calls("session/prompt").is_empty());
     let responses = app.calls("test/response");
+    drop(app);
     assert!(responses.len() <= 1);
     assert!(responses
         .iter()

@@ -66,6 +66,7 @@ fn toast_stays_while_focused_and_restarts_its_timeout_on_blur() {
     advance(&mut screen, 1);
     assert!(!screen.html().contains("Schedule not saved"));
     let empty = screen.html();
+    drop(screen);
     assert!(empty.contains(r#"role="status""#));
     assert!(!empty.contains(r#"tabindex="0""#));
 }
@@ -80,4 +81,5 @@ fn toast_replacement_gets_its_own_four_seconds_even_when_the_text_repeats() {
     assert!(screen.html().contains("Schedule not saved"));
     advance(&mut screen, 1);
     assert!(!screen.html().contains("Schedule not saved"));
+    drop(screen);
 }

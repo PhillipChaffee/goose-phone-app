@@ -43,6 +43,7 @@ fn listed_chats_keep_their_edited_drafts_and_files() {
     app.round_trip();
     assert!(app.calls(PROMPT).is_empty());
     assert!(app.calls("session/new").is_empty());
+    drop(app);
 }
 
 #[test]
@@ -100,6 +101,7 @@ fn a_draft_on_a_later_page_never_adds_a_local_row() {
     open(&mut app, "D");
     assert_eq!(app.draft(), "older");
     assert!(app.calls(PROMPT).is_empty());
+    drop(app);
 }
 
 #[test]
@@ -130,6 +132,7 @@ fn deleting_a_background_chat_forgets_its_draft_only_on_success() {
             usize::from(!accepted)
         );
         assert!(app.calls(PROMPT).is_empty());
+        drop(app);
     }
 }
 
@@ -155,6 +158,7 @@ fn only_a_reconnect_within_the_same_login_keeps_background_drafts() {
             usize::from(!replace)
         );
         assert!(app.calls(PROMPT).is_empty());
+        drop(app);
     }
 }
 
@@ -243,6 +247,7 @@ fn a_new_blank_chat_becomes_reachable_once_it_has_unsent_input() {
     assert_eq!(app.draft(), "unsent");
     assert_eq!(app.visible_count("", "Remove new.txt"), 1);
     assert!(app.calls(PROMPT).is_empty());
+    drop(app);
 }
 
 #[test]
@@ -277,5 +282,6 @@ fn a_late_pick_cannot_enter_a_replacement_chat_with_the_same_id() {
         pick(&mut app, "fresh.txt");
         app.round_trip();
         assert!(app.calls(PROMPT).is_empty());
+        drop(app);
     }
 }
