@@ -44,8 +44,29 @@ fn toast_is_announced_and_keyboard_reachable_without_taking_focus() {
     let screen = notice();
     let html = screen.html();
     drop(screen);
-    assert!(html.contains(r#"role="status""#), "{html}");
-    assert!(html.contains(r#"tabindex="0""#), "{html}");
+    let status = html
+        .split("</div>")
+        .find(|part| part.contains(r#"role="status""#));
+    assert_eq!(html.matches(r#"role="status""#).count(), 1, "{html}");
+    assert!(
+        status.is_some_and(|part| {
+            part.contains("Schedule not saved")
+                && part.contains(r#"id="toast-status""#)
+                && !part.contains("tabindex")
+                && !part.contains(r#"class="toast""#)
+        }),
+        "the live status must survive making the visible notice inert: {html}"
+    );
+    assert!(
+        html.split("</div>").any(|part| {
+            part.contains(r#"class="toast""#)
+                && part.contains(r#"tabindex="0""#)
+                && part.contains(r#"aria-describedby="toast-status""#)
+                && part.contains(r#"<span aria-hidden="true">"#)
+                && part.contains("Schedule not saved")
+        }),
+        "{html}"
+    );
     assert!(!html.contains("autofocus"), "{html}");
 }
 
