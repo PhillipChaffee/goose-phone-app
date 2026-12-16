@@ -157,7 +157,7 @@ for (const theme of ['light', 'dark']) {
     });
 
     for (const [height, safe, toast] of [
-      [320, 20, true], [320, 20, false], [320, 62, true], [450, 62, false],
+      [280, 62, true], [320, 20, true], [320, 20, false], [320, 62, true], [450, 62, false],
     ]) {
       await t.test(`keyboard at ${height}px with ${safe}px safe top and toast ${toast}`, async () => {
         await mountPhone(page, 'chat', { ...small, theme });
@@ -174,6 +174,10 @@ for (const theme of ['light', 'dark']) {
         const pinned = () => page.locator('.app').evaluate(app =>
           [app.getBoundingClientRect().top, app.clientHeight, app.scrollHeight, app.scrollTop]);
         assert.deepEqual(await pinned(), [32, height, height, 0]);
+        const actions = await page.locator('.topbar-actions').boundingBox();
+        const jump = await page.locator('.scroll-bottom').boundingBox();
+        assert.ok(actions.y + actions.height <= jump.y,
+          `header actions end at ${actions.y + actions.height} but Jump starts at ${jump.y}`);
         assert.ok(await input.evaluate(el => el === document.activeElement));
         assert.equal(await hitCount(input), 9);
         assert.equal(await hitCount(page.locator('.scroll-bottom')), 9);

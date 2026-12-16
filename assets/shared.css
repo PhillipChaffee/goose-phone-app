@@ -2511,9 +2511,11 @@ body.away-from-bottom .scroll-bottom {
   }
 
   .app > .topbar {
+    top: var(--safe-top);
     left: 4px;
     width: 94px;
     flex-direction: column;
+    gap: 2px;
   }
 
   .app > .topbar > .title {
@@ -2540,7 +2542,7 @@ body.away-from-bottom .scroll-bottom {
   body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot .scroll-bottom {
     top: auto;
     left: 29px;
-    bottom: calc(var(--safe-bottom) + var(--chrome-gap));
+    bottom: var(--safe-bottom);
   }
 
   .app > #chat-scroll ~ .composer,
