@@ -2302,6 +2302,12 @@ details[open] > summary::before {
   height: 0;
 }
 
+/* In a Goose chat the last visible row can be a full-width disclosure
+ * or Dismiss. Reserve the disc and its bottom gap while reading back. */
+body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+  height: 52px;
+}
+
 /* Shown only while the transcript is scrolled away from its bottom. That is a
  * class a passive JS listener puts on <body> (src/viewport.rs): deciding it in
  * Rust would mean an onscroll handler, and the native renderer sends every
@@ -2438,6 +2444,23 @@ body.away-from-bottom .scroll-bottom {
   border: 1px solid var(--border-primary);
   border-radius: 24px;
   box-shadow: var(--shadow-sm);
+}
+
+/* At accessibility sizes Restore plus a file can fill a phone. Keep
+ * a line of transcript clear of the scrim and let the composer scroll
+ * vertically, preserving the tray and chip row's own horizontal scroll. */
+.app > #chat-scroll {
+  min-height: calc(var(--safe-top) + var(--chrome-gap) + var(--topbar-h) + var(--scrim-fade) + var(--lh-md));
+}
+
+.app > #chat-scroll ~ .composer {
+  flex-shrink: 1;
+  overflow-y: auto;
+  order: 1;
+}
+
+.app > #chat-scroll ~ .composer > * {
+  flex-shrink: 0;
 }
 
 /* The new-session composer holds no field — the page is the field — so it
@@ -3858,6 +3881,21 @@ body.away-from-bottom .scroll-bottom {
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
   animation: toast-in 150ms ease;
+}
+
+/* A refusal puts both Restore and the file back above the input. Give
+ * the toast its own space before the phone composer or below the desktop
+ * shell. A long server reason can scroll without displacing either. */
+.app:has(#chat-scroll) > .toast {
+  position: relative;
+  bottom: auto;
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin-bottom: var(--chrome-gap);
+  max-height: 18%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-lg);
 }
 
 @keyframes toast-in {
