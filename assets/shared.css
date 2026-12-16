@@ -2302,6 +2302,12 @@ details[open] > summary::before {
   height: 0;
 }
 
+/* In a Goose chat the last visible row can be a full-width disclosure
+ * or Dismiss. Reserve the disc and its bottom gap while reading back. */
+body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+  height: 52px;
+}
+
 /* Shown only while the transcript is scrolled away from its bottom. That is a
  * class a passive JS listener puts on <body> (src/viewport.rs): deciding it in
  * Rust would mean an onscroll handler, and the native renderer sends every
@@ -2438,6 +2444,112 @@ body.away-from-bottom .scroll-bottom {
   border: 1px solid var(--border-primary);
   border-radius: 24px;
   box-shadow: var(--shadow-sm);
+}
+
+/* At accessibility sizes Restore plus a file can fill a phone. Keep
+ * a line of transcript clear of the scrim and let the composer scroll
+ * vertically, preserving the tray and chip row's own horizontal scroll. */
+.app > #chat-scroll {
+  min-height: calc(var(--safe-top) + var(--chrome-gap) + var(--topbar-h)
+    + var(--scrim-fade) + var(--lh-md));
+}
+
+.app > #chat-scroll ~ .composer {
+  flex-shrink: 1;
+  overflow-y: auto;
+  order: 1;
+}
+
+.app > #chat-scroll ~ .composer > * {
+  flex-shrink: 0;
+}
+
+/* The keyboard changes --vv-height without changing the layout viewport.
+ * In a short chat, put Jump beside the composer and budget for one input
+ * line below the toast. Compact the bar spacing, keeping the title scale. */
+.app:has(> #chat-scroll) {
+  container: goose-chat / size;
+}
+
+@container goose-chat (max-height: calc(240px + 6rem)) {
+  .app::before,
+  .app > .topbar,
+  .app > #chat-scroll {
+    --topbar-h: max(52px, var(--lh-md));
+    --scrim-fade: 8px;
+  }
+
+  .app > #chat-scroll {
+    padding-bottom: 0;
+  }
+
+  .app > #chat-scroll > .error-box:last-child {
+    margin-bottom: 0;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+    height: 0;
+    order: 1;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot .scroll-bottom {
+    top: 0;
+    bottom: auto;
+  }
+
+  body.away-from-bottom .app > #chat-scroll ~ .composer {
+    margin-right: calc(var(--edge) + 52px);
+  }
+}
+
+/* At 320px high with a 62px safe inset, a title line, a transcript
+ * line, a long toast and a single input line cannot stack. Let the
+ * controls share the leading column, as wide as the two-button pill. */
+@container goose-chat (max-height: calc(170px + 5rem)) {
+  .app::before {
+    height: var(--safe-top);
+  }
+
+  .app > .topbar {
+    top: var(--safe-top);
+    left: 4px;
+    width: 94px;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .app > .topbar > .title {
+    position: static;
+    transform: none;
+    max-width: 100%;
+  }
+
+  .app > #chat-scroll {
+    margin: var(--safe-top) 0 0 102px;
+    padding: 0 8px;
+    min-height: 1.65rem;
+  }
+
+  .app > #chat-scroll ~ .toast {
+    left: calc(50% + 51px);
+    max-width: calc(100% - 110px);
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+    position: static;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot .scroll-bottom {
+    top: auto;
+    left: 29px;
+    bottom: var(--safe-bottom);
+  }
+
+  .app > #chat-scroll ~ .composer,
+  body.away-from-bottom .app > #chat-scroll ~ .composer {
+    margin-inline: 102px 8px;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* The new-session composer holds no field — the page is the field — so it
@@ -3858,6 +3970,21 @@ body.away-from-bottom .scroll-bottom {
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
   animation: toast-in 150ms ease;
+}
+
+/* A refusal puts both Restore and the file back above the input. Give
+ * the toast its own space before the phone composer or below the desktop
+ * shell. A long server reason can scroll without displacing either. */
+.app:has(#chat-scroll) > .toast {
+  position: relative;
+  bottom: auto;
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin-bottom: var(--chrome-gap);
+  max-height: 18%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-lg);
 }
 
 @keyframes toast-in {
