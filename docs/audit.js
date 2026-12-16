@@ -3037,7 +3037,7 @@ const compareFonts = async (states) => {
   }
 };
 
-(async () => {
+async function main() {
   const arg = process.argv[2] || 'both';
   const themes = arg === 'both' ? ['light', 'dark'] : [arg];
 
@@ -3486,4 +3486,8 @@ const compareFonts = async (states) => {
     + `\nThe ledgers hold ${OCCLUSION_KNOWN.length} occlusion pair(s) and`
     + ` ${FILL_KNOWN.length} indicator(s) that DID fail and are known — see`
     + ' OCCLUSION_KNOWN and FILL_KNOWN, which may only shrink.');
-})();
+}
+
+module.exports = { FONT_CSS, STYLESHEETS, LAUNCH, AT_REST_CSS };
+
+if (require.main === module) main();
