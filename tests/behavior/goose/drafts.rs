@@ -244,3 +244,38 @@ fn a_new_blank_chat_becomes_reachable_once_it_has_unsent_input() {
     assert_eq!(app.visible_count("", "Remove new.txt"), 1);
     assert!(app.calls(PROMPT).is_empty());
 }
+
+#[test]
+fn a_late_pick_cannot_enter_a_replacement_chat_with_the_same_id() {
+    for deleted in [false, true] {
+        let mut app = connect(Journey::goose());
+        open(&mut app, "A");
+        app.type_text(INPUT, "old draft");
+        pick(&mut app, "old.txt");
+        let late = app.pick_file("late.txt");
+        open(&mut app, "B");
+        app.open_chats();
+        if deleted {
+            let mut delete = app.hold("session/delete");
+            app.tap("A", "Delete");
+            app.tap("Delete this chat?", "Delete");
+            assert_eq!(app.received(&mut delete)["sessionId"], "A");
+            app.release_and_wait(delete);
+            app.refresh_goose();
+            open(&mut app, "A");
+        } else {
+            let mut create = app.hold("session/new");
+            app.tap("", "New chat");
+            app.received(&mut create);
+            app.reply(create, Ok(json!({"sessionId":"A"})));
+        }
+        assert_eq!(app.draft(), "");
+        assert_eq!(app.visible_count("", "Remove old.txt"), 0);
+        assert!(!app.visible("Reading a file…"));
+        app.finish_pick(&late);
+        assert_eq!(app.visible_count("", "Remove late.txt"), 0);
+        pick(&mut app, "fresh.txt");
+        app.round_trip();
+        assert!(app.calls(PROMPT).is_empty());
+    }
+}

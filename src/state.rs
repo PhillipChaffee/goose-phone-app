@@ -533,6 +533,9 @@ pub(crate) struct AppCtx {
     /// Only inactive composers live here. An existing chat can have
     /// unsent input without acquiring a local row.
     pub chat_drafts: Signal<HashMap<String, ChatDraft>>,
+    /// A picker can outlive an observed deletion and reuse of the same
+    /// session ID within one local account.
+    pub goose_picker_generations: Signal<HashMap<String, u64>>,
     /// FIFO of unanswered `session/request_permission` requests. Every entry
     /// MUST eventually be answered (or the transport dropped) — the agent's
     /// turn blocks on it.
@@ -917,6 +920,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
         chat_drafts: use_signal(Default::default),
+        goose_picker_generations: use_signal(Default::default),
         goose_pending_permissions: use_signal(Vec::new),
         permission_tokens: use_signal(HashMap::new),
         permission_writes: use_signal(HashMap::new),
@@ -1109,6 +1113,7 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.session_creations.clone().write().clear();
     ctx.draft_sessions.clone().write().clear();
     ctx.chat_drafts.clone().write().clear();
+    ctx.goose_picker_generations.clone().write().clear();
     ctx.attachments.clone().write().clear();
     ctx.usage.clone().set(None);
     ctx.config_options.clone().write().clear();
@@ -2213,6 +2218,7 @@ impl AppCtx {
         self.goose_turns.clone().write().remove(session_id);
         self.draft_sessions.clone().write().remove(session_id);
         self.chat_drafts.clone().write().remove(session_id);
+        crate::attach::retire_goose_picks(self, session_id);
         self.unsent_prompts
             .clone()
             .write()
