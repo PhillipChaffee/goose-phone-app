@@ -453,14 +453,7 @@ for, since the reason to run goose from a phone is to be away from the desk. It
 is not an edge case; it is the primary interaction pattern colliding with the
 platform.
 
-**What is not affected.** Nothing on the Code tab: OpenCode exposes a
-pending-permissions endpoint and the app polls it (`src/code.rs:389-413`), so an
-ask there genuinely does survive the app being away. That asymmetry is already
-written up as design rule 13, whose *conclusion* — the Chats list gets nothing —
-survives section 0 intact, because a goose ask really cannot be found parked
-while the app is away. Its stated *reason* did not survive, and
-design rule 13 (`docs/design.md:661-678`) has been corrected to say what was
-measured instead of the transport-error story it used to tell.
+**Scope.** Code polls OpenCode’s pending-permissions endpoint separately. For the measured Goose 1.46.0 disconnects in section 0, reconnecting did not recover an actionable ask. That observation does not establish how every service handles a disconnect. The current [interruption notices](design.md) describe what the client observed.
 
 ## 4. What can be fixed client-side today
 
@@ -666,17 +659,11 @@ world".
 > The second test in that file states that contrast on purpose, so nobody
 > re-derives why a green `cargo test` had said nothing about this failure.
 
-The client fix must render the `abort` case correctly, and it can, because it
-reports from its own snapshot rather than from anything the server says
-afterwards. That property is worth more now than it was: section 0 proves the
-server says *nothing* afterwards.
+The client reports its own interruption record. [The two mock modes](refactor/platforms.md#phase-2a-follow-up-from-linux) differ in whether history includes the message. Neither replay proves what the tool did.
 
 ### 4.6 What none of this fixes
 
-The round is still destroyed. The user still cannot answer a question they were
-asked. Whether the destroyed round's side effects are left on disk unrecorded is
-still unverified (0.3, 7.6). This is a change from a silent wrong outcome to a
-stated one — which is worth shipping, and is not a fix.
+The 1.46.0 experiment found no answerable request on reconnect. Whether the interrupted turn left side effects on disk remains unverified (0.3, 7.6). An interruption notice cannot recover the request.
 
 Two more things explicitly not worth building, with the reasons:
 
