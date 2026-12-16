@@ -34,7 +34,8 @@ async function permission(page) {
   // PermissionModal is shared. Only the backdrop belongs in the phone shell.
   await page.evaluate(html => {
     const desktop = new DOMParser().parseFromString(html, 'text/html');
-    document.querySelector('.app').append(desktop.querySelector('.modal-backdrop'));
+    const app = document.querySelector('.app');
+    app.insertBefore(desktop.querySelector('.modal-backdrop'), app.querySelector('.toast'));
   }, gallery['desktop-chat-confirm']);
 }
 
@@ -245,4 +246,41 @@ test('a recipe without Run leaves Back and the full failure message reachable', 
   assert.equal(await hitCount(page.locator('.back')), 9, 'Back');
   assert.equal(await hitCount(page.locator('.toast')), 9, 'recipe error');
   await readErrorWithKeyboard(page);
+});
+
+test('a permission sheet keeps keyboard focus off the recipe notice underneath', async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await mountPhone(page, 'recipes-detail');
+  await dailyStandup(page, true);
+  const toast = page.locator('.toast');
+  await permission(page);
+  await page.getByRole('button', { name: 'Always reject' }).focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await toast.evaluate(el => document.activeElement !== el), 'Tab skips the covered notice');
+
+  await page.locator('.modal-backdrop').evaluate(el => el.remove());
+  await toast.focus();
+  assert.ok(await toast.evaluate(el => document.activeElement === el), 'the notice is reachable after close');
+  await toast.evaluate(el => {
+    el.addEventListener('focusout', () => { el.dataset.blurred = 'true'; }, { once: true });
+  });
+  await permission(page);
+  // The production dismissal timer depends on focusout when a modal arrives mid-read.
+  await page.locator('.toast[data-blurred="true"]').waitFor({ state: 'attached', timeout: 5000 });
+  assert.ok(await toast.evaluate(el => document.activeElement !== el), 'opening a sheet releases focus');
+});
+
+test('Tab from the last drawer item skips a notice behind the drawer', async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await mountPhone(page, 'chats-drawer');
+  await page.locator('.app').evaluate(app => {
+    app.insertAdjacentHTML('beforeend', '<div class="toast" role="status" tabindex="0">Rename failed</div>');
+  });
+  await page.locator('.drawer.open').getByRole('button', { name: 'Settings' }).focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('.toast').evaluate(el => document.activeElement !== el));
 });
