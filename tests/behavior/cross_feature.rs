@@ -659,7 +659,7 @@ fn goose_reconnect_after_relaunch_recovers_and_dismisses_interrupted_permission(
         assert!(app.wait_for_history("A-only"));
         assert_eq!(app.visible_count("", "Dismiss"), expected);
         if expected == 1 {
-            assert!(app.visible("A-only request was waiting on your answer while the app was closed. Review the chat before trying again."));
+            assert!(app.visible("A-only request was waiting on your answer when the app closed. Review the chat before trying again."));
             app.tap("", "Dismiss");
             app.round_trip();
         }
@@ -1135,7 +1135,7 @@ fn retired_connection_preserves_interrupted_approval_after_restart() {
         assert_eq!(app.visible_count("", "Allow once"), 0);
         assert_eq!(app.visible_count("", "Dismiss"), 1);
         assert!(app.visible(
-            "B request was waiting on your answer while the app was closed. Review the chat before trying again."
+            "B request was waiting on your answer when the app closed. Review the chat before trying again."
         ));
         assert_eq!(app.calls("B/session/prompt").len(), 1);
         assert!(app.calls("B/decision").is_empty());

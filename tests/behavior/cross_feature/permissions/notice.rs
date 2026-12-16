@@ -3,7 +3,7 @@ use serde_json::json;
 
 const MESSAGE: &str = "Read the synthetic notes";
 const NOTICE: &str =
-    "B request was waiting on your answer while the app was closed. Review the chat before trying again.";
+    "B request was waiting on your answer when the app closed. Review the chat before trying again.";
 
 fn check_unanswered_notice(replays_message: bool) {
     let mut app = connected();

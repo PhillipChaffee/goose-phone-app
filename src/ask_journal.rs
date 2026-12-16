@@ -364,7 +364,7 @@ fn sentence(record: &AskRecord) -> String {
         AskState::Lost {
             cause: LostCause::AppEnded,
             ..
-        } => "while the app was closed",
+        } => "when the app closed",
         _ => "when the connection dropped",
     };
     format!(
@@ -430,10 +430,11 @@ mod tests {
             }
         );
         assert_eq!(losses_in(&journal, "20260827_3").len(), 1);
-        assert!(sentence(&journal[0]).contains("shell · uname -a"));
+        let notice = sentence(&journal[0]);
+        assert!(notice.contains("shell · uname -a"));
         assert!(
-            sentence(&journal[0]).contains("while the app was closed"),
-            "the sentence has to say which of the two happened"
+            notice.contains("when the app closed"),
+            "the notice should identify when the app closed: {notice}"
         );
     }
 
