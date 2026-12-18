@@ -234,3 +234,13 @@ The [chat header](../../src/views/chat.rs) now names the icon button **Back to C
 Repeat the [clean trial](#reproduce-the-trials) on a fresh iOS 26.5 Simulator with the driver from the tested revision. Verify both returns to Chats. In a separate disposable driver copy substitute a nonexistent name and confirm failure at the unique-button assertion. Keep this negative control separate from the counted pass. Do not change the shared scheme, weaken a selector or retry a failed trial as a clean pass. Check the [scroll and label interactions](visual-reference.md#phase-2a-fenced-code-and-session-settings) against the installed app as well.
 
 Signed-device keyboard, touch, VoiceOver and background checks, LIVE-01, LIVE-02, LIVE-03, Android, Accessibility Inspector and digest-pinned Linux verification remain open. The iOS 27.2 UIScene launch issue stays separate for owner review.
+
+### Phase 2A installed rerun at a6c9dc7
+
+[Report e69a583](mac-verification-results.md#phase-2a-a6c9dc7-02) covers a fresh iOS 26.5 Simulator and the development desktop. All 1,632 workspace tests passed on the first run, including 189 behavior cases. The ACP examples, both observer tests and iOS compilation passed with the existing two lint warnings on the iOS target. The desktop shell built and launched.
+
+The first pilot stopped at Phone.swift line 57 when the slide-to-type tutorial prevented keyboard dismissal. Before, UI and after returned 0, 65 and 1. The separate wrong-name trial found zero matching buttons at line 129. Reinstalling with the original driver passed one test with no skips and both observers across 17 events. Both named returns to Chats worked.
+
+**Before counting the next pilot**, use a separate setup launch on the disposable Simulator to handle the first-use keyboard tutorial when present. Confirm Done dismisses the keyboard, then reinstall the same unseeded bundle with a new mock, output path and result bundle for the [clean trial](#reproduce-the-trials). Preserve any first failure and any retry separately. Keep the original driver and assertions.
+
+The command scrolled about 12 points horizontally while a vertical drag moved the transcript about 105 points. Goose and Code displayed full settings values at maximum text size. The small-screen Goose search selected Beta with one request. The Code effort heading shortened, but its values remained readable. The three stock Code models did not exercise search. Keep that limitation separate from the [two audit findings](visual-reference.md#timestamp-contrast-and-code-output).

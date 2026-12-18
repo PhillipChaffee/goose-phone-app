@@ -463,6 +463,8 @@ git commit -m "require confirmation before showing a successful merge"
 
 Register MobileTests.swift in the shared functional scheme first. Put accessibility queries in the driver. Send slow notool, type a multiline draft, hide keyboard, scroll up and observe a later chunk, jump to latest, switch focus and stop. Bind draft and Stop elements by accessibility labels.
 
+Include the [Code keyboard case](../../refactor/visual-reference.md#code-keyboard-case-for-ios-02). Before changing styles, add a regression in `scripts/tests/code-jump.js` at width 320, root 53 and visual heights 280 and 320, with and without an action row. Run `node --test scripts/tests/code-jump.js` and verify the missed Send hits. In MobileTests.swift check a small Simulator with maximum text size and the software keyboard visible. Record its actual viewport. Verify that the input, Send or Stop, Jump and the latest line remain reachable while editing and after keyboard dismissal. Preserve the draft and check for duplicate sends.
+
 ```swift
 XCTAssertEqual(draft.value as? String, "first\nsecond")
 XCTAssertTrue(stop.isHittable)
