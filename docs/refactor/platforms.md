@@ -244,3 +244,9 @@ The first pilot stopped at Phone.swift line 57 when the slide-to-type tutorial p
 **Before counting the next pilot**, use a separate setup launch on the disposable Simulator to handle the first-use keyboard tutorial when present. Confirm Done dismisses the keyboard, then reinstall the same unseeded bundle with a new mock, output path and result bundle for the [clean trial](#reproduce-the-trials). Preserve any first failure and any retry separately. Keep the original driver and assertions.
 
 The command scrolled about 12 points horizontally while a vertical drag moved the transcript about 105 points. Goose and Code displayed full settings values at maximum text size. The small-screen Goose search selected Beta with one request. The Code effort heading shortened, but its values remained readable. The three stock Code models did not exercise search. Keep that limitation separate from the [two audit findings](visual-reference.md#timestamp-contrast-and-code-output).
+
+### Phase 2A installed rerun at 08e0d8c
+
+[Report 3fc3e0c](mac-verification-results.md#phase-2a-08e0d8c-03) verified the target on iOS 26.5. Separate keyboard setup followed by a clean reinstall yielded one first-attempt pilot pass with zero skips and all three statuses zero across 17 events. The isolated wrong-name trial failed the unique-button check as intended. The iOS build retained two lint warnings. The development desktop launched. Both observer tests, the ACP examples and the full workspace passed.
+
+The [fresh comparison](visual-reference.md#timestamp-contrast-and-code-output) cleared the Phase 2A hold. The [Code keyboard case](visual-reference.md#code-keyboard-case-for-ios-02) reproduced separately. Keep [signed-device and private service checks](#signed-device-and-live-services) open. No change to the iOS 27.2 UIScene owner review.
