@@ -3954,6 +3954,20 @@ body.away-from-bottom .scroll-bottom {
   white-space: nowrap;
 }
 
+/* A searchable list scrolls inside the sheet. Shrinking each button to
+ * its minimum height would put wrapped lines outside their tap target. */
+[data-session-settings] .choice {
+  flex-shrink: 0;
+}
+
+/* The one-line composer chip relies on Session settings to reveal the full
+ * value. Model names can differ only at the end of an unbroken token. */
+[data-session-settings] .setting-value,
+[data-session-settings] .choice-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Same treatment as a setting's note, and secondary for the same reason: it
  * is the line that tells one mode from another, so it has to be as readable
  * as `.hint`. */
