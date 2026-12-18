@@ -1324,9 +1324,40 @@ fn dispatch_event(raw: Value) -> CodeEvent {
     }
 }
 
+fn require_id(id: &str, kind: &str) -> Result<(), CodeError> {
+    if id.trim().is_empty() {
+        return Err(CodeError::Other(format!("missing {kind} ID")));
+    }
+    Ok(())
+}
+
+fn decode<T: serde::de::DeserializeOwned>(value: Value, kind: &str) -> Result<T, CodeError> {
+    serde_json::from_value(value).map_err(|e| CodeError::Other(format!("bad {kind} payload: {e}")))
+}
+
+// Serde also accepts positional arrays for structs, which the gateway never sends.
+fn decode_target<T: serde::de::DeserializeOwned>(value: Value, kind: &str) -> Result<T, CodeError> {
+    if value["id"].as_str().is_none_or(|id| id.trim().is_empty()) {
+        return Err(CodeError::Other(format!("bad {kind} payload: missing ID")));
+    }
+    decode(value, kind)
+}
+
+fn list(value: Value, kind: &str) -> Result<Vec<Value>, CodeError> {
+    match value {
+        Value::Array(rows) => Ok(rows),
+        _ => Err(CodeError::Other(format!("expected a {kind} list"))),
+    }
+}
+
 /// Every request the code plane makes, over one shared reqwest client and
 /// one Basic-auth gateway: the manager's `/api/...` surface and each chat's
 /// own `/chat/<id>/...` server behind it.
+///
+/// A missing or whitespace-only chat, session or permission ID fails locally.
+/// Data routes require JSON even on a 2xx status. Malformed JSON or a
+/// missing required list returns [`CodeError::Other`]. Actions returning unit
+/// accept a successful status without a response body.
 ///
 /// `Clone` shares the pooled connections rather than duplicating a state
 /// machine, so clones are free and stay equivalent. The `Debug` form is
@@ -1381,7 +1412,7 @@ impl CodeClient {
             .basic_auth("opencode", Some(&self.password))
     }
 
-    async fn json_of(resp: reqwest::Response) -> Result<Value, CodeError> {
+    async fn checked_response(resp: reqwest::Response) -> Result<reqwest::Response, CodeError> {
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
@@ -1391,10 +1422,16 @@ impl CodeClient {
                 body,
             });
         }
-        if status.as_u16() == 204 {
-            return Ok(Value::Null);
-        }
-        Ok(resp.json().await.unwrap_or(Value::Null))
+        Ok(resp)
+    }
+
+    async fn required_json(resp: reqwest::Response) -> Result<Value, CodeError> {
+        let body = Self::checked_response(resp).await?.bytes().await?;
+        serde_json::from_slice(&body).map_err(|_| CodeError::Other("invalid JSON response".into()))
+    }
+
+    async fn action_result(resp: reqwest::Response) -> Result<(), CodeError> {
+        Self::checked_response(resp).await.map(drop)
     }
 
     // ------------------------------------------------------------ manager
@@ -1406,9 +1443,14 @@ impl CodeClient {
     /// [`CodeError::Http`] if the gateway is unreachable or the request
     /// outruns the client timeout, and [`CodeError::Status`] on a non-2xx
     /// answer — 401 when `password` is wrong, 502 while the manager behind
-    /// the gateway is restarting.
+    /// the gateway is restarting. A successful probe requires `{"ok": true}`.
     pub async fn health(&self) -> Result<Value, CodeError> {
-        Self::json_of(self.req(reqwest::Method::GET, "/api/health").send().await?).await
+        let body = Self::required_json(self.req(reqwest::Method::GET, "/api/health").send().await?)
+            .await?;
+        if body["ok"] != true {
+            return Err(CodeError::Other("manager did not report healthy".into()));
+        }
+        Ok(body)
     }
 
     /// The manager's repo allowlist (`GET /api/repos`).
@@ -1418,10 +1460,14 @@ impl CodeClient {
     /// [`CodeError::Http`] if the gateway is unreachable or the request
     /// outruns the client timeout, and [`CodeError::Status`] on a non-2xx
     /// answer (401 for a wrong `password`). A 2xx body that does not decode
-    /// as `{"repos": [...]}` yields an empty list rather than an error.
+    /// as `{"repos": [...]}` returns an error.
     pub async fn repos(&self) -> Result<Vec<RepoEntry>, CodeError> {
-        let v = Self::json_of(self.req(reqwest::Method::GET, "/api/repos").send().await?).await?;
-        Ok(serde_json::from_value(v.get("repos").cloned().unwrap_or_default()).unwrap_or_default())
+        let mut v =
+            Self::required_json(self.req(reqwest::Method::GET, "/api/repos").send().await?).await?;
+        decode(
+            v.get_mut("repos").map_or_else(Value::default, Value::take),
+            "repos",
+        )
     }
 
     /// The branches of an allowlisted repo
@@ -1444,8 +1490,11 @@ impl CodeClient {
     /// do without one.
     pub async fn branches(&self, repo: &str) -> Result<RepoBranches, CodeError> {
         let path = format!("/api/repos/{}/branches", urlencode(repo));
-        let v = Self::json_of(self.req(reqwest::Method::GET, &path).send().await?).await?;
-        Ok(serde_json::from_value(v).unwrap_or_default())
+        let v = Self::required_json(self.req(reqwest::Method::GET, &path).send().await?).await?;
+        if !v["branches"].is_array() {
+            return Err(CodeError::Other("expected a branch list".into()));
+        }
+        decode(v, "branches")
     }
 
     /// The metadata index of every chat the manager knows (`GET /api/chats`).
@@ -1455,10 +1504,17 @@ impl CodeClient {
     /// [`CodeError::Http`] if the gateway is unreachable or the request
     /// outruns the client timeout, and [`CodeError::Status`] on a non-2xx
     /// answer (401 for a wrong `password`). A 2xx body that does not decode
-    /// as `{"chats": [...]}` yields an empty list rather than an error.
+    /// as `{"chats": [...]}` returns an error.
     pub async fn chats(&self) -> Result<Vec<ChatMeta>, CodeError> {
-        let v = Self::json_of(self.req(reqwest::Method::GET, "/api/chats").send().await?).await?;
-        Ok(serde_json::from_value(v.get("chats").cloned().unwrap_or_default()).unwrap_or_default())
+        let mut v =
+            Self::required_json(self.req(reqwest::Method::GET, "/api/chats").send().await?).await?;
+        list(
+            v.get_mut("chats").map_or_else(Value::default, Value::take),
+            "chat",
+        )?
+        .into_iter()
+        .map(|row| decode_target(row, "chat"))
+        .collect()
     }
 
     /// Every pending permission ask across the chats that are **already
@@ -1483,7 +1539,7 @@ impl CodeClient {
     /// [`PermissionReport::unreachable`] and still returns 200.
     pub async fn pending_permissions(&self) -> Result<PermissionReport, CodeError> {
         Self::decode_permission_report(
-            Self::json_of(
+            Self::required_json(
                 self.req(reqwest::Method::GET, "/api/permissions")
                     .send()
                     .await?,
@@ -1503,8 +1559,7 @@ impl CodeClient {
     /// indistinguishable from the truthful answer, and wipes the list. An
     /// error keeps whatever the app already had, which is the safe half of
     /// the ambiguity. `{"permissions": null}` from a manager that meant "none"
-    /// lands here, and so does the `Value::Null` [`Self::json_of`] hands back
-    /// for a body that stopped mid-read.
+    /// lands here too.
     ///
     /// A bare array is refused rather than tolerated: serde derives
     /// struct-from-sequence, so `[]` would otherwise decode as an empty
@@ -1531,9 +1586,9 @@ impl CodeClient {
     /// [`CodeError::Status`] on a non-2xx answer — 403 for a repo outside the
     /// allowlist, 400 for a base branch that is malformed or does not exist,
     /// 401 for a wrong `password` — and [`CodeError::Other`] if the created
-    /// chat's payload does not decode as a [`ChatMeta`]. The manager checks
-    /// the base *before* it builds anything, so a refusal leaves no half-built
-    /// chat behind.
+    /// chat's payload does not decode as a [`ChatMeta`] with a nonblank ID.
+    /// The manager checks the base *before* it builds anything, so a refusal
+    /// leaves no half-built chat behind.
     pub async fn create_chat(
         &self,
         repo: &str,
@@ -1551,14 +1606,14 @@ impl CodeClient {
         if let Some(b) = base_branch.filter(|b| !b.is_empty()) {
             body["base"] = json!(b);
         }
-        let v = Self::json_of(
+        let v = Self::required_json(
             self.req(reqwest::Method::POST, "/api/chats")
                 .json(&body)
                 .send()
                 .await?,
         )
         .await?;
-        serde_json::from_value(v).map_err(|e| CodeError::Other(format!("bad chat payload: {e}")))
+        decode_target(v, "chat")
     }
 
     /// Start a stopped chat's container. Any request to the chat wakes it
@@ -1570,13 +1625,13 @@ impl CodeClient {
     /// outruns the client's 150s request timeout; [`CodeError::Status`] on a
     /// non-2xx answer (404 for a `chat_id` the manager does not know).
     pub async fn wake_chat(&self, chat_id: &str) -> Result<(), CodeError> {
-        Self::json_of(
+        require_id(chat_id, "chat")?;
+        Self::action_result(
             self.req(reqwest::Method::POST, &format!("/api/chats/{chat_id}/wake"))
                 .send()
                 .await?,
         )
         .await
-        .map(|_| ())
     }
 
     /// Stop a running chat's container; its workspace and branch survive.
@@ -1587,13 +1642,13 @@ impl CodeClient {
     /// [`CodeError::Status`] on a non-2xx answer (404 for a `chat_id` the
     /// manager does not know).
     pub async fn stop_chat(&self, chat_id: &str) -> Result<(), CodeError> {
-        Self::json_of(
+        require_id(chat_id, "chat")?;
+        Self::action_result(
             self.req(reqwest::Method::POST, &format!("/api/chats/{chat_id}/stop"))
                 .send()
                 .await?,
         )
         .await
-        .map(|_| ())
     }
 
     /// Delete a chat. With `purge`, its workspace is discarded too.
@@ -1604,14 +1659,14 @@ impl CodeClient {
     /// [`CodeError::Status`] on a non-2xx answer (404 for a `chat_id` the
     /// manager does not know).
     pub async fn delete_chat(&self, chat_id: &str, purge: bool) -> Result<(), CodeError> {
+        require_id(chat_id, "chat")?;
         let q = if purge { "?purge=1" } else { "" };
-        Self::json_of(
+        Self::action_result(
             self.req(reqwest::Method::DELETE, &format!("/api/chats/{chat_id}{q}"))
                 .send()
                 .await?,
         )
         .await
-        .map(|_| ())
     }
 
     /// The pull requests **this chat's branch** has produced
@@ -1633,12 +1688,16 @@ impl CodeClient {
     /// credential. An entry that does not decode is dropped on its own rather
     /// than collapsing the list, the same way [`CodeClient::diff`] does it.
     pub async fn pulls(&self, chat_id: &str) -> Result<Vec<PullRequest>, CodeError> {
-        let body = Self::json_of(
+        require_id(chat_id, "chat")?;
+        let body = Self::required_json(
             self.req(reqwest::Method::GET, &format!("/api/chats/{chat_id}/pulls"))
                 .send()
                 .await?,
         )
         .await?;
+        if !body["pulls"].is_array() {
+            return Err(CodeError::Other("expected a pull request list".into()));
+        }
         Ok(parse_pulls(&body))
     }
 
@@ -1671,13 +1730,13 @@ impl CodeClient {
     /// answer — 401 for a wrong `password`, 404 from a manager predating the
     /// route. A GitHub outage is **not** an error here: this serves a cache and
     /// the failure is per chat, already on the wire, and already handled by the
-    /// paragraph above. A 2xx body that is not the contracted shape yields an
+    /// paragraph above. A valid JSON body outside the contracted shape yields an
     /// empty map rather than an error, for `parse_pulls_by_chat`'s reason.
     pub async fn all_pulls(
         &self,
     ) -> Result<std::collections::HashMap<String, Vec<PullRequest>>, CodeError> {
         let body =
-            Self::json_of(self.req(reqwest::Method::GET, "/api/pulls").send().await?).await?;
+            Self::required_json(self.req(reqwest::Method::GET, "/api/pulls").send().await?).await?;
         Ok(parse_pulls_by_chat(&body))
     }
 
@@ -1698,7 +1757,8 @@ impl CodeClient {
     /// (branch protection, a required review, a head that moved), 502 when
     /// GitHub is unreachable. Use [`CodeError::message`] for what to show.
     pub async fn merge_pull(&self, chat_id: &str, number: u64) -> Result<MergeOutcome, CodeError> {
-        let body = Self::json_of(
+        require_id(chat_id, "chat")?;
+        let body = Self::required_json(
             self.req(
                 reqwest::Method::POST,
                 &format!("/api/chats/{chat_id}/pulls/{number}/merge"),
@@ -1737,7 +1797,8 @@ impl CodeClient {
     /// silently on all of them: not knowing which model runs is where the app
     /// already was.
     pub async fn default_model(&self, chat_id: &str) -> Result<Option<String>, CodeError> {
-        let v = Self::json_of(
+        require_id(chat_id, "chat")?;
+        let v = Self::required_json(
             self.req(reqwest::Method::GET, &Self::chat_path(chat_id, "/config"))
                 .send()
                 .await?,
@@ -1753,16 +1814,20 @@ impl CodeClient {
     /// [`CodeError::Http`] if the gateway is unreachable or waking a stopped
     /// chat outruns the client's 150s request timeout, and
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
-    /// `chat_id`). A 2xx body that does not decode as a session list yields
-    /// an empty list rather than an error.
+    /// `chat_id`). A 2xx body that does not decode as a session list with
+    /// nonblank IDs returns an error.
     pub async fn sessions(&self, chat_id: &str) -> Result<Vec<SessionMeta>, CodeError> {
-        let v = Self::json_of(
+        require_id(chat_id, "chat")?;
+        let v = Self::required_json(
             self.req(reqwest::Method::GET, &Self::chat_path(chat_id, "/session"))
                 .send()
                 .await?,
         )
         .await?;
-        Ok(serde_json::from_value(v).unwrap_or_default())
+        list(v, "session")?
+            .into_iter()
+            .map(|row| decode_target(row, "session"))
+            .collect()
     }
 
     /// Every model a chat's `OpenCode` server can route to, with its context
@@ -1781,6 +1846,7 @@ impl CodeClient {
     /// [`CodeError::Status`] from the *fallback* route when neither answers —
     /// a build that has only one of the two still succeeds.
     pub async fn models(&self, chat_id: &str) -> Result<Vec<ModelInfo>, CodeError> {
+        require_id(chat_id, "chat")?;
         let mut last: Option<CodeError> = None;
         for path in ["/config/providers", "/provider"] {
             let attempt = self
@@ -1788,7 +1854,7 @@ impl CodeClient {
                 .send()
                 .await;
             match attempt {
-                Ok(resp) => match Self::json_of(resp).await {
+                Ok(resp) => match Self::required_json(resp).await {
                     Ok(v) => {
                         if let Ok(catalog) = serde_json::from_value::<ProviderCatalog>(v) {
                             let models = catalog.models();
@@ -1824,15 +1890,14 @@ impl CodeClient {
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
     /// `chat_id`, or for an `OpenCode` build predating the route).
     pub async fn agents(&self, chat_id: &str) -> Result<Vec<Agent>, CodeError> {
-        let v = Self::json_of(
+        require_id(chat_id, "chat")?;
+        let v = Self::required_json(
             self.req(reqwest::Method::GET, &Self::chat_path(chat_id, "/agent"))
                 .send()
                 .await?,
         )
         .await?;
-        let Value::Array(items) = v else {
-            return Ok(Vec::new());
-        };
+        let items = list(v, "agent")?;
         Ok(items
             .into_iter()
             .filter_map(|item| serde_json::from_value::<Agent>(item).ok())
@@ -1848,9 +1913,10 @@ impl CodeClient {
     /// chat outruns the client's 150s request timeout,
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
     /// `chat_id`), and [`CodeError::Other`] if the new session's payload does
-    /// not decode as a [`SessionMeta`].
+    /// not decode as a [`SessionMeta`] with a nonblank ID.
     pub async fn create_session(&self, chat_id: &str) -> Result<SessionMeta, CodeError> {
-        let v = Self::json_of(
+        require_id(chat_id, "chat")?;
+        let v = Self::required_json(
             self.req(
                 reqwest::Method::POST,
                 &Self::chat_path(chat_id, "/session?directory=/chat/workspace"),
@@ -1860,7 +1926,7 @@ impl CodeClient {
             .await?,
         )
         .await?;
-        serde_json::from_value(v).map_err(|e| CodeError::Other(format!("bad session payload: {e}")))
+        decode_target(v, "session")
     }
 
     /// Every message of a session with its parts (`GET .../message`), the
@@ -1872,13 +1938,15 @@ impl CodeClient {
     /// chat outruns the client's 150s request timeout, and
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
     /// `chat_id` or `session_id`). A 2xx body that does not decode as a
-    /// message list yields an empty list rather than an error.
+    /// list of `{info, parts}` messages returns an error.
     pub async fn messages(
         &self,
         chat_id: &str,
         session_id: &str,
     ) -> Result<Vec<MessageWithParts>, CodeError> {
-        let v = Self::json_of(
+        require_id(chat_id, "chat")?;
+        require_id(session_id, "session")?;
+        let v = Self::required_json(
             self.req(
                 reqwest::Method::GET,
                 &Self::chat_path(chat_id, &format!("/session/{session_id}/message")),
@@ -1887,7 +1955,17 @@ impl CodeClient {
             .await?,
         )
         .await?;
-        Ok(serde_json::from_value(v).unwrap_or_default())
+        list(v, "message")?
+            .into_iter()
+            .map(|row| {
+                if !row["info"].is_object() || !row["parts"].is_array() {
+                    return Err(CodeError::Other(
+                        "bad message payload: expected info and parts".into(),
+                    ));
+                }
+                decode(row, "message")
+            })
+            .collect()
     }
 
     /// Fire-and-forget prompt: the turn runs server-side; progress arrives
@@ -1919,11 +1997,13 @@ impl CodeClient {
         variant: Option<&str>,
         agent: Option<&str>,
     ) -> Result<(), CodeError> {
+        require_id(chat_id, "chat")?;
+        require_id(session_id, "session")?;
         if parts.is_empty() {
             return Err(CodeError::Other("prompt has no content".into()));
         }
         let body = prompt_body(parts, model, variant, agent);
-        Self::json_of(
+        Self::action_result(
             self.req(
                 reqwest::Method::POST,
                 &Self::chat_path(chat_id, &format!("/session/{session_id}/prompt_async")),
@@ -1933,7 +2013,6 @@ impl CodeClient {
             .await?,
         )
         .await
-        .map(|_| ())
     }
 
     /// Cancel the session's in-flight turn.
@@ -1944,7 +2023,9 @@ impl CodeClient {
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
     /// `chat_id` or `session_id`).
     pub async fn abort(&self, chat_id: &str, session_id: &str) -> Result<(), CodeError> {
-        Self::json_of(
+        require_id(chat_id, "chat")?;
+        require_id(session_id, "session")?;
+        Self::action_result(
             self.req(
                 reqwest::Method::POST,
                 &Self::chat_path(chat_id, &format!("/session/{session_id}/abort")),
@@ -1953,7 +2034,6 @@ impl CodeClient {
             .await?,
         )
         .await
-        .map(|_| ())
     }
 
     /// The session's cumulative diff, one [`FileDiff`] per changed file.
@@ -1970,7 +2050,9 @@ impl CodeClient {
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
     /// `chat_id` or `session_id`).
     pub async fn diff(&self, chat_id: &str, session_id: &str) -> Result<Vec<FileDiff>, CodeError> {
-        let body = Self::json_of(
+        require_id(chat_id, "chat")?;
+        require_id(session_id, "session")?;
+        let body = Self::required_json(
             self.req(
                 reqwest::Method::GET,
                 &Self::chat_path(chat_id, &format!("/session/{session_id}/diff")),
@@ -1979,9 +2061,7 @@ impl CodeClient {
             .await?,
         )
         .await?;
-        let Value::Array(items) = body else {
-            return Ok(Vec::new());
-        };
+        let items = list(body, "diff")?;
         Ok(items
             .into_iter()
             .filter_map(|item| serde_json::from_value(item).ok())
@@ -1995,10 +2075,10 @@ impl CodeClient {
     /// [`CodeError::Http`] if the gateway is unreachable or waking a stopped
     /// chat outruns the client's 150s request timeout, and
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
-    /// `chat_id`). A 2xx body that does not decode as a permission list
-    /// yields an empty list rather than an error.
+    /// `chat_id`). A 2xx body that does not decode as a permission list returns an error.
     pub async fn permissions(&self, chat_id: &str) -> Result<Vec<CodePermission>, CodeError> {
-        let v = Self::json_of(
+        require_id(chat_id, "chat")?;
+        let v = Self::required_json(
             self.req(
                 reqwest::Method::GET,
                 &Self::chat_path(chat_id, "/permission"),
@@ -2007,7 +2087,7 @@ impl CodeClient {
             .await?,
         )
         .await?;
-        Ok(serde_json::from_value(v).unwrap_or_default())
+        decode(v, "permissions")
     }
 
     /// Answer a pending permission ask. `response`: `once` | `always` |
@@ -2026,7 +2106,10 @@ impl CodeClient {
         permission_id: &str,
         response: &str,
     ) -> Result<(), CodeError> {
-        Self::json_of(
+        require_id(chat_id, "chat")?;
+        require_id(session_id, "session")?;
+        require_id(permission_id, "permission")?;
+        Self::action_result(
             self.req(
                 reqwest::Method::POST,
                 &Self::chat_path(
@@ -2039,7 +2122,6 @@ impl CodeClient {
             .await?,
         )
         .await
-        .map(|_| ())
     }
 
     /// Attach to a chat's SSE stream. Events (including a final
@@ -2065,6 +2147,7 @@ impl CodeClient {
         chat_id: &str,
         tx: &mpsc::Sender<CodeEvent>,
     ) -> Result<(), CodeError> {
+        require_id(chat_id, "chat")?;
         // No overall timeout on the SSE request: heartbeats every ~10s keep
         // it alive; a silent dead stream is caught by the read inactivity
         // window below.
@@ -3176,8 +3259,6 @@ mod tests {
         for body in [
             // A manager that serialised Python's None for "none pending".
             json!({"permissions": null}),
-            // What json_of hands back for a body that stopped mid-read, and
-            // for a 204.
             json!(null),
             // A map keyed by chat where the flat list was contracted.
             json!({"permissions": {"chat_a": []}}),
