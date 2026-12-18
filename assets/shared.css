@@ -2161,7 +2161,7 @@ details[open] > summary::before {
   align-items: center;
   gap: 12px;
   margin-top: 20px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
 }
