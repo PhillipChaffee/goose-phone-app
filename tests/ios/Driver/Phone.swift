@@ -123,9 +123,9 @@ final class Phone {
     }
 
     func returnToChats() {
-        // ChatView's back chevron is aria-hidden. Refuse to pick a button
-        // if WebKit exposes more than one unnamed control.
-        let back = web.otherElements["banner"].buttons.matching(NSPredicate(format: "label == ''"))
+        let back = web.otherElements["banner"].buttons.matching(
+            NSPredicate(format: "label == %@", "Back to Chats")
+        )
         XCTAssertEqual(back.count, 1, "Inspect ChatView back button accessibility")
         back.element.tap()
         wait(field("Search messages"))
