@@ -91,6 +91,17 @@ test('Code Jump stays reachable at large text and above the keyboard', async t =
   }
 });
 
+function addPendingFile(bytes = 28) {
+  document.querySelector('.composer').insertAdjacentHTML('afterbegin', `
+    <div class="attach-tray" role="list" aria-label="Attachments">
+      <div class="attach-chip" role="listitem">
+        <span class="attach-icon"></span>
+        <span class="attach-meta"><span class="attach-name">notes.txt</span><span class="attach-size">${bytes} B</span></span>
+        <button class="attach-remove" aria-label="Remove notes.txt"></button>
+      </div>
+    </div>`);
+}
+
 test('Code Jump preserves Send and transcript space with actions and a pending file', async t => {
   const browser = await launchBrowser();
   t.after(() => browser.close());
@@ -98,15 +109,8 @@ test('Code Jump preserves Send and transcript space with actions and a pending f
   await mountPhone(page, 'code-chat', { width: 320, height: 568, root: 53 });
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--safe-top', '20px');
-    document.querySelector('.composer').insertAdjacentHTML('afterbegin', `
-      <div class="attach-tray" role="list" aria-label="Attachments">
-        <div class="attach-chip" role="listitem">
-          <span class="attach-icon"></span>
-          <span class="attach-meta"><span class="attach-name">notes.txt</span><span class="attach-size">28 B</span></span>
-          <button class="attach-remove" aria-label="Remove notes.txt"></button>
-        </div>
-      </div>`);
   });
+  await page.evaluate(addPendingFile);
   const chat = page.locator('#code-chat-scroll');
   const send = page.locator('.send');
   const sendBox = await send.boundingBox();
@@ -117,4 +121,58 @@ test('Code Jump preserves Send and transcript space with actions and a pending f
   assert.deepEqual(await chat.boundingBox(), transcript);
   assert.equal(await hitCount(send), 9);
   assert.equal(await hitCount(page.locator('.scroll-bottom')), 9);
+});
+
+test('Code keeps the draft and Send above the keyboard at maximum text size', async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  for (const [width, height, visible, safe, actions, file] of [
+    [320, 568, 280, 0, false, false],
+    [320, 568, 280, 0, true, false],
+    [320, 568, 320, 0, false, false],
+    [320, 568, 320, 0, true, false],
+    [320, 568, 280, 20, true, true],
+    [402, 874, 481, 62, true, true],
+  ]) {
+    await t.test(`${width} × ${visible}, inset ${safe}, actions ${actions}, file ${file}`, async () => {
+      await mountPhone(page, 'code-chat', { width, height, root: 53 });
+      if (!actions) await page.evaluate(showChipRowSession);
+      if (file) await page.evaluate(addPendingFile, 24);
+      const chat = page.locator('#code-chat-scroll');
+      const input = page.locator('.input');
+      const font = await input.evaluate(el => getComputedStyle(el).fontSize);
+      await input.fill('First line\nCaption');
+      await page.evaluate(({ visible, safe }) => {
+        const style = document.documentElement.style;
+        style.setProperty('--vv-height', visible + 'px');
+        style.setProperty('--safe-top', safe + 'px');
+      }, { visible, safe });
+      await readBack(page, chat);
+      for (const selector of ['.send', '.input', '.scroll-bottom', '.back', '.topbar-actions button']) {
+        const controls = await page.locator(selector).all();
+        assert.ok(controls.length, selector);
+        for (const control of controls) {
+          const box = await control.boundingBox();
+          assert.equal(await hitCount(control), 9, `${selector} at y=${box.y}`);
+          assert.ok(box.y >= safe && box.y + box.height <= visible, selector);
+        }
+      }
+      assert.equal(await input.evaluate(el => getComputedStyle(el).fontSize), font);
+      const transcript = await chat.boundingBox();
+      assert.ok(transcript.height >= Math.floor(53 * 1.65), JSON.stringify(transcript));
+      const controls = await page.locator('.composer-chip, .action-chip, .attach-remove').all();
+      assert.equal(controls.length, 3 + (actions ? 2 : 0) + (file ? 1 : 0));
+      for (const control of controls) {
+        await control.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'center' }));
+        await control.click({ trial: true, timeout: 1000 });
+      }
+      assert.equal(await page.locator('.app').evaluate(el => el.scrollTop), 0);
+      await chat.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await page.waitForFunction(() => window.__atBottom);
+      await page.evaluate(() => document.documentElement.style.removeProperty('--vv-height'));
+      assert.equal(await input.inputValue(), 'First line\nCaption');
+      assert.equal(await hitCount(page.locator('.send')), 9);
+    });
+  }
 });

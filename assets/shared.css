@@ -2627,6 +2627,66 @@ body.away-from-bottom .scroll-bottom {
   }
 }
 
+/* Code's two-line heading and action row can leave less than one
+ * draft line above the keyboard. Give navigation its own column and
+ * keep Send beside the draft. The chips and files scroll below them. */
+@container code-chat (max-height: calc(240px + 6rem)) {
+  .app::before {
+    height: var(--safe-top);
+  }
+
+  .app > .topbar {
+    top: var(--safe-top);
+    left: 4px;
+    width: 94px;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .app > .topbar > .titlegroup {
+    position: static;
+    transform: none;
+    max-width: 100%;
+  }
+
+  .app > #code-chat-scroll {
+    margin: var(--safe-top) 0 0 102px;
+    padding: 0 8px;
+    min-height: 1.65rem;
+  }
+
+  .app > #code-chat-scroll ~ :is(.action-row, .composer) {
+    margin-left: 102px;
+  }
+
+  .app > #code-chat-scroll ~ .composer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-rows: max-content;
+    align-items: center;
+    flex-shrink: 1;
+    overflow-y: auto;
+    padding-block: 4px;
+  }
+
+  .app > #code-chat-scroll ~ .composer .composer-row {
+    display: contents;
+  }
+
+  .app > #code-chat-scroll ~ .composer .input {
+    max-height: calc(var(--lh-sm) + 8px);
+  }
+
+  .app > #code-chat-scroll ~ .composer .send {
+    grid-area: 1 / 2;
+  }
+
+  .app > #code-chat-scroll ~ .composer :is(.chip-row, .attach-tray) {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+}
+
 /* The new-session composer holds no field — the page is the field — so it
  * holds nothing but two rows of pills, and a bordered, shadowed box around six
  * capsules that already carry their own edges is a rectangle drawn for its own
