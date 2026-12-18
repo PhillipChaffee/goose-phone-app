@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launchBrowser, mountPhone, hitCount, showNotice, showModelChoices } = require('./phone-fixture');
+const { launchBrowser, mountPhone, watchTranscript, hitCount, showNotice, showModelChoices } = require('./phone-fixture');
 const gallery = require('../../docs/gallery-states.json');
 const { FONT_CSS, STYLESHEETS, AT_REST_CSS } = require('../../docs/audit');
 
@@ -85,16 +85,11 @@ async function reachable(control) {
 }
 
 async function readBack(page) {
-  const source = fs.readFileSync(path.join(__dirname, '../../src/viewport.rs'), 'utf8');
-  const listener = source.match(/const TRANSCRIPT_BOTTOM: &str = r"([\s\S]*?)";/)[1];
-  await page.evaluate(() => {
-    const chat = document.querySelector('#chat-scroll');
-    chat.insertAdjacentHTML('afterbegin', chat.querySelector('.assistant').outerHTML.repeat(24));
-    window.__transcript = chat;
+  const chat = page.locator('#chat-scroll');
+  await chat.evaluate(el => {
+    el.insertAdjacentHTML('afterbegin', el.querySelector('.assistant').outerHTML.repeat(24));
   });
-  await page.addScriptTag({ content: listener });
-  await page.evaluate(() => { window.__transcript.scrollTop = window.__transcript.scrollHeight; });
-  await page.waitForFunction(() => window.__atBottom === true);
+  await watchTranscript(page, chat);
   await page.evaluate(() => { window.__transcript.scrollTop = 0; });
   await page.waitForSelector('body.away-from-bottom');
 }

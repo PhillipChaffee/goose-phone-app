@@ -24,6 +24,14 @@ async function mountPhone(page, state, { width = 402, height = 874, root = 16, t
   await page.evaluate(() => document.fonts.ready);
 }
 
+async function watchTranscript(page, chat) {
+  const source = require('node:fs').readFileSync(require.resolve('../../src/viewport.rs'), 'utf8');
+  const listener = source.match(/const TRANSCRIPT_BOTTOM: &str = r"([\s\S]*?)";/)[1];
+  await chat.evaluate(el => { window.__transcript = el; });
+  await page.addScriptTag({ content: listener });
+  await page.waitForFunction(() => window.__atBottom === true);
+}
+
 async function hitCount(locator) {
   if (!await locator.isVisible()) return 0;
 
@@ -79,4 +87,4 @@ async function showModelChoices(sheet, names, selected) {
   }, { names, selected });
 }
 
-module.exports = { launchBrowser, mountPhone, hitCount, showNotice, showModelChoices };
+module.exports = { launchBrowser, mountPhone, watchTranscript, hitCount, showNotice, showModelChoices };

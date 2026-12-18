@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { launchBrowser, mountPhone, hitCount } = require('./phone-fixture');
+const { launchBrowser, mountPhone, watchTranscript, hitCount } = require('./phone-fixture');
 
 // The mock chip-row session has one completed read and no diff or pull requests.
 function showChipRowSession() {
@@ -21,21 +21,16 @@ function showChipRowSession() {
   document.querySelector('.action-row').remove();
 }
 
-// Exercise the same scroll listener and 48px threshold as the app.
-const viewport = require('node:fs').readFileSync(require.resolve('../../src/viewport.rs'), 'utf8');
-const listener = viewport.match(/const TRANSCRIPT_BOTTOM: &str = r"([^"]+)";/)[1];
-
 async function readBack(page, chat) {
+  await watchTranscript(page, chat);
   await chat.evaluate(el => {
-    window.__transcript = el;
-  });
-  await page.addScriptTag({ content: listener });
-  await page.waitForFunction(() => window.__atBottom === true);
-  const pinned = await chat.evaluate(el => new Promise(resolve => {
-    el.addEventListener('scroll', () => resolve(window.__atBottom), { once: true });
+    el.addEventListener('scroll', () => {
+      window.__pinnedAtThreshold = window.__atBottom;
+    }, { once: true });
     el.scrollTop = el.scrollHeight - el.clientHeight - 48;
-  }));
-  assert.equal(pinned, true);
+  });
+  await page.waitForFunction(() => window.__pinnedAtThreshold !== undefined);
+  assert.equal(await page.evaluate(() => window.__pinnedAtThreshold), true);
   await chat.evaluate(el => { el.scrollTop -= 1; });
   await page.waitForFunction(() => window.__atBottom === false);
   await chat.evaluate(el => { el.scrollTop = 0; });
