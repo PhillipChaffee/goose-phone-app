@@ -57,3 +57,47 @@ Node 22.23.3, Playwright 1.62.1 and headless Chromium 151.0.7922.34 on macOS. Th
 Keep the reference and passing baseline unchanged. Review the code block scroll behavior, clipped model labels and unnamed Back control before sign-off.
 
 **Explicitly unrun** by request were the signed iPhone, LIVE-01, LIVE-02, LIVE-03, Android, Accessibility Inspector and digest-pinned Linux checks. iOS 27.2 UIScene compatibility remains for owner review. VoiceOver traversal, physical-device keyboard and touch behavior, and real background suspension remain unverified. No Phase 2B work.
+
+## phase-2a-a6c9dc7-02
+
+Completed 2026-12-18 05:07:41 UTC. Tested `a6c9dc7bbc17d033d79f53f1cea1371e1db50382` after verifying ancestry on `origin/refactor/mobile`. **Hold Phase 2A sign-off.** The Bash overflow, named Back control and Session settings fixes passed. Fresh captures exposed a low-contrast timestamp and repeated Code samples exposed a Jump button intercepting Output. Both reproduce with the earlier shared stylesheet too.
+
+### Environment and builds
+
+Clean detached worktree, macOS 26.6.1 arm64, Xcode 27.2 (27B52), Simulator SDK 27.2, iOS 26.5 (23F77), Rust and Cargo 1.98.0, Dioxus CLI 0.7.10, Node 22.23.3, Playwright 1.62.1 and Chromium 151.0.7922.34. Disposable Simulators and loopback mocks only.
+
+- **Pass on first run.** `cargo test --locked --workspace` passed 1,632 tests with zero failures or ignores. The 189 behavior cases include the named chat return and long model selection. `cargo check --locked -p goose-acp-client --examples` passed.
+- **Pass.** `cargo check --locked -p goose-mobile --target aarch64-apple-ios` had two unfulfilled lint expectations in src/nav.rs at lines 265 and 401. With development seeds cleared, `dx build --ios` built a fresh Simulator app and `dx build --desktop --profile fast` built the Mac app. Direct launch with isolated home directories emitted desktop-settings with shell-chrome. The Simulator app container was absent before and after the desktop launch.
+- Built both mock binaries and the ios_sessions example with locked Cargo builds. `cargo test --locked -p mock-goose-server --example ios_sessions` passed both tests.
+
+### Installed pilot and control
+
+Ran the [installed procedure](platforms.md#reproduce-the-trials) on a new iPhone 17 with Code blank. Each trial used a clean installation, fresh full mock, separate output, ios_sessions before and after, and serial `xcodebuild test` limited to GooseTests/testConnectSendReplayAndSwipe.
+
+1. **Initial failure.** On first keyboard use the slide-to-type tutorial and Continue appeared in the accessibility snapshot. After Done the keyboard remained present at Phone.swift line 57. Before exited 0, UI 65 and after 1 with no completed answer.
+2. **Negative control passed.** Changing only the expected name to a nonexistent label in a disposable driver copy reached Phone.swift line 129. The unique-button assertion found zero instead of one. Before exited 0, UI 65 and after 1 because the test stopped before deletion.
+3. **Clean retry passed.** Reinstalling on the same Simulator after first keyboard use, with the original driver and case, passed one test in 49.626 seconds with zero failures and zero skips. Both exact Back to Chats queries, taps and returns to Search messages succeeded. All three statuses were 0. The observers verified replay, cancellation and deletion across 17 events.
+
+### Installed interactions
+
+- **Pass.** In the seed, restore a locally refused text attachment and send `notool` with it. The relay saw two blocks and the reply acknowledged one attachment. On iPhone 17 at 402 × 874 and maximum accessibility text the original Bash line overflowed slightly. With sheets closed, dragging left on the fence exposed the end and moved only the command by about 12 points. Dragging right restored the start. A vertical drag over the command moved the transcript by about 105 points. The line stayed intact and the page stayed fixed horizontally.
+- **Pass.** At maximum accessibility text in light and dark, scrolling revealed the full Goose model Claude Sonnet 5 with effort Off and Code model Claude Sonnet 4.5 with effort Default. The Model lists wrapped and checked the current value. Back returned to the sheet. Selecting Claude Opus 5 on Goose and Medium effort on Code updated the displayed values. The Code effort picker heading shortened at this size, while its values remained readable.
+- **Pass for search on Goose.** A separate iPhone SE (3rd generation) used a disposable relay adding eight similar model names. Filtering the 12 choices, dismissing the keyboard and scrolling revealed the shared prefix and distinct Alpha and Beta endings. Selecting Beta produced one config request and the whole selected name wrapped in the sheet. Done and Send worked at large size on Goose and Code. The stock Code mock offered three models without search. Long searchable Code choices remain unverified.
+
+### Capture and browser checks
+
+Used `simctl launch --console-pty` with a temporary XCUITest controller and a disposable fast desktop export with scripted DOM actions. The initial relay helper name shadowed a Python module, so it was renamed before use. The first desktop sequence missed library details and the permission state on Chats. Opening Library before selecting rows and returning immediately after Send captured them. A hidden Jump tap required reattaching the auxiliary driver. The first scheduler and extension attempts missed Kill and Developer with a swiped row open. Reopening the lists reached both. A Code model chip changed from its ID to its display name and the auxiliary inspection used the visible name. One scratch collection attempt ran outside the export and missed its gallery path. Binding the comparison to the checked-in gallery resolved it. No tracked harness edits.
+
+- **Pass for coverage.** `python3 scripts/capture-gallery.py` in an export combined 148 complete dumps. All 80 last values matched their source records, including the original 49 phone and 21 desktop keys. Chromium mounted all 57 phone and 23 desktop frames and all 70 checked-in frames. Both chat-menu and chat-picker retained the original fenced command and named header button. Both settings sheets and drilled Model views had the session settings marker. Repeated samples were retained separately.
+- **Pass on checked-in inputs.** `node docs/audit.js both`, `node docs/measure-composer.js` (15,552 cases) and `node docs/measure-scroll-bottom.js both` passed. `node --test` on attachment-picker, chat-code-block, chat-recovery, mobile-actions and session-settings under scripts/tests passed all 48 with zero skips.
+- **Fail on fresh inputs.** Ran `node docs/audit.js both` twice on each set. Every pair had identical output and exited 1. The 80-key gallery and the 91-key set with selected repeats each returned 16 timestamp contrast findings in chat-confirm. Expanding to all 125 distinct captures plus four SE settings variants returned 24 findings each time, adding eight Code hit-test failures. These resolved to the two issues below.
+- **Pass for the targeted geometry.** None of the prior 64 Bash or 418 layout findings recurred. A separate 96-case Chromium probe of the two Bash states across six widths, four root sizes and both themes confirmed local horizontal travel up to 94 px, zero vertical code overflow and no page spill. The command fit at 440 root 16.
+
+### Reproduction and remaining work
+
+1. **Timestamp contrast.** Leave at least ten minutes between turns in the seed, then send a tool prompt and capture chat-confirm. The long pause during this run crossed the 600-second threshold in src/state.rs. At 402 × 874 root 16 the 12 px timestamp in `.timemark span` measured 2.20 to 1 in light and 2.87 to 1 in dark against a required 4.5 to 1. Normal and long text, both Jump states and both theme paths repeat the finding. The audit measures behind the permission backdrop. Removing that backdrop only in a separate browser probe and scrolling the timestamp into view preserved the colors.
+2. **Code disclosure hit target.** Open the seeded Code chat about tightening the composer chip row and reject its pending request. Keep the post-rejection and reopened captures before navigating to the sidebar chat. At 320 × 568 root 23 with the transcript at the top and Jump visible, one of nine Output summary samples hit Jump in both themes. At approximately (260.1, 431.6) Chromium dispatched the click to Jump. Hiding Jump in the probe sent the same click to Output. The two transcripts had 321 and 413 px of remaining travel, above the 48 px visibility threshold.
+
+Both probes reproduced with the shared CSS from f87059e on the new markup. Add focused fixtures for the gap marker and this Code disclosure, address contrast and hit testing, and rerun the fresh and repeated audits. Preserve the existing ledgers and galleries.
+
+**Unrun by scope.** Signed-device checks, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux. The iOS 27.2 UIScene issue remains with the owner. No production, signing or baseline changes.
