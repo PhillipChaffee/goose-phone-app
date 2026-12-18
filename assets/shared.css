@@ -3307,6 +3307,8 @@ body.away-from-bottom .scroll-bottom {
   border-radius: var(--radius-lg);
   color: var(--code-fg);
   overflow-x: auto;
+  /* Grow to fit every line. Vertical gestures belong to the transcript. */
+  overflow-y: hidden;
 }
 
 .md pre code {
