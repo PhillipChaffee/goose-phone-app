@@ -237,3 +237,5 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	behavior::goose::drafts::listed_chats_keep_their_edited_drafts_and_files	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
 				goose-mobile	bin	goose-mobile	behavior::goose::drafts::only_a_reconnect_within_the_same_login_keeps_background_drafts	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
 				goose-mobile	bin	goose-mobile	behavior::goose::drafts::switching_chats_keeps_independent_picks_separate_from_a_refusal_preview	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::session_settings::session_settings_distinguishes_long_model_names_and_sends_the_selected_id	Phase 2A d0c897f distinguish long model labels and select the exact ID in Session settings
+				goose-mobile	bin	goose-mobile	behavior::goose::navigation::named_back_button_returns_from_a_goose_chat_to_chats	Phase 2A 70795da verify named chat Back navigation
