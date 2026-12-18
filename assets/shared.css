@@ -2344,10 +2344,32 @@ details[open] > summary::before {
   height: 0;
 }
 
-/* In a Goose chat the last visible row can be a full-width disclosure
- * or Dismiss. Reserve the disc and its bottom gap while reading back. */
-body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+/* A chat's last visible row can be a full-width disclosure or Dismiss.
+ * Reserve the disc and its bottom gap while reading back. */
+body.away-from-bottom .app > :is(#chat-scroll, #code-chat-scroll) + .scroll-bottom-slot {
   height: 52px;
+}
+
+/* The keyboard can leave too little space for a separate row. Jump fits
+ * beside Code's action row (38px plus its 8px gap), or beside the
+ * composer when there are no actions. Both chip rows scroll sideways. */
+.app:has(> #code-chat-scroll) {
+  container: code-chat / size;
+}
+
+@container code-chat (max-height: calc(240px + 6rem)) {
+  body.away-from-bottom .app > #code-chat-scroll + .scroll-bottom-slot {
+    height: 0;
+  }
+
+  body.away-from-bottom .app > #code-chat-scroll + .scroll-bottom-slot .scroll-bottom {
+    top: 0;
+    bottom: auto;
+  }
+
+  body.away-from-bottom .app > #code-chat-scroll + .scroll-bottom-slot + :is(.action-row, .composer) {
+    margin-right: calc(var(--edge) + 52px);
+  }
 }
 
 /* Shown only while the transcript is scrolled away from its bottom. That is a
