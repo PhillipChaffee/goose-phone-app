@@ -1,5 +1,6 @@
 mod actions;
 mod drafts;
+mod navigation;
 mod replay;
 
 use crate::support::{

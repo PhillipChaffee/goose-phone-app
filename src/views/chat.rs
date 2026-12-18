@@ -100,6 +100,7 @@ pub fn ChatView() -> Element {
         header { class: "topbar",
             button {
                 class: "icon-btn back",
+                aria_label: "Back to Chats",
                 onclick: move |_| {
                     let mut screen = ctx.screen;
                     screen.set(Screen::Sessions);
