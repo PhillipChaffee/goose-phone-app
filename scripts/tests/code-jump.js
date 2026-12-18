@@ -90,9 +90,36 @@ test('Code Jump stays reachable at large text and above the keyboard', async t =
       const disc = await jump.boundingBox();
       const next = await page.locator(actions ? '.action-row' : '.composer').boundingBox();
       assert.ok(disc.y + disc.height <= next.y || next.x + next.width <= disc.x);
-      if (height === 280) {
-        assert.equal((await page.locator('.scroll-bottom-slot').boundingBox()).height, 0);
-      }
+      const slot = await page.locator('.scroll-bottom-slot').boundingBox();
+      assert.equal(slot.height, height === 280 ? 0 : 52);
     }
   }
+});
+
+test('Code Jump preserves Send and transcript space with actions and a pending file', async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await mountPhone(page, 'code-chat', { width: 320, height: 568, root: 53 });
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--safe-top', '20px');
+    document.querySelector('.composer').insertAdjacentHTML('afterbegin', `
+      <div class="attach-tray" role="list" aria-label="Attachments">
+        <div class="attach-chip" role="listitem">
+          <span class="attach-icon"></span>
+          <span class="attach-meta"><span class="attach-name">notes.txt</span><span class="attach-size">28 B</span></span>
+          <button class="attach-remove" aria-label="Remove notes.txt"></button>
+        </div>
+      </div>`);
+  });
+  const chat = page.locator('#code-chat-scroll');
+  const send = page.locator('.send');
+  const sendBox = await send.boundingBox();
+  const transcript = await chat.boundingBox();
+  assert.equal(await hitCount(send), 9);
+  await readBack(page, chat);
+  assert.deepEqual(await send.boundingBox(), sendBox);
+  assert.deepEqual(await chat.boundingBox(), transcript);
+  assert.equal(await hitCount(send), 9);
+  assert.equal(await hitCount(page.locator('.scroll-bottom')), 9);
 });
