@@ -611,6 +611,7 @@ fn parse_pulls_by_chat(body: &Value) -> std::collections::HashMap<String, Vec<Pu
         .map(|chats| {
             chats
                 .iter()
+                .filter(|(_, list)| list.is_array())
                 .map(|(id, list)| (id.clone(), parse_pull_list(list)))
                 .collect()
         })
@@ -637,6 +638,13 @@ pub struct CodePermission {
     /// The tool's own detail, raw — the exact command line for a `bash` ask,
     /// other keys for other kinds.
     pub metadata: Value,
+}
+
+impl CodePermission {
+    fn validate_target(&self) -> Result<(), CodeError> {
+        require_id(&self.id, "permission")?;
+        require_id(&self.session_id, "session")
+    }
 }
 
 impl Default for CodePermission {
@@ -1534,7 +1542,9 @@ impl CodeClient {
     /// outruns the client timeout, [`CodeError::Status`] on a non-2xx
     /// answer — 401 for a wrong `password`, 404 from a manager too old to
     /// have this route — and [`CodeError::Other`] for a 2xx body that is not
-    /// the contracted shape. A single container that fails to answer does
+    /// the contracted shape. The permissions array is required, with nonblank
+    /// chat, permission and session IDs on each ask. The unreachable list is
+    /// optional. A single container that fails to answer does
     /// **not** fail the aggregate: the manager names it in
     /// [`PermissionReport::unreachable`] and still returns 200.
     pub async fn pending_permissions(&self) -> Result<PermissionReport, CodeError> {
@@ -1548,31 +1558,21 @@ impl CodeClient {
         )
     }
 
-    /// Read the aggregate's body, or say why it could not be read.
-    ///
-    /// The strictest decode in this client, and the only one that has to be.
-    /// Everywhere else a 2xx that does not parse degrades to an empty list
-    /// and the screen shows less than it could; here the report is read as
-    /// authority over what is *not* pending — the merge clears every card the
-    /// report does not list — so `unwrap_or_default()` on a body this client
-    /// cannot read announces "nothing is waiting on you anywhere" in a voice
-    /// indistinguishable from the truthful answer, and wipes the list. An
-    /// error keeps whatever the app already had, which is the safe half of
-    /// the ambiguity. `{"permissions": null}` from a manager that meant "none"
-    /// lands here too.
-    ///
-    /// A bare array is refused rather than tolerated: serde derives
-    /// struct-from-sequence, so `[]` would otherwise decode as an empty
-    /// report — an unrecognised shape that happens to be empty is precisely
-    /// the false negative above.
+    /// The caller clears cards absent from the report. Only an explicit
+    /// permission list with addressable asks can establish that absence.
     fn decode_permission_report(body: Value) -> Result<PermissionReport, CodeError> {
-        if !body.is_object() {
+        if !body["permissions"].is_array() {
             return Err(CodeError::Other(
-                "bad permission aggregate: expected an object carrying `permissions`".into(),
+                "bad permission aggregate: expected a permissions array".into(),
             ));
         }
-        serde_json::from_value(body)
-            .map_err(|e| CodeError::Other(format!("bad permission aggregate: {e}")))
+        let report: PermissionReport = serde_json::from_value(body)
+            .map_err(|e| CodeError::Other(format!("bad permission aggregate: {e}")))?;
+        for ask in &report.permissions {
+            require_id(&ask.chat_id, "chat")?;
+            ask.permission.validate_target()?;
+        }
+        Ok(report)
     }
 
     /// Create a chat on `repo` with `task` as its opening instruction.
@@ -1711,6 +1711,9 @@ impl CodeClient {
     /// [`Self::pulls`] itself stays and is unchanged: that is the interactive
     /// request, made because a reader just opened one chat, and it may spend
     /// GitHub calls for exactly that reason.
+    ///
+    /// An explicit empty array clears that chat's pulls. A malformed list
+    /// is omitted so the caller keeps the last answer for that chat.
     ///
     /// **A chat with no entry in the map was not answered for.** The manager
     /// names it in `unreachable` (asked, would not say — retryable) or in
@@ -2075,7 +2078,8 @@ impl CodeClient {
     /// [`CodeError::Http`] if the gateway is unreachable or waking a stopped
     /// chat outruns the client's 150s request timeout, and
     /// [`CodeError::Status`] on a non-2xx answer (404 for an unknown
-    /// `chat_id`). A 2xx body that does not decode as a permission list returns an error.
+    /// `chat_id`). A 2xx body must be a list of asks with nonblank permission
+    /// and session IDs. The route supplies the chat ID.
     pub async fn permissions(&self, chat_id: &str) -> Result<Vec<CodePermission>, CodeError> {
         require_id(chat_id, "chat")?;
         let v = Self::required_json(
@@ -2087,7 +2091,14 @@ impl CodeClient {
             .await?,
         )
         .await?;
-        decode(v, "permissions")
+        list(v, "permission")?
+            .into_iter()
+            .map(|row| {
+                let ask: CodePermission = decode_target(row, "permission")?;
+                require_id(&ask.session_id, "session")?;
+                Ok(ask)
+            })
+            .collect()
     }
 
     /// Answer a pending permission ask. `response`: `once` | `always` |
@@ -2946,7 +2957,7 @@ mod tests {
             "notes-2": "not a list",
         }}));
         assert_eq!(by_chat["notes-1"].len(), 1);
-        assert!(by_chat["notes-2"].is_empty());
+        assert!(!by_chat.contains_key("notes-2"));
 
         assert!(parse_pulls_by_chat(&json!({"pulls": []})).is_empty());
         assert!(parse_pulls_by_chat(&json!({"error": "no such route"})).is_empty());

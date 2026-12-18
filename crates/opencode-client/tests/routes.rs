@@ -1261,3 +1261,54 @@ async fn blank_targets_never_reach_the_gateway() {
         .is_err());
     assert!(lines(&log).is_empty());
 }
+
+#[tokio::test]
+async fn permission_report_requires_an_explicit_list() {
+    for body in ["{}", r#"{"error":"unavailable"}"#] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.pending_permissions().await.is_err(), "{body}");
+    }
+    let (client, _) = stub(Mode::Raw(r#"{"permissions":[]}"#)).await;
+    let report = client.pending_permissions().await.unwrap();
+    assert!(report.permissions.is_empty() && report.unreachable.is_empty());
+}
+
+#[tokio::test]
+async fn permission_report_requires_complete_reply_targets() {
+    for body in [
+        r#"{"permissions":[{"chatId":" ","id":"p","sessionID":"s"}]}"#,
+        r#"{"permissions":[{"chatId":"c","id":"","sessionID":"s"}]}"#,
+        r#"{"permissions":[{"chatId":"c","id":"p","sessionID":" "}]}"#,
+        r#"{"permissions":[{"id":"p","sessionID":"s"}]}"#,
+    ] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.pending_permissions().await.is_err(), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn per_chat_permissions_require_permission_and_session_ids() {
+    for body in [
+        r#"[{"id":"p","sessionID":" "}]"#,
+        r#"[{"id":"","sessionID":"s"}]"#,
+        r#"[{"id":"p"}]"#,
+    ] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.permissions(CHAT).await.is_err(), "{body}");
+    }
+    let (client, _) = stub(Mode::Raw("[]")).await;
+    assert!(client.permissions(CHAT).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn pull_aggregate_omits_malformed_lists_and_keeps_explicit_empty_lists() {
+    let (client, _) = stub(Mode::Raw(
+        r#"{"pulls":{"one":{},"two":[],"three":[{"number":"bad"},{"number":7}]}}"#,
+    ))
+    .await;
+    let pulls = client.all_pulls().await.unwrap();
+    assert!(!pulls.contains_key("one"));
+    assert!(pulls["two"].is_empty());
+    assert_eq!(pulls["three"].len(), 1);
+    assert_eq!(pulls["three"][0].number, 7);
+}
