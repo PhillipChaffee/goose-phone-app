@@ -417,6 +417,7 @@ pub(crate) fn SessionSettingsSheet(
         div { class: "modal-backdrop", onclick: move |_| onclose.call(()),
             div {
                 class: "modal sheet",
+                "data-session-settings": "true",
                 onclick: move |e: Event<MouseData>| e.stop_propagation(),
                 {body}
             }
