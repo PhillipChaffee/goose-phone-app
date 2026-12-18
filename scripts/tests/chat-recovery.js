@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launchBrowser, mountPhone, hitCount, showNotice } = require('./phone-fixture');
+const { launchBrowser, mountPhone, hitCount, showNotice, showModelChoices } = require('./phone-fixture');
 const gallery = require('../../docs/gallery-states.json');
 const { FONT_CSS, STYLESHEETS, AT_REST_CSS } = require('../../docs/audit');
 
@@ -41,15 +41,11 @@ async function refused(page, { toast = false, long = false } = {}) {
 // SessionSettingsSheet drills into Model inside the same sheet.
 async function openModels(page) {
   const models = ['Claude Opus 5', 'Claude Sonnet 5', 'GPT-5.2', 'Qwen3 Coder 480B'];
-  const rows = models.map((model, i) => `<button class="choice${i === 1 ? ' selected' : ''}">
-    <span class="choice-main"><span class="choice-name">${model}</span></span>
-    ${i === 1 ? icon('m5 13 4 4 10-10') : ''}</button>`);
-  await page.locator('.composer').evaluate((footer, rows) => {
-    footer.insertAdjacentHTML('afterend', `<div class="modal-backdrop"><div class="modal sheet">
-      <div class="sheet-head"><button class="icon-btn back" title="Back"></button><h2>Model</h2></div>
-      <div class="choice-list">${rows}</div></div></div>`);
-    document.querySelector('.sheet-head .back').append(document.querySelector('.topbar .back svg').cloneNode(true));
-  }, rows.join(''));
+  await page.locator('.composer').evaluate(footer => {
+    footer.insertAdjacentHTML('afterend',
+      '<div class="modal-backdrop"><div class="modal sheet" data-session-settings="true"></div></div>');
+  });
+  await showModelChoices(page.locator('.modal.sheet'), models, 1);
 }
 
 async function interrupted(page) {
@@ -254,6 +250,7 @@ for (const theme of ['light', 'dark']) {
           await mount();
           await refused(page);
           if (picker) await openModels(page);
+          if (picker) assert.equal(await page.locator('.sheet[data-session-settings]').count(), 1);
           await fits(page);
           if (picker) {
             await reachable(page.locator('.sheet-head .back'));

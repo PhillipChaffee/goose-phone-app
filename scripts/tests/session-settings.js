@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { launchBrowser, mountPhone, hitCount } = require('./phone-fixture');
+const { launchBrowser, mountPhone, hitCount, showModelChoices } = require('./phone-fixture');
 
 // A choice can be taller than the sheet. Its first and last lines must both
 // be reachable by scrolling the sheet, including the distinguishing suffix.
@@ -33,18 +33,6 @@ async function readable(label, scrollport, cell) {
     };
   }, scrollport);
   assert.ok(result.fits && result.reachable, `${cell} ${name} ${JSON.stringify(result)}`);
-}
-
-async function modelPicker(sheet, names, searchable) {
-  await sheet.evaluate((sheet, { names, searchable }) => {
-    const rows = names.map((name, i) => `<button class="choice${i ? '' : ' selected'}">
-      <span class="choice-main"><span class="choice-name">${name}</span></span>
-      ${i ? '' : '<svg class="icon" aria-hidden="true"></svg>'}</button>`);
-    sheet.innerHTML = `<div class="sheet-head"><button class="icon-btn back" title="Back"></button>
-      <h2>Model</h2></div><div class="choice-list">${rows.join('')}</div>
-      ${searchable ? '<div class="sheet-search"><svg class="icon" aria-hidden="true"></svg><input class="field" placeholder="Search"></div>' : ''}`;
-    sheet.querySelector('.back').append(document.querySelector('.topbar .back svg').cloneNode(true));
-  }, { names, searchable });
 }
 
 for (const state of ['chat-sheet', 'code-chat-sheet']) {
@@ -80,7 +68,7 @@ for (const state of ['chat-sheet', 'code-chat-sheet']) {
 
         for (const searchable of [false, true]) {
           const names = Array.from({ length: searchable ? 9 : 2 }, (_, i) => `LongUnbrokenModelFamily${i}`);
-          await modelPicker(sheet, names, searchable);
+          await showModelChoices(sheet, names, 0);
           for (const name of names) {
             const button = sheet.getByRole('button', { name, exact: true });
             await readable(button.locator('.choice-name'), searchable ? '.choice-list' : '.sheet', cell);

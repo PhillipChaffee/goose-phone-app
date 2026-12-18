@@ -66,4 +66,17 @@ async function showNotice(page, message) {
   }, message);
 }
 
-module.exports = { launchBrowser, mountPhone, hitCount, showNotice };
+async function showModelChoices(sheet, names, selected) {
+  await sheet.evaluate((sheet, { names, selected }) => {
+    const rows = names.map((_, i) => `<button class="choice${i === selected ? ' selected' : ''}">
+      <span class="choice-main"><span class="choice-name"></span></span>
+      ${i === selected ? '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4 10-10"></path></svg>' : ''}</button>`);
+    sheet.innerHTML = `<div class="sheet-head"><button class="icon-btn back" title="Back"></button>
+      <h2>Model</h2></div><div class="choice-list">${rows.join('')}</div>
+      ${names.length > 8 ? '<div class="sheet-search"><svg class="icon" aria-hidden="true"></svg><input class="field" placeholder="Search"></div>' : ''}`;
+    sheet.querySelectorAll('.choice-name').forEach((el, i) => { el.textContent = names[i]; });
+    sheet.querySelector('.back').append(document.querySelector('.topbar .back svg').cloneNode(true));
+  }, { names, selected });
+}
+
+module.exports = { launchBrowser, mountPhone, hitCount, showNotice, showModelChoices };
