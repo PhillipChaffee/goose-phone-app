@@ -84,6 +84,7 @@ fn invalid_success_cannot_replace_history() {
     history.release_http("{");
     app.wait_for_code_error("History load failed");
     assert!(app.bubble_visible("A-only"));
+    drop(app);
 }
 
 #[test]

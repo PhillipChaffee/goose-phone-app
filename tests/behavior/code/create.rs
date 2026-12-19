@@ -89,6 +89,7 @@ fn new_code_chat_reopens_blank() {
     app.tap("", "New session");
     assert!(app.new_task_is_blank());
     assert!(!app.visible("a.txt"));
+    drop(app);
 }
 
 #[test]
@@ -174,4 +175,5 @@ fn delayed_creation_cannot_retarget_a_delete_confirmation() {
     assert!(app.wait_for_bubble("Other history"));
     assert!(!app.visible("Delete this session?"));
     assert!(!app.routes().iter().any(|route| route.starts_with("DELETE ")));
+    drop(app);
 }

@@ -13,6 +13,7 @@ fn pending_repositories_are_not_an_empty_allowlist() {
     assert!(app.visible("Loading repositories…"));
     repos.release();
     assert!(app.wait_for("Repositories (1)"));
+    drop(app);
 }
 
 #[test]
@@ -89,6 +90,7 @@ fn late_branches_cannot_replace_the_selected_repository() {
     assert!(!app.visible("stale"));
     app.tap("Choose base branch", "stable");
     assert!(app.visible("stable"));
+    drop(app);
 }
 
 #[test]
@@ -118,6 +120,7 @@ fn late_repositories_cannot_replace_another_managers_allowlist() {
     assert!(app.visible("Repositories (1)"));
     assert_eq!(app.visible_count("Repositories (1)", "second"), 1);
     assert!(!app.visible("other"));
+    drop(app);
 }
 
 #[test]
@@ -128,5 +131,6 @@ fn branches_wait_for_a_repository_before_judging_manager_support() {
     app.tap("", "New session");
     app.tap("", "Base branch");
     assert!(app.visible("Choose a repository first."));
+    drop(app);
     repos.release();
 }

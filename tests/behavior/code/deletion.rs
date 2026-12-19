@@ -54,6 +54,7 @@ fn cancelling_list_or_menu_deletion_preserves_both_chats() {
         }
         check_both_chats(&mut app);
         assert!(deletes(&app).is_empty());
+        drop(app);
     }
 }
 
@@ -65,6 +66,7 @@ fn refused_list_or_menu_deletion_keeps_both_chats() {
         app.wait_for_code_error("Delete failed:");
         check_both_chats(&mut app);
         assert_eq!(deletes(&app), ["DELETE /api/chats/notes-1?purge=1"]);
+        drop(app);
     }
 }
 
@@ -84,6 +86,7 @@ fn confirmed_list_or_menu_deletion_purges_only_the_selected_chat() {
         app.tap("", "Quickstart refreshed");
         assert!(app.wait_for_bubble("A-only"));
         assert_eq!(deletes(&app), ["DELETE /api/chats/notes-2?purge=1"]);
+        drop(app);
     }
 }
 
@@ -98,4 +101,5 @@ fn discarding_an_unsent_task_neither_creates_nor_deletes_a_chat() {
     check_both_chats(&mut app);
     assert!(deletes(&app).is_empty());
     assert!(app.calls("POST /api/chats").is_empty());
+    drop(app);
 }
