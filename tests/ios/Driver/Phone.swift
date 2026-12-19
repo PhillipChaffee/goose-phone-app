@@ -311,6 +311,16 @@ extension Phone {
         menu.tap()
         let item = button(destination)
         wait(item)
+        if !item.wait(for: \.isHittable, toEqual: true, timeout: 1) {
+            for _ in 0..<8 {
+                if item.isHittable { break }
+                let upward = item.frame.midY > app.frame.midY
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: upward ? 0.75 : 0.4))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: upward ? 0.4 : 0.75))
+                start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+        }
+        reachable(item)
         item.tap()
         wait(banner.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", destination)

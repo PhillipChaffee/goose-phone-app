@@ -319,3 +319,4 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	code::tests::diff_refresh_interrupted_before_a_new_request_keeps_last_good_files	Phase 2B preserve reviewed patches through refresh
 				goose-mobile	bin	goose-mobile	code::tests::session_choices::reconnect_keeps_each_user_choice_independently	Phase 2B bind Code sends and recovery to the original turn
 				opencode-client	test	pulls	a_malformed_merge_response_is_a_decode_error	Phase 2B reject positional merge evidence
+				mock-goose-server	bin	mock-goose-server	turn::tests::only_the_numbered_paragraph_stream_breaks_between_chunks	Phase 2B isolate numbered streaming fixture for native follow

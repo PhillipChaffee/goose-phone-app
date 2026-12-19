@@ -71,6 +71,8 @@ Done. In a disposable build force follow during read-back and require the
 streaming test to fail when a subsequent chunk moves the reader or hides Jump.
 Discard that build before counting a clean run.
 
+The timed Goose prompt is exactly `slow notool paragraphs`. Expect 40 numbered paragraphs at 800 ms intervals unless stopped. Check that WebKit exposes separate static texts starting at Line 1. During read-back verify that Line 1 stays fixed while the next line arrives. After Jump verify that the newest line settles inside the transcript and Stop prevents Line 40. If accessibility groups the lines, record the actual labels and bounds before diagnosing the app. The original `slow notool` fixture still produces one continuous paragraph.
+
 Count `session/prompt` per session and check the restart has another
 `session/load`. For Code, compare request counts and exact attachment bytes
 on the mock host. Compare permission response counts before and after resume,

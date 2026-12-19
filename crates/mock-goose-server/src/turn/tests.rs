@@ -1,7 +1,5 @@
 use super::*;
 
-/// Each paragraph gives WebKit a separate last line. Keep the regular
-/// slow answer as one continuous paragraph for the other stream checks.
 #[tokio::test]
 async fn only_the_numbered_paragraph_stream_breaks_between_chunks() {
     for prompt in ["slow notool", "slow notool paragraphs"] {
