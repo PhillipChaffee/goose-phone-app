@@ -17,11 +17,12 @@ use crate::code::{
     ensure_code_branches, ensure_code_catalogue, ensure_code_models, expand_diff_gap,
     is_free_model, mark_all_diff_reviewed, merge_pull, mergeability_label, new_code_chat,
     open_chat_allows_free_models, open_code_chat, open_code_diff, open_code_pulls,
-    pull_state_label, refresh_code_chats, refresh_code_diff, refresh_code_permissions,
-    repo_allows_free_models, reveal_removed_lines, row_checks_label, row_pull_word,
-    send_code_prompt, set_code_agent, set_code_effort, set_code_model, start_code_poll,
-    status_label, stop_code_turn, toggle_diff_file, toggle_diff_reviewed, BranchList, CodeScreen,
-    DiffFile, DiffState, DiffStatus, NewCodeChatSpec, NEW_CONVERSATION,
+    permission_target, pull_state_label, refresh_code_chats, refresh_code_diff,
+    refresh_code_permissions, repo_allows_free_models, reveal_removed_lines, row_checks_label,
+    row_pull_word, send_code_prompt, set_code_agent, set_code_effort, set_code_model,
+    start_code_poll, status_label, stop_code_turn, toggle_diff_file, toggle_diff_reviewed,
+    BranchList, CodeDecision, CodeScreen, DiffFile, DiffState, DiffStatus, NewCodeChatSpec,
+    NEW_CONVERSATION,
 };
 use crate::diff::Block;
 use crate::external::open_external;
@@ -303,6 +304,21 @@ fn render_code_row(
     }
 }
 
+fn permission_click(
+    ctx: &AppCtx,
+    chat: &str,
+    ask: &CodePermission,
+    decision: CodeDecision,
+) -> impl FnMut(MouseEvent) + 'static {
+    let (target, id) = permission_target(ctx, chat, ask);
+    let ctx = *ctx;
+    move |event| {
+        // A list answer must not also open its row.
+        event.stop_propagation();
+        answer_code_permission(&ctx, target.clone(), id.clone(), decision);
+    }
+}
+
 /// The ask, inset in the card that is blocked on it.
 ///
 /// Two answers, not three. "Always allow" changes what the agent may do
@@ -311,27 +327,15 @@ fn render_code_row(
 /// where the modal offers it along with the ask's details. What is here is
 /// the pair you can answer from a list without reading anything else.
 fn render_ask_panel(ctx: &AppCtx, chat_id: &str, perm: &CodePermission, more: usize) -> Element {
-    let ctx = *ctx;
     let label = ask_label(perm);
-    // Each answer takes its own copy: the row re-renders on every poll, and a
-    // handler that borrowed the queue's entry would outlive it.
-    let answer = |response: &'static str| {
-        let (chat_id, perm) = (chat_id.to_owned(), perm.clone());
-        move |e: Event<MouseData>| {
-            // The whole row opens the chat (design rule 9), so a control
-            // inside it has to say it was the target — otherwise approving
-            // also navigates.
-            e.stop_propagation();
-            answer_code_permission(&ctx, chat_id.clone(), perm.clone(), response);
-        }
-    };
+    let answer = |choice| permission_click(ctx, chat_id, perm, choice);
 
     rsx! {
         div { class: "session-ask",
             p { class: "session-ask-title", "Approve or deny {label}" }
             div { class: "session-ask-actions",
-                button { class: "btn small danger-outline", onclick: answer("reject"), "Deny" }
-                button { class: "btn small primary", onclick: answer("once"), "Approve" }
+                button { class: "btn small danger-outline", onclick: answer(CodeDecision::Reject), "Deny" }
+                button { class: "btn small primary", onclick: answer(CodeDecision::Once), "Approve" }
             }
             if more > 0 {
                 p { class: "session-ask-more", "+{more} more waiting" }
@@ -694,31 +698,17 @@ pub fn CodePermissionModal() -> Element {
                 div { class: "modal-actions",
                     button {
                         class: "btn primary",
-                        onclick: {
-                            let chat_id = chat_id.clone();
-                            let perm = perm.clone();
-                            move |_| {
-                                answer_code_permission(&ctx, chat_id.clone(), perm.clone(), "once");
-                            }
-                        },
+                        onclick: permission_click(&ctx, &chat_id, &perm, CodeDecision::Once),
                         "Allow once"
                     }
                     button {
                         class: "btn primary",
-                        onclick: {
-                            let chat_id = chat_id.clone();
-                            let perm = perm.clone();
-                            move |_| {
-                                answer_code_permission(&ctx, chat_id.clone(), perm.clone(), "always");
-                            }
-                        },
+                        onclick: permission_click(&ctx, &chat_id, &perm, CodeDecision::Always),
                         "Always allow"
                     }
                     button {
                         class: "btn danger-outline",
-                        onclick: move |_| {
-                            answer_code_permission(&ctx, chat_id.clone(), perm.clone(), "reject");
-                        },
+                        onclick: permission_click(&ctx, &chat_id, &perm, CodeDecision::Reject),
                         "Reject"
                     }
                 }

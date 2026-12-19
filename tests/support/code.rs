@@ -218,3 +218,34 @@ impl super::Journey {
         });
     }
 }
+
+impl super::Journey {
+    pub(crate) fn code_with_modal() -> Self {
+        use dioxus::prelude::*;
+
+        Self::mount_view(None, || {
+            let ctx = crate::state::use_app_ctx();
+            let screen = super::view();
+            rsx! {
+                {screen}
+                if crate::code::open_chat_has_ask(&ctx) {
+                    crate::views::code::CodePermissionModal {}
+                }
+            }
+        })
+    }
+}
+
+impl super::Journey {
+    pub(crate) fn reconnect_code_manager(&mut self) {
+        let (send, done) = tokio::sync::oneshot::channel();
+        self.screen.with(|ctx| {
+            let ctx = *ctx;
+            dioxus::dioxus_core::spawn_forever(async move {
+                let _ = send.send(crate::code::code_connect(&ctx).await);
+            });
+        });
+        assert!(self.finish_dial(done));
+        self.screen.settle_for(1);
+    }
+}

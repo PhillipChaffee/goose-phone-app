@@ -1,5 +1,6 @@
 mod deletion;
 mod merge;
+mod permissions;
 mod repositories;
 mod streams;
 

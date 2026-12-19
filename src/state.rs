@@ -678,7 +678,7 @@ pub(crate) struct AppCtx {
     /// come from the manager's aggregate over running containers
     /// (`crate::code::refresh_code_permissions`).
     pub code_permissions: Signal<Vec<(String, opencode_client::CodePermission)>>,
-    /// `(chat id, permission id)` answered on this device, kept until the
+    /// Requests answered locally or remotely, kept until the
     /// server stops reporting them as pending.
     ///
     /// The aggregate is a snapshot: one taken a moment before a reply landed
@@ -687,7 +687,7 @@ pub(crate) struct AppCtx {
     /// server agrees is the smallest thing that cannot get stuck — and a
     /// reply that *fails* removes its own, so an ask still blocking the agent
     /// comes back rather than being hidden by a lie.
-    pub code_answered: Signal<HashSet<(String, String)>>,
+    pub code_answered: Signal<HashSet<crate::code::PermissionKey>>,
     /// On-device transcript cache — instant open while a chat's container
     /// wakes, read-only offline. Server history stays authoritative.
     pub code_cache: Signal<Option<Signal<crate::code::CodeCache>>>,

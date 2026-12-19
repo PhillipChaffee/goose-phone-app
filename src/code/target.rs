@@ -15,9 +15,11 @@ use crate::state::{show_toast, AppCtx, ChatItem};
 pub(super) struct CodeChatId(pub(super) String);
 #[derive(Clone, Eq, Hash, PartialEq)]
 struct OpenCodeSessionId(String);
-pub(super) struct PermissionId(pub(super) String);
+#[derive(Clone)]
+pub(crate) struct PermissionId(String);
 
-pub(super) struct CodeTarget {
+#[derive(Clone)]
+pub(crate) struct CodeTarget {
     owner: Owner,
     chat: CodeChatId,
     session: OpenCodeSessionId,
@@ -535,6 +537,121 @@ pub(crate) fn stop_code_turn(ctx: &AppCtx) {
             show_toast(&ctx, format!("Stop failed: {e}"));
         } else {
             ctx.code_chat.clone().write().turn_in_progress = false;
+        }
+    });
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum CodeDecision {
+    Once,
+    Always,
+    Reject,
+}
+
+impl CodeDecision {
+    const fn as_wire(self) -> &'static str {
+        match self {
+            Self::Once => "once",
+            Self::Always => "always",
+            Self::Reject => "reject",
+        }
+    }
+}
+
+/// A list action belongs to the rendered ask even when another chat is open.
+pub(crate) fn permission_target(
+    ctx: &AppCtx,
+    chat: &str,
+    ask: &opencode_client::CodePermission,
+) -> (CodeTarget, PermissionId) {
+    (
+        CodeTarget {
+            owner: ctx.code_owner.peek().clone(),
+            chat: CodeChatId(chat.to_owned()),
+            session: OpenCodeSessionId(ask.session_id.clone()),
+        },
+        PermissionId(ask.id.clone()),
+    )
+}
+
+pub(crate) fn answer_code_permission(
+    ctx: &AppCtx,
+    target: CodeTarget,
+    id: PermissionId,
+    decision: CodeDecision,
+) {
+    let Some(client) = ctx.code_client.peek().clone() else {
+        return;
+    };
+    if !is_current(&ctx.code_owner.peek(), &target.owner) {
+        return;
+    }
+    let key = super::PermissionKey {
+        chat: target.chat.0,
+        session: target.session.0,
+        id: id.0,
+    };
+    let mut queue = ctx.code_permissions;
+    let Some(index) = queue
+        .peek()
+        .iter()
+        .position(|(chat, ask)| key.matches(chat, ask))
+    else {
+        return;
+    };
+    let (_, original) = queue.write().remove(index);
+    // A partial stream event cannot be retried or suppress a later, routable ask.
+    if key.session.trim().is_empty() || key.chat.trim().is_empty() || key.id.trim().is_empty() {
+        show_toast(ctx, "Permission reply failed: missing request details");
+        return;
+    }
+    ctx.code_answered.clone().write().insert(key.clone());
+    let attempt = {
+        let mut requests = ctx.code_requests;
+        let mut state = requests.write();
+        let next = state.permission_attempt.next();
+        state.permission_attempt = next;
+        state.pending_answers.insert(key.clone(), next);
+        next
+    };
+
+    let ctx = *ctx;
+    spawn_code(&ctx, async move {
+        let current = || ctx.code_requests.peek().pending_answers.get(&key) == Some(&attempt);
+        let result = client
+            .reply_permission(&key.chat, &key.session, &key.id, decision.as_wire())
+            .await;
+        if !current() {
+            return;
+        }
+        let retry = match result {
+            Ok(())
+            | Err(CodeError::Status {
+                status: 404 | 410, ..
+            }) => None,
+            Err(error) => {
+                show_toast(&ctx, format!("Permission reply failed: {error}"));
+                // The aggregate skips live streams. Only the target container
+                // can confirm this ask, and a failed read proves no expiry.
+                match client.permissions(&key.chat).await {
+                    Ok(pending) => pending
+                        .into_iter()
+                        .find(|p| p.id == key.id && p.session_id == key.session),
+                    Err(_) => Some(original),
+                }
+            }
+        };
+        if !current() {
+            return;
+        }
+        ctx.code_requests
+            .clone()
+            .write()
+            .pending_answers
+            .remove(&key);
+        if let Some(ask) = retry {
+            ctx.code_answered.clone().write().remove(&key);
+            queue.write().push((key.chat, ask));
         }
     });
 }

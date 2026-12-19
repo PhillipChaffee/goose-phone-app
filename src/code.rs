@@ -15,7 +15,9 @@
 
 mod target;
 
-pub(crate) use target::{send_code_prompt, stop_code_turn};
+pub(crate) use target::{
+    answer_code_permission, permission_target, send_code_prompt, stop_code_turn, CodeDecision,
+};
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -534,6 +536,8 @@ pub(crate) fn creation(ctx: &AppCtx) -> (Creation, RequestId) {
 pub(crate) struct CodeRequests {
     turns: target::Turns,
     stream_request: RequestId,
+    permission_attempt: RequestId,
+    pending_answers: HashMap<PermissionKey, RequestId>,
     creation: Creation,
     creation_attempt: RequestId,
     diff_request: RequestId,
@@ -590,6 +594,15 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code_poll
         .clone()
         .with_mut(|id| *id = id.wrapping_add(1));
+    if !changed {
+        // Retiring the connection cancels the POST or its check. The next
+        // report must be free to show an ask still waiting on that manager.
+        let requests = ctx.code_requests.peek();
+        ctx.code_answered
+            .clone()
+            .write()
+            .retain(|key| !requests.pending_answers.contains_key(key));
+    }
     ctx.code_requests.clone().set(CodeRequests::default());
     ctx.code_stream.clone().set(None);
     ctx.code_chats_loading.clone().set(false);
@@ -843,8 +856,35 @@ pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
             &report,
             streaming.as_ref().map(|key| key.chat.0.as_str()),
         );
+        // A reachable snapshot can also confirm expiry while a reply is in flight.
+        ctx.code_requests
+            .clone()
+            .write()
+            .pending_answers
+            .retain(|key, _| answered.peek().contains(key));
     })
     .await;
+}
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+pub(crate) struct PermissionKey {
+    chat: String,
+    session: String,
+    id: String,
+}
+
+impl PermissionKey {
+    fn new(chat: &str, ask: &CodePermission) -> Self {
+        Self {
+            chat: chat.to_owned(),
+            session: ask.session_id.clone(),
+            id: ask.id.clone(),
+        }
+    }
+
+    fn matches(&self, chat: &str, ask: &CodePermission) -> bool {
+        self.chat == chat && self.session == ask.session_id && self.id == ask.id
+    }
 }
 
 /// Reconcile a snapshot of what is pending server-side with what is queued.
@@ -863,24 +903,24 @@ pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
 /// — dropping its ask on that would be inventing an answer.
 fn merge_permission_report(
     queue: &mut Vec<(String, CodePermission)>,
-    answered: &mut HashSet<(String, String)>,
+    answered: &mut HashSet<PermissionKey>,
     report: &PermissionReport,
     streaming: Option<&str>,
 ) {
     let speaks_for =
         |chat: &str| streaming != Some(chat) && !report.unreachable.iter().any(|c| c == chat);
-    let listed = |chat: &str, id: &str| {
+    let listed = |key: &PermissionKey| {
         report
             .permissions
             .iter()
-            .any(|a| a.chat_id == chat && a.permission.id == id)
+            .any(|a| key.matches(&a.chat_id, &a.permission))
     };
 
-    queue.retain(|(chat, p)| !speaks_for(chat) || listed(chat, &p.id));
+    queue.retain(|(chat, p)| !speaks_for(chat) || listed(&PermissionKey::new(chat, p)));
     // A tombstone outlives its usefulness the moment the server stops
     // reporting the ask it was hiding; keeping it would be a slow leak, and
     // an id reused by a rebuilt container would be silently swallowed.
-    answered.retain(|(chat, id)| !speaks_for(chat) || listed(chat, id));
+    answered.retain(|key| !speaks_for(&key.chat) || listed(key));
 
     for ask in &report.permissions {
         let (chat, perm) = (&ask.chat_id, &ask.permission);
@@ -889,10 +929,11 @@ fn merge_permission_report(
         if chat.is_empty() || perm.id.is_empty() || streaming == Some(chat.as_str()) {
             continue;
         }
-        if answered.contains(&(chat.clone(), perm.id.clone())) {
+        let key = PermissionKey::new(chat, perm);
+        if answered.contains(&key) {
             continue;
         }
-        if queue.iter().any(|(c, p)| c == chat && p.id == perm.id) {
+        if queue.iter().any(|(c, p)| key.matches(c, p)) {
             continue;
         }
         queue.push((chat.clone(), perm.clone()));
@@ -1581,17 +1622,48 @@ async fn catch_up_permissions(ctx: &AppCtx, client: &CodeClient, key: &StreamKey
         if !key.current(ctx) {
             return;
         }
-        let mut queue = ctx.code_permissions;
-        let mut q = queue.write();
-        for p in pending {
-            if !q
-                .iter()
-                .any(|(cid, e)| cid.as_str() == chat_id && e.id == p.id)
-            {
-                q.push((chat_id.to_string(), p));
-            }
+        for ask in pending {
+            queue_permission(ctx, chat_id, ask);
         }
     }
+}
+
+fn queue_permission(ctx: &AppCtx, chat_id: &str, ask: CodePermission) {
+    if ask.id.trim().is_empty() || ask.session_id.trim().is_empty() {
+        return;
+    }
+    let key = PermissionKey::new(chat_id, &ask);
+    let mut queue = ctx.code_permissions;
+    if !ctx.code_answered.peek().contains(&key)
+        && !queue.peek().iter().any(|(chat, p)| key.matches(chat, p))
+    {
+        queue.write().push((key.chat, ask));
+    }
+}
+
+/// The event names only the chat-local ID. Record the complete targets
+/// we know so an older snapshot or a late rejection cannot restore them.
+fn permission_replied(ctx: &AppCtx, chat_id: &str, id: &str) {
+    let mut answered = ctx.code_answered;
+    let mut settled = answered.write();
+    ctx.code_requests
+        .clone()
+        .write()
+        .pending_answers
+        .retain(|key, _| {
+            if key.chat == chat_id && key.id == id {
+                settled.insert(key.clone());
+                return false;
+            }
+            true
+        });
+    ctx.code_permissions.clone().write().retain(|(chat, ask)| {
+        if chat == chat_id && ask.id == id {
+            settled.insert(PermissionKey::new(chat, ask));
+            return false;
+        }
+        true
+    });
 }
 
 /// Fold the live SSE stream into the open chat until it ends, the user opens
@@ -1653,22 +1725,8 @@ async fn pump_events(
                         .insert(info.id, info.role);
                 }
             }
-            CodeEvent::PermissionAsked(p) => {
-                let mut queue = ctx.code_permissions;
-                let exists = queue
-                    .peek()
-                    .iter()
-                    .any(|(cid, e)| cid.as_str() == chat_id && e.id == p.id);
-                if !exists {
-                    queue.write().push((chat_id.to_string(), p));
-                }
-            }
-            CodeEvent::PermissionReplied { id } => {
-                ctx.code_permissions
-                    .clone()
-                    .write()
-                    .retain(|(cid, p)| !(cid.as_str() == chat_id && p.id == id));
-            }
+            CodeEvent::PermissionAsked(p) => queue_permission(ctx, chat_id, p),
+            CodeEvent::PermissionReplied { id } => permission_replied(ctx, chat_id, &id),
             CodeEvent::SessionIdle { session_id: sid } => {
                 let mut c = ctx.code_chat;
                 if c.peek().session_id.as_deref() == Some(sid.as_str()) {
@@ -1981,39 +2039,6 @@ fn fold_file_part(
 }
 
 // --------------------------------------------------------------- actions
-
-/// Answer a permission ask: `once` | `always` | `reject`.
-pub(crate) fn answer_code_permission(
-    ctx: &AppCtx,
-    chat_id: String,
-    perm: CodePermission,
-    response: &str,
-) {
-    let Some(client) = ctx.code_client.peek().clone() else {
-        return;
-    };
-    let response = response.to_string();
-    ctx.code_permissions
-        .clone()
-        .write()
-        .retain(|(cid, p)| !(cid == &chat_id && p.id == perm.id));
-    let permission = target::PermissionId(perm.id);
-    let key = (chat_id.clone(), permission.0.clone());
-    ctx.code_answered.clone().write().insert(key.clone());
-    let ctx = *ctx;
-    spawn_code(&ctx, async move {
-        if let Err(e) = client
-            .reply_permission(&chat_id, &perm.session_id, &permission.0, &response)
-            .await
-        {
-            // The ask is still parked server-side, so the tombstone would be
-            // hiding something real. Drop it and let the next aggregate put
-            // the card back; the toast says why it reappeared.
-            ctx.code_answered.clone().write().remove(&key);
-            show_toast(&ctx, format!("Permission reply failed: {e}"));
-        }
-    });
-}
 
 /// What an ask is called: its title, or the tool kind when it has none.
 pub(crate) fn ask_label(perm: &CodePermission) -> String {
@@ -4089,7 +4114,10 @@ mod tests {
     #[test]
     fn an_ask_answered_here_is_not_re_added_by_a_stale_snapshot() {
         let mut queue = Vec::new();
-        let mut answered = HashSet::from([("chat_a".to_owned(), "per_1".to_owned())]);
+        let mut answered = HashSet::from([super::PermissionKey::new(
+            "chat_a",
+            &ask("chat_a", "per_1").permission,
+        )]);
         merge_permission_report(
             &mut queue,
             &mut answered,
@@ -4109,7 +4137,10 @@ mod tests {
     #[test]
     fn a_tombstone_clears_once_the_server_agrees() {
         let mut queue = Vec::new();
-        let mut answered = HashSet::from([("chat_a".to_owned(), "per_1".to_owned())]);
+        let mut answered = HashSet::from([super::PermissionKey::new(
+            "chat_a",
+            &ask("chat_a", "per_1").permission,
+        )]);
         merge_permission_report(&mut queue, &mut answered, &report(Vec::new(), &[]), None);
         assert!(answered.is_empty());
     }
