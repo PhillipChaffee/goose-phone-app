@@ -1794,6 +1794,9 @@ impl CodeClient {
     /// so this cannot be used to merge a pull request that has nothing to do
     /// with the chat whose id is in the path.
     ///
+    /// A scalar gateway response retains the unconfirmed default outcome.
+    /// A caller must corroborate a positive result before reporting success.
+    ///
     /// # Errors
     ///
     /// [`CodeError::Http`] on transport failure or timeout, and
@@ -1815,6 +1818,9 @@ impl CodeClient {
             .await?,
         )
         .await?;
+        if !body.is_object() && !body.is_array() {
+            return Ok(MergeOutcome::default());
+        }
         // Struct deserialization also accepts positional arrays. Only named
         // fields on manager objects carry evidence of a completed merge.
         if !body.is_object() || (!body["pull"].is_null() && !body["pull"].is_object()) {
