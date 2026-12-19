@@ -158,3 +158,12 @@ impl super::Journey {
         );
     }
 }
+
+impl super::Journey {
+    // New-chat tasks can send while the mounted composer's Send is disabled.
+    pub(crate) fn send_initial_code_prompt(&self, text: &str) {
+        self.screen.with(|ctx| {
+            assert!(crate::code::send_code_prompt(ctx, text.to_owned(), &[]));
+        });
+    }
+}

@@ -173,7 +173,7 @@ pub(crate) fn choose_new_base(ctx: &AppCtx, base: Option<String>) {
 #[derive(Clone, PartialEq, Default)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "these five are independent facts about the screen, not a state \
+    reason = "these are independent facts about the screen, not a state \
               machine to collapse into an enum: a chat can be waking AND \
               loading at once, running is orthogonal to both, and picked and \
               agent_picked are about where the model and the mode came from \
@@ -189,6 +189,10 @@ pub(crate) struct CodeChatState {
     pub branch: String,
     /// The chat's primary `OpenCode` session (created lazily on first prompt).
     pub session_id: Option<String>,
+    /// Only an authoritative empty list permits one creation attempt.
+    /// A lost or invalid reply can still mean the server created a session.
+    pub session_list_empty: bool,
+    pub session_attempt: RequestId,
     pub items: Vec<ChatItem>,
     /// See `ChatState::marks` — same purpose, and the same reason it is not
     /// an item: `part_index` below indexes into `items`.
@@ -1314,7 +1318,12 @@ pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
         },
         repo: meta.repo.clone(),
         branch: meta.branch.clone(),
-        session_id: cached.as_ref().and_then(|c| c.session_id.clone()),
+        session_list_empty: false,
+        session_attempt: RequestId::default(),
+        session_id: cached
+            .as_ref()
+            .and_then(|c| c.session_id.clone())
+            .filter(|id| !id.trim().is_empty()),
         items: cached.map(|c| c.items).unwrap_or_default(),
         part_index: HashMap::new(),
         roles: HashMap::new(),
@@ -1366,65 +1375,74 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
     // Resolve the chat's session: prefer the cached one when the server
     // still knows it, else the first existing, else none yet (created on
     // the first prompt).
+    let attempt = chat.peek().session_attempt;
     let sessions = client.sessions(&chat_id).await;
     if *ctx.code_epoch.peek() != epoch {
         return;
     }
-    let list = match sessions {
-        Ok(list) => list,
-        Err(e) => {
-            chat.write().loading = false;
-            chat.write().waking = false;
-            show_toast(ctx, format!("Chat unreachable: {e}"));
-            return;
-        }
-    };
-    let session_id = {
-        let cached = chat.peek().session_id.clone();
-        cached
-            .filter(|id| list.iter().any(|s| &s.id == id))
-            .or_else(|| list.first().map(|s| s.id.clone()))
-    };
-    // The session record is the server's answer to what the next turn will
-    // use, and it outranks whatever the chat was created with — but only
-    // while the reader has not said otherwise.
-    //
-    // OpenCode writes the model onto the session when a TURN IS SENT, not
-    // when it is picked. This path also runs on an SSE reconnect, so adopting
-    // the server's value unconditionally threw away a pick the user had made
-    // and not yet sent, with no visible cause. A local choice is the more
-    // recent intent and stands until the next turn makes the server agree.
-    //
-    // The agent is adopted the same way, under its own flag, for the same
-    // reason on the same path: the record carries it beside the model, written
-    // by the same turn.
-    if let Some(session) = list.iter().find(|s| Some(&s.id) == session_id.as_ref()) {
-        let mut c = chat.write();
-        if !c.picked {
-            if let Some(model) = session.model.as_ref() {
-                if let Some(reference) = model.reference() {
-                    c.model = Some(reference);
+    // An opening prompt can resolve a session while this lookup is pending.
+    // A stale snapshot must still allow permission catch-up and streaming.
+    if chat.peek().session_attempt == attempt {
+        let list = match sessions {
+            Ok(list) => list,
+            Err(e) => {
+                chat.write().session_list_empty = false;
+                chat.write().loading = false;
+                chat.write().waking = false;
+                show_toast(ctx, format!("Chat unreachable: {e}"));
+                return;
+            }
+        };
+        let session_id = {
+            let cached = chat.peek().session_id.clone();
+            cached
+                .filter(|id| list.iter().any(|s| &s.id == id))
+                .or_else(|| list.first().map(|s| s.id.clone()))
+        };
+        // The session record is the server's answer to what the next turn will
+        // use, and it outranks whatever the chat was created with — but only
+        // while the reader has not said otherwise.
+        //
+        // OpenCode writes the model onto the session when a TURN IS SENT, not
+        // when it is picked. This path also runs on an SSE reconnect, so adopting
+        // the server's value unconditionally threw away a pick the user had made
+        // and not yet sent, with no visible cause. A local choice is the more
+        // recent intent and stands until the next turn makes the server agree.
+        //
+        // The agent is adopted the same way, under its own flag, for the same
+        // reason on the same path: the record carries it beside the model, written
+        // by the same turn.
+        if let Some(session) = list.iter().find(|s| Some(&s.id) == session_id.as_ref()) {
+            let mut c = chat.write();
+            if !c.picked {
+                if let Some(model) = session.model.as_ref() {
+                    if let Some(reference) = model.reference() {
+                        c.model = Some(reference);
+                    }
+                    c.effort = model.effort().map(str::to_owned);
                 }
-                c.effort = model.effort().map(str::to_owned);
+            }
+            if !c.agent_picked {
+                // `agent()` filters the empty string, so a server that sends
+                // `"agent": ""` does not overwrite a resolved value with nothing.
+                if let Some(agent) = session.agent() {
+                    c.agent = Some(agent.to_owned());
+                }
             }
         }
-        if !c.agent_picked {
-            // `agent()` filters the empty string, so a server that sends
-            // `"agent": ""` does not overwrite a resolved value with nothing.
-            if let Some(agent) = session.agent() {
-                c.agent = Some(agent.to_owned());
-            }
-        }
-    }
-    chat.write().session_id.clone_from(&session_id);
-    chat.write().waking = false;
+        chat.write().session_list_empty = list.is_empty();
+        chat.write().session_id.clone_from(&session_id);
+        chat.write().waking = false;
 
-    // Authoritative history replaces whatever the cache showed (A5/A11:
-    // reconcile with no duplicates — full replace by construction).
-    if let Some(sid) = &session_id {
-        if !load_history(ctx, &client, &chat_id, sid, epoch).await {
-            return;
+        // Authoritative history replaces whatever the cache showed (A5/A11:
+        // reconcile with no duplicates — full replace by construction).
+        if let Some(sid) = &session_id {
+            if !load_history(ctx, &client, &chat_id, sid, epoch).await {
+                return;
+            }
         }
+    } else {
+        chat.write().waking = false;
     }
     chat.write().loading = false;
 
@@ -1455,11 +1473,12 @@ async fn load_history(
     session_id: &str,
     epoch: u64,
 ) -> bool {
-    match client.messages(chat_id, session_id).await {
+    let messages = client.messages(chat_id, session_id).await;
+    if *ctx.code_epoch.peek() != epoch {
+        return false;
+    }
+    match messages {
         Ok(msgs) => {
-            if *ctx.code_epoch.peek() != epoch {
-                return false;
-            }
             // Taken before the fold, applied after it: the server replays an
             // attachment at the size it was sent, which is too big to keep in
             // a transcript this tab clones on every keystroke. Without this
@@ -1877,6 +1896,31 @@ fn fold_file_part(
 
 // --------------------------------------------------------------- actions
 
+async fn prompt_session(
+    client: &CodeClient,
+    chat_id: &str,
+    existing: Option<String>,
+    session_list_empty: bool,
+) -> Result<String, String> {
+    if let Some(session_id) = existing {
+        return Ok(session_id);
+    }
+    if !session_list_empty {
+        let sessions = client
+            .sessions(chat_id)
+            .await
+            .map_err(|e| format!("Session lookup failed: {e}"))?;
+        if let Some(session) = sessions.into_iter().next() {
+            return Ok(session.id);
+        }
+    }
+    client
+        .create_session(chat_id)
+        .await
+        .map(|session| session.id)
+        .map_err(|e| format!("Session create failed: {e}"))
+}
+
 /// Send a prompt into the open code chat (creating its `OpenCode` session on
 /// first use). Returns false if the message could not be handed to the client
 /// at all.
@@ -1906,40 +1950,29 @@ pub(crate) fn send_code_prompt(
     if parts.is_empty() {
         return false;
     }
-    {
+    let epoch = *ctx.code_epoch.peek();
+    let (existing, session_list_empty, model, effort, agent) = {
         let mut c = chat.write();
-        let CodeChatState {
-            items,
-            marks,
-            last_at,
-            ..
-        } = &mut *c;
-        crate::state::mark_gap(items.len(), marks, last_at);
-        items.push(ChatItem::User {
-            text,
-            attachments: crate::attach::records(files),
-        });
         c.running = true;
-    }
-    // The diff answer is now stale, and saying so is what puts the Diff chip
-    // back while the turn runs. A turn is exactly when what the tree has
-    // changed is unknown — the agent is editing files as this returns — and
-    // `views::code::action_chips` draws a chip for every half that has not
-    // answered, so an unanswered diff is a chip you can open mid-turn. It is
-    // answered again by `refresh_diff_counts` on `SessionIdle`.
-    ctx.code_diff.clone().write().loaded = false;
-    // Held for the length of the request, so a failure has something to give
-    // back. It costs a second copy of the payload until the POST is answered,
-    // which is the price of not making a sleeping container eat the photo.
+        if c.session_id.is_none() {
+            c.session_attempt = c.session_attempt.next();
+        }
+        (
+            c.session_id.clone(),
+            std::mem::take(&mut c.session_list_empty),
+            c.model.clone(),
+            c.effort.clone(),
+            opencode_client::resolve_agent(c.agent.as_deref(), &ctx.code_agents.peek())
+                .map(str::to_owned),
+        )
+    };
     let carried = files.to_vec();
     let ctx = *ctx;
     spawn_code(&ctx, async move {
-        // Neither of the two ways this can fail is a delivery: the turn never
-        // started, so the tray gets its files back and the toast says so.
-        // Named with the chat it was sent in: waking a container can take
-        // most of a minute, which is long enough to have opened another one,
-        // and the tray this empties into is whichever is on screen now.
         let failed = |reason: String, files| {
+            if *ctx.code_epoch.peek() != epoch {
+                return;
+            }
             ctx.code_chat.clone().write().running = false;
             let note = crate::attach::return_to_tray(
                 &ctx,
@@ -1949,44 +1982,39 @@ pub(crate) fn send_code_prompt(
             );
             show_toast(&ctx, format!("{reason}{note}"));
         };
-        // Bound to a local first: a `peek()` guard used directly as the match
-        // scrutinee stays alive across every arm, and the create path below
-        // writes to the same signal — which aborted the app on the first
-        // prompt of any new code session.
-        let existing = ctx.code_chat.peek().session_id.clone();
-        let sid = match existing {
-            Some(sid) => sid,
-            None => match client.create_session(&chat_id).await {
-                Ok(s) => {
-                    ctx.code_chat.clone().write().session_id = Some(s.id.clone());
-                    s.id
+        let sid = match prompt_session(&client, &chat_id, existing, session_list_empty).await {
+            Ok(id) => id,
+            Err(reason) => {
+                // No prompt went out. Preserve any edits typed during the wake.
+                if *ctx.code_epoch.peek() == epoch && !text.is_empty() {
+                    let mut draft = ctx.code_draft;
+                    let mut current = draft.write();
+                    if !current.is_empty() {
+                        current.insert(0, '\n');
+                    }
+                    current.insert_str(0, &text);
                 }
-                Err(e) => {
-                    failed(format!("Session create failed: {e}"), carried);
-                    return;
-                }
-            },
+                failed(reason, carried);
+                return;
+            }
         };
-        // Model, effort and agent all ride on the turn: OpenCode has no "set
-        // the session's model" call, it copies whatever the turn asked for
-        // onto the session record. That is why the sheet and the mode picker
-        // both say "from your next message" and mean it.
-        //
-        // The agent is *resolved* here rather than sent as whatever the state
-        // happens to hold, so the chip's claim and the request agree by
-        // construction: the chip does not predict which agent the server will
-        // pick, the app tells it. `prompt_body` drops an absent or empty
-        // agent, so a resolution of None keeps today's behaviour byte for
-        // byte.
-        let (model, effort, agent) = {
-            let c = ctx.code_chat.peek();
-            let agents = ctx.code_agents.peek();
-            (
-                c.model.clone(),
-                c.effort.clone(),
-                opencode_client::resolve_agent(c.agent.as_deref(), &agents).map(str::to_owned),
-            )
-        };
+        // A first prompt only belongs in history once it has a destination.
+        if *ctx.code_epoch.peek() == epoch {
+            let mut c = chat.write();
+            c.session_id = Some(sid.clone());
+            let CodeChatState {
+                items,
+                marks,
+                last_at,
+                ..
+            } = &mut *c;
+            crate::state::mark_gap(items.len(), marks, last_at);
+            items.push(ChatItem::User {
+                text,
+                attachments: crate::attach::records(&carried),
+            });
+            ctx.code_diff.clone().write().loaded = false;
+        }
         if let Err(e) = client
             .prompt_async(
                 &chat_id,
@@ -2000,7 +2028,9 @@ pub(crate) fn send_code_prompt(
         {
             failed(format!("Prompt failed: {e}"), carried);
         }
-        write_cache(&ctx);
+        if *ctx.code_epoch.peek() == epoch {
+            write_cache(&ctx);
+        }
     });
     true
 }
