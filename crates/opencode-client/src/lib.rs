@@ -897,6 +897,43 @@ impl SessionMeta {
     }
 }
 
+/// A validated turn override. Only the first slash separates the provider
+/// from the model, so a model ID can include a family path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ModelRef {
+    #[serde(rename = "providerID")]
+    provider_id: String,
+    #[serde(rename = "modelID")]
+    model_id: String,
+}
+
+impl ModelRef {
+    /// Leave the session's model unchanged only when no override was supplied.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CodeError::Other`] for a missing separator or a blank ID.
+    pub fn parse(input: Option<&str>) -> Result<Option<Self>, CodeError> {
+        let Some(input) = input else {
+            return Ok(None);
+        };
+        let (provider_id, model_id) = input
+            .split_once('/')
+            .filter(|(provider, model)| Self::valid_ids(provider, model))
+            .ok_or_else(|| CodeError::Other("Choose a model in provider/model form.".into()))?;
+        Ok(Some(Self {
+            provider_id: provider_id.into(),
+            model_id: model_id.into(),
+        }))
+    }
+
+    // A slash in a session's provider would move part of it into the model
+    // when the composer sends the combined reference back.
+    fn valid_ids(provider_id: &str, model_id: &str) -> bool {
+        !provider_id.trim().is_empty() && !provider_id.contains('/') && !model_id.trim().is_empty()
+    }
+}
+
 /// The model a session is set to, as `Session.model` ships it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
@@ -916,7 +953,7 @@ impl SessionModel {
     /// prompt body all speak.
     #[must_use]
     pub fn reference(&self) -> Option<String> {
-        (!self.id.is_empty() && !self.provider_id.is_empty())
+        ModelRef::valid_ids(&self.provider_id, &self.id)
             .then(|| format!("{}/{}", self.provider_id, self.id))
     }
 
@@ -1972,8 +2009,8 @@ impl CodeClient {
     }
 
     /// Fire-and-forget prompt: the turn runs server-side; progress arrives
-    /// over the SSE stream. `model` is `provider/model`; one without a `/`
-    /// is dropped and the session's own model is used. `variant` is the
+    /// over the SSE stream. Omit `model` to keep the session's model or
+    /// supply a [`ModelRef`] in `provider/model` form. `variant` is the
     /// thinking-effort tier and `agent` is the [`Agent::name`] to run as.
     /// All three are properties of the turn in the same way — the server
     /// applies whatever the body asked for and leaves the rest alone.
@@ -1983,8 +2020,8 @@ impl CodeClient {
     ///
     /// # Errors
     ///
-    /// [`CodeError::Other`] if `parts` is empty — the server takes that as a
-    /// message with no content and answers 400.
+    /// [`CodeError::Other`] for a blank chat or session ID, empty `parts`,
+    /// or a malformed model override. These errors prevent submission.
     /// [`CodeError::Http`] if the gateway is unreachable or waking a stopped
     /// chat outruns the client's 150s request timeout, and
     /// [`CodeError::Status`] on a non-2xx answer — 404 for an unknown
@@ -1997,6 +2034,27 @@ impl CodeClient {
         session_id: &str,
         parts: &[PromptPart],
         model: Option<&str>,
+        variant: Option<&str>,
+        agent: Option<&str>,
+    ) -> Result<(), CodeError> {
+        let model = ModelRef::parse(model)?;
+        self.prompt_with_model(chat_id, session_id, parts, model.as_ref(), variant, agent)
+            .await
+    }
+
+    /// Send a turn whose model was validated before waiting for a session.
+    /// `None` leaves the session's model unchanged.
+    ///
+    /// # Errors
+    ///
+    /// The ID, content, transport and status errors of [`Self::prompt_async`]
+    /// apply here too.
+    pub async fn prompt_with_model(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        parts: &[PromptPart],
+        model: Option<&ModelRef>,
         variant: Option<&str>,
         agent: Option<&str>,
     ) -> Result<(), CodeError> {
@@ -2213,15 +2271,13 @@ impl CodeClient {
 /// or agent called nothing", which is a 400.
 fn prompt_body(
     parts: &[PromptPart],
-    model: Option<&str>,
+    model: Option<&ModelRef>,
     variant: Option<&str>,
     agent: Option<&str>,
 ) -> Value {
     let mut body = json!({ "parts": parts });
-    if let Some(m) = model {
-        if let Some((provider, model_id)) = m.split_once('/') {
-            body["model"] = json!({"providerID": provider, "modelID": model_id});
-        }
+    if let Some(model) = model {
+        body["model"] = json!(model);
     }
     if let Some(v) = variant.filter(|v| !v.is_empty()) {
         body["variant"] = json!(v);
@@ -2786,7 +2842,9 @@ mod tests {
     fn the_prompt_body_carries_model_tier_and_agent() {
         let body = prompt_body(
             &[PromptPart::text("ship it")],
-            Some("opencode/claude-sonnet-4-5"),
+            ModelRef::parse(Some("opencode/claude-sonnet-4-5"))
+                .unwrap()
+                .as_ref(),
             Some("high"),
             Some("plan"),
         );
@@ -2808,12 +2866,8 @@ mod tests {
         assert!(body.get("agent").is_none());
 
         // Empty is not a choice either — it would name an agent called "".
-        let blank = prompt_body(
-            &[PromptPart::text("hello")],
-            Some("no-slash"),
-            Some(""),
-            Some(""),
-        );
+        assert!(ModelRef::parse(Some("no-slash")).is_err());
+        let blank = prompt_body(&[PromptPart::text("hello")], None, Some(""), Some(""));
         assert!(blank.get("model").is_none());
         assert!(blank.get("variant").is_none());
         assert!(blank.get("agent").is_none());

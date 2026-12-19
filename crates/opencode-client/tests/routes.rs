@@ -805,6 +805,71 @@ async fn a_prompt_puts_its_parts_model_and_agent_on_the_wire() {
     );
 }
 
+#[tokio::test]
+async fn model_reference_controls_the_exact_request() {
+    let (client, log) = stub(Mode::Contract).await;
+    let parts = [
+        PromptPart::text("ship it"),
+        PromptPart::text_file("notes.txt", "QUJD"),
+    ];
+    for model in [None, Some("p/m"), Some("p/family/name")] {
+        client
+            .prompt_async(CHAT, "ses_1", &parts, model, Some("high"), Some("build"))
+            .await
+            .unwrap();
+    }
+    let expected_parts = json!([
+        {"type": "text", "text": "ship it"},
+        {"type": "file", "mime": "text/plain", "filename": "notes.txt",
+         "url": "data:text/plain;base64,QUJD"}
+    ]);
+    let requests = bodies(&log);
+    let [absent, simple, nested] = requests.as_slice() else {
+        panic!("expected one request per selection, got {requests:?}");
+    };
+    assert_eq!(
+        *absent,
+        json!({"parts": expected_parts, "variant": "high", "agent": "build"})
+    );
+    for (body, id) in [(simple, "m"), (nested, "family/name")] {
+        assert_eq!(
+            *body,
+            json!({
+                "parts": expected_parts,
+                "model": {"providerID": "p", "modelID": id},
+                "variant": "high", "agent": "build"
+            })
+        );
+    }
+
+    for model in ["missing-slash", "/m", "p/", "", "  /m", "p/  "] {
+        let result = client
+            .prompt_async(
+                CHAT,
+                "ses_1",
+                &parts,
+                Some(model),
+                Some("high"),
+                Some("build"),
+            )
+            .await;
+        assert_eq!(lines(&log).len(), 3, "sent invalid model {model:?}");
+        assert!(matches!(result, Err(CodeError::Other(_))), "{model:?}");
+    }
+}
+
+#[test]
+fn session_model_requires_an_unambiguous_provider_and_nonblank_ids() {
+    for (provider_id, id) in [(" ", "m"), ("p", " "), ("p/q", "m")] {
+        let model = opencode_client::SessionModel {
+            provider_id: provider_id.into(),
+            id: id.into(),
+            variant: None,
+        };
+        assert_eq!(model.reference(), None);
+    }
+}
+
 /// A message with nothing in it is a 400 from the server and a woken container
 /// for nothing. It is refused here, before the request exists.
 #[tokio::test]
