@@ -300,6 +300,12 @@ impl DiffState {
         self.last_good.as_deref().unwrap_or_default()
     }
 
+    fn interrupt_refresh(&mut self) {
+        if matches!(self.status, DiffStatus::Loading | DiffStatus::Refreshing) {
+            self.status = DiffStatus::Failed("Reading changes was interrupted.".to_owned());
+        }
+    }
+
     fn apply_files(&mut self, files: Vec<FileDiff>) {
         self.view = marks_to_view(&self.marks());
         self.last_good = Some(files.into_iter().map(DiffFile::from).collect());
@@ -591,6 +597,8 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code_agents_loading.clone().set(false);
     ctx.code_repos_status.clone().set(PickerStatus::Idle);
     if !changed {
+        // Retiring the connection cancels its tasks before their reply handlers run.
+        ctx.code_diff.clone().write().interrupt_refresh();
         if ctx.code_branches.peek().status == PickerStatus::Loading {
             ctx.code_branches.clone().set(BranchList::default());
         }
@@ -2121,15 +2129,25 @@ fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
         state.diff_request
     };
     let Some(target) = target::CodeTarget::current(ctx) else {
+        // Until the list arrives, a missing ID says nothing about the tree.
+        let message = if ctx.code_chat.peek().session_list_empty {
+            ctx.code_diff.clone().write().apply_files(Vec::new());
+            "No changes yet — the chat has no session"
+        } else {
+            let message = "Cannot read changes until the session is available.";
+            ctx.code_diff.clone().write().status = DiffStatus::Failed(message.to_owned());
+            message
+        };
         if show_start_errors {
-            show_toast(ctx, "No changes yet — the chat has no session");
+            show_toast(ctx, message);
         }
-        ctx.code_diff.clone().write().apply_files(Vec::new());
         return false;
     };
     let Some(client) = ctx.code_client.peek().clone() else {
+        let message = "Code plane not connected — check Settings";
+        ctx.code_diff.clone().write().status = DiffStatus::Failed(message.to_owned());
         if show_start_errors {
-            show_toast(ctx, "Code plane not connected — check Settings");
+            show_toast(ctx, message);
         }
         return false;
     };
@@ -2146,13 +2164,15 @@ fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
     let epoch = *ctx.code_epoch.peek();
     spawn_code(&ctx, async move {
         let result = target.diff(&client).await;
-        if ctx.code_requests.peek().diff_request != request
-            || *ctx.code_epoch.peek() != epoch
-            || !target.matches_chat(&ctx)
-        {
+        if ctx.code_requests.peek().diff_request != request || *ctx.code_epoch.peek() != epoch {
             return;
         }
         let mut diff = ctx.code_diff;
+        if !target.matches_chat(&ctx) {
+            // The session can change while its replacement history is loading.
+            diff.write().interrupt_refresh();
+            return;
+        }
         let mut d = diff.write();
         match result {
             Ok(files) => d.apply_files(files),
