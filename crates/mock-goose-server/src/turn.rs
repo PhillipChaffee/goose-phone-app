@@ -505,3 +505,6 @@ fn finish(
     let frame = json!({"jsonrpc":"2.0","id":request_id,"result":{"stopReason":stop_reason}});
     let _ = out.send(Message::Text(frame.to_string().into()));
 }
+
+#[cfg(test)]
+mod tests;
