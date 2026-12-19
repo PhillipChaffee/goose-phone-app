@@ -20,7 +20,7 @@ use crate::code::{
     repo_allows_free_models, reveal_removed_lines, row_checks_label, row_pull_word,
     send_code_prompt, set_code_agent, set_code_effort, set_code_model, start_code_poll,
     status_label, stop_code_turn, toggle_diff_file, toggle_diff_seen, BranchList, CodeScreen,
-    DiffFile, DiffState, NewSessionSpec, NEW_CONVERSATION,
+    DiffFile, DiffState, NewCodeChatSpec, NEW_CONVERSATION,
 };
 use crate::diff::Block;
 use crate::external::open_external;
@@ -1039,7 +1039,8 @@ pub fn CodeNewView() -> Element {
     }
 
     let placeholder = compose_placeholder(&repo(), branch().as_deref());
-    let ready = can_start(&repo(), model().as_deref(), &task());
+    let ready =
+        can_start(&repo(), model().as_deref(), &task()) && !crate::code::creation_pending(&ctx);
     // Resolved once and fed to all four places that would otherwise read the
     // raw signal — the chip's label, its icon, the picker's tick and the agent
     // the session is created with — exactly as `CodeChatView` does it. Reading
@@ -1180,7 +1181,7 @@ pub fn CodeNewView() -> Element {
                         let files = ctx.new_attachments.peek().clone();
                         new_code_chat(
                             &ctx,
-                            NewSessionSpec {
+                            NewCodeChatSpec {
                                 repo: repo.peek().clone(),
                                 task: task.peek().trim().to_owned(),
                                 model: model.peek().clone().filter(|m| !m.is_empty()),

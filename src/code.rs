@@ -97,7 +97,7 @@ pub(crate) struct NewWhere {
     /// first repo the manager offers.
     pub repo: String,
     /// The ref the session's own branch is cut from. `None` is the repo's
-    /// default, exactly as `NewSessionSpec::base_branch` reads it.
+    /// default, exactly as `NewCodeChatSpec::base_branch` reads it.
     pub base: Option<String>,
 }
 
@@ -475,8 +475,23 @@ enum Read {
     AllPulls,
 }
 
+#[derive(Default, PartialEq, Eq)]
+enum Creation {
+    #[default]
+    Ready,
+    Pending,
+    /// A gateway failure or an unreadable success may leave a live workspace.
+    /// Only a fresh manager listing can let the user check before retrying.
+    AwaitingList,
+}
+
+pub(crate) fn creation_pending(ctx: &AppCtx) -> bool {
+    ctx.code_requests.read().creation != Creation::Ready
+}
+
 #[derive(Default)]
 pub(crate) struct CodeRequests {
+    creation: Creation,
     retired: tokio::sync::watch::Sender<()>,
     reads: HashMap<Read, tokio::sync::watch::Sender<RequestId>>,
     blocked: bool,
@@ -681,7 +696,16 @@ pub(crate) async fn refresh_code_chats(ctx: &AppCtx) {
         let mut loading = ctx.code_chats_loading;
         loading.set(true);
         match client.chats().await {
-            Ok(list) => chats.set(list),
+            Ok(list) => {
+                chats.set(list);
+                if ctx.code_requests.peek().creation == Creation::AwaitingList {
+                    ctx.code_requests.clone().write().creation = Creation::Ready;
+                    show_toast(ctx, "Creation uncertain. Check the session list before starting another session.");
+                }
+            }
+            Err(_) if ctx.code_requests.peek().creation == Creation::AwaitingList => {
+                show_toast(ctx, "Creation uncertain. Refresh the session list before trying again.");
+            }
             Err(e) => show_toast(ctx, format!("Failed to list code chats: {e}")),
         }
         loading.set(false);
@@ -2540,7 +2564,7 @@ pub(crate) const fn row_checks_label(pull: &PullRequest) -> Option<(&'static str
 /// A struct rather than five positional arguments because four of them are
 /// `Option<String>`-shaped, and a call site with three `None`s in a row is a
 /// bug waiting to be written.
-pub(crate) struct NewSessionSpec {
+pub(crate) struct NewCodeChatSpec {
     pub repo: String,
     pub task: String,
     /// `provider/model`. `None` means the manager's own default, which is the
@@ -2562,13 +2586,18 @@ pub(crate) struct NewSessionSpec {
 /// the photos where the reader can still see them.
 pub(crate) fn new_code_chat(
     ctx: &AppCtx,
-    spec: NewSessionSpec,
+    spec: NewCodeChatSpec,
     files: Vec<crate::attach::PendingAttachment>,
 ) {
     let Some(client) = ctx.code_client.peek().clone() else {
         show_toast(ctx, "Code plane not connected — check Settings");
         return;
     };
+    // The second callback can arrive before either composer renders disabled.
+    if ctx.code_requests.peek().creation != Creation::Ready {
+        return;
+    }
+    ctx.code_requests.clone().write().creation = Creation::Pending;
     let ctx = *ctx;
     spawn_code(&ctx, async move {
         show_toast(&ctx, format!("Preparing workspace for {}…", spec.repo));
@@ -2581,8 +2610,9 @@ pub(crate) fn new_code_chat(
             )
             .await;
         match created {
-            Ok(meta) => {
+            Ok(meta) if !meta.id.trim().is_empty() => {
                 refresh_code_chats(&ctx).await;
+                ctx.code_requests.clone().write().creation = Creation::Ready;
                 open_code_chat(&ctx, meta);
                 // They are this chat's now, and the screen that held them is
                 // gone. Left behind they would be in the tray of the *next*
@@ -2617,7 +2647,21 @@ pub(crate) fn new_code_chat(
                     send_code_prompt(&ctx, spec.task, &files);
                 }
             }
-            Err(e) => show_toast(&ctx, format!("Create failed: {}", e.message())),
+            Err(
+                e @ opencode_client::CodeError::Status {
+                    status: 400 | 401 | 403 | 404 | 409 | 422 | 429,
+                    ..
+                },
+            ) => {
+                ctx.code_requests.clone().write().creation = Creation::Ready;
+                show_toast(&ctx, format!("Create failed: {}", e.message()));
+            }
+            Ok(_) | Err(_) => {
+                // Titles are not unique. Never choose a prompt target from
+                // a guessed match or issue a second create automatically.
+                ctx.code_requests.clone().write().creation = Creation::AwaitingList;
+                refresh_code_chats(&ctx).await;
+            }
         }
     });
 }

@@ -1,5 +1,6 @@
 pub(crate) mod chat_start;
 mod code;
+mod code_create;
 mod code_ownership;
 mod permissions;
 pub(crate) use code_ownership::Manager;
@@ -59,6 +60,10 @@ impl Journey {
     }
 
     fn mount(script: Option<serverkit::Script>) -> Self {
+        Self::mount_view(script, view)
+    }
+
+    fn mount_view(script: Option<serverkit::Script>, view: fn() -> Element) -> Self {
         let prefix = testkit::mount_prefix();
         let screen = testkit::in_storage_scope(&prefix, || Mounted::mount(|_| {}, view));
         let server = if let Some(script) = script {

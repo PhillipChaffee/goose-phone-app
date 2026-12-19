@@ -2174,7 +2174,7 @@ fn HomeCompose(plane: Plane) -> Element {
                 let files = ctx.new_attachments.peek().clone();
                 crate::code::new_code_chat(
                     &ctx,
-                    crate::code::NewSessionSpec {
+                    crate::code::NewCodeChatSpec {
                         repo: ctx.new_where.peek().repo.clone(),
                         task: draft.peek().trim().to_owned(),
                         // Empty is the manager's own default and is a choice
@@ -2206,11 +2206,13 @@ fn HomeCompose(plane: Plane) -> Element {
     // `CodeNewView` asks — one rule for "can this session exist", not two.
     let ready = match plane {
         Plane::Chat => !draft().trim().is_empty(),
-        Plane::Code => crate::views::code::can_start(
-            &ctx.new_where.peek().repo,
-            code_model().as_deref(),
-            &draft(),
-        ),
+        Plane::Code => {
+            crate::views::code::can_start(
+                &ctx.new_where.peek().repo,
+                code_model().as_deref(),
+                &draft(),
+            ) && !crate::code::creation_pending(&ctx)
+        }
     };
 
     rsx! {

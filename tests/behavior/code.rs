@@ -64,3 +64,5 @@ fn attachments_keep_owner_and_limits() {
     Destination::Code("POST /chat/notes-2/session/ses_other/prompt_async")
         .check_late_pick(app, &late);
 }
+
+include!("code/create.rs");
