@@ -286,6 +286,22 @@ pub(crate) fn storage_dir() -> std::path::PathBuf {
     .clone()
 }
 
+/// Only the chosen file loses its temporary snapshot before publication.
+/// Other mounts and the permission journal share this storage directory.
+pub(crate) fn discard_staged_writes(
+    target: &std::path::Path,
+) -> std::io::Result<std::path::PathBuf> {
+    let marker = target.with_added_extension("discard-staged");
+    std::fs::write(&marker, [])?;
+    Ok(marker)
+}
+
+pub(crate) fn discard_staged_if_marked(target: &std::path::Path, source: &std::path::Path) {
+    if target.with_added_extension("discard-staged").is_file() {
+        let _ = std::fs::remove_file(source);
+    }
+}
+
 // ---- one directory, nine hundred mounts, one namespace each ------------
 
 thread_local! {

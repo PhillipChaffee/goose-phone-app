@@ -116,9 +116,8 @@ fn failed_cache_write_keeps_saved_history_until_a_successful_replacement() -> st
         drain_cache_writes().get(key),
         Some(&CacheWriteResult::Stored)
     );
-    let saved = path.with_extension("backup");
-    std::fs::rename(&path, &saved)?;
-    std::fs::create_dir(&path)?;
+    let saved = std::fs::read(&path)?;
+    let obstruction = crate::testkit::discard_staged_writes(&path)?;
     let mut failed = manager.hold(HISTORY);
     open(&mut app, "Quickstart");
     app.received(&mut failed);
@@ -131,9 +130,9 @@ fn failed_cache_write_keeps_saved_history_until_a_successful_replacement() -> st
     );
     app.wait_for_saved_request("B request");
     let result = drain_cache_writes();
-    std::fs::remove_dir(&path)?;
-    std::fs::rename(&saved, &path)?;
+    std::fs::remove_file(obstruction)?;
     assert_eq!(result.get(key), Some(&CacheWriteResult::Failed));
+    assert_eq!(std::fs::read(&path)?, saved);
     for expected in ["last good", "newly saved"] {
         app.relaunch();
         let mut chats = manager.hold("GET /api/chats");
@@ -163,6 +162,7 @@ fn failed_cache_write_keeps_saved_history_until_a_successful_replacement() -> st
                 drain_cache_writes().get(key),
                 Some(&CacheWriteResult::Stored)
             );
+            assert_ne!(std::fs::read(&path)?, saved);
         }
     }
     Ok(())
