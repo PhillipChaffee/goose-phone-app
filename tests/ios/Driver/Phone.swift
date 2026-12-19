@@ -4,6 +4,7 @@ import XCTest
 final class Phone {
     let app = XCUIApplication(bundleIdentifier: "com.goosemobile.app")
     private var web: XCUIElement { app.webViews.element }
+    private var main: XCUIElement { web.otherElements["main"] }
     private let timeout: TimeInterval = 15
 
     private func wait(_ element: XCUIElement) {
@@ -22,6 +23,35 @@ final class Phone {
         web.descendants(matching: .any).matching(
             NSPredicate(format: "placeholderValue == %@", placeholder)
         ).element
+    }
+
+    private func reachable(_ element: XCUIElement) {
+        wait(element)
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: timeout))
+    }
+
+    // At large text sizes the keyboard can reposition Settings, and denying
+    // a request collapses its card. Re-read the target after each short drag.
+    private func reveal(_ element: XCUIElement) {
+        wait(element)
+        let viewport = main.frame.intersection(app.frame)
+        let top = max(viewport.minY, web.otherElements["banner"].frame.maxY)
+        for _ in 0..<12 {
+            let y = element.frame.midY
+            if y > top && y < viewport.maxY && element.isHittable { break }
+            let upward = y > (top + viewport.maxY) / 2
+            let start = main.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.75 : 0.3))
+            let end = main.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.3 : 0.75))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        reachable(element)
+        XCTAssertGreaterThan(element.frame.midY, top)
+        XCTAssertLessThan(element.frame.midY, viewport.maxY)
+    }
+
+    private func enterSetting(_ value: String, in input: XCUIElement) {
+        reveal(input)
+        enter(value, in: input)
     }
 
     private func enter(_ value: String, in input: XCUIElement) {
@@ -49,18 +79,14 @@ final class Phone {
             ("GOOSE_SERVER__SECRET_KEY value", "mock-secret"),
             ("/home/you/projects", "/home/demo")
         ] {
-            let input = field(placeholder)
-            wait(input)
-            enter(value, in: input)
+            enterSetting(value, in: field(placeholder))
             if app.keyboards.element.exists {
                 app.buttons["Done"].tap()
                 XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: timeout))
             }
         }
         let save = button("Save & Connect")
-        if !save.isHittable {
-            web.otherElements["main"].swipeUp()
-        }
+        reveal(save)
         XCTAssertTrue(save.isHittable)
         save.tap()
         wait(field("Search messages"))
@@ -187,7 +213,6 @@ final class Phone {
 import UIKit
 
 extension Phone {
-    private var main: XCUIElement { web.otherElements["main"] }
     private var banner: XCUIElement { web.otherElements["banner"] }
     private var keyboard: XCUIElement { app.keyboards.element }
     private var jump: XCUIElement { button("Jump to the latest") }
@@ -202,11 +227,6 @@ extension Phone {
         )).element
     }
 
-    private func reachable(_ element: XCUIElement) {
-        wait(element)
-        XCTAssertTrue(element.wait(for: \.isHittable, equalTo: true, timeout: timeout))
-    }
-
     func dismissKeyboard() {
         wait(keyboard)
         app.buttons["Done"].tap()
@@ -215,11 +235,7 @@ extension Phone {
 
     private func saveSettings(_ label: String) {
         let save = button(label)
-        for _ in 0..<6 {
-            if save.isHittable { break }
-            main.swipeUp()
-        }
-        reachable(save)
+        reveal(save)
         save.tap()
     }
 
@@ -227,7 +243,7 @@ extension Phone {
         let url = field("https://goose-box.tailnet-name.ts.net")
         wait(url)
         XCTAssertEqual(url.value as? String, "http://127.0.0.1:3285")
-        enter("mock-secret", in: field("GOOSE_SERVER__SECRET_KEY value"))
+        enterSetting("mock-secret", in: field("GOOSE_SERVER__SECRET_KEY value"))
         dismissKeyboard()
         saveSettings("Save & Connect")
         wait(field("Search messages"))
@@ -236,9 +252,9 @@ extension Phone {
     private func enterCodeSettings() {
         let url = field("https://brain.tailnet-name.ts.net:4300")
         wait(url)
-        enter("http://127.0.0.1:4399", in: url)
+        enterSetting("http://127.0.0.1:4399", in: url)
         dismissKeyboard()
-        enter("mock-code-secret", in: field("OPENCODE_SERVER_PASSWORD value"))
+        enterSetting("mock-code-secret", in: field("OPENCODE_SERVER_PASSWORD value"))
         dismissKeyboard()
     }
 
@@ -255,7 +271,7 @@ extension Phone {
             ("GOOSE_SERVER__SECRET_KEY value", "mock-secret"),
             ("/home/you/projects", "/home/demo")
         ] {
-            enter(value, in: field(placeholder))
+            enterSetting(value, in: field(placeholder))
             dismissKeyboard()
         }
         enterCodeSettings()
@@ -296,9 +312,11 @@ extension Phone {
         XCTAssertGreaterThan(top, 0)
         XCTAssertLessThanOrEqual(control.frame.maxY, top)
         XCTAssertLessThan(draft.frame.midY, top)
+        // WKWebView exposes nested web views. Record the outer viewport only.
+        let webFrame = app.webViews.firstMatch.frame
         XCTContext.runActivity(named: "Screen and keyboard bounds in points") { activity in
             let bounds = """
-                app \(app.frame), web \(web.frame), keyboard \(keyboard.frame)
+                app \(app.frame), web \(webFrame), keyboard \(keyboard.frame)
                 Done \(toolbar), input \(draft.frame), control \(control.frame)
                 """
             let attachment = XCTAttachment(string: bounds)
@@ -361,7 +379,7 @@ extension Phone {
         jump.tap()
         // WebKit may drop the transparent control from its accessibility tree.
         if jump.exists && jump.isHittable {
-            XCTAssertTrue(jump.wait(for: \.isHittable, equalTo: false, timeout: 3) || !jump.exists)
+            XCTAssertTrue(jump.wait(for: \.isHittable, toEqual: false, timeout: 3) || !jump.exists)
         }
     }
 
@@ -386,13 +404,17 @@ extension Phone {
 
     func checkCodeKeyboard(withFile: Bool, withActions: Bool = true) {
         if withActions {
-            text("Give the sidebar a search box").tap()
+            let sidebar = text("Give the sidebar a search box")
+            reveal(sidebar)
+            sidebar.tap()
         } else {
             let deny = button("Deny")
-            wait(deny)
+            reveal(deny)
             deny.tap()
             XCTAssertTrue(deny.waitForNonExistence(timeout: timeout))
-            text("Tighten the composer's chip row").tap()
+            let chipRow = text("Tighten the composer's chip row")
+            reveal(chipRow)
+            chipRow.tap()
         }
         wait(field("Message the code agent…"))
         for prefix in ["Diff", "Pull requests"] {
@@ -427,9 +449,24 @@ extension Phone {
 
     func chooseFile(cancel: Bool) {
         button("Attach an image or a file").tap()
-        let choose = app.buttons.matching(NSPredicate(format: "label IN %@", ["Choose File", "Choose Files"])).element
+        // The offscreen file input shares the native Files menu item's label.
+        // Wait for the menu to appear before deciding which button to tap.
+        let choices = app.buttons.matching(NSPredicate(format: "label IN %@", ["Choose File", "Choose Files"]))
+        let screen = app.frame
+        let deadline = Date().addingTimeInterval(timeout)
+        var visible: [XCUIElement] = []
+        repeat {
+            visible = choices.allElementsBoundByIndex.filter { item in
+                let frame = item.frame
+                return !frame.isEmpty && screen.contains(CGPoint(x: frame.midX, y: frame.midY)) && item.isHittable
+            }
+            if !visible.isEmpty { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while Date() < deadline
+        XCTAssertEqual(visible.count, 1, "Expected one visible Files menu item")
+        guard visible.count == 1, let choose = visible.first else { return }
         reachable(choose)
-        choose.tap()
+        choose.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let cancelButton = app.buttons["Cancel"]
         wait(cancelButton)
         if cancel {
