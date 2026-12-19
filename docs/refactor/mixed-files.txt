@@ -1,6 +1,5 @@
 crates/goose-acp-client/src/client.rs
 crates/goose-acp-client/src/client/session.rs
-crates/goose-acp-client/src/goose/scheduler.rs
 crates/goose-acp-client/src/goose/skills.rs
 crates/goose-acp-client/src/lib.rs
 crates/goose-acp-client/src/types/config.rs
