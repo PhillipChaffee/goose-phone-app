@@ -189,9 +189,14 @@ pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttac
     drop(c);
     let ctx = *ctx;
     spawn_code(&ctx, async move {
+        let owner = turn.owner.clone();
         let key = turn.chat.clone();
         turn.submit(&ctx, client).await;
-        ctx.code_requests.clone().write().turns.pending.remove(&key);
+        if is_current(&ctx.code_owner.peek(), &owner)
+            && ctx.code_requests.peek().turns.pending.get(&key) == Some(&id)
+        {
+            ctx.code_requests.clone().write().turns.pending.remove(&key);
+        }
     });
     true
 }
