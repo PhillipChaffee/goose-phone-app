@@ -175,6 +175,7 @@ fn delayed_first_prompt_keeps_its_target() {
     check_received_history(&mut app, history, &body, "Fix notes");
     assert!(!app.bubble_visible("A-only"));
     assert_eq!(prompt_routes(&app), [PROMPT]);
+    drop(app);
 }
 
 #[test]
@@ -252,7 +253,7 @@ fn delayed_session_creation_preserves_the_target_and_isolates_refusal() {
     create.release_http(r#"{"id":"ses_other","title":"Other notes"}"#);
     check_options(&app.received(&mut post), Some("family/name"));
     app.finish_code_response(PROMPT, || {
-        post.release_http_status(400, r#"{"error":"refused"}"#)
+        post.release_http_status(400, r#"{"error":"refused"}"#);
     });
     check_quickstart(&app);
     assert_eq!(app.visible_count("", "Stop"), 1);
@@ -342,7 +343,7 @@ fn refused_turn_is_recoverable_when_its_own_session_reopens() {
     open_quickstart(&mut app);
     edit_quickstart(&mut app);
     app.finish_code_response(PROMPT, || {
-        post.release_http_status(400, r#"{"error":"refused"}"#)
+        post.release_http_status(400, r#"{"error":"refused"}"#);
     });
     check_quickstart(&app);
     let mut ready = app.hold("GET /chat/notes-2/permission");
@@ -356,4 +357,84 @@ fn refused_turn_is_recoverable_when_its_own_session_reopens() {
     assert!(!app.bubble_visible("Review notes"));
     assert_eq!(prompt_routes(&app), [PROMPT]);
     ready.release();
+}
+
+#[test]
+fn lost_reply_requires_a_new_message_with_all_the_sent_parts() {
+    let (mut app, _stream) = prepared_turn(Some("p/m"));
+    let mut post = app.hold(PROMPT);
+    let mut history = app.hold(OTHER_HISTORY);
+    app.tap("", "Send");
+    let body = app.received(&mut post);
+    drop(post);
+    app.received(&mut history);
+    let replay = |id: &str| {
+        let mut parts = body["parts"].clone();
+        for index in 0..2 {
+            parts[index]["messageID"] = json!(id);
+            parts[index]["id"] = json!(format!("{id}_{index}"));
+        }
+        json!({"info":{"role":"user","id":id,"sessionID":"ses_other"},"parts":parts})
+    };
+    let mut wrong_file = replay("similar");
+    wrong_file["parts"][1]["url"] = json!("data:text/plain;base64,Yg==");
+    history.release_http(&json!([replay("msg_2"),wrong_file]).to_string());
+    assert!(app.wait_for("Delivery uncertain"));
+    assert_eq!(app.draft(), "Review notes");
+    assert_eq!(app.visible_count("", "Remove a.txt"), 1);
+    assert_eq!(prompt_routes(&app), [PROMPT]);
+}
+
+#[test]
+fn retry_after_opening_lookup_failure_follows_the_resolved_session() {
+    let mut app = new_chat_form();
+    let mut create = app.hold(CREATE);
+    let mut sessions = app.hold("GET /chat/notes-2/session");
+    app.tap("", START);
+    app.received(&mut create);
+    create.release_http(r#"{"id":"notes-2","repo":"notes","title":"Fix notes","status":"running"}"#);
+    app.received(&mut sessions);
+    sessions.release_http_status(503, "{}");
+    app.wait_for_code_error("Session lookup failed");
+    assert_eq!(app.draft(), "Fix notes");
+    assert!(app.visible("a.txt"));
+    let mut events = app.hold("GET /chat/notes-2/event");
+    let mut ready = app.hold("GET /chat/notes-2/permission");
+    let mut post = app.hold(PROMPT);
+    app.tap("", "Send");
+    check_parts(&app.received(&mut post), "Fix notes");
+    app.received(&mut ready);
+    app.received(&mut events);
+    assert_eq!(app.visible_count("", "Stop"), 1);
+    post.release();
+    events.release_http("data: {\"type\":\"session.idle\",\"properties\":{\"sessionID\":\"ses_other\"}}\n\n");
+    ready.release();
+    app.wait_for_code_idle();
+    assert_eq!(prompt_routes(&app), [PROMPT]);
+    drop(app);
+}
+
+#[test]
+fn failed_delivery_check_waits_for_fresh_history_before_retry() {
+    let (mut app, _stream) = prepared_turn(Some("p/m"));
+    let mut post = app.hold(PROMPT);
+    let mut history = app.hold(OTHER_HISTORY);
+    app.tap("", "Send");
+    let body = app.received(&mut post);
+    drop(post);
+    app.received(&mut history);
+    history.release_http_status(503, "{}");
+    assert!(app.wait_for("Delivery uncertain"));
+    assert_eq!(app.draft(), "");
+    open_quickstart(&mut app);
+    let mut history = app.hold(OTHER_HISTORY);
+    app.visit_root("Code");
+    assert!(app.wait_for("Other notes"));
+    app.tap("", "Other notes");
+    app.received(&mut history);
+    check_received_history(&mut app, history, &body, "Review notes");
+    assert!(!app.visible("Delivery uncertain"));
+    assert_eq!(app.draft(), "");
+    assert_eq!(prompt_routes(&app), [PROMPT]);
+    drop(app);
 }

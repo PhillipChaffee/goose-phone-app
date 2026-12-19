@@ -63,8 +63,8 @@ pub fn CodeSessionsView() -> Element {
         }
     });
 
-    let running_chat = ctx.code_chat.read().chat_id.clone();
-    let running_turn = ctx.code_chat.read().running;
+    let selected_chat_id = ctx.code_chat.read().chat_id.clone();
+    let turn_in_progress = ctx.code_chat.read().turn_in_progress;
     let asks = (ctx.code_permissions)();
     // Read once for the whole list rather than once per row, and read here
     // rather than inside `render_code_row` so that the row stays a function of
@@ -146,8 +146,8 @@ pub fn CodeSessionsView() -> Element {
                 ul { class: "session-list",
                     {
                         chats.iter().map(|meta| {
-                            let turn = running_chat.as_deref() == Some(meta.id.as_str())
-                                && running_turn;
+                            let turn = selected_chat_id.as_deref() == Some(meta.id.as_str())
+                                && turn_in_progress;
                             render_code_row(
                                 &ctx,
                                 meta,
@@ -233,7 +233,7 @@ fn chat_ask(queue: &[(String, CodePermission)], chat_id: &str) -> Option<(CodePe
 fn render_code_row(
     ctx: &AppCtx,
     meta: &ChatMeta,
-    running_turn: bool,
+    turn_in_progress: bool,
     ask: Option<(CodePermission, usize)>,
     pull: Option<&PullRequest>,
     mut confirm_delete: Signal<Option<String>>,
@@ -242,7 +242,7 @@ fn render_code_row(
     let meta = meta.clone();
     let id = meta.id.clone();
     let waiting = ask.is_some();
-    let (dot, label) = status_label(&meta, running_turn, waiting);
+    let (dot, label) = status_label(&meta, turn_in_progress, waiting);
     let build = pull.and_then(row_checks_label);
     let pull_word = pull.map(row_pull_word);
 
@@ -1533,7 +1533,7 @@ pub fn CodeChatView() -> Element {
         crate::viewport::pin_transcript(SCROLL_ID);
     });
 
-    let running = chat.running;
+    let running = chat.turn_in_progress;
     // Cached transcript is read-only until the server is authoritative (A5).
     let can_send = !running && !chat.waking && !chat.loading;
     // Which conversation the composer's picks belong to — see the goose
@@ -1693,6 +1693,9 @@ pub fn CodeChatView() -> Element {
             }
         }
 
+        if chat.delivery_uncertain {
+            p { class: "error-box", "Delivery uncertain" }
+        }
         CodeCompose {
             conversation,
             waking: chat.waking,
@@ -4718,7 +4721,7 @@ mod tests {
                 let mut chat = ctx.code_chat;
                 chat.set(CodeChatState {
                     chat_id: Some("c1".to_owned()),
-                    running: true,
+                    turn_in_progress: true,
                     ..CodeChatState::default()
                 });
             },
@@ -5975,7 +5978,7 @@ mod tests {
                 let mut chat = ctx.code_chat;
                 chat.set(CodeChatState {
                     chat_id: Some("c1".to_owned()),
-                    running: true,
+                    turn_in_progress: true,
                     ..CodeChatState::default()
                 });
             },
@@ -6918,7 +6921,7 @@ mod pressing {
     fn seed_running_chat(ctx: &AppCtx) {
         seed_chat(ctx);
         let mut chat = ctx.code_chat;
-        chat.write().running = true;
+        chat.write().turn_in_progress = true;
     }
 
     /// The chat screen before a chat has been opened on it: the manager's

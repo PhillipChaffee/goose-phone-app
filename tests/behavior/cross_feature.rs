@@ -2372,3 +2372,36 @@ fn a_delete_after_the_first_prompt_still_closes_the_same_chat() {
         assert_eq!(app.calls("session/prompt").len(), 1);
     }
 }
+
+#[test]
+fn replaced_manager_cannot_restore_a_turn_into_the_same_chat_id() {
+    let mut app = Journey::goose();
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    let file = app.pick_file("first.txt");
+    app.finish_pick(&file);
+    app.type_text("Message the code agent…", "First prompt");
+    let route = "POST /chat/notes-1/session/ses_1/prompt_async";
+    let mut post = manager.hold(route);
+    app.tap("", "Send");
+    app.received(&mut post);
+    change_manager(&mut app, &manager, "Reconnect");
+    app.tap("", "Second chat");
+    assert!(app.wait_for_bubble("B-only"));
+    app.type_text("Message the code agent…", "Second draft");
+    post.release_http_status(400, r#"{"error":"refused"}"#);
+    app.round_trip();
+    assert_eq!(app.draft(), "Second draft");
+    assert!(!app.visible("first.txt"));
+    assert!(!app.bubble_visible("First prompt"));
+    drop(app);
+    assert_eq!(manager.calls(route), 1);
+    assert_eq!(
+        manager.calls("POST /chat/notes-1/session/ses_2/prompt_async"),
+        0
+    );
+}

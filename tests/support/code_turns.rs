@@ -38,6 +38,14 @@ impl Journey {
         self.screen.settle_for(1);
     }
 
+    pub(crate) fn wait_for_code_idle(&mut self) {
+        let start = std::time::Instant::now();
+        while self.visible_count("", "Stop") != 0 && start.elapsed() < Duration::from_secs(5) {
+            self.screen.settle_for(1);
+        }
+        assert_eq!(self.visible_count("", "Send"), 1);
+    }
+
     pub(crate) fn advance_code_clock(&mut self, elapsed: Duration) {
         self.screen.runtime().block_on(async {
             tokio::time::pause();

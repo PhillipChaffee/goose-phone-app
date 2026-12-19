@@ -13,6 +13,10 @@
 //!   - permission asks arrive as events and are answered over HTTP with
 //!     `once` / `always` / `reject`
 
+mod target;
+
+pub(crate) use target::{send_code_prompt, stop_code_turn};
+
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -173,14 +177,7 @@ pub(crate) fn choose_new_base(ctx: &AppCtx, base: Option<String>) {
 #[derive(Clone, PartialEq, Default)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "these are independent facts about the screen, not a state \
-              machine to collapse into an enum: a chat can be waking AND \
-              loading at once, running is orthogonal to both, and picked and \
-              agent_picked are about where the model and the mode came from \
-              rather than about the chat's lifecycle at all. Neither of the \
-              two flags can be folded into its own Option either — see picked \
-              below for why doing so makes the server's record permanently \
-              unadoptable"
+    reason = "loading, turn progress, delivery and explicit settings are independent"
 )]
 pub(crate) struct CodeChatState {
     pub chat_id: Option<String>,
@@ -202,7 +199,12 @@ pub(crate) struct CodeChatState {
     pub part_index: HashMap<String, usize>,
     /// message id -> role, learned from history + `message.updated` events.
     pub roles: HashMap<String, String>,
-    pub running: bool,
+    pub turn_in_progress: bool,
+    pub turn_id: RequestId,
+    pub history_loaded: bool,
+    pub needs_follow: bool,
+    pub optimistic_index: Option<usize>,
+    pub delivery_uncertain: bool,
     pub loading: bool,
     /// Container is booting; the transcript shown is the on-device cache.
     pub waking: bool,
@@ -213,25 +215,10 @@ pub(crate) struct CodeChatState {
     /// Thinking-effort tier for the next turn (`OpenCode` calls it a
     /// variant). `None` means the model's own default.
     pub effort: Option<String>,
-    /// The agent the next turn runs as — what the composer calls the mode.
-    ///
-    /// Either the reader's pick or the agent the session record reports;
-    /// `agent_picked` beside it says which. `None` means neither has spoken
-    /// yet, and the composer resolves one out of the server's own agent list
-    /// rather than showing the name of the control
-    /// ([`opencode_client::resolve_agent`]).
-    ///
-    /// This used to say a flag would be owed "the day `GET /session` starts
-    /// reporting the agent". That day is here: `Session.to_wire()` emits
-    /// `agent` beside `model`, written on every turn that names one.
+    /// An absent mode falls back to the server's agent list.
     pub agent: Option<String>,
-    /// The reader picked `agent` in the mode sheet, as opposed to it being
-    /// adopted from the session record.
-    ///
-    /// Exactly `picked`'s job for the mode. `attach_chat` also runs on an SSE
-    /// reconnect, so without this a mode chosen seconds ago and not yet sent
-    /// would be overwritten by whatever the last turn ran as.
-    pub agent_picked: bool,
+    /// On reconnect a local choice takes precedence over the last turn's mode.
+    pub agent_selected_by_user: bool,
     /// The reader picked `model`/`effort` in the settings sheet, as opposed
     /// to them being seeded from the chat record.
     ///
@@ -241,7 +228,7 @@ pub(crate) struct CodeChatState {
     /// the first makes the server's session record permanently unadoptable —
     /// the sheet then shows the create-time model forever, and the next turn
     /// writes it back over whatever the reader actually chose.
-    pub picked: bool,
+    pub model_or_effort_selected_by_user: bool,
 }
 
 /// The review screen's state for the open chat.
@@ -529,6 +516,7 @@ pub(crate) fn creation(ctx: &AppCtx) -> (Creation, RequestId) {
 
 #[derive(Default)]
 pub(crate) struct CodeRequests {
+    turns: target::Turns,
     creation: Creation,
     creation_attempt: RequestId,
     retired: tokio::sync::watch::Sender<()>,
@@ -1001,7 +989,7 @@ pub(crate) fn open_chat_allows_free_models(ctx: &AppCtx) -> bool {
 /// where it lives.
 fn catalogue_donor(ctx: &AppCtx) -> Option<String> {
     let chats = ctx.code_chats.peek();
-    if let Some(running) = chats.iter().find(|c| c.is_running()) {
+    if let Some(running) = chats.iter().find(|c| c.is_container_running()) {
         return Some(running.id.clone());
     }
     ctx.code_chat
@@ -1106,7 +1094,7 @@ fn agent_donor(ctx: &AppCtx, repo: &str) -> Option<String> {
         let chats = ctx.code_chats.peek();
         chats
             .iter()
-            .find(|c| c.repo == repo && c.is_running())
+            .find(|c| c.repo == repo && c.is_container_running())
             .or_else(|| chats.iter().find(|c| c.repo == repo))
             .map(|c| c.id.clone())
     };
@@ -1245,7 +1233,7 @@ pub(crate) fn retry_code_branches(ctx: &AppCtx, repo: &str) {
 pub(crate) fn set_code_agent(ctx: &AppCtx, agent: &str) {
     let mut chat = ctx.code_chat;
     let mut c = chat.write();
-    c.agent_picked = true;
+    c.agent_selected_by_user = true;
     c.agent = Some(agent.to_owned());
 }
 
@@ -1256,10 +1244,10 @@ pub(crate) fn set_code_model(ctx: &AppCtx, reference: &str) {
     if c.model.as_deref() == Some(reference) {
         // Still a choice, even when it names what was already there: it means
         // the reader looked and kept it, so the server must not overrule it.
-        c.picked = true;
+        c.model_or_effort_selected_by_user = true;
         return;
     }
-    c.picked = true;
+    c.model_or_effort_selected_by_user = true;
     c.model = Some(reference.to_owned());
     // Effort tiers belong to a model, not to a session: one model's `xhigh`
     // is a 400 on the next. Carrying the old tier across a switch would send
@@ -1271,7 +1259,7 @@ pub(crate) fn set_code_model(ctx: &AppCtx, reference: &str) {
 pub(crate) fn set_code_effort(ctx: &AppCtx, effort: Option<&str>) {
     let mut chat = ctx.code_chat;
     let mut c = chat.write();
-    c.picked = true;
+    c.model_or_effort_selected_by_user = true;
     c.effort = effort.map(str::to_owned);
 }
 
@@ -1280,6 +1268,12 @@ pub(crate) fn set_code_effort(ctx: &AppCtx, effort: Option<&str>) {
 /// Open a chat: cached transcript instantly (read-only, "waking…" when the
 /// container is down), then wake + reconcile from the server, then live SSE.
 pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
+    let epoch = select_chat(ctx, &meta);
+    let ctx = *ctx;
+    spawn_code(&ctx, async move { attach_chat(&ctx, meta.id, epoch).await });
+}
+
+fn select_chat(ctx: &AppCtx, meta: &ChatMeta) -> u64 {
     let mut chat = ctx.code_chat;
     let mut screen = ctx.code_screen;
     let mut epoch = ctx.code_epoch;
@@ -1307,7 +1301,7 @@ pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
         .peek()
         .as_ref()
         .and_then(|cache| cache.peek().chats.get(&meta.id).cloned());
-    let waking = !meta.is_running();
+    let waking = !meta.is_container_running();
     // The review starts empty (the diff is fetched on demand) but not
     // forgetful: the marks come back off the cache.
     ctx.code_diff.clone().set(DiffState {
@@ -1337,14 +1331,19 @@ pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
         items: cached.map(|c| c.items).unwrap_or_default(),
         part_index: HashMap::new(),
         roles: HashMap::new(),
-        running: false,
+        turn_in_progress: false,
+        turn_id: RequestId::default(),
+        history_loaded: false,
+        needs_follow: false,
+        optimistic_index: None,
+        delivery_uncertain: false,
         loading: true,
         waking,
         model: meta.model.clone(),
         effort: None,
         agent: None,
-        agent_picked: false,
-        picked: false,
+        agent_selected_by_user: false,
+        model_or_effort_selected_by_user: false,
     });
     screen.set(CodeScreen::Chat);
     // Asked for now rather than from `attach_chat`, which is where the diff's
@@ -1367,11 +1366,25 @@ pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
         ..PullsState::default()
     });
     refresh_pulls(ctx);
-    let ctx = *ctx;
-    spawn_code(
-        &ctx,
-        async move { attach_chat(&ctx, meta.id, new_epoch).await },
-    );
+    new_epoch
+}
+
+// A reconnect reports the last submitted turn. The model sheet and the
+// mode sheet can each have an independent, more recent local selection.
+fn apply_session_choices(chat: &mut CodeChatState, session: &opencode_client::SessionMeta) {
+    if !chat.model_or_effort_selected_by_user {
+        if let Some(model) = session.model.as_ref() {
+            if let Some(reference) = model.reference() {
+                chat.model = Some(reference);
+                chat.effort = model.effort().map(str::to_owned);
+            }
+        }
+    }
+    if !chat.agent_selected_by_user {
+        if let Some(agent) = session.agent() {
+            chat.agent = Some(agent.to_owned());
+        }
+    }
 }
 
 /// Wake (implicit in any request), fetch authoritative history, catch up on
@@ -1397,6 +1410,8 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
             Ok(list) => list,
             Err(e) => {
                 chat.write().session_list_empty = false;
+                chat.write().needs_follow = true;
+                chat.write().session_id = None;
                 chat.write().loading = false;
                 chat.write().waking = false;
                 show_toast(ctx, format!("Chat unreachable: {e}"));
@@ -1409,36 +1424,8 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
                 .filter(|id| list.iter().any(|s| &s.id == id))
                 .or_else(|| list.first().map(|s| s.id.clone()))
         };
-        // The session record is the server's answer to what the next turn will
-        // use, and it outranks whatever the chat was created with — but only
-        // while the reader has not said otherwise.
-        //
-        // OpenCode writes the model onto the session when a TURN IS SENT, not
-        // when it is picked. This path also runs on an SSE reconnect, so adopting
-        // the server's value unconditionally threw away a pick the user had made
-        // and not yet sent, with no visible cause. A local choice is the more
-        // recent intent and stands until the next turn makes the server agree.
-        //
-        // The agent is adopted the same way, under its own flag, for the same
-        // reason on the same path: the record carries it beside the model, written
-        // by the same turn.
         if let Some(session) = list.iter().find(|s| Some(&s.id) == session_id.as_ref()) {
-            let mut c = chat.write();
-            if !c.picked {
-                if let Some(model) = session.model.as_ref() {
-                    if let Some(reference) = model.reference() {
-                        c.model = Some(reference);
-                    }
-                    c.effort = model.effort().map(str::to_owned);
-                }
-            }
-            if !c.agent_picked {
-                // `agent()` filters the empty string, so a server that sends
-                // `"agent": ""` does not overwrite a resolved value with nothing.
-                if let Some(agent) = session.agent() {
-                    c.agent = Some(agent.to_owned());
-                }
-            }
+            apply_session_choices(&mut chat.write(), session);
         }
         chat.write().session_list_empty = list.is_empty();
         chat.write().session_id.clone_from(&session_id);
@@ -1454,8 +1441,16 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
     } else {
         chat.write().waking = false;
     }
+    chat.write().needs_follow = false;
+    target::recover(ctx);
     chat.write().loading = false;
+    follow_chat(ctx, &client, chat_id, epoch);
+}
 
+fn follow_chat(ctx: &AppCtx, client: &CodeClient, chat_id: String, epoch: u64) {
+    if *ctx.code_epoch.peek() != epoch {
+        return;
+    }
     // The Diff chip states what is there before you tap it, which means the
     // diff has to be fetched by opening the chat rather than by opening the
     // review screen. Free in practice: the container is already awake by this
@@ -1469,8 +1464,17 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
     refresh_code_agents(ctx);
     resolve_default_model(ctx);
 
-    catch_up_permissions(ctx, &client, &chat_id).await;
-    stream_events(ctx, &client, &chat_id, epoch).await;
+    // Start buffering events before a short opening turn can finish while
+    // the permission read is pending.
+    let events = client.events(&chat_id);
+    let client = client.clone();
+    let ctx = *ctx;
+    spawn_code(&ctx, async move {
+        catch_up_permissions(&ctx, &client, &chat_id).await;
+        if *ctx.code_epoch.peek() == epoch {
+            stream_events(&ctx, events, &chat_id, epoch).await;
+        }
+    });
 }
 
 /// Replace the transcript with the server's history. Returns false when a
@@ -1489,27 +1493,34 @@ async fn load_history(
     }
     match messages {
         Ok(msgs) => {
-            // Taken before the fold, applied after it: the server replays an
-            // attachment at the size it was sent, which is too big to keep in
-            // a transcript this tab clones on every keystroke. Without this
-            // the photos on screen turn into chips a second after the chat
-            // opens (`crate::attach`).
-            let thumbs = crate::attach::thumbnail_index(&ctx.code_chat.peek().items);
-            let (mut items, part_index, roles, running) = fold_history(&msgs);
-            crate::attach::restore_thumbnails(&thumbs, &mut items);
-            {
-                let mut chat = ctx.code_chat;
-                let mut c = chat.write();
-                c.items = items;
-                c.part_index = part_index;
-                c.roles = roles;
-                c.running = running;
-            }
-            write_cache(ctx);
+            apply_history(ctx, &msgs);
+            target::check_delivery(ctx, &msgs);
         }
         Err(e) => show_toast(ctx, format!("History load failed: {e}")),
     }
     true
+}
+
+fn apply_history(ctx: &AppCtx, msgs: &[MessageWithParts]) {
+    // Taken before the fold, applied after it: the server replays an
+    // attachment at the size it was sent, which is too big to keep in
+    // a transcript this tab clones on every keystroke. Without this
+    // the photos on screen turn into chips a second after the chat
+    // opens (`crate::attach`).
+    let thumbs = crate::attach::thumbnail_index(&ctx.code_chat.peek().items);
+    let (mut items, part_index, roles, running) = fold_history(msgs);
+    crate::attach::restore_thumbnails(&thumbs, &mut items);
+    {
+        let mut chat = ctx.code_chat;
+        let mut c = chat.write();
+        c.history_loaded = true;
+        c.optimistic_index = None;
+        c.items = items;
+        c.part_index = part_index;
+        c.roles = roles;
+        c.turn_in_progress = running;
+    }
+    write_cache(ctx);
 }
 
 /// Permission catch-up: asks raised while we were away still block their
@@ -1540,10 +1551,15 @@ async fn catch_up_permissions(ctx: &AppCtx, client: &CodeClient, chat_id: &str) 
 /// schedules no re-attach, and `attach_chat` gives up outright when the
 /// session fetch fails. Both left a chat with nobody speaking for it and the
 /// aggregate still barred from doing so.
-async fn stream_events(ctx: &AppCtx, client: &CodeClient, chat_id: &str, epoch: u64) {
+async fn stream_events(
+    ctx: &AppCtx,
+    events: tokio::sync::mpsc::Receiver<CodeEvent>,
+    chat_id: &str,
+    epoch: u64,
+) {
     let mut live = ctx.code_stream;
     live.set(Some(chat_id.to_owned()));
-    pump_events(ctx, client, chat_id, epoch).await;
+    pump_events(ctx, events, chat_id, epoch).await;
     // Not an unconditional clear: a re-attach that has already claimed the
     // marker owns it now, and this one is the ghost.
     let still_ours = live.peek().as_deref() == Some(chat_id);
@@ -1553,8 +1569,12 @@ async fn stream_events(ctx: &AppCtx, client: &CodeClient, chat_id: &str, epoch: 
 }
 
 /// The stream pump itself: every event folded until one of the three exits.
-async fn pump_events(ctx: &AppCtx, client: &CodeClient, chat_id: &str, epoch: u64) {
-    let mut events = client.events(chat_id);
+async fn pump_events(
+    ctx: &AppCtx,
+    mut events: tokio::sync::mpsc::Receiver<CodeEvent>,
+    chat_id: &str,
+    epoch: u64,
+) {
     while let Some(event) = events.recv().await {
         if *ctx.code_epoch.peek() != epoch {
             return; // another chat was opened; detach silently
@@ -1599,7 +1619,7 @@ async fn pump_events(ctx: &AppCtx, client: &CodeClient, chat_id: &str, epoch: u6
             CodeEvent::SessionIdle { session_id: sid } => {
                 let mut c = ctx.code_chat;
                 if c.peek().session_id.as_deref() == Some(sid.as_str()) {
-                    c.write().running = false;
+                    c.write().turn_in_progress = false;
                     write_cache(ctx);
                     // A finished turn is the one moment the diff is known to
                     // have moved, and until now the only fetch was on chat
@@ -1614,7 +1634,7 @@ async fn pump_events(ctx: &AppCtx, client: &CodeClient, chat_id: &str, epoch: u6
                 // Container spin-down, network blip, or gateway restart.
                 // Re-attach (which also transparently wakes) after a pause,
                 // unless the user has moved on.
-                ctx.code_chat.clone().write().running = false;
+                ctx.code_chat.clone().write().turn_in_progress = false;
                 write_cache(ctx);
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 if *ctx.code_epoch.peek() == epoch && *ctx.tab.peek() == Tab::Code {
@@ -1664,14 +1684,14 @@ fn fold_part(chat: &mut Signal<CodeChatState>, part: &Part, delta: Option<&str>)
         items,
         part_index,
         roles,
-        running,
+        turn_in_progress,
         marks,
         last_at,
         ..
     } = &mut *c;
     // A streamed part means the turn is alive.
     if part.kind == "text" || part.kind == "reasoning" || part.kind == "tool" {
-        *running = true;
+        *turn_in_progress = true;
     }
     let mut gap = GapSink { marks, last_at };
     fold_part_into(items, part_index, roles, part, delta, &mut gap);
@@ -1906,164 +1926,6 @@ fn fold_file_part(
 
 // --------------------------------------------------------------- actions
 
-async fn prompt_session(
-    client: &CodeClient,
-    chat_id: &str,
-    existing: Option<String>,
-    session_list_empty: bool,
-) -> Result<String, String> {
-    if let Some(session_id) = existing {
-        return Ok(session_id);
-    }
-    if !session_list_empty {
-        let sessions = client
-            .sessions(chat_id)
-            .await
-            .map_err(|e| format!("Session lookup failed: {e}"))?;
-        if let Some(session) = sessions.into_iter().next() {
-            return Ok(session.id);
-        }
-    }
-    client
-        .create_session(chat_id)
-        .await
-        .map(|session| session.id)
-        .map_err(|e| format!("Session create failed: {e}"))
-}
-
-/// Send a prompt into the open code chat (creating its `OpenCode` session on
-/// first use). Returns false if the message could not be handed to the client
-/// at all.
-///
-/// True does not mean delivered: the POST is answered on a task of its own,
-/// and an unreachable gateway or a container that outruns the 150s wake
-/// surfaces there. Those paths put the files back in the tray themselves,
-/// because the composer has already emptied it by then.
-///
-/// `files` is the caller's, not the tray's: "Open PR" and a new chat's opening
-/// task are messages the app composes, and neither should pick up a photo the
-/// reader had queued for something else.
-pub(crate) fn send_code_prompt(
-    ctx: &AppCtx,
-    text: String,
-    files: &[crate::attach::PendingAttachment],
-) -> bool {
-    let mut chat = ctx.code_chat;
-    let Some(chat_id) = chat.peek().chat_id.clone() else {
-        return false;
-    };
-    let Some(client) = ctx.code_client.peek().clone() else {
-        show_toast(ctx, "Code plane not connected — check Settings");
-        return false;
-    };
-    let parts = crate::attach::code_parts(&text, files);
-    if parts.is_empty() {
-        return false;
-    }
-    let epoch = *ctx.code_epoch.peek();
-    let (existing, session_list_empty, model, effort, agent) = {
-        let mut c = chat.write();
-        c.running = true;
-        if c.session_id.is_none() {
-            c.session_attempt = c.session_attempt.next();
-        }
-        (
-            c.session_id.clone(),
-            std::mem::take(&mut c.session_list_empty),
-            c.model.clone(),
-            c.effort.clone(),
-            opencode_client::resolve_agent(c.agent.as_deref(), &ctx.code_agents.peek())
-                .map(str::to_owned),
-        )
-    };
-    let carried = files.to_vec();
-    let ctx = *ctx;
-    spawn_code(&ctx, async move {
-        let failed = |reason: String, files| {
-            if *ctx.code_epoch.peek() != epoch {
-                return;
-            }
-            ctx.code_chat.clone().write().running = false;
-            let note = crate::attach::return_to_tray(
-                &ctx,
-                crate::attach::AttachTarget::Code,
-                &chat_id,
-                files,
-            );
-            show_toast(&ctx, format!("{reason}{note}"));
-        };
-        let sid = match prompt_session(&client, &chat_id, existing, session_list_empty).await {
-            Ok(id) => id,
-            Err(reason) => {
-                // No prompt went out. Preserve any edits typed during the wake.
-                if *ctx.code_epoch.peek() == epoch && !text.is_empty() {
-                    let mut draft = ctx.code_draft;
-                    let mut current = draft.write();
-                    if !current.is_empty() {
-                        current.insert(0, '\n');
-                    }
-                    current.insert_str(0, &text);
-                }
-                failed(reason, carried);
-                return;
-            }
-        };
-        // A first prompt only belongs in history once it has a destination.
-        if *ctx.code_epoch.peek() == epoch {
-            let mut c = chat.write();
-            c.session_id = Some(sid.clone());
-            let CodeChatState {
-                items,
-                marks,
-                last_at,
-                ..
-            } = &mut *c;
-            crate::state::mark_gap(items.len(), marks, last_at);
-            items.push(ChatItem::User {
-                text,
-                attachments: crate::attach::records(&carried),
-            });
-            ctx.code_diff.clone().write().loaded = false;
-        }
-        if let Err(e) = client
-            .prompt_async(
-                &chat_id,
-                &sid,
-                &parts,
-                model.as_deref(),
-                effort.as_deref(),
-                agent.as_deref(),
-            )
-            .await
-        {
-            failed(format!("Prompt failed: {e}"), carried);
-        }
-        if *ctx.code_epoch.peek() == epoch {
-            write_cache(&ctx);
-        }
-    });
-    true
-}
-
-pub(crate) fn stop_code_turn(ctx: &AppCtx) {
-    let chat = ctx.code_chat.peek();
-    let (Some(chat_id), Some(sid)) = (chat.chat_id.clone(), chat.session_id.clone()) else {
-        return;
-    };
-    drop(chat);
-    let Some(client) = ctx.code_client.peek().clone() else {
-        return;
-    };
-    let ctx = *ctx;
-    spawn_code(&ctx, async move {
-        if let Err(e) = client.abort(&chat_id, &sid).await {
-            show_toast(&ctx, format!("Stop failed: {e}"));
-        } else {
-            ctx.code_chat.clone().write().running = false;
-        }
-    });
-}
-
 /// Answer a permission ask: `once` | `always` | `reject`.
 pub(crate) fn answer_code_permission(
     ctx: &AppCtx,
@@ -2079,12 +1941,13 @@ pub(crate) fn answer_code_permission(
         .clone()
         .write()
         .retain(|(cid, p)| !(cid == &chat_id && p.id == perm.id));
-    let key = (chat_id.clone(), perm.id.clone());
+    let permission = target::PermissionId(perm.id);
+    let key = (chat_id.clone(), permission.0.clone());
     ctx.code_answered.clone().write().insert(key.clone());
     let ctx = *ctx;
     spawn_code(&ctx, async move {
         if let Err(e) = client
-            .reply_permission(&chat_id, &perm.session_id, &perm.id, &response)
+            .reply_permission(&chat_id, &perm.session_id, &permission.0, &response)
             .await
         {
             // The ask is still parked server-side, so the tombstone would be
@@ -2185,7 +2048,10 @@ pub(crate) fn resolve_default_model(ctx: &AppCtx) {
         // write — same guard `fetch_diff` uses, for the same reason.
         let mut chat = ctx.code_chat;
         let mut c = chat.write();
-        if c.chat_id.as_deref() == Some(chat_id.as_str()) && c.model.is_none() && !c.picked {
+        if c.chat_id.as_deref() == Some(chat_id.as_str())
+            && c.model.is_none()
+            && !c.model_or_effort_selected_by_user
+        {
             c.model = Some(model);
         }
     });
@@ -2695,6 +2561,10 @@ pub(crate) fn new_code_chat(
         show_toast(ctx, "Code plane not connected — check Settings");
         return;
     };
+    if let Err(error) = opencode_client::ModelRef::parse(spec.model.as_deref()) {
+        show_toast(ctx, error.to_string());
+        return;
+    }
     // A queued tap can arrive even after a manager refresh enables retry.
     {
         let mut requests = ctx.code_requests;
@@ -2720,27 +2590,22 @@ pub(crate) fn new_code_chat(
             Ok(meta) if !meta.id.trim().is_empty() => {
                 refresh_code_chats(&ctx).await;
                 ctx.code_requests.clone().write().creation = Creation::Ready;
-                open_code_chat(&ctx, meta);
+                let epoch = select_chat(&ctx, &meta);
                 // They are this chat's now, and the screen that held them is
                 // gone. Left behind they would be in the tray of the *next*
                 // new session, whatever repo that one is pointed at.
                 ctx.new_attachments.clone().set(Vec::new());
-                // The reader's picks, written back over the state
-                // `open_code_chat` seeds from the manager's record alone.
-                // `picked` with them: OpenCode writes a model onto a session
-                // only when a turn is sent, so without it the reconnect path
-                // in `attach_chat` would adopt the server's value and throw
-                // away a choice made seconds earlier.
+                // Reconnect must preserve choices made on the creation form.
                 {
                     let mut chat = ctx.code_chat;
                     let mut c = chat.write();
                     if spec.agent.is_some() {
                         c.agent.clone_from(&spec.agent);
-                        c.agent_picked = true;
+                        c.agent_selected_by_user = true;
                     }
+                    c.model.clone_from(&spec.model);
                     if spec.model.is_some() {
-                        c.model.clone_from(&spec.model);
-                        c.picked = true;
+                        c.model_or_effort_selected_by_user = true;
                     }
                 }
                 // A first turn always carries text, because the task is also
@@ -2748,9 +2613,11 @@ pub(crate) fn new_code_chat(
                 // and an attachment alone cannot start a session for the same
                 // reason. So there is no files-only case to guard for here,
                 // unlike in the chat composer where a photo is a message.
-                if !spec.task.trim().is_empty() {
-                    // First prompt after the open flow resolves the session.
-                    tokio::time::sleep(Duration::from_secs(1)).await;
+                if spec.task.trim().is_empty() {
+                    attach_chat(&ctx, meta.id, epoch).await;
+                } else {
+                    ctx.code_chat.clone().write().session_id = None;
+                    ctx.code_chat.clone().write().needs_follow = true;
                     send_code_prompt(&ctx, spec.task, &files);
                 }
             }
@@ -3069,6 +2936,9 @@ pub(crate) fn write_cache(ctx: &AppCtx) {
         return;
     };
     let mut items = chat.items.clone();
+    if let Some(index) = chat.optimistic_index {
+        items.remove(index);
+    }
     if items.len() > CACHE_MAX_ITEMS {
         items.drain(..items.len() - CACHE_MAX_ITEMS);
     }
@@ -3131,6 +3001,7 @@ pub(crate) fn status_label(
 #[cfg(test)]
 mod tests {
     mod account_cache;
+    mod session_choices;
     use super::{
         checks_label, fold_part_into, merge_permission_report, mergeability_label, poll_tick,
         pull_state_label, row_checks_label, row_pull_word, status_label, sweep_due, sweep_wanted,

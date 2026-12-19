@@ -214,6 +214,12 @@ impl ChatMeta {
     /// still answers true.
     #[must_use]
     pub fn is_running(&self) -> bool {
+        self.is_container_running()
+    }
+
+    /// An awake container can serve requests even between turns.
+    #[must_use]
+    pub fn is_container_running(&self) -> bool {
         self.status == "running"
     }
 }
