@@ -79,14 +79,18 @@ final class Phone {
             ("GOOSE_SERVER__SECRET_KEY value", "mock-secret"),
             ("/home/you/projects", "/home/demo")
         ] {
-            enterSetting(value, in: field(placeholder))
+            let input = field(placeholder)
+            wait(input)
+            enter(value, in: input)
             if app.keyboards.element.exists {
                 app.buttons["Done"].tap()
                 XCTAssertTrue(app.keyboards.element.waitForNonExistence(timeout: timeout))
             }
         }
         let save = button("Save & Connect")
-        reveal(save)
+        if !save.isHittable {
+            web.otherElements["main"].swipeUp()
+        }
         XCTAssertTrue(save.isHittable)
         save.tap()
         wait(field("Search messages"))
@@ -264,7 +268,7 @@ extension Phone {
         wait(text("Give the sidebar a search box"))
     }
 
-    func connectWithUnavailablePeer(gooseAvailable: Bool) {
+    private func enterGooseSettings() {
         wait(web)
         for (placeholder, value) in [
             ("https://goose-box.tailnet-name.ts.net", "http://127.0.0.1:3285"),
@@ -274,6 +278,17 @@ extension Phone {
             enterSetting(value, in: field(placeholder))
             dismissKeyboard()
         }
+    }
+
+    func connectSimulatorGoose() {
+        enterGooseSettings()
+        saveSettings("Save & Connect")
+        wait(field("Search messages"))
+        wait(button("Load more"))
+    }
+
+    func connectWithUnavailablePeer(gooseAvailable: Bool) {
+        enterGooseSettings()
         enterCodeSettings()
         saveSettings("Save & Connect")
         if gooseAvailable {

@@ -10,7 +10,7 @@ final class MobileTests: XCTestCase {
         continueAfterFailure = false
         let phone = Phone()
         phone.app.launch()
-        try phone.connectGoose()
+        phone.connectSimulatorGoose()
         phone.openVisibleChat(seed)
         // Give the largest screen enough history to scroll before the timed turn.
         phone.send("notool history")
@@ -34,7 +34,7 @@ final class MobileTests: XCTestCase {
         continueAfterFailure = false
         let phone = Phone()
         phone.app.launch()
-        try phone.connectGoose()
+        phone.connectSimulatorGoose()
         phone.checkPullRecovery()
         for destination in ["Code", "Recipes", "Skills", "Scheduler", "Extensions", "Settings", "Chats"] {
             phone.navigate(destination)
@@ -55,7 +55,7 @@ final class MobileTests: XCTestCase {
         continueAfterFailure = false
         let phone = Phone()
         phone.app.launch()
-        try phone.connectGoose()
+        phone.connectSimulatorGoose()
         phone.openVisibleChat(seed)
         phone.editMultiline("first\nsecond", action: "Send")
         phone.dismissKeyboard()
@@ -72,7 +72,7 @@ final class MobileTests: XCTestCase {
         continueAfterFailure = false
         let phone = Phone()
         phone.app.launch()
-        try phone.connectGoose()
+        phone.connectSimulatorGoose()
         phone.openVisibleChat(seed)
         let prompt = "inspect system"
         phone.send(prompt)
