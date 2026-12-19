@@ -65,6 +65,14 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing.*b"):
                 inventory.package_rows(package)
 
+    def test_zero_case_integration_helper_cannot_disappear(self):
+        listing = LISTING[:3] + ["0 tests, 0 benchmarks"] + LISTING[4:]
+        with self.assertRaisesRegex(ValueError, "empty integration.*b"):
+            inventory.parse_listing(listing, "demo")
+        empty_units = LISTING[:1] + ["0 tests, 0 benchmarks", "Doc-tests demo",
+                                      "0 tests, 0 benchmarks"]
+        self.assertEqual(inventory.parse_listing(empty_units, "demo"), [])
+
     def test_expected_panic_is_part_of_the_result_description(self):
         from argparse import Namespace
         from contextlib import redirect_stdout

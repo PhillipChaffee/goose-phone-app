@@ -68,6 +68,10 @@ def parse_targets(lines, package, expected):
         raise ValueError(f"{package}: missing targets {sorted(missing)}")
     if not seen:
         raise ValueError(f"{package}: missing Cargo headings")
+    populated = {(kind, name) for _, kind, name, _ in rows}
+    empty = sorted(name for kind, name in seen - populated if kind == "test")
+    if empty:
+        raise ValueError(f"{package}: empty integration targets {empty}")
     return sorted(rows)
 
 
