@@ -182,3 +182,329 @@ final class Phone {
         XCTAssertTrue(button("Cancel").waitForNonExistence(timeout: timeout))
     }
 }
+
+#if targetEnvironment(simulator)
+import UIKit
+
+extension Phone {
+    private var main: XCUIElement { web.otherElements["main"] }
+    private var banner: XCUIElement { web.otherElements["banner"] }
+    private var keyboard: XCUIElement { app.keyboards.element }
+    private var jump: XCUIElement { button("Jump to the latest") }
+    private var stop: XCUIElement { button("Stop") }
+    private var fileName: String { "mobile-fixture.txt" }
+
+    // The pilot's transcript query deliberately requires the Goose composer.
+    // Scope both composers here without weakening that guard.
+    var draft: XCUIElement {
+        web.descendants(matching: .any).matching(NSPredicate(
+            format: "placeholderValue IN %@", ["Message goose…", "Message the code agent…"]
+        )).element
+    }
+
+    private func reachable(_ element: XCUIElement) {
+        wait(element)
+        XCTAssertTrue(element.wait(for: \.isHittable, equalTo: true, timeout: timeout))
+    }
+
+    func dismissKeyboard() {
+        wait(keyboard)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: timeout))
+    }
+
+    private func saveSettings(_ label: String) {
+        let save = button(label)
+        for _ in 0..<6 {
+            if save.isHittable { break }
+            main.swipeUp()
+        }
+        reachable(save)
+        save.tap()
+    }
+
+    func reconnectGoose() {
+        let url = field("https://goose-box.tailnet-name.ts.net")
+        wait(url)
+        XCTAssertEqual(url.value as? String, "http://127.0.0.1:3285")
+        enter("mock-secret", in: field("GOOSE_SERVER__SECRET_KEY value"))
+        dismissKeyboard()
+        saveSettings("Save & Connect")
+        wait(field("Search messages"))
+    }
+
+    private func enterCodeSettings() {
+        let url = field("https://brain.tailnet-name.ts.net:4300")
+        wait(url)
+        enter("http://127.0.0.1:4399", in: url)
+        dismissKeyboard()
+        enter("mock-code-secret", in: field("OPENCODE_SERVER_PASSWORD value"))
+        dismissKeyboard()
+    }
+
+    func connectCode(fromConnectedGoose: Bool) {
+        enterCodeSettings()
+        saveSettings(fromConnectedGoose ? "Reconnect" : "Save & Connect")
+        wait(text("Give the sidebar a search box"))
+    }
+
+    func connectWithUnavailablePeer(gooseAvailable: Bool) {
+        wait(web)
+        for (placeholder, value) in [
+            ("https://goose-box.tailnet-name.ts.net", "http://127.0.0.1:3285"),
+            ("GOOSE_SERVER__SECRET_KEY value", "mock-secret"),
+            ("/home/you/projects", "/home/demo")
+        ] {
+            enter(value, in: field(placeholder))
+            dismissKeyboard()
+        }
+        enterCodeSettings()
+        saveSettings("Save & Connect")
+        if gooseAvailable {
+            wait(field("Search messages"))
+            navigate("Settings")
+            wait(main.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Code: '")).element)
+            navigate("Chats")
+        } else {
+            wait(main.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'connection failed: '")).element)
+            navigate("Code")
+            wait(text("Give the sidebar a search box"))
+        }
+    }
+
+    func navigate(_ destination: String) {
+        // TopBar and the Code list each expose a single unnamed menu button.
+        wait(banner)
+        let menu = banner.buttons.matching(NSPredicate(format: "label == ''")).element
+        reachable(menu)
+        menu.tap()
+        let item = button(destination)
+        wait(item)
+        item.tap()
+        wait(banner.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", destination)
+        ).firstMatch)
+    }
+
+    private func checkKeyboardBounds(_ control: XCUIElement) {
+        wait(keyboard)
+        reachable(control)
+        reachable(draft)
+        wait(app.buttons["Done"])
+        let toolbar = app.buttons["Done"].frame
+        let top = min(toolbar.minY, keyboard.frame.minY)
+        XCTAssertGreaterThan(top, 0)
+        XCTAssertLessThanOrEqual(control.frame.maxY, top)
+        XCTAssertLessThan(draft.frame.midY, top)
+        XCTContext.runActivity(named: "Screen and keyboard bounds in points") { activity in
+            let bounds = """
+                app \(app.frame), web \(web.frame), keyboard \(keyboard.frame)
+                Done \(toolbar), input \(draft.frame), control \(control.frame)
+                """
+            let attachment = XCTAttachment(string: bounds)
+            attachment.lifetime = .keepAlways
+            activity.add(attachment)
+        }
+    }
+
+    func editMultiline(_ value: String, action: String) {
+        // A Return key submits the form. Paste inserts a real newline into
+        // the focused WebKit textarea without firing a submit key event.
+        UIPasteboard.general.string = value
+        draft.tap()
+        wait(keyboard)
+        draft.press(forDuration: 1)
+        let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
+        reachable(paste)
+        paste.tap()
+        XCTAssertEqual(draft.value as? String, value)
+        checkKeyboardBounds(button(action))
+    }
+
+    private var stream: XCUIElement {
+        main.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS 'chunk 1 of a very long streaming answer'"
+        )).element
+    }
+
+    private func waitForGrowth() {
+        let previous = stream.label
+        let later = main.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label != %@", previous, previous
+        )).element
+        XCTAssertTrue(later.waitForExistence(timeout: 3), "No later streaming chunk")
+    }
+
+    private func checkLatestLine() {
+        let bottom = stream.frame.maxY
+        XCTAssertGreaterThan(bottom, main.frame.minY)
+        XCTAssertLessThanOrEqual(bottom, main.frame.maxY + 1)
+        XCTAssertFalse(jump.exists && jump.isHittable)
+    }
+
+    func checkFollowWhileStreaming() {
+        wait(stream)
+        waitForGrowth()
+        checkLatestLine()
+        main.swipeDown()
+        reachable(jump)
+        let oldPosition = stream.frame.minY
+        waitForGrowth()
+        XCTAssertEqual(stream.frame.minY, oldPosition, accuracy: 2)
+        XCTAssertTrue(jump.isHittable, "Follow resumed while reading history")
+        jump.tap()
+        // WebKit may drop the transparent control from its accessibility tree.
+        if jump.exists && jump.isHittable {
+            XCTAssertTrue(jump.wait(for: \.isHittable, equalTo: false, timeout: 3) || !jump.exists)
+        }
+        waitForGrowth()
+        checkLatestLine()
+    }
+
+    func refocusAndStop() {
+        draft.tap()
+        checkKeyboardBounds(stop)
+        checkLatestLine()
+        stop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        waitForTurnEnd()
+        wait(stream)
+        XCTAssertFalse(stream.label.contains("chunk 40 of"))
+        if keyboard.exists { dismissKeyboard() }
+        reachable(button("Send"))
+    }
+
+    func checkCodeKeyboard(withActions: Bool = true) {
+        if withActions {
+            text("Give the sidebar a search box").tap()
+        } else {
+            let deny = button("Deny")
+            wait(deny)
+            deny.tap()
+            XCTAssertTrue(deny.waitForNonExistence(timeout: timeout))
+            text("Tighten the composer's chip row").tap()
+        }
+        wait(field("Message the code agent…"))
+        for prefix in ["Diff", "Pull requests"] {
+            let action = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).element
+            if withActions {
+                wait(action)
+            } else {
+                XCTAssertTrue(action.waitForNonExistence(timeout: timeout))
+            }
+        }
+        let ending = "was cut from the same one."
+        for withFile in (withActions ? [true, false] : [false]) {
+            if withFile { chooseFile(cancel: false) }
+            let caption = withFile ? "file notool\nsecond" : "text notool\nsecond"
+            let replies = main.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ending))
+            let before = replies.count
+            editMultiline(caption, action: "Send")
+            dismissKeyboard()
+            XCTAssertEqual(draft.value as? String, caption)
+            reachable(button("Send"))
+            draft.tap()
+            let send = button("Send")
+            checkKeyboardBounds(send)
+            XCTAssertTrue(send.isEnabled)
+            send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            wait(replies.element(boundBy: before))
+            waitForTurnEnd()
+            XCTAssertEqual(replies.count, before + 1)
+            XCTAssertEqual(main.staticTexts.matching(NSPredicate(format: "label == %@", caption)).count, 1)
+            XCTAssertFalse(button("Remove \(fileName)").exists)
+            if keyboard.exists { dismissKeyboard() }
+        }
+    }
+
+    func chooseFile(cancel: Bool) {
+        button("Attach an image or a file").tap()
+        let choose = app.buttons.matching(NSPredicate(format: "label IN %@", ["Choose File", "Choose Files"])).element
+        reachable(choose)
+        choose.tap()
+        let cancelButton = app.buttons["Cancel"]
+        wait(cancelButton)
+        if cancel {
+            cancelButton.tap()
+        } else {
+            let file = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label BEGINSWITH %@", "mobile-fixture")
+            ).firstMatch
+            reachable(file)
+            file.tap()
+            let open = app.buttons["Open"]
+            if open.waitForExistence(timeout: 1) { open.tap() }
+        }
+        XCTAssertTrue(cancelButton.waitForNonExistence(timeout: timeout))
+        let remove = button("Remove \(fileName)")
+        if cancel { XCTAssertFalse(remove.exists) } else { wait(remove) }
+        XCTAssertFalse(stop.exists)
+    }
+
+    func removeFile() {
+        let remove = button("Remove \(fileName)")
+        remove.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: timeout))
+    }
+
+    func cancelSwipe(_ title: String) {
+        let row = text(title)
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: -14, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(rowExists(title))
+        XCTAssertFalse(button("Cancel").exists)
+        for name in ["Rename", "Delete"] {
+            XCTAssertFalse(main.buttons.matching(NSPredicate(format: "label == %@", name))
+                .allElementsBoundByIndex.contains { $0.isHittable })
+        }
+    }
+
+    private func pull() {
+        let start = main.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 180)))
+    }
+
+    func checkPullRecovery() {
+        let pageTwo = text("Nightly dependency audit")
+        func paginate() {
+            button("Load more").tap()
+            wait(pageTwo)
+            for _ in 0..<8 {
+                if field("Search messages").isHittable { break }
+                main.swipeDown()
+            }
+            reachable(field("Search messages"))
+        }
+        paginate()
+        // The drawer trial injects a single page-one failure after pagination.
+        pull()
+        wait(web.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH 'Failed to list sessions:' AND label CONTAINS 'database is locked'"
+        )).element)
+        XCTAssertTrue(pageTwo.exists)
+        XCTAssertTrue(button("Load more").isEnabled)
+        // A running spinner suppresses the next pull. A second reload after
+        // success checks that the success path releases the same gate.
+        for attempt in 1...2 {
+            pull()
+            XCTAssertTrue(pageTwo.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(rowExists("Seeded example chat"))
+            if attempt == 1 { paginate() }
+        }
+    }
+
+    func waitForPermission() {
+        wait(button("Allow once"))
+        XCTAssertEqual(web.buttons.matching(NSPredicate(format: "label == 'Allow once'")).count, 1)
+    }
+
+    func checkInterruptedPermission() {
+        wait(main.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS 'when the app closed. Review the chat before trying again.'"
+        )).element)
+        wait(button("Dismiss"))
+        XCTAssertFalse(button("Allow once").exists)
+        XCTAssertFalse(stop.exists)
+    }
+}
+#endif

@@ -54,6 +54,7 @@
 			<array>
 				<string>A00000000000000000000003</string>
 				<string>A00000000000000000000004</string>
+				<string>A00000000000000000000012</string>
 			</array>
 			<key>runOnlyForDeploymentPostprocessing</key>
 			<string>0</string>
@@ -90,6 +91,7 @@
 			<array>
 				<string>A00000000000000000000001</string>
 				<string>A00000000000000000000002</string>
+				<string>A00000000000000000000011</string>
 				<string>A00000000000000000000007</string>
 			</array>
 			<key>sourceTree</key>
@@ -249,6 +251,24 @@
 			<array>
 				<string>A0000000000000000000000C</string>
 			</array>
+		</dict>
+		<key>A00000000000000000000011</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>Cases/MobileTests.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>A00000000000000000000012</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>A00000000000000000000011</string>
 		</dict>
 	</dict>
 	<key>rootObject</key>
