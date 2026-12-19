@@ -117,6 +117,8 @@ git commit -m "check test placement from Rust module context"
 
 ### Task 2: Migrate one private module per commit
 
+First iteration complete at `43397cb`. All 20 parser identities and the entire 1,712-case inventory matched. Layout rejected the stale entry and passed after removal. Continue this checklist per remaining child. Keep the freeze open.
+
 **Coverage** · TEST-03
 
 **Files:**

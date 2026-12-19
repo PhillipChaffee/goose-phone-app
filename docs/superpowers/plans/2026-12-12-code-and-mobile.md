@@ -448,6 +448,8 @@ git commit -m "require confirmation before showing a successful merge"
 
 ### Task 8: Exercise native controls and independent services
 
+[Second Mac trial](../../refactor/platforms.md#phase-2b-native-suite-at-a34d313) blocked all nine methods at build time. Keep Steps 2 and 5 open. Build for testing first, then run the pilot and all eight methods independently. Compare a clean streaming pass with a forced-follow failure on the same configuration. Verify page two after retry and rerun the standalone selector added in `87a8388`.
+
 [IOS-02 installed rerun](../../refactor/platforms.md#phase-2b-installed-keyboard-rerun-at-c64c557) passed 24/24 keyboard sends. Preserve this case in the repeatable suite. Track [Thinking near the action row](../../refactor/visual-reference.md#thinking-at-the-transcript-boundary) separately.
 
 **Coverage** · IOS-01 · IOS-02 · IOS-03 · IOS-04 · IOS-05 · IOS-06 · IOS-07 · IOS-08 · CROSS-07

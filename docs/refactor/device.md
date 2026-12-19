@@ -1,6 +1,6 @@
 # Installed phone checks
 
-**Status** — All cases below await a new run. The [Mac report for c64c557](mac-verification-results.md#phase-2b-c64c557-01)
+**Status** — All cases below await a clean run. The [a34d313 report](mac-verification-results.md#phase-2b-a34d313-02) records an XCTest build failure and diagnostic results only. The [Mac report for c64c557](mac-verification-results.md#phase-2b-c64c557-01)
 records a separate pilot pass and 24 Code keyboard sends on iPhone 17 and SE
 Simulators. It also reports partial overlap on Thinking in browser captures.
 Those observations do not validate this suite. Keep the [pilot and its two

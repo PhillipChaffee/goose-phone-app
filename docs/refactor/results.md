@@ -181,6 +181,8 @@ LLVM version: 22.1.8
 | Phase 2A installed exit | IOS-01, CORE-03, CORE-06 | Pilot, negative control, gap marker, Output, Bash, settings and captures | [Mac report](mac-verification-results.md#phase-2a-08e0d8c-03) | `08e0d8c` | macOS 26.6.1, iOS 26.5 | **Passed**. 1,632 workspace tests including 189 behavior cases. All 53 browser tests and 15,552 stock composer cases passed. All original keys retained. Four fresh audits clean. | [Installed evidence](platforms.md#phase-2a-installed-rerun-at-08e0d8c) | [Device and live checks](platforms.md#signed-device-and-live-services) remain unrun. Code model search remains unverified. |
 | Phase 2B Task 8 | IOS-02 | Focus Code with actions and a pending file at maximum text size | [Steps](mac-verification-results.md#ios-02-keyboard-constraint) | `08e0d8c` | iOS 26.5 Simulator | **Failed**. The keyboard covered Send. Done restored access and the file and caption sent together. | [Browser matrix](visual-reference.md#code-keyboard-case-for-ios-02) | Repeat with and without a file on the corrected installed app. |
 | Phase 2B Task 8 browser slice | IOS-02 | Focus a multiline draft with Jump and a pending file, then dismiss the keyboard | `node --test scripts/tests/code-jump.js`, all seven CI suites, `node docs/measure-scroll-bottom.js both`, `node docs/audit.js both` | `c64c557` | Linux, Chromium | **Passed**. Before correction Send received 0/9 hits in the 402 × 481 file case and three small viewport cases. After correction all six viewport cases and all 60 browser tests passed. Both Jump checks and the original gallery passed. | [Reproduction](visual-reference.md#code-keyboard-case-for-ios-02) | Batched Linux composer measurements matched all 15,552 prior cases including 84 Min failures. Insets and keyboard geometry simulated. |
+| Phase 2B Task 8 | IOS-01–06, CROSS-07 | Pilot and eight independent methods | [Mac report](mac-verification-results.md#phase-2b-a34d313-02) | `a34d313` | Xcode 27.2, iOS 26.5 | **Hold**. Two argument labels blocked all nine methods before execution. Workspace 1,665/1,665 passed. | [Diagnostics](platforms.md#phase-2b-native-suite-at-a34d313) | Require clean installed rerun and forced-follow control. Eight fractional findings remain. |
+| Phase 3 Task 2 | TEST-03 | Diff parser extraction | Inventory comparison, workspace, layout and strict lint | `43397cb` | Linux | **Passed**. Same 20 parser cases before and after. All 1,712 tests including 252 behavior cases executed. | [Parser tests](../../src/diff/tests.rs) | Stale allowance failed as expected. 54 mixed files remain at this checkpoint. |
 
 ## Functional coverage by platform
 
@@ -200,16 +202,16 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | GOOSE-02 | Phase 2A skill inspection and draft transfer | Installed navigation pending. |
 | GOOSE-03 | Phase 2A scheduler actions and error recovery | Installed navigation pending. |
 | GOOSE-04 | Phase 2A extension configuration and retries | Installed navigation pending. |
-| CODE-01 | Workspace claims, repository selection, confirmed deletion | Installed form checks pending. |
+| CODE-01 | Workspace claims, repository selection, confirmed deletion | Synthetic retry, rapid create, switching and both menus passed at a34d313. Only phone offers list deletion. |
 | CODE-02 | Session lookup, cache restart and retired streams | Installed sleep and restart coverage open. |
 | CODE-03 | Exact prompt parts, split events, permission replies and Stop | Keyboard sends passed at c64c557. Later changes need installed verification. |
 | CODE-04 | Diff retries, mark fingerprints, refresh and manager changes | Installed review checks open. |
 | CODE-05 | Mock eligibility, cancellation, refusal and positive merge evidence | Destructive cases remain mock-only. |
 | IOS-01 | Mounted navigation | Pilot Back and swipe passed. All drawer destinations pending. |
 | IOS-02 | Browser keyboard and Send hit tests | 24/24 Simulator cases at c64c557. New suite pending. |
-| IOS-03 | Jump, Output and transcript follow tests | Read-back spot checks passed. Forced-follow control pending. |
-| IOS-04 | Mock first refresh failure after pagination | Pull gesture and spinner checks pending. |
-| IOS-05 | Browser attachment picker cases | Files matrix pending. Photos, Camera and denial unrun. |
+| IOS-03 | Jump, Output and transcript follow tests | Full diagnostic failed 8/8. Rerun alongside forced-follow control. |
+| IOS-04 | Mock first refresh failure after pagination | Diagnostic lost page two on repagination. Repeat through two successful pulls. |
+| IOS-05 | Browser attachment picker cases | Disposable Files diagnostic passed. Clean matrix pending. Photos, Camera and denial unrun. |
 | IOS-06 | Mock interrupted approvals and relaunch | Installed background and force-quit matrix pending. |
 | IOS-07 | Mock reconnect and stale response cases | Route loss and cellular switch unrun. |
 | IOS-08 | Browser themes, hit tests and text sizing | Expanded Thinking audit on hold. VoiceOver and Accessibility Inspector unrun. |
@@ -221,4 +223,4 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | CROSS-06 | Out-of-order selections, branches and history | Mounted evidence only. |
 | CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent installed cases pending. |
 
-[Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. The [Mac report](mac-verification-results.md#phase-2b-c64c557-01) applies only to its tested revision.
+[Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. See the [a34d313 diagnostics](platforms.md#phase-2b-native-suite-at-a34d313). Modified harness trials cannot establish a checked-in pass.
