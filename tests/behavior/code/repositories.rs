@@ -119,3 +119,14 @@ fn late_repositories_cannot_replace_another_managers_allowlist() {
     assert_eq!(app.visible_count("Repositories (1)", "second"), 1);
     assert!(!app.visible("other"));
 }
+
+#[test]
+fn branches_wait_for_a_repository_before_judging_manager_support() {
+    let mut app = Journey::code();
+    let mut repos = app.hold(REPOS);
+    app.received(&mut repos);
+    app.tap("", "New session");
+    app.tap("", "Base branch");
+    assert!(app.visible("Choose a repository first."));
+    repos.release();
+}

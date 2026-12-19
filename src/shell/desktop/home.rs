@@ -2117,6 +2117,7 @@ fn HomeCompose(plane: Plane) -> Element {
         }
     }
 
+    let creation = (plane == Plane::Code).then(|| crate::code::creation(&ctx));
     let start = move || {
         match plane {
             Plane::Chat => {
@@ -2170,9 +2171,16 @@ fn HomeCompose(plane: Plane) -> Element {
                 // this component is gone and the signal with it; on failure
                 // nothing was cleared and the reader still has the sentence
                 // they wrote, as on the Goose side.
+                let Some((status, attempt)) = creation else {
+                    return;
+                };
+                if !status.can_start() {
+                    return;
+                }
                 let files = ctx.new_attachments.peek().clone();
                 crate::code::new_code_chat(
                     &ctx,
+                    attempt,
                     crate::code::NewCodeChatSpec {
                         repo: ctx.new_where.peek().repo.clone(),
                         task: draft.peek().trim().to_owned(),
@@ -2210,7 +2218,7 @@ fn HomeCompose(plane: Plane) -> Element {
                 &ctx.new_where.peek().repo,
                 code_model().as_deref(),
                 &draft(),
-            ) && !crate::code::creation_pending(&ctx)
+            ) && creation.is_some_and(|(status, _)| status.can_start())
         }
     };
 

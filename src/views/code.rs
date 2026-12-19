@@ -972,6 +972,8 @@ pub(crate) fn new_crumb() -> Crumb {
 
 #[component]
 pub fn CodeNewView() -> Element {
+    use crate::code::Creation;
+
     let ctx = use_app_ctx();
     let repos = (ctx.code_repos)();
     let models = (ctx.code_models)();
@@ -1046,8 +1048,8 @@ pub fn CodeNewView() -> Element {
     }
 
     let placeholder = compose_placeholder(&repo(), branch().as_deref());
-    let ready =
-        can_start(&repo(), model().as_deref(), &task()) && !crate::code::creation_pending(&ctx);
+    let (creation, attempt) = crate::code::creation(&ctx);
+    let ready = can_start(&repo(), model().as_deref(), &task()) && creation.can_start();
     // Resolved once and fed to all four places that would otherwise read the
     // raw signal — the chip's label, its icon, the picker's tick and the agent
     // the session is created with — exactly as `CodeChatView` does it. Reading
@@ -1104,6 +1106,38 @@ pub fn CodeNewView() -> Element {
         // box here would be a rectangle drawn around six capsules that already
         // carry their own edges.
         footer { class: "composer bare",
+            if creation == Creation::AwaitingList {
+                button {
+                    class: "btn secondary",
+                    disabled: (ctx.code_chats_loading)(),
+                    onclick: move |_| {
+                        crate::code::spawn_code(&ctx, async move {
+                            refresh_code_chats(&ctx).await;
+                        });
+                    },
+                    "Refresh sessions"
+                }
+            } else if creation == Creation::Listed {
+                section {
+                    class: "hint",
+                    aria_label: "Refreshed sessions",
+                    tabindex: "0",
+                    max_height: "20vh",
+                    overflow_y: "auto",
+                    p { "Creation uncertain. Check these sessions before starting another." }
+                    if ctx.code_chats.read().is_empty() {
+                        p { "No sessions found." }
+                    }
+                    for chat in ctx.code_chats.read().iter() {
+                        div { key: "{chat.id}",
+                            strong { "{chat.title}" }
+                            if let Some(location) = chat_where(&chat.repo, &chat.branch) {
+                                p { "{location}" }
+                            }
+                        }
+                    }
+                }
+            }
             AttachTray { target: AttachTarget::Code, conversation: NEW_CONVERSATION.to_owned() }
 
             // Row one — what the session runs ON, and outlives every turn.
@@ -1181,6 +1215,9 @@ pub fn CodeNewView() -> Element {
                     title: "Start the session",
                     disabled: !ready,
                     onclick: move |_| {
+                        if !ready {
+                            return;
+                        }
                         // Lifted before the create: by the time the first
                         // prompt goes out this screen is gone, replaced by the
                         // chat it made. `new_code_chat` empties the tray once
@@ -1188,6 +1225,7 @@ pub fn CodeNewView() -> Element {
                         let files = ctx.new_attachments.peek().clone();
                         new_code_chat(
                             &ctx,
+                            attempt,
                             NewCodeChatSpec {
                                 repo: repo.peek().clone(),
                                 task: task.peek().trim().to_owned(),
@@ -1235,7 +1273,8 @@ pub(crate) const fn empty_branches(status: crate::code::PickerStatus) -> &'stati
     match status {
         PickerStatus::Loading => "Asking GitHub for this repo's branches…",
         PickerStatus::Failed => "Could not load branches.",
-        PickerStatus::Idle | PickerStatus::Unsupported => {
+        PickerStatus::Idle => "Choose a repository first.",
+        PickerStatus::Unsupported => {
             "This manager cannot list branches — the session starts on the repo's default."
         }
         PickerStatus::Loaded => "This repository has no branches.",
@@ -1507,8 +1546,9 @@ pub fn CodeChatView() -> Element {
     let agents_loading = (ctx.code_agents_loading)();
     let mut sheet = use_signal(|| false);
     let mut mode_sheet = use_signal(|| false);
-    let mut chat_confirm_delete = use_signal(|| false);
-    let mut menu = use_signal(|| false);
+    let epoch = (ctx.code_epoch)();
+    let mut chat_confirm_delete = use_signal(|| None::<u64>);
+    let mut menu = use_signal(|| None::<u64>);
     let chip_label = code_chip_label(chat.model.as_deref(), &models);
     // Resolves once and feeds the three readers — the label, the chip's icon
     // and the picker's tick — so the chip, its mark and the checked row can
@@ -1583,7 +1623,7 @@ pub fn CodeChatView() -> Element {
                     },
                     Icon { name: "plus" }
                 }
-                OverflowButton { onopen: move |()| menu.set(true) }
+                OverflowButton { onopen: move |()| menu.set(Some(epoch)) }
             }
         }
 
@@ -1713,25 +1753,28 @@ pub fn CodeChatView() -> Element {
             }
         }
 
-        if menu() {
+        if menu() == Some(epoch) {
             OverflowSheet {
                 items: vec![MenuItem { icon: "trash", label: "Delete session", danger: true }],
                 onpick: move |_| {
-                    menu.set(false);
-                    chat_confirm_delete.set(true);
+                    menu.set(None);
+                    chat_confirm_delete.set(Some(epoch));
                 },
-                onclose: move |()| menu.set(false),
+                onclose: move |()| menu.set(None),
             }
         }
 
-        if chat_confirm_delete() {
+        if chat_confirm_delete() == Some(epoch) {
             ConfirmDelete {
                 title: "Delete this session?",
                 body: "The chat and its workspace both go — any work on the \
                        branch that has not been pushed goes with them.",
-                on_cancel: move |()| chat_confirm_delete.set(false),
+                on_cancel: move |()| chat_confirm_delete.set(None),
                 on_confirm: move |()| {
-                    chat_confirm_delete.set(false);
+                    if *ctx.code_epoch.peek() != epoch || *chat_confirm_delete.peek() != Some(epoch) {
+                        return;
+                    }
+                    chat_confirm_delete.set(None);
                     let Some(id) = ctx.code_chat.peek().chat_id.clone() else {
                         return;
                     };
@@ -4111,7 +4154,17 @@ mod tests {
             "a fetch in flight reads as a wait: {inflight:.400}"
         );
 
-        let settled = render(branch_sheet_probe);
+        let settled = render_seeded(
+            |ctx| {
+                let mut branches = ctx.code_branches;
+                branches.set(BranchList {
+                    repo: "acme/infra".to_owned(),
+                    status: crate::code::PickerStatus::Unsupported,
+                    ..BranchList::default()
+                });
+            },
+            branch_sheet_probe,
+        );
         assert!(
             settled.contains(
                 "This manager cannot list branches \u{2014} the session starts \

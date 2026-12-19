@@ -504,23 +504,33 @@ enum Read {
     AllPulls,
 }
 
-#[derive(Default, PartialEq, Eq)]
-enum Creation {
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Creation {
     #[default]
     Ready,
     Pending,
     /// A gateway failure or an unreadable success may leave a live workspace.
     /// Only a fresh manager listing can let the user check before retrying.
     AwaitingList,
+    /// The phone composer covers the session list, so show it in the form.
+    Listed,
 }
 
-pub(crate) fn creation_pending(ctx: &AppCtx) -> bool {
-    ctx.code_requests.read().creation != Creation::Ready
+impl Creation {
+    pub(crate) const fn can_start(self) -> bool {
+        matches!(self, Self::Ready | Self::Listed)
+    }
+}
+
+pub(crate) fn creation(ctx: &AppCtx) -> (Creation, RequestId) {
+    let requests = ctx.code_requests.read();
+    (requests.creation, requests.creation_attempt)
 }
 
 #[derive(Default)]
 pub(crate) struct CodeRequests {
     creation: Creation,
+    creation_attempt: RequestId,
     retired: tokio::sync::watch::Sender<()>,
     reads: HashMap<Read, tokio::sync::watch::Sender<RequestId>>,
     blocked: bool,
@@ -733,7 +743,7 @@ pub(crate) async fn refresh_code_chats(ctx: &AppCtx) {
             Ok(list) => {
                 chats.set(list);
                 if ctx.code_requests.peek().creation == Creation::AwaitingList {
-                    ctx.code_requests.clone().write().creation = Creation::Ready;
+                    ctx.code_requests.clone().write().creation = Creation::Listed;
                     show_toast(ctx, "Creation uncertain. Check the session list before starting another session.");
                 }
             }
@@ -2677,6 +2687,7 @@ pub(crate) struct NewCodeChatSpec {
 /// the photos where the reader can still see them.
 pub(crate) fn new_code_chat(
     ctx: &AppCtx,
+    attempt: RequestId,
     spec: NewCodeChatSpec,
     files: Vec<crate::attach::PendingAttachment>,
 ) {
@@ -2684,11 +2695,16 @@ pub(crate) fn new_code_chat(
         show_toast(ctx, "Code plane not connected — check Settings");
         return;
     };
-    // The second callback can arrive before either composer renders disabled.
-    if ctx.code_requests.peek().creation != Creation::Ready {
-        return;
+    // A queued tap can arrive even after a manager refresh enables retry.
+    {
+        let mut requests = ctx.code_requests;
+        let mut state = requests.write();
+        if state.creation_attempt != attempt || !state.creation.can_start() {
+            return;
+        }
+        state.creation_attempt = attempt.next();
+        state.creation = Creation::Pending;
     }
-    ctx.code_requests.clone().write().creation = Creation::Pending;
     let ctx = *ctx;
     spawn_code(&ctx, async move {
         show_toast(&ctx, format!("Preparing workspace for {}…", spec.repo));

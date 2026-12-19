@@ -96,7 +96,8 @@ fn uncertain_creation_checks_the_manager_before_retry() {
     let mut app = new_chat_form();
     let mut create = app.hold(CREATE);
     let mut chats = app.hold("GET /api/chats");
-    app.tap("", START);
+    let submit = app.hold_click(START);
+    submit(&mut app);
     app.received(&mut create);
     create.release_http("{}");
     app.received(&mut chats);
@@ -106,13 +107,20 @@ fn uncertain_creation_checks_the_manager_before_retry() {
     assert!(app.wait_for("Creation uncertain. Refresh the session list before trying again."));
     assert!(app.start_disabled(START));
     let mut refreshed = app.hold("GET /api/chats");
-    app.refresh_code_list();
+    app.tap("", "Refresh sessions");
     app.received(&mut refreshed);
-    refreshed.release_http(r#"{"chats":[{"id":"new","repo":"notes","title":"Fix notes"}]}"#);
+    assert!(app.start_disabled(START));
+    refreshed.release_http(
+        r#"{"chats":[{"id":"new","repo":"notes","title":"Fix notes","branch":"agent/new"}]}"#,
+    );
     assert!(
         app.wait_for("Creation uncertain. Check the session list before starting another session.")
     );
+    assert!(app.visible("notes · agent/new"));
     assert!(app.visible("a.txt"));
+    assert!(!app.new_task_is_blank());
+    assert!(!app.start_disabled(START));
+    submit(&mut app);
     assert_eq!(app.calls(CREATE).len(), 1);
     assert!(app.calls(PROMPT).is_empty());
     let mut retry = app.hold(CREATE);
@@ -148,4 +156,22 @@ fn desktop_home_sends_first_code_prompt_once() {
     assert_eq!(body["parts"][0]["text"], "Fix notes");
     assert_eq!(app.calls(CREATE).len(), 1);
     assert_eq!(app.calls(PROMPT).len(), 1);
+}
+
+#[test]
+fn delayed_creation_cannot_retarget_a_delete_confirmation() {
+    let mut app = new_chat_form();
+    let mut create = app.hold(CREATE);
+    app.tap("", START);
+    app.received(&mut create);
+    app.tap("", "Discard this session");
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    app.tap("", "More");
+    app.tap("", "Delete session");
+    assert!(app.visible("Delete this session?"));
+    create.release_http(r#"{"id":"notes-2","repo":"notes","title":"Fix notes","status":"running"}"#);
+    assert!(app.wait_for_bubble("Other history"));
+    assert!(!app.visible("Delete this session?"));
+    assert!(!app.routes().iter().any(|route| route.starts_with("DELETE ")));
 }
