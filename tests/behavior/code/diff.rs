@@ -27,7 +27,7 @@ fn diff_refresh_keeps_last_good_files() {
     app.tap("", "Diff");
     app.received(&mut initial);
     app.finish_code_response(DIFF, || {
-        initial.release_http_status(503, r#"{"error":"Cannot load files"}"#)
+        initial.release_http_status(503, r#"{"error":"Cannot load files"}"#);
     });
     assert!(app.visible("Cannot load files"));
     assert!(!app.visible(EMPTY) && !app.refreshing());
@@ -42,7 +42,7 @@ fn diff_refresh_keeps_last_good_files() {
     app.received(&mut refresh);
     assert!(app.refreshing() && app.visible("first"));
     app.finish_code_response(DIFF, || {
-        refresh.release_http_status(503, r#"{"error":"Cannot refresh files"}"#)
+        refresh.release_http_status(503, r#"{"error":"Cannot refresh files"}"#);
     });
     assert!(app.visible("Cannot refresh files"));
     assert!(app.visible("a.rs") && !app.refreshing());
@@ -53,6 +53,7 @@ fn diff_refresh_keeps_last_good_files() {
     empty.release_http("[]");
     assert!(app.wait_for(EMPTY));
     assert!(!app.visible("a.rs") && !app.refreshing());
+    drop(app);
 }
 
 #[test]
@@ -89,6 +90,7 @@ fn diff_review_follows_the_patch_across_refresh_and_reopen() {
     assert!(app.wait_for("second"));
     app.finish_code_response(DIFF, || old.release_http(&diff_files("first")));
     assert!(app.visible("0 of 2 files reviewed") && !app.visible("context 10"));
+    drop(app);
 }
 
 #[test]
@@ -100,6 +102,7 @@ fn diff_refresh_does_not_navigate() {
     app.received(&mut refresh);
     refresh.release_http(&diff_files("first"));
     assert!(app.bubble_visible("A-only"));
+    drop(app);
 }
 
 #[test]
@@ -134,6 +137,7 @@ fn diff_from_previous_manager_cannot_replace_review() {
     latest.release_http(&diff_files("first"));
     assert!(app.wait_for("first"));
     assert!(app.visible("0 of 2 files reviewed") && !app.refreshing());
+    drop(app);
 }
 
 #[test]
@@ -149,4 +153,5 @@ fn diff_after_failed_session_lookup_does_not_claim_a_clean_tree() {
     assert!(app.visible("Cannot read changes until the session is available."));
     assert!(app.visible("Diff") && !app.visible(EMPTY));
     assert!(app.calls(DIFF).is_empty());
+    drop(app);
 }

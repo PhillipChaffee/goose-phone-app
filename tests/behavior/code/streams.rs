@@ -55,9 +55,10 @@ fn old_stream_cleanup_cannot_end_a_new_stream() {
     app.advance_code_clock(Duration::from_secs(11));
     app.received(&mut report);
     app.finish_code_response(REPORT, || {
-        report.release_http(r#"{"permissions":[],"unreachable":[]}"#)
+        report.release_http(r#"{"permissions":[],"unreachable":[]}"#);
     });
     assert!(app.visible("Deny"));
+    drop(app);
 }
 
 #[test]
@@ -82,12 +83,13 @@ fn old_history_and_catch_up_cannot_change_reopened_chat() {
     app.finish_code_response(HISTORY, || old.release_http_status(503, "{}"));
     app.finish_code_response(PERMISSIONS, || {
         delayed
-            .release_http(r#"[{"id":"old","sessionID":"ses_1","type":"bash","title":"Expired"}]"#)
+            .release_http(r#"[{"id":"old","sessionID":"ses_1","type":"bash","title":"Expired"}]"#);
     });
     assert!(!app.error_text().contains("History load failed"));
     assert_eq!(app.code_history_count("latest"), 1);
     app.visit_root("Code");
     assert!(!app.visible("Deny"));
+    drop(app);
 }
 
 #[test]
@@ -165,5 +167,6 @@ fn failed_cache_write_keeps_saved_history_until_a_successful_replacement() -> st
             assert_ne!(std::fs::read(&path)?, saved);
         }
     }
+    drop(app);
     Ok(())
 }

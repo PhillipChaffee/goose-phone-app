@@ -3066,12 +3066,6 @@ fn writer_loop() {
 /// Tests that inspect the file must wait for the writer. A reconnect
 /// checks the file and keeps the live signal without draining the queue.
 #[cfg(test)]
-#[expect(
-    clippy::significant_drop_tightening,
-    reason = "same as the writer's: the guard is `Condvar::wait`'s argument and its \
-              return, and holding it across the predicate is what makes the answer \
-              true when it is read"
-)]
 pub(crate) fn drain_cache_writes() -> HashMap<String, CacheWriteResult> {
     let (mailbox, wake) = write_queue();
     let mut queue = mailbox
