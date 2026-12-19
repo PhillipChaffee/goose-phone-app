@@ -12,15 +12,16 @@ use opencode_client::{Checks, FileStatus, PullRequest};
 
 use crate::attach::AttachTarget;
 use crate::code::{
-    answer_code_permission, ask_label, borrowed_agents_from, checks_label, delete_code_chat,
-    ensure_code_agent_list, ensure_code_agents, ensure_code_branches, ensure_code_catalogue,
-    ensure_code_models, expand_diff_gap, is_free_model, load_code_diff, mark_all_diff_seen,
-    merge_pull, mergeability_label, new_code_chat, open_chat_allows_free_models, open_code_chat,
-    open_code_pulls, pull_state_label, refresh_code_chats, refresh_code_permissions,
-    repo_allows_free_models, reveal_removed_lines, row_checks_label, row_pull_word,
-    send_code_prompt, set_code_agent, set_code_effort, set_code_model, start_code_poll,
-    status_label, stop_code_turn, toggle_diff_file, toggle_diff_seen, BranchList, CodeScreen,
-    DiffFile, DiffState, NewCodeChatSpec, NEW_CONVERSATION,
+    answer_code_permission, ask_label, borrowed_agents_from, checks_label,
+    delete_code_chat_and_workspace, ensure_code_agent_list, ensure_code_agents,
+    ensure_code_branches, ensure_code_catalogue, ensure_code_models, expand_diff_gap,
+    is_free_model, load_code_diff, mark_all_diff_seen, merge_pull, mergeability_label,
+    new_code_chat, open_chat_allows_free_models, open_code_chat, open_code_pulls, pull_state_label,
+    refresh_code_chats, refresh_code_permissions, repo_allows_free_models, reveal_removed_lines,
+    row_checks_label, row_pull_word, send_code_prompt, set_code_agent, set_code_effort,
+    set_code_model, start_code_poll, status_label, stop_code_turn, toggle_diff_file,
+    toggle_diff_seen, BranchList, CodeScreen, DiffFile, DiffState, NewCodeChatSpec,
+    NEW_CONVERSATION,
 };
 use crate::diff::Block;
 use crate::external::open_external;
@@ -181,7 +182,7 @@ pub fn CodeSessionsView() -> Element {
                 on_cancel: move |()| confirm_delete.set(None),
                 on_confirm: move |()| {
                     confirm_delete.set(None);
-                    delete_code_chat(&ctx, chat_id.clone());
+                    delete_code_chat_and_workspace(&ctx, chat_id.clone());
                 },
             }
         }
@@ -1706,7 +1707,7 @@ pub fn CodeChatView() -> Element {
                         return;
                     };
                     ctx.code_screen.clone().set(CodeScreen::List);
-                    delete_code_chat(&ctx, id);
+                    delete_code_chat_and_workspace(&ctx, id);
                 },
             }
         }

@@ -2666,13 +2666,28 @@ pub(crate) fn new_code_chat(
     });
 }
 
-pub(crate) fn delete_code_chat(ctx: &AppCtx, chat_id: String) {
+#[derive(Default)]
+enum WorkspaceDisposition {
+    #[default]
+    Keep,
+    Purge,
+}
+
+impl WorkspaceDisposition {
+    const fn should_purge(self) -> bool {
+        matches!(self, Self::Purge)
+    }
+}
+
+/// Both confirmation dialogs warn that unpushed work goes with the chat.
+pub(crate) fn delete_code_chat_and_workspace(ctx: &AppCtx, chat_id: String) {
     let Some(client) = ctx.code_client.peek().clone() else {
         return;
     };
     let ctx = *ctx;
     spawn_code(&ctx, async move {
-        match client.delete_chat(&chat_id, true).await {
+        let purge = WorkspaceDisposition::Purge.should_purge();
+        match client.delete_chat(&chat_id, purge).await {
             Ok(()) => {
                 update_cache(&ctx, |cache| {
                     cache.chats.remove(&chat_id);
