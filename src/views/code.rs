@@ -1013,10 +1013,16 @@ pub fn CodeNewView() -> Element {
     // design: it cannot know the branch it is handed belongs to the repo it is
     // being pointed at, and here it does.
     //
-    // The carrier is READ, not taken (`crate::code::NewWhere`): stepping into
+    // The carrier is READ, not taken (`crate::code::RepoSelection`): stepping into
     // this screen and back out must leave the home composer's chips saying what
     // they said. `new_task` beside it is taken, because a sentence is spent
     // when it is sent and a repo is a standing preference.
+    if (ctx.code_repos_status)() == crate::code::PickerStatus::Loaded
+        && !repo.peek().is_empty()
+        && !repos.iter().any(|entry| entry.name == *repo.peek())
+    {
+        choose_repo(&ctx, "", repo, branch, model);
+    }
     if repo.peek().is_empty() {
         let carried = ctx.new_where.peek().clone();
         if carried.repo.is_empty() {
@@ -1025,8 +1031,8 @@ pub fn CodeNewView() -> Element {
             }
         } else {
             choose_repo(&ctx, &carried.repo, repo, branch, model);
-            if carried.base.is_some() {
-                branch.set(carried.base);
+            if carried.base_branch.is_some() {
+                branch.set(carried.base_branch);
             }
         }
     }
@@ -1213,6 +1219,29 @@ pub fn CodeNewView() -> Element {
     }
 }
 
+pub(crate) const fn empty_repos(status: crate::code::PickerStatus) -> &'static str {
+    use crate::code::PickerStatus;
+    match status {
+        PickerStatus::Idle => "Connect to the Code server to load repositories.",
+        PickerStatus::Loading => "Loading repositories…",
+        PickerStatus::Failed => "Could not load repositories.",
+        PickerStatus::Unsupported => "This manager cannot list repositories.",
+        PickerStatus::Loaded => "The manager's allowlist is empty — nothing to start a session on.",
+    }
+}
+
+pub(crate) const fn empty_branches(status: crate::code::PickerStatus) -> &'static str {
+    use crate::code::PickerStatus;
+    match status {
+        PickerStatus::Loading => "Asking GitHub for this repo's branches…",
+        PickerStatus::Failed => "Could not load branches.",
+        PickerStatus::Idle | PickerStatus::Unsupported => {
+            "This manager cannot list branches — the session starts on the repo's default."
+        }
+        PickerStatus::Loaded => "This repository has no branches.",
+    }
+}
+
 /// The five signals the new-session sheets write back into.
 ///
 /// Grouped rather than passed one by one: they are one screen's worth of
@@ -1262,7 +1291,9 @@ fn new_session_sheet(
                     subtitle: "from the brain's allowlist",
                     choices: repo_choices(lists.repos),
                     current: Some((s.repo)()),
-                    empty: "The manager's allowlist is empty — nothing to start a session on.",
+                    empty: empty_repos((ctx.code_repos_status)()),
+                    onretry: ((ctx.code_repos_status)() == crate::code::PickerStatus::Failed)
+                        .then(|| EventHandler::new(move |()| crate::code::retry_code_repos(&ctx))),
                     onchoose: move |value: String| {
                         choose_repo(&ctx, &value, s.repo, s.branch, s.model);
                         s.sheet.set(None);
@@ -1289,11 +1320,9 @@ fn new_session_sheet(
                 }),
                 choices: branch_choices(lists.branches),
                 current: (s.branch)(),
-                empty: if lists.branches.loading {
-                    "Asking GitHub for this repo's branches…"
-                } else {
-                    "This manager cannot list branches — the session starts on the repo's default."
-                },
+                empty: empty_branches(lists.branches.status),
+                onretry: (lists.branches.status == crate::code::PickerStatus::Failed)
+                    .then(|| EventHandler::new(move |()| crate::code::retry_code_branches(&ctx, &s.repo.peek()))),
                 onchoose: move |value: String| {
                     s.branch.set(Some(value));
                     s.sheet.set(None);
@@ -2926,7 +2955,7 @@ mod tests {
             default: Some("main".to_owned()),
             names: vec!["main".to_owned(), "release/2.x".to_owned()],
             truncated: false,
-            loading: false,
+            status: crate::code::PickerStatus::Loaded,
         };
         let rows = branch_choices(&list);
         let values: Vec<&str> = rows.iter().map(|r| r.value.as_str()).collect();
@@ -2943,7 +2972,7 @@ mod tests {
             default: None,
             names: vec!["main".to_owned()],
             truncated: false,
-            loading: false,
+            status: crate::code::PickerStatus::Loaded,
         };
         assert_eq!(branch_choices(&list).len(), 1);
     }
@@ -3696,7 +3725,7 @@ mod tests {
                     default: Some("main".to_owned()),
                     names: vec!["main".to_owned(), "release/2.x".to_owned()],
                     truncated: false,
-                    loading: false,
+                    status: crate::code::PickerStatus::Loaded,
                 });
             },
             || rsx! { CodeNewView {} },
@@ -3811,9 +3840,9 @@ mod tests {
             |ctx| {
                 seed_repos(ctx);
                 let mut carried = ctx.new_where;
-                carried.set(crate::code::NewWhere {
+                carried.set(crate::code::RepoSelection {
                     repo: "PhillipChaffee/scratch".to_owned(),
-                    base: Some("release-4".to_owned()),
+                    base_branch: Some("release-4".to_owned()),
                 });
             },
             || rsx! { CodeNewView {} },
@@ -3837,9 +3866,9 @@ mod tests {
             |ctx| {
                 seed_repos(ctx);
                 let mut carried = ctx.new_where;
-                carried.set(crate::code::NewWhere {
+                carried.set(crate::code::RepoSelection {
                     repo: "PhillipChaffee/scratch".to_owned(),
-                    base: Some("release-4".to_owned()),
+                    base_branch: Some("release-4".to_owned()),
                 });
             },
             CodeNewView,
@@ -4039,7 +4068,7 @@ mod tests {
                     default: Some("main".to_owned()),
                     names: vec!["main".to_owned(), "release/2.x".to_owned()],
                     truncated: true,
-                    loading: false,
+                    status: crate::code::PickerStatus::Loaded,
                 });
             },
             branch_sheet_probe,
@@ -4071,7 +4100,7 @@ mod tests {
                 let mut branches = ctx.code_branches;
                 branches.set(BranchList {
                     repo: "acme/infra".to_owned(),
-                    loading: true,
+                    status: crate::code::PickerStatus::Loading,
                     ..BranchList::default()
                 });
             },
@@ -6270,7 +6299,7 @@ mod pressing {
             default: Some("main".to_owned()),
             names: vec!["main".to_owned(), "release/2.x".to_owned()],
             truncated: false,
-            loading: false,
+            status: crate::code::PickerStatus::Loaded,
         });
         let mut models = ctx.code_models;
         models.set(vec![sonnet()]);

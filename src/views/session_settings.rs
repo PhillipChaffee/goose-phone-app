@@ -473,6 +473,7 @@ pub(crate) fn ChoicePickerSheet(
     current: Option<String>,
     /// Stands in for the list when there is nothing in it yet.
     empty: String,
+    onretry: Option<EventHandler<()>>,
     onchoose: EventHandler<String>,
     onclose: EventHandler<()>,
 ) -> Element {
@@ -503,6 +504,11 @@ pub(crate) fn ChoicePickerSheet(
                 p { class: "modal-session", "{subtitle}" }
                 if let Some(note) = note {
                     p { class: "hint", "{note}" }
+                }
+                if choices.is_empty() {
+                    if let Some(retry) = onretry {
+                        button { class: "btn", onclick: move |_| retry.call(()), "Retry" }
+                    }
                 }
                 {list}
             }

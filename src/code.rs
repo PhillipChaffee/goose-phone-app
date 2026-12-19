@@ -55,6 +55,28 @@ pub(crate) enum CodeScreen {
 /// `{repo}-{6 hex}`, so every id it issues carries a suffix.
 pub(crate) const NEW_CONVERSATION: &str = "new";
 
+/// A successful empty answer is distinct from a manager missing the route.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum PickerStatus {
+    #[default]
+    Idle,
+    Loading,
+    Loaded,
+    Unsupported,
+    Failed,
+}
+
+impl PickerStatus {
+    const fn failure(error: &opencode_client::CodeError) -> Self {
+        match error {
+            opencode_client::CodeError::Status {
+                status: 404 | 405, ..
+            } => Self::Unsupported,
+            _ => Self::Failed,
+        }
+    }
+}
+
 /// A repo's branches, for the new-session screen's base-branch pill.
 ///
 /// It carries the repo it was fetched for. A read takes a round trip and the
@@ -74,7 +96,7 @@ pub(crate) struct BranchList {
     /// with a filter over it, "Nothing matches" about a branch that exists is
     /// the wrong answer to give silently.
     pub truncated: bool,
-    pub loading: bool,
+    pub status: PickerStatus,
 }
 
 /// WHERE THE NEXT WORKING TREE GETS CUT, settled before it exists.
@@ -91,14 +113,14 @@ pub(crate) struct BranchList {
 /// should find the composer still pointed where they left it. That is also why
 /// [`crate::views::code::CodeNewView`] seeds from it rather than emptying it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct NewWhere {
+pub(crate) struct RepoSelection {
     /// The allowlisted repo, or empty for "nothing chosen yet" — which is what
     /// a cold launch holds, and what makes the home composer fall back to the
     /// first repo the manager offers.
     pub repo: String,
     /// The ref the session's own branch is cut from. `None` is the repo's
     /// default, exactly as `NewCodeChatSpec::base_branch` reads it.
-    pub base: Option<String>,
+    pub base_branch: Option<String>,
 }
 
 /// Point the home composer's next session at `repo`.
@@ -124,9 +146,9 @@ pub(crate) fn choose_new_repo(ctx: &AppCtx, repo: &str) {
     if ctx.new_where.peek().repo == repo {
         return;
     }
-    ctx.new_where.clone().set(NewWhere {
+    ctx.new_where.clone().set(RepoSelection {
         repo: repo.to_owned(),
-        base: None,
+        base_branch: None,
     });
     ensure_code_branches(ctx, repo);
 }
@@ -141,7 +163,10 @@ pub(crate) fn choose_new_repo(ctx: &AppCtx, repo: &str) {
 )]
 pub(crate) fn choose_new_base(ctx: &AppCtx, base: Option<String>) {
     let repo = ctx.new_where.peek().repo.clone();
-    ctx.new_where.clone().set(NewWhere { repo, base });
+    ctx.new_where.clone().set(RepoSelection {
+        repo,
+        base_branch: base,
+    });
 }
 
 /// Everything the code chat screen renders.
@@ -550,7 +575,11 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code_chats_loading.clone().set(false);
     ctx.code_models_loading.clone().set(false);
     ctx.code_agents_loading.clone().set(false);
+    ctx.code_repos_status.clone().set(PickerStatus::Idle);
     if !changed {
+        if ctx.code_branches.peek().status == PickerStatus::Loading {
+            ctx.code_branches.clone().set(BranchList::default());
+        }
         return;
     }
     ctx.code_cache.clone().set(None);
@@ -571,7 +600,7 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code_attachments.clone().set(Vec::new());
     ctx.new_attachments.clone().set(Vec::new());
     ctx.new_task.clone().set(String::new());
-    ctx.new_where.clone().set(NewWhere::default());
+    ctx.new_where.clone().set(RepoSelection::default());
 }
 
 /// A failed replacement leaves the saved settings intact. The automatic
@@ -674,6 +703,7 @@ async fn connect_manager(
         agent: format!("code agents ({active} active)"),
     });
     // The choice has already taken effect even if a refresh later stalls.
+    ctx.code_repos_status.clone().set(PickerStatus::Loading);
     on_bound();
     refresh_code_chats(ctx).await;
     if !is_current(&ctx.code_owner.peek(), &owner) {
@@ -724,11 +754,37 @@ async fn refresh_repos(ctx: &AppCtx) {
         return;
     };
     let owner = ctx.code_owner.peek().clone();
-    let mut repos = ctx.code_repos;
-    if let Ok(list) = client.repos().await {
-        if is_current(&ctx.code_owner.peek(), &owner) {
-            repos.set(list);
+    let result = client.repos().await;
+    if !is_current(&ctx.code_owner.peek(), &owner) {
+        return;
+    }
+    let status = match result {
+        Ok(list) => {
+            if !list
+                .iter()
+                .any(|entry| entry.name == ctx.new_where.peek().repo)
+            {
+                ctx.new_where.clone().set(RepoSelection::default());
+            }
+            if !list
+                .iter()
+                .any(|entry| entry.name == ctx.code_branches.peek().repo)
+            {
+                ctx.code_branches.clone().set(BranchList::default());
+            }
+            ctx.code_repos.clone().set(list);
+            PickerStatus::Loaded
         }
+        Err(error) => PickerStatus::failure(&error),
+    };
+    ctx.code_repos_status.clone().set(status);
+}
+
+pub(crate) fn retry_code_repos(ctx: &AppCtx) {
+    if *ctx.code_repos_status.peek() == PickerStatus::Failed && ctx.code_client.peek().is_some() {
+        ctx.code_repos_status.clone().set(PickerStatus::Loading);
+        let ctx = *ctx;
+        spawn_code(&ctx, async move { refresh_repos(&ctx).await });
     }
 }
 
@@ -1121,7 +1177,7 @@ pub(crate) fn ensure_code_branches(ctx: &AppCtx, repo: &str) {
     }
     {
         let held = ctx.code_branches.peek();
-        if held.repo == repo && (held.loading || !held.names.is_empty()) {
+        if held.repo == repo && held.status != PickerStatus::Idle {
             return;
         }
     }
@@ -1130,15 +1186,12 @@ pub(crate) fn ensure_code_branches(ctx: &AppCtx, repo: &str) {
     };
     ctx.code_branches.clone().set(BranchList {
         repo: repo.to_owned(),
-        loading: true,
+        status: PickerStatus::Loading,
         ..BranchList::default()
     });
     let (ctx, repo) = (*ctx, repo.to_owned());
     spawn_read(&ctx, Read::Branches, async move {
         let answer = client.branches(&repo).await;
-        // Quiet on failure, like `refresh_code_permissions`: a manager too old
-        // to have the route would otherwise toast on every repo change, about
-        // a pill that already says what it will do without it.
         let mut slot = ctx.code_branches;
         if slot.peek().repo != repo {
             return;
@@ -1149,15 +1202,23 @@ pub(crate) fn ensure_code_branches(ctx: &AppCtx, repo: &str) {
                 names: list.names(),
                 truncated: list.truncated,
                 repo,
-                loading: false,
+                status: PickerStatus::Loaded,
             },
-            Err(_) => BranchList {
+            Err(error) => BranchList {
                 repo,
-                loading: false,
+                status: PickerStatus::failure(&error),
                 ..BranchList::default()
             },
         });
     });
+}
+
+pub(crate) fn retry_code_branches(ctx: &AppCtx, repo: &str) {
+    let mut branches = ctx.code_branches;
+    if branches.peek().repo == repo && branches.peek().status == PickerStatus::Failed {
+        branches.write().status = PickerStatus::Idle;
+        ensure_code_branches(ctx, repo);
+    }
 }
 
 /// Run the open chat's next turn as `agent` (an [`Agent::name`]).

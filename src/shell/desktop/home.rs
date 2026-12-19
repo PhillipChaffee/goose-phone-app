@@ -1256,13 +1256,10 @@ pub(crate) fn compose_chips(ctx: &AppCtx, plane: Plane, picked: Option<&str>) ->
             // them: `views::code::can_start` wants a repo before it wants
             // anything else.
             //
-            // AND ONLY WITH AN ALLOWLIST TO PICK FROM. A picker over an empty
-            // manager list is a control that opens a sheet saying there is
-            // nothing in it, on a screen whose standing line is already saying
-            // the gateway is not connected. `N repos` was the fact these two
-            // replace, and it was gated on the same count.
+            // Keep the sheet reachable when the initial request needs a retry.
             let where_ = (ctx.new_where)();
-            if !(ctx.code_repos)().is_empty() {
+            let has_repos = !(ctx.code_repos)().is_empty();
+            if has_repos || (ctx.code_repos_status)() != crate::code::PickerStatus::Idle {
                 out.push(Chip::control(
                     if where_.repo.is_empty() {
                         Pick::Repo.title().to_owned()
@@ -1272,8 +1269,10 @@ pub(crate) fn compose_chips(ctx: &AppCtx, plane: Plane, picked: Option<&str>) ->
                     Pick::Repo,
                     Some("repo"),
                 ));
+            }
+            if has_repos {
                 out.push(Chip::control(
-                    crate::views::code::branch_chip_label(where_.base.as_deref()).to_owned(),
+                    crate::views::code::branch_chip_label(where_.base_branch.as_deref()).to_owned(),
                     Pick::Base,
                     Some("git-branch"),
                 ));
@@ -2108,7 +2107,7 @@ fn HomeCompose(plane: Plane) -> Element {
             if let Some(first) = (ctx.code_repos)().first() {
                 crate::code::choose_new_repo(&ctx, &first.name);
             }
-        } else if where_.base.is_none() {
+        } else if where_.base_branch.is_none() {
             let branches = (ctx.code_branches)();
             if branches.repo == where_.repo {
                 if let Some(default) = branches.default {
@@ -2191,7 +2190,7 @@ fn HomeCompose(plane: Plane) -> Element {
                             &(ctx.code_agents)(),
                         )
                         .map(str::to_owned),
-                        base_branch: ctx.new_where.peek().base.clone(),
+                        base_branch: ctx.new_where.peek().base_branch.clone(),
                     },
                     files,
                 );
@@ -2555,7 +2554,9 @@ fn home_sheet(ctx: &AppCtx, picks: Picks) -> Element {
                     subtitle: "from the brain's allowlist",
                     choices: crate::views::code::repo_choices(&repos),
                     current: Some((ctx.new_where)().repo),
-                    empty: "The manager's allowlist is empty — nothing to start a session on.",
+                    empty: crate::views::code::empty_repos((ctx.code_repos_status)()),
+                    onretry: ((ctx.code_repos_status)() == crate::code::PickerStatus::Failed)
+                        .then(|| EventHandler::new(move |()| crate::code::retry_code_repos(&ctx))),
                     onchoose: move |value: String| {
                         crate::code::choose_new_repo(&ctx, &value);
                         sheet.set(None);
@@ -2583,12 +2584,10 @@ fn home_sheet(ctx: &AppCtx, picks: Picks) -> Element {
                         )
                     }),
                     choices: crate::views::code::branch_choices(&branches),
-                    current: (ctx.new_where)().base,
-                    empty: if branches.loading {
-                        "Asking GitHub for this repo's branches…"
-                    } else {
-                        "This manager cannot list branches — the session starts on the repo's default."
-                    },
+                    current: (ctx.new_where)().base_branch,
+                    empty: crate::views::code::empty_branches(branches.status),
+                    onretry: (branches.status == crate::code::PickerStatus::Failed)
+                        .then(|| EventHandler::new(move |()| crate::code::retry_code_branches(&ctx, &ctx.new_where.peek().repo))),
                     onchoose: move |value: String| {
                         crate::code::choose_new_base(&ctx, Some(value));
                         sheet.set(None);
@@ -5092,7 +5091,7 @@ mod tests {
             },
             |ctx| {
                 let held = (ctx.new_where)();
-                (held.repo, held.base)
+                (held.repo, held.base_branch)
             },
         );
         assert_eq!(repo, "acme/web");
@@ -5304,7 +5303,7 @@ mod tests {
                     default: Some("main".to_owned()),
                     names: vec!["main".to_owned(), "release-4".to_owned()],
                     truncated: true,
-                    loading: false,
+                    status: crate::code::PickerStatus::Loaded,
                 });
             },
             CodeHome,
@@ -5333,7 +5332,7 @@ mod tests {
         screen.press(r#"class="choice""#);
         screen.settle();
         assert_eq!(
-            screen.with(|ctx| (ctx.new_where)().base),
+            screen.with(|ctx| (ctx.new_where)().base_branch),
             Some("release-4".to_owned()),
             "the base chosen on the home screen was not written to the carrier \
              the new-session screen seeds from"

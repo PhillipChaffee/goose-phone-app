@@ -640,6 +640,7 @@ pub(crate) struct AppCtx {
     pub code_chats: Signal<Vec<opencode_client::ChatMeta>>,
     pub code_chats_loading: Signal<bool>,
     pub code_repos: Signal<Vec<opencode_client::RepoEntry>>,
+    pub code_repos_status: Signal<crate::code::PickerStatus>,
     /// The chat servers' model catalogue — names, context windows and
     /// thinking-effort tiers. Fetched once, on the first open of a picker that
     /// needs it, and kept for the app's whole run. The new-session screen has
@@ -797,8 +798,8 @@ pub(crate) struct AppCtx {
     /// whatever had just been chosen — two places to pick a repo, and the one
     /// you used ignored, which is the defect #79 names.
     ///
-    /// READ, NOT TAKEN, unlike `new_task`. See [`crate::code::NewWhere`].
-    pub new_where: Signal<crate::code::NewWhere>,
+    /// READ, NOT TAKEN, unlike `new_task`. See [`crate::code::RepoSelection`].
+    pub new_where: Signal<crate::code::RepoSelection>,
     // ---- one field per feature, each a Copy struct from its own module ----
     //
     // A feature's state is a struct it defines and this holds, rather than a
@@ -948,6 +949,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         code_chats: use_signal(Vec::new),
         code_chats_loading: use_signal(|| false),
         code_repos: use_signal(Vec::new),
+        code_repos_status: use_signal(crate::code::PickerStatus::default),
         code_models: use_signal(Vec::new),
         code_models_loading: use_signal(|| false),
         code_agents: use_signal(Vec::new),
@@ -968,7 +970,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         code_attachments: use_signal(Vec::new),
         new_attachments: use_signal(Vec::new),
         new_task: use_signal(String::new),
-        new_where: use_signal(crate::code::NewWhere::default),
+        new_where: use_signal(crate::code::RepoSelection::default),
 
         extensions: crate::extensions::use_ctx(),
         // One line per feature, each calling its own module's hook. There was
