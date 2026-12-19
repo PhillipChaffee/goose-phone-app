@@ -2,6 +2,7 @@ pub(crate) mod chat_start;
 mod code;
 mod code_create;
 mod code_ownership;
+mod code_turns;
 mod permissions;
 pub(crate) use code_ownership::Manager;
 pub(crate) mod extensions;
@@ -29,6 +30,7 @@ pub(crate) struct Journey {
     server: Server,
     prefix: String,
     code: bool,
+    code_completed: tokio::sync::broadcast::Sender<String>,
 }
 
 fn view() -> Element {
@@ -66,10 +68,11 @@ impl Journey {
     fn mount_view(script: Option<serverkit::Script>, view: fn() -> Element) -> Self {
         let prefix = testkit::mount_prefix();
         let screen = testkit::in_storage_scope(&prefix, || Mounted::mount(|_| {}, view));
+        let (code_completed, _) = tokio::sync::broadcast::channel(64);
         let server = if let Some(script) = script {
             serverkit::serve(screen.runtime(), script)
         } else {
-            let server = code::serve(screen.runtime());
+            let server = code::serve_recording(screen.runtime(), code_completed.clone());
             screen.with(|ctx| {
                 let mut settings = ctx.settings;
                 settings.write().code_server_url = server.base_url.clone();
@@ -83,6 +86,7 @@ impl Journey {
             server,
             prefix,
             code: script.is_none(),
+            code_completed,
         }
     }
 

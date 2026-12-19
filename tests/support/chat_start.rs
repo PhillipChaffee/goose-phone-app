@@ -69,6 +69,7 @@ impl Journey {
             server,
             prefix,
             code: false,
+            code_completed: tokio::sync::broadcast::channel(1).0,
         }
     }
 }

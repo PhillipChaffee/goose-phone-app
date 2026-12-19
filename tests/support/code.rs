@@ -6,13 +6,18 @@ use tokio::{
     io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
     net::{TcpListener, TcpStream},
     runtime::Runtime,
+    sync::broadcast,
 };
+
+pub(super) fn serve(rt: &Runtime) -> Server {
+    serve_recording(rt, broadcast::channel(1).0)
+}
 
 #[expect(
     clippy::expect_used,
     reason = "a bind failure prevents a loopback scenario"
 )]
-pub(super) fn serve(rt: &Runtime) -> Server {
+pub(super) fn serve_recording(rt: &Runtime, completed: broadcast::Sender<String>) -> Server {
     let listener = rt
         .block_on(TcpListener::bind("127.0.0.1:0"))
         .expect("loopback listener");
@@ -23,13 +28,17 @@ pub(super) fn serve(rt: &Runtime) -> Server {
     let log = server.clone();
     rt.spawn(async move {
         while let Ok((socket, _)) = listener.accept().await {
-            tokio::spawn(handle(socket, log.clone()));
+            tokio::spawn(handle(socket, log.clone(), completed.clone()));
         }
     });
     server
 }
 
-async fn handle(mut socket: TcpStream, log: Server) -> std::io::Result<()> {
+async fn handle(
+    mut socket: TcpStream,
+    log: Server,
+    completed: broadcast::Sender<String>,
+) -> std::io::Result<()> {
     let mut input = BufReader::new(&mut socket);
     let mut line = String::new();
     input.read_line(&mut line).await?;
@@ -69,7 +78,15 @@ async fn handle(mut socket: TcpStream, log: Server) -> std::io::Result<()> {
         return Ok(());
     };
     let response = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
-    socket.write_all(response.as_bytes()).await
+    socket.write_all(response.as_bytes()).await?;
+    // Each request has its own connection. A late-reply assertion waits for
+    // the client to close its side, so a queued reply alone cannot pass it.
+    if completed.receiver_count() > 0 {
+        socket.shutdown().await?;
+        assert_eq!(socket.read(&mut [0]).await?, 0);
+        let _ = completed.send(route.to_owned());
+    }
+    Ok(())
 }
 
 fn answer(route: &str, second: bool, refused: bool) -> (&'static str, Value) {
