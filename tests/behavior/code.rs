@@ -1,5 +1,4 @@
 mod deletion;
-mod diff;
 mod merge;
 mod repositories;
 mod streams;
@@ -72,6 +71,7 @@ fn attachments_keep_owner_and_limits() {
 }
 
 include!("code/create.rs");
+include!("code/diff.rs");
 #[test]
 fn invalid_success_cannot_replace_history() {
     let mut app = Journey::code();
