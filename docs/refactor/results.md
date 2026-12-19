@@ -12,7 +12,7 @@
 
 [Mac request phase-2b-a34d313-02](mac-verification-request.md) targets `a34d3134fca047e3d045559e08da7f2673dfebec`. [Eight Simulator cases](device.md) passed static review. Xcode compilation, execution, forced-follow control and fresh visual comparison are pending. The mock can now fail the first refresh after pagination once under `MOCK_FAIL_SESSION_REFRESH_ONCE=1`. Normal and broken fixtures retain their previous behavior.
 
-The client previously returned only a disconnect for CRLF streams. All 111 isolated client tests passed after the event decoder and model parser changes. Both the public event test and the private partial-frame test passed individually. The client rejects malformed model overrides before POST and retains nested model IDs. The mounted turn changes are separate from this checkpoint.
+The Linux workspace passed all 1,665 cases at this checkpoint, including 208 behavior cases. The client previously returned only a disconnect for CRLF streams. All 111 isolated client tests passed after the event decoder and model parser changes. Both the public event test and the private partial-frame test passed individually. The client rejects malformed model overrides before POST and retains nested model IDs. The mounted turn changes are separate from this checkpoint.
 
 The [pinned local comparison](mock-compatibility.md) passed probe, initialization and populated listing with zero creates and prompts. Goose 1.46.0 omitted the delete capability the mock advertises. Pagination and deletion were outside this comparison. [Private LIVE-01 through LIVE-03](live.md) remain unrun.
 

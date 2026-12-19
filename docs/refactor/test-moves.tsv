@@ -265,3 +265,10 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				opencode-client	test	routes	permission_report_requires_an_explicit_list	Phase 2B validate manager reads and reply targets
 				opencode-client	test	routes	permission_report_requires_complete_reply_targets	Phase 2B validate manager reads and reply targets
 				opencode-client	test	routes	pull_aggregate_omits_malformed_lists_and_keeps_explicit_empty_lists	Phase 2B validate manager reads and reply targets
+				mock-goose-server	test	session_refresh	broken_fails_only_the_initial_list	Phase 2B failure and retry after pagination
+				mock-goose-server	test	session_refresh	default_refresh_succeeds_after_pagination	Phase 2B failure and retry after pagination
+				mock-goose-server	test	session_refresh	only_the_first_refresh_after_pagination_fails	Phase 2B failure and retry after pagination
+				opencode-client	lib	opencode_client	frame_tests::retains_only_unfinished_frame	Phase 2B SSE frame boundaries
+				opencode-client	test	routes	event_framing_is_chunk_independent	Phase 2B SSE frame boundaries
+				opencode-client	test	routes	model_reference_controls_the_exact_request	Phase 2B model validation before dispatch
+				opencode-client	test	routes	session_model_requires_an_unambiguous_provider_and_nonblank_ids	Phase 2B model validation before dispatch
