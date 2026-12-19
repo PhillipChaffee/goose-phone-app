@@ -175,3 +175,69 @@ Direct center taps with the software keyboard up, in points. Rectangles give x, 
 ### Scope and follow-up
 
 Unrun on signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux. Leave iOS 27.2 UIScene compatibility for owner review. Review the action-row overlap with the cloud worker and retain the failing samples for regression checks. No authorization blockers or production changes.
+
+## phase-2b-a34d313-02
+
+Completed 2026-12-19 23:29:03 UTC. Tested `a34d3134fca047e3d045559e08da7f2673dfebec` after confirming ancestry on `origin/refactor/mobile` and checking out that exact commit in a clean detached worktree.
+
+**Hold.** The shipped XCUITest target did not compile on this Mac. All nine selected tests were blocked before launch, including the unchanged pilot. Results from separate disposable diagnostic copies below do not count as passes for the checked-in tests.
+
+### Builds and test discovery
+
+- macOS 26.6.1 (25G76) arm64, Xcode 27.2 (27B52), iOS 26.5 (23F77), rustc and Cargo 1.98.0, Dioxus CLI 0.7.10, Node 22.23.3, Playwright 1.62.1, Chromium 151.0.7922.34. Unseeded Simulator app, dedicated headless Simulators with software keyboard and no host pasteboard sync, synthetic loopback mocks. Development desktop launched with isolated HOME and preferences and emitted desktop-settings.
+- First runs passed. `cargo test --locked --workspace` passed 1,665 tests including 208 behavior tests, none ignored. `cargo check --locked -p goose-acp-client --examples`, `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`, `cargo check --locked -p goose-mobile --target aarch64-apple-ios`, `dx build --ios` and `dx build --desktop --profile fast` succeeded. Warnings covered the two clients' smoke example filename collision, future incompatibility in block 0.1.6 and unfulfilled dead_code expectations at src/nav.rs lines 265 and 401. Diagnostic test linking also warned about XCTest built for Simulator 17.0 against deployment target 16.0.
+- **Failed selector.** `python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separate` found zero matches. Restore or correct the documented selector. Endpoint and credential isolation remain unverified by this command.
+- **Compile failure.** Run `xcodebuild build-for-testing` on tests/ios/GooseUITests.xcodeproj with scheme GooseUITests. At Driver/Phone.swift lines 207 and 364 the SDK expects `wait(for:toEqual:timeout:)` and the driver passes `equalTo:`. The same errors occurred with `xcodebuild test`, parallel testing off, using `-only-testing:GooseUITests/<class>/<method>` independently for the pilot and every device.md method. None of these invocations reached test execution. One setup attempt found the pilot port occupied and stopped before testing. Reran with the port free. Each method used a fresh installation and mock processes.
+- **Pilot diagnostic.** After keyboard tutorial and Done, clean reinstall with Code blank and fresh full mock on iPhone 17. The stock pilot passed the before observer but failed compilation. The after observer then failed as expected because the test had sent no prompt. In a disposable harness changing only those two argument labels, the unchanged testConnectSendReplayAndSwipe passed 1/1 with zero skips. The ios_sessions example built and passed its two unit tests. Both before and after observers passed, 17 pilot events, both Back to Chats taps at about 30 and 31 seconds.
+
+### First device.md trials after the two label corrections
+
+SE (3rd generation), normal text, light. All eight methods were discovered and ran individually in the diagnostic harness. Two passed, six failed.
+
+| Method | Observation |
+| --- | --- |
+| MobileTests/testKeyboardAndFollow | Two Goose prompts. Ambiguous nested WebViews when recording web.frame at Phone.swift:299, before follow or Code. |
+| testDrawerAndRefresh | Missing Nightly dependency audit on repagination after the first successful refresh. Destination and swipe checks did not finish. |
+| testPickerCancellation | Same web.frame failure after editing, no prompts. |
+| testResumeDuringApproval | Passed, one prompt and two loads across restart. |
+| IndependentBackendTests/testCodeWithoutGoose | Ambiguous web.frame before Send. |
+| testCodeWithFileWithoutGoose | Choose Files failed the hittability wait. The hidden file input and visible picker entry share a label. |
+| testCodeWithUnreachableGoose | Ambiguous web.frame before Send. |
+| testGooseWithUnreachableCode | Passed with one Goose prompt. |
+
+### Diagnostic keyboard matrix
+
+Further copies disambiguated web.frame for the attachment, used separate loopback ports, scrolled offscreen setup fields and scrolled the list back to the title after denial. The first 17 normal Code-only trials could not focus the URL at the bottom of Settings. At maximum text on the 17 the chip-row tap after denial remained in the list until repositioned. The first attempt to select the last Choose Files button by index failed on both phones. Resolved the visible entry by its frame and hittability, with a coordinate fallback, and opened the one local file. The original app and checked-in test sources were unchanged.
+
+**Supplementary Code sends passed 24/24 across both phones, both sizes, both themes and three payload setups.** Each cell below covers light and dark. Each successful case had a clean install and fresh mocks, verified multiline text after dismissal, refocused, tapped the center of Send with the software keyboard up and got exactly one matching prompt on the intended session. Verified the two-line text-only and file captions separately, including exact 24-byte content for mobile-fixture.txt. The chip-row case had no actions and no attachment. Repeats count once per combination.
+
+Native rectangles are x,y,width,height in points. iPhone 17 screen 402 × 874, keyboard (0,583,402,233), Done (341,486,40,38) at Large and approximately (335,486,46,38) at Accessibility XXXL. SE screen 375 × 667, keyboard (0,451,375,216), Done (314,354,40,38) and (308,354,46,38) respectively. These are native control bounds. Web Inspector visualViewport readings during editing and after Done were unavailable.
+
+| Send | 17 Large | 17 AX XXXL | SE Large | SE AX XXXL |
+| --- | --- | --- | --- | --- |
+| Sidebar with Diff and Pull requests, file | 335,414,40,40 | 335,238,40,41 | 308,190,40,40 | 308,196,40,41 |
+| Sidebar with actions, text only | 335,414,40,40 | 335,335,40,41 | 308,244,40,40 | 308,203,40,41 |
+| Chip row without actions | 335,414,40,40 | 335,335,40,41 | 308,244,40,40 | 308,203,40,41 |
+
+**Streaming remains open.** With the WebView query disambiguated the full follow method still failed in all eight combinations. At maximum text the single swipe did not expose Save & Connect (Phone.swift:64). At normal text both themes failed the streaming latest-line assertion at line 341. On the 17 after Jump, the reported text bottom was 1850 against a limit of 686. On SE it was 1274 against 513 before reaching Jump. Investigate both scroll timing and WebKit accessibility frames before attributing these to the app. A separate forced-follow build in a disposable export bypassed the read-back guard. The first SE negative attempt stopped at the ambiguous WebView. With the frame query disambiguated on the 17, the forced build failed waiting for hittable Jump after swiping during output. The positive and negative paths need a clean rerun together.
+
+Separate focused Stop probes passed 8/8 using additional setup scrolling where needed. Each sent one slow Goose prompt, preserved the unsent two-line draft across dismissal, refocus and Stop, and stopped before the final chunk. Stop rectangles at Large and maximum were (335,414,40,40) and (335,404,40,41) on the 17, (308,282,40,40) and (316,272,40,41) on SE. These isolated probes did not exercise the complete follow sequence. A separate picker diagnostic on the 17 canceled Files, selected and removed the fixture, retained the two lines and sent no prompt. An independently observed approval replay saw one prompt, one permission request, two session loads and no client permission reply through resume, termination, reconnect and Dismiss.
+
+### Creation, switching and deletion
+
+Used only synthetic workspaces. On the installed phone and a fast desktop capture build, chose the mock repository, main, Sonnet 4.5 and a synthetic task. A loopback fixture returned 503 on creation. Both retained the draft and selection, reported uncertainty and refreshed the list. After confirming no new workspace, two rapid taps on the phone or two consecutive desktop clicks produced one accepted create per shell. The desktop's first fault injection missed a reused connection and created a real mock workspace. The retry above used a relay observing every request. The first phone empty-list fixture included a default and correctly displayed main. With no default and an empty array both forms reported no branches. A separate 404 explained that the manager could not list branches.
+
+- On the phone canceled deletion of the ports row, confirmed it remained, then deleted it from the list. Switched between sidebar search and the chip-row chat and returned to sidebar search. Created a different workspace and removed it from its menu. One matching DELETE each, with no delete on cancel.
+- On desktop canceled menu deletion, reopened it and deleted only the selected synthetic workspace once. Switched from the retried task to sidebar search and back with both histories intact. The desktop Code sidebar lacks the list-delete control available on the phone. No equivalent desktop list result claimed. The capture controller timed out on two transitions. Reading back the active form allowed checks to continue.
+
+### Browser and capture
+
+- First run passed all 62 tests with no skips across the seven CI Node suites (attachment-picker, chat-code-block, chat-recovery, chat-timestamp, code-jump, mobile-actions and session-settings). `node docs/measure-scroll-bottom.js both`, `node docs/measure-composer.js` (15,552 cases) and checked-in `node docs/audit.js both` passed. Included prior Output, Jump and constrained keyboard cases.
+- Captured the installed phone through a disposable XCUITest driver and the desktop with debug-only interaction instrumentation in a separate export. Initial Browse lookup occurred before the file picker settled. Retrying after it appeared succeeded. `python3 scripts/capture-gallery.py` matched all last values from 150 records, including the 49 original phone and 21 desktop keys. Fresh 56 phone and 24 desktop keys passed twice. Expanded 93 phone and 41 desktop keys retained distinct repeats and both previous Thinking samples. Both unchanged expanded audits exited 1 with identical output and eight findings. No new category of finding.
+- **Fractional hits fail, touch passes.** Use prior phone4 captures 15 and 16 after rejecting, reopening and sending the two-line chip-row prompt. At 360 × 800, root 16 px, both themes and ordinary and stressed text, transcript (0,0,360,652) met action row (16,652,328,38). Thinking spanned x=16–344 and y=634.125–654.125. All eight combinations returned 6/9. The row took x=65.2, 180 and 294.8 at y=651.125. Playwright touchscreen taps at all 24 positions opened Thinking, resetting closed between taps. No unrelated click was dispatched. With Jump active and the summary scrolled fully into view both controls hit 9/9 in every combination and Thinking opened on all eight further taps. Preserve the eight audit findings separately from the touch result.
+
+### Remaining gaps and recommended follow-up
+
+Correct the SDK labels, make WebView and Files selectors unique, expose the settings controls and list rows before tapping, and investigate the refresh and streaming failures. Rerun the unchanged suite and forced-follow control before signing off. Correct the inventory reference. Retain the fractional findings for review. No production code, test baselines or tracked harness changed.
+
+Skipped signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux. Photos, Camera, privacy denial, physical networking transitions and stale route recovery remain unverified. Leave iOS 27.2 UIScene compatibility for owner review.
