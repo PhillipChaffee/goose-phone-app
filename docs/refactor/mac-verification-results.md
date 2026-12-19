@@ -135,3 +135,43 @@ In Chromium set the visual viewport height of the 320 × 568 Code frame to 280 o
 - **Capture coverage passed.** Used `simctl launch --console-pty` with a disposable XCUITest controller and a temporary fast desktop export with scripted DOM actions. In a separate export `python3 scripts/capture-gallery.py` combined 132 complete records. All 79 final values matched their last records. Chromium mounted 57 phone and 22 desktop frames including all 49 and 21 original keys. Both settings sheets and drilled Model views contained the marker. Preserving distinct repeats and separate SE samples gave 123 keys with 117 distinct markup values. Ran `node docs/audit.js both` twice on each fresh and expanded set. Both pairs had identical output and exited 0. No new findings or recurrence of the 418 layout, 64 Bash, 16 timestamp or eight Output observations. The ledger retained one known occlusion pair and two indicators.
 - **Auxiliary setup.** The first gallery controller lookup preceded the Settings render. Waiting for the view and repeating the lookup worked. A generic swipe left Jump hidden and an auxiliary tap failed as non-hittable. Reattaching and dragging inside the transcript exposed it. These occurred outside the pilot. Initial scratch probes needed a missing closing brace and a corrected fixture path before they ran.
 - **Unrun by scope.** Signed device, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux. The iOS 27.2 UIScene issue remains for owner review. No tracked harness, allowance, production, signing or baseline changes.
+
+## phase-2b-c64c557-01
+
+Completed 2026-12-19 22:31:22 UTC. Tested `c64c557002c96286d46e7b24189f51009cd8f93a` in a clean detached worktree after verifying ancestry on `origin/refactor/mobile`. **Hold for review.** The installed IOS-02 keyboard correction passed. Expanded browser captures exposed a reproducible partial overlap on Thinking with both the current and prior stylesheets.
+
+### Environment and initial runs
+
+macOS 26.6.1 (25G76) arm64, Xcode 27.2 (27B52), iOS 26.5 (23F77), Rust and Cargo 1.98.0, Dioxus CLI 0.7.10, Node 22.23.3, Playwright 1.62.1 and Chromium 151.0.7922.34. Dedicated disposable Simulators and synthetic loopback services only.
+
+- **Pass on first run.** `cargo test --locked --workspace` passed 1,632 including 189 behavior tests, none ignored. `cargo check --locked -p goose-acp-client --examples`, mock builds, `cargo check --locked -p goose-mobile --target aarch64-apple-ios`, `dx build --ios` and `dx build --desktop --profile fast` passed. The iOS checks reported unfulfilled dead_code expectations in src/nav.rs at lines 265 and 401. The development desktop launched with isolated home directories and emitted desktop-settings.
+- **Pass on first counted run.** Completed software keyboard setup, removed the setup app and reinstalled cleanly on iPhone 17 with Code blank. Observer tests passed 2/2. Built for testing and ran the unchanged `GooseUITests/GooseTests/testConnectSendReplayAndSwipe` via xcodebuild. Both observers and the UI test succeeded, 1 passed, 0 failed, 0 skipped. Both Back to Chats returns occurred. The pilot recorded 17 events.
+
+### IOS-02 installed results
+
+Direct center taps with the software keyboard up, in points. Rectangles give x, y, width, height. iPhone 17 screen (0, 0, 402, 874), toolbar (0, 481, 402, 48). SE screen (0, 0, 375, 667), toolbar (0, 349, 375, 48). Each cell covers light and dark at the indicated text size. Normal is Large and maximum is Accessibility XXXL.
+
+| Code session and payload | 17 normal | 17 maximum | SE normal | SE maximum |
+| --- | --- | --- | --- | --- |
+| Sidebar search with Diff, Pull requests and a 24-byte file | 335,414,40,40 | 335,238,40,41 | 308,190,40,40 | 308,196,40,41 |
+| Sidebar search with actions, text alone | 335,414,40,40 | 335,335,40,41 | 308,244,40,40 | 308,203,40,41 |
+| Composer chip row without actions, text alone | 335,414,40,40 | 335,335,40,41 | 308,244,40,40 | 308,203,40,41 |
+
+**Pass, 24/24.** Send was fully visible before each tap with the keyboard up. Each send had a distinct two-line caption. Loopback request deltas showed one matching prompt per tap. Each file case included the exact original 24 bytes and each text-only case omitted the file. The initial maximum-text file case on the 17 ended at y=279, clearing the toolbar by 202 points. The earlier y=495–536 obstruction did not recur.
+
+### Interaction checks and retries
+
+- In the auxiliary capture, the first chip-row reply introduced Diff and Pull requests and left Stop visible on both phones. The next dark setup therefore found no Send before tapping. Stopped the turns, restored fresh mock sessions and rejected the seed permission before each remaining case. A first reconnect returned 401 until the synthetic password was re-entered. No affected setup was counted as a send. A separate slow sidebar reply on SE accepted Stop and issued an abort.
+- At maximum text, scrolling inside the composer exposed chips and file removal. Removing the file dismissed the keyboard. Refocusing preserved both draft lines on both phones. At maximum text on SE, scrolling down to the file moved Send out of view while the lower controls were visible. Tapping the model chip opened Session settings. While reading back at maximum text, Jump occupied the right edge of the actions strip. Check these constrained layouts on hardware.
+- Read back on SE at XXXL in the chip session. Tapping near the right end of Output with Jump visible opened the 3140-line summary. Jump returned to the latest reply and disappeared. Also checked Jump after read-back in sidebar search. Back and More opened the list and menu. On the 17 the initial short transcript fit, so an auxiliary attempt to tap hidden Jump failed as non-hittable. Reattached and used overflowing content. A separate auxiliary Chats tap targeted a closed drawer. Reopening it allowed Goose multiline editing, dismissal, refocus and direct Send through to a mock permission, which was rejected.
+
+### Browser checks and capture
+
+- **Pass on first run.** The seven CI Node suites (attachment-picker, chat-code-block, chat-recovery, chat-timestamp, code-jump, mobile-actions and session-settings) passed 60/60 with zero skips. `node docs/measure-scroll-bottom.js both` and `node docs/measure-composer.js` passed all scroll checks and 15,552 composer cases. Checked-in `node docs/audit.js both` passed across 98 phone and 42 desktop variants with one known occlusion pair and two known indicators.
+- Used attached Simulator capture and a disposable fast desktop export with synthetic seeds and temporary interaction instrumentation. After correcting swipe selection and waiting for the confirmation sheet, `python3 scripts/capture-gallery.py` matched the last values from 205 complete records. All original 49 phone and 21 desktop keys survived in 57 phone and 22 desktop keys. Retained distinct repeats separately, including pending files, actions, rejection and reopening, and Output states. The stock Code settings offered model choices without a searchable list. No extended Code catalog was exercised.
+- **Fresh pass, expanded fail.** Both fresh audits passed (114 phone and 44 desktop variants). Both expanded runs of `node docs/audit.js both` on 179 entries (298 phone and 60 desktop variants) exited 1 with the same eight findings. No additional findings appeared. The tracked gallery and harness were unchanged.
+- **Reproduction.** Reject the permission in the chip-row session, reopen it and send a two-line prompt (`pnlc`, then `go`). Retain the two consecutive states with a new tool reply, Diff and zero pull requests. In Chromium at 360 × 800 and root 16 px, read from the top. For each state and its long-text variant in both themes the action row intercepted the bottom three of nine sample points on Thinking. A separate hit test on the two original states found 6/9 at y=634–654 for the summary and 9/9 after scrolling it fully into view. Substituting only the prior `08e0d8c` shared stylesheet in a disposable comparison gave the same result in both themes. This is newly observed coverage of an existing overlap, distinct from the previous Jump/Output issue.
+
+### Scope and follow-up
+
+Unrun on signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux. Leave iOS 27.2 UIScene compatibility for owner review. Review the action-row overlap with the cloud worker and retain the failing samples for regression checks. No authorization blockers or production changes.
