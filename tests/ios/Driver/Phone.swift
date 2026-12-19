@@ -492,8 +492,14 @@ extension Phone {
         XCTAssertTrue(remove.waitForNonExistence(timeout: timeout))
     }
 
+    func openVisibleChat(_ title: String) {
+        reveal(text(title))
+        open(title)
+    }
+
     func cancelSwipe(_ title: String) {
         let row = text(title)
+        reveal(row)
         let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: -14, dy: 0)),
                     withVelocity: .slow, thenHoldForDuration: 0.3)
@@ -511,31 +517,47 @@ extension Phone {
     }
 
     func checkPullRecovery() {
+        let search = field("Search messages")
+        reachable(search)
+        let top = search.frame.minY
+        let more = button("Load more")
         let pageTwo = text("Nightly dependency audit")
         func paginate() {
-            button("Load more").tap()
+            XCTAssertFalse(pageTwo.exists)
+            reveal(more)
+            XCTAssertTrue(more.wait(for: \.isEnabled, toEqual: true, timeout: timeout))
+            more.tap()
             wait(pageTwo)
+            // Pull requires scrollTop == 0. A partially exposed search
+            // field can already be hittable while the list is still scrolled.
             for _ in 0..<8 {
-                if field("Search messages").isHittable { break }
+                if search.isHittable && search.frame.minY >= top { break }
                 main.swipeDown()
             }
-            reachable(field("Search messages"))
+            reachable(search)
+            XCTAssertEqual(search.frame.minY, top, accuracy: 1)
         }
         paginate()
         // The drawer trial injects a single page-one failure after pagination.
         pull()
-        wait(web.staticTexts.matching(NSPredicate(
+        let failure = web.staticTexts.matching(NSPredicate(
             format: "label BEGINSWITH 'Failed to list sessions:' AND label CONTAINS 'database is locked'"
-        )).element)
+        )).element
+        wait(failure)
         XCTAssertTrue(pageTwo.exists)
-        XCTAssertTrue(button("Load more").isEnabled)
+        XCTAssertTrue(more.isEnabled)
         // A running spinner suppresses the next pull. A second reload after
         // success checks that the success path releases the same gate.
         for attempt in 1...2 {
             pull()
             XCTAssertTrue(pageTwo.waitForNonExistence(timeout: 5))
             XCTAssertTrue(rowExists("Seeded example chat"))
-            if attempt == 1 { paginate() }
+            if attempt == 1 {
+                // The fixed error toast can cover Load more even after
+                // the list has returned to page one on a small phone.
+                XCTAssertTrue(failure.waitForNonExistence(timeout: timeout))
+                paginate()
+            }
         }
     }
 
