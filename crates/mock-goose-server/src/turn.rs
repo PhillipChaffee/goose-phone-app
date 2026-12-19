@@ -4,7 +4,8 @@
 //! script exists to exercise. Prompt keywords: "slow" = a long stream (time
 //! to hit Stop), "notool" = skip the tool call and its permission prompt,
 //! "diff" = add a file edit that carries both halves of its diff, "nokind" =
-//! add a tool call with no `kind` field on it at all.
+//! add a tool call with no `kind` field on it at all. The exact prompt
+//! "slow notool paragraphs" streams short numbered lines for the phone driver.
 //!
 //! A prompt is a `ContentBlock` array, not a string: the text is the first
 //! *text* block, and anything else in the array is an attachment, which the
@@ -252,7 +253,7 @@ impl Turn {
     }
 
     /// Assistant message stream (markdown showcase).
-    async fn answer(&mut self, slow: bool) -> Result<(), Cancelled> {
+    async fn answer(&mut self, answer: Answer) -> Result<(), Cancelled> {
         if self.attachments > 0 {
             let n = self.attachments;
             let plural = if n == 1 { "" } else { "s" };
@@ -262,19 +263,19 @@ impl Turn {
                    "content":{"type":"text","text":format!("Got {n} attachment{plural}.\n\n")}}),
             );
         }
-        let chunks: Vec<String> = if slow {
-            (1..=40)
+        let chunks: Vec<String> = match answer {
+            Answer::Paragraphs => (1..=40).map(|i| format!("Line {i}\n\n")).collect(),
+            Answer::Slow => (1..=40)
                 .map(|i| format!("chunk {i} of a very long streaming answer… "))
-                .collect()
-        } else {
-            vec![
+                .collect(),
+            Answer::Showcase => vec![
                 "Here's what I found:\n\n".into(),
                 "1. Your server is a **Linux x86_64** box\n".into(),
                 "2. Everything looks healthy\n\n".into(),
                 "```bash\nuname -a  # the command I ran\n```\n\n".into(),
                 "| Check | Result |\n|---|---|\n| Kernel | 6.8.0 |\n| Arch | x86_64 |\n\n".into(),
                 "Anything ~~broken~~ else you'd like me to look at?".into(),
-            ]
+            ],
         };
         for chunk in chunks {
             self.step().await?;
@@ -297,7 +298,7 @@ impl Turn {
                 Step::Plain => self.plain_call().await?,
             }
         }
-        self.answer(script.slow).await
+        self.answer(script.answer).await
     }
 }
 
@@ -313,6 +314,14 @@ enum Step {
     Plain,
 }
 
+#[derive(Clone, Copy)]
+enum Answer {
+    Showcase,
+    Slow,
+    // A single growing paragraph exposes only one accessibility frame.
+    Paragraphs,
+}
+
 /// What this prompt's keywords asked the turn to do.
 ///
 /// A LIST AND NOT A ROW OF FLAGS, which is clippy's own advice at
@@ -324,8 +333,7 @@ enum Step {
 struct Script {
     /// The cards, in the order the turn plays them.
     steps: Vec<Step>,
-    /// "slow": forty chunks at 400ms, which is time to press Stop.
-    slow: bool,
+    answer: Answer,
 }
 
 impl Script {
@@ -346,10 +354,14 @@ impl Script {
         if text.contains("nokind") {
             steps.push(Step::Plain);
         }
-        Self {
-            steps,
-            slow: text.contains("slow"),
-        }
+        let answer = if text == "slow notool paragraphs" {
+            Answer::Paragraphs
+        } else if text.contains("slow") {
+            Answer::Slow
+        } else {
+            Answer::Showcase
+        };
+        Self { steps, answer }
     }
 }
 
@@ -398,7 +410,12 @@ pub(crate) async fn run_turn(
         out,
         sid,
         cancel,
-        delay: Duration::from_millis(if script.slow { 400 } else { 150 }),
+        delay: Duration::from_millis(match script.answer {
+            Answer::Showcase => 150,
+            Answer::Slow => 400,
+            // Allow for three growth checks, keyboard transitions and Stop.
+            Answer::Paragraphs => 800,
+        }),
         record: Vec::new(),
         attachments,
     };

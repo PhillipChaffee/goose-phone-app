@@ -354,36 +354,50 @@ extension Phone {
         checkKeyboardBounds(button(action))
     }
 
-    private var stream: XCUIElement {
-        main.staticTexts.matching(NSPredicate(
-            format: "label CONTAINS 'chunk 1 of a very long streaming answer'"
-        )).element
+    private var lines: XCUIElementQuery {
+        main.staticTexts.matching(NSPredicate(format: "label MATCHES 'Line [1-9][0-9]?'"))
+    }
+
+    private func line(_ number: Int) -> XCUIElement {
+        lines.matching(NSPredicate(format: "label == %@", "Line \(number)")).element
     }
 
     private func waitForGrowth() {
-        let previous = stream.label
-        let later = main.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH %@ AND label != %@", previous, previous
-        )).element
-        XCTAssertTrue(later.waitForExistence(timeout: 3), "No later streaming chunk")
+        let next = lines.count + 1
+        XCTAssertTrue(line(next).waitForExistence(timeout: 3), "Missing streaming line \(next)")
     }
 
     private func checkLatestLine() {
-        let bottom = stream.frame.maxY
-        XCTAssertGreaterThan(bottom, main.frame.minY)
-        XCTAssertLessThanOrEqual(bottom, main.frame.maxY + 1)
-        XCTAssertFalse(jump.exists && jump.isHittable)
+        // The new label can precede pin_script's animation frame. The mock
+        // gives each line its own paragraph so its bounds exclude history.
+        let deadline = Date().addingTimeInterval(3)
+        var samples: [String] = []
+        repeat {
+            let viewport = main.frame
+            let number = lines.count
+            let latest = line(number)
+            let frame = latest.frame
+            let jumpVisible = jump.exists && jump.isHittable
+            if !frame.isEmpty && frame.maxY > viewport.minY
+                && frame.maxY <= viewport.maxY + 1 && !jumpVisible
+                && latest.isHittable && lines.count == number {
+                return
+            }
+            samples.append("Line \(number) \(frame), main \(viewport), Jump hittable \(jumpVisible)")
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        } while Date() < deadline
+        XCTFail("Latest line did not settle inside the transcript.\n" + samples.joined(separator: "\n"))
     }
 
     func checkFollowWhileStreaming() {
-        wait(stream)
+        wait(line(1))
         waitForGrowth()
         checkLatestLine()
         main.swipeDown()
         reachable(jump)
-        let oldPosition = stream.frame.minY
+        let oldPosition = line(1).frame.minY
         waitForGrowth()
-        XCTAssertEqual(stream.frame.minY, oldPosition, accuracy: 2)
+        XCTAssertEqual(line(1).frame.minY, oldPosition, accuracy: 2)
         XCTAssertTrue(jump.isHittable, "Follow resumed while reading history")
         jumpToLatest()
         waitForGrowth()
@@ -404,8 +418,8 @@ extension Phone {
         checkLatestLine()
         stop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         waitForTurnEnd()
-        wait(stream)
-        XCTAssertFalse(stream.label.contains("chunk 40 of"))
+        wait(line(1))
+        XCTAssertFalse(line(40).exists, "Stop missed the end of the stream")
         // Exercise Jump with the keyboard up outside the timed stream.
         if !keyboard.exists { draft.tap() }
         wait(keyboard)
