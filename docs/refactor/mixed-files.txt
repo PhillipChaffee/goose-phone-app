@@ -25,7 +25,6 @@ src/attach.rs
 src/code.rs
 src/cron.rs
 src/css.rs
-src/diff.rs
 src/extensions.rs
 src/external.rs
 src/icons.rs
