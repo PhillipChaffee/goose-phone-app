@@ -569,9 +569,8 @@ impl PullRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub struct MergeOutcome {
-    /// Whether the merge happened. A body that decodes as nothing still
-    /// builds the struct on its defaults, so `false` on its own is not a
-    /// verdict — [`Self::sha`] carrying a hash is what corroborates it.
+    /// A positive answer needs corroboration from a nonempty [`Self::sha`]
+    /// or a separate GET showing the same pull merged. Missing defaults to false.
     pub merged: bool,
     /// The merge commit GitHub made.
     pub sha: String,
@@ -592,6 +591,7 @@ fn parse_pull_list(items: &Value) -> Vec<PullRequest> {
         .map(|items| {
             items
                 .iter()
+                .filter(|item| item.is_object())
                 .filter_map(|item| serde_json::from_value(item.clone()).ok())
                 .collect()
         })
@@ -1802,6 +1802,7 @@ impl CodeClient {
     /// not in a state that can be merged, 422 when GitHub itself refused
     /// (branch protection, a required review, a head that moved), 502 when
     /// GitHub is unreachable. Use [`CodeError::message`] for what to show.
+    /// [`CodeError::Other`] for malformed JSON or incompatible field types.
     pub async fn merge_pull(&self, chat_id: &str, number: u64) -> Result<MergeOutcome, CodeError> {
         require_id(chat_id, "chat")?;
         let body = Self::required_json(
@@ -1814,7 +1815,14 @@ impl CodeClient {
             .await?,
         )
         .await?;
-        Ok(serde_json::from_value(body).unwrap_or_default())
+        // Struct deserialization also accepts positional arrays. Only named
+        // fields on manager objects carry evidence of a completed merge.
+        if !body.is_object() || (!body["pull"].is_null() && !body["pull"].is_object()) {
+            return Err(CodeError::Other(
+                "expected a merge object and optional pull object".into(),
+            ));
+        }
+        decode(body, "merge")
     }
 
     // ----------------------------------------------------------- per chat

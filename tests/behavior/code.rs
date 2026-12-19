@@ -1,4 +1,5 @@
 mod deletion;
+mod merge;
 mod repositories;
 
 use crate::support::Journey;

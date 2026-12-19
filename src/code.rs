@@ -23,7 +23,7 @@ use std::time::Duration;
 use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use opencode_client::{
-    ChatMeta, Checks, CodeClient, CodeConfig, CodeEvent, CodePermission, FileDiff,
+    ChatMeta, Checks, CodeClient, CodeConfig, CodeEvent, CodePermission, FileDiff, MergeOutcome,
     MessageWithParts, Part, PermissionReport, PullRequest, PullState,
 };
 use serde::{Deserialize, Serialize};
@@ -2205,6 +2205,11 @@ pub(crate) fn open_code_pulls(ctx: &AppCtx) {
 /// neither wakes a sleeping chat nor keeps a waking one busy. That is what
 /// makes it safe to call on every chat open.
 pub(crate) fn refresh_pulls(ctx: &AppCtx) {
+    // A merge reconciles its own row. A concurrent list could overwrite
+    // the manager's answer with the state from before the write.
+    if ctx.code_pulls.peek().merging.is_some() {
+        return;
+    }
     let Some(chat_id) = ctx.code_chat.peek().chat_id.clone() else {
         return;
     };
@@ -2367,6 +2372,23 @@ pub(crate) fn refresh_plane_pulls(ctx: &AppCtx) {
     });
 }
 
+/// Pending checks leave the final decision to branch protection.
+pub(crate) const fn can_offer_merge(pull: &PullRequest) -> bool {
+    pull.is_mergeable()
+}
+
+fn consistent_merge(number: u64, outcome: &MergeOutcome) -> bool {
+    outcome.merged
+        && outcome
+            .pull
+            .as_ref()
+            .is_none_or(|pull| pull.number == number && pull.state == PullState::Merged)
+}
+
+fn confirmed_merge(number: u64, outcome: &MergeOutcome) -> bool {
+    consistent_merge(number, outcome) && !outcome.sha.trim().is_empty()
+}
+
 /// Merge one of this chat's pull requests. Confirmed before it gets here.
 pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
     let Some(chat_id) = ctx.code_chat.peek().chat_id.clone() else {
@@ -2376,41 +2398,80 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
         show_toast(ctx, "Code plane not connected — check Settings");
         return;
     };
-    ctx.code_pulls.clone().write().merging = Some(number);
+    {
+        let mut pulls = ctx.code_pulls;
+        let mut state = pulls.write();
+        if state.merging.is_some()
+            || state.loading
+            || !state
+                .pulls
+                .iter()
+                .any(|row| row.number == number && can_offer_merge(row))
+        {
+            return;
+        }
+        state.merging = Some(number);
+        state.error = None;
+    }
+    let epoch = *ctx.code_epoch.peek();
     let ctx = *ctx;
     spawn_code(&ctx, async move {
         let result = client.merge_pull(&chat_id, number).await;
-        if ctx.code_chat.peek().chat_id.as_deref() != Some(chat_id.as_str()) {
+        if *ctx.code_epoch.peek() != epoch {
             return;
         }
-        // The fresh row the manager sends back, folded in before anything else
-        // runs — the write guard has to be gone before `show_toast` or
-        // `refresh_pulls` touch a signal.
-        let repainted = {
-            let mut pulls = ctx.code_pulls;
-            let mut p = pulls.write();
-            p.merging = None;
-            match result.as_ref().map(|outcome| outcome.pull.clone()) {
-                Ok(Some(fresh)) => {
-                    if let Some(row) = p.pulls.iter_mut().find(|row| row.number == number) {
-                        *row = fresh;
-                    }
-                    true
+        let mut confirmed = result
+            .as_ref()
+            .is_ok_and(|outcome| confirmed_merge(number, outcome));
+        let mut fresh = result
+            .as_ref()
+            .ok()
+            .and_then(|outcome| outcome.pull.clone());
+        if !confirmed {
+            // A slow read must not hide a refusal or imply a second write.
+            ctx.code_pulls.clone().write().error = Some(match &result {
+                Err(error @ opencode_client::CodeError::Status { .. }) => error.message(),
+                _ => format!("Merge #{number} unconfirmed"),
+            });
+            // The manager lists the branch as a whole. Only this pull is
+            // evidence for this operation. Never retry the POST.
+            fresh = client.pulls(&chat_id).await.ok().and_then(|rows| {
+                let mut matches = rows.into_iter().filter(|row| row.number == number);
+                let row = matches.next()?;
+                matches.next().is_none().then_some(row)
+            });
+            if *ctx.code_epoch.peek() != epoch {
+                return;
+            }
+            confirmed = result
+                .as_ref()
+                .is_ok_and(|outcome| consistent_merge(number, outcome))
+                && fresh
+                    .as_ref()
+                    .is_some_and(|pull| pull.state == PullState::Merged);
+        }
+        let mut pulls = ctx.code_pulls;
+        let mut state = pulls.write();
+        state.merging = None;
+        // A plane sweep may have supplied newer information about other
+        // pulls while the write was outstanding.
+        let update = |rows: &mut [PullRequest]| {
+            if let Some(row) = rows.iter_mut().find(|row| row.number == number) {
+                if let Some(updated) = &fresh {
+                    row.clone_from(updated);
+                } else if confirmed {
+                    row.state = PullState::Merged;
                 }
-                Ok(None) | Err(_) => false,
             }
         };
-        match result {
-            Ok(_) => show_toast(&ctx, format!("Merged #{number}")),
-            // Whatever the manager said: the pull request is already merged,
-            // GitHub wants a review, GitHub is unreachable. All of it is more
-            // useful than "merge failed".
-            Err(e) => show_toast(&ctx, e.message()),
+        update(&mut state.pulls);
+        if let Some(rows) = state.by_chat.get_mut(&chat_id) {
+            update(rows);
         }
-        // A refusal means the row was describing a state that had already
-        // moved on, so the list is re-read rather than left saying it again.
-        if !repainted {
-            refresh_pulls(&ctx);
+        if confirmed {
+            state.error = None;
+            drop(state);
+            show_toast(&ctx, format!("Merged #{number}"));
         }
     });
 }

@@ -12,7 +12,7 @@ use opencode_client::{Checks, FileStatus, PullRequest};
 
 use crate::attach::AttachTarget;
 use crate::code::{
-    answer_code_permission, ask_label, borrowed_agents_from, checks_label,
+    answer_code_permission, ask_label, borrowed_agents_from, can_offer_merge, checks_label,
     delete_code_chat_and_workspace, ensure_code_agent_list, ensure_code_agents,
     ensure_code_branches, ensure_code_catalogue, ensure_code_models, expand_diff_gap,
     is_free_model, load_code_diff, mark_all_diff_seen, merge_pull, mergeability_label,
@@ -2337,17 +2337,17 @@ pub fn CodePullsView() -> Element {
 
     let subtitle = pulls_subtitle(&ctx);
     let show_empty = !state.loading && state.pulls.is_empty() && state.error.is_none();
-    let confirming = confirm().and_then(|number| {
+    let confirming = confirm().filter(|_| !state.loading).and_then(|number| {
         state
             .pulls
             .iter()
-            .find(|pull| pull.number == number)
+            .find(|pull| pull.number == number && can_offer_merge(pull))
             .cloned()
     });
     let rows = state
         .pulls
         .iter()
-        .map(|pull| render_pull(&ctx, pull, state.merging, confirm));
+        .map(|pull| render_pull(&ctx, pull, state.merging, state.loading, confirm));
 
     rsx! {
         header { class: "topbar",
@@ -2411,6 +2411,7 @@ fn render_pull(
     ctx: &AppCtx,
     pull: &PullRequest,
     merging: Option<u64>,
+    loading: bool,
     mut confirm: Signal<Option<u64>>,
 ) -> Element {
     let ctx = *ctx;
@@ -2419,7 +2420,7 @@ fn render_pull(
     let (state_dot, state_word) = pull_state_label(pull);
     let (checks_dot, checks_word) = checks_label(pull.checks);
     let merge_block = mergeability_label(pull);
-    let offer_merge = pull.is_mergeable();
+    let offer_merge = !loading && can_offer_merge(pull);
     let busy = merging == Some(number);
 
     rsx! {
@@ -2467,7 +2468,7 @@ fn render_pull(
                         div { class: "pull-actions",
                             button {
                                 class: "btn small primary",
-                                disabled: busy,
+                                disabled: merging.is_some(),
                                 onclick: move |e: Event<MouseData>| {
                                     e.stop_propagation();
                                     confirm.set(Some(number));
