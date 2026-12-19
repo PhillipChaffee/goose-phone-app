@@ -2182,20 +2182,23 @@ impl CodeClient {
         let mut buf: Vec<u8> = Vec::new();
         loop {
             let chunk = tokio::time::timeout(Duration::from_secs(60), stream.next()).await;
-            let chunk = match chunk {
+            let eof = match chunk {
                 Err(_) => return Err(CodeError::Other("stream silent for 60s".into())),
-                Ok(None) => return Ok(()),
-                Ok(Some(c)) => c?,
+                Ok(None) => true,
+                Ok(Some(c)) => {
+                    buf.extend_from_slice(&c?);
+                    false
+                }
             };
-            buf.extend_from_slice(&chunk);
-            // SSE frames are separated by a blank line.
-            while let Some(pos) = find_frame_end(&buf) {
-                let frame: Vec<u8> = buf.drain(..pos + 2).collect();
+            while let Some(frame) = take_event_frame(&mut buf, eof) {
                 if let Some(evt) = parse_sse_frame(&frame) {
                     if tx.send(evt).await.is_err() {
                         return Ok(()); // receiver dropped — detach
                     }
                 }
+            }
+            if eof {
+                return Ok(());
             }
         }
     }
@@ -2229,15 +2232,36 @@ fn prompt_body(
     body
 }
 
-fn find_frame_end(buf: &[u8]) -> Option<usize> {
-    buf.windows(2).position(|w| w == b"\n\n")
+#[cfg(test)]
+mod frame_tests;
+
+/// A blank line ends a frame. A trailing CR may be half of CRLF until EOF,
+/// where it counts as a line ending but a missing blank line stays missing.
+fn take_event_frame(buffer: &mut Vec<u8>, eof: bool) -> Option<Vec<u8>> {
+    let mut start = 0;
+    while start < buffer.len() {
+        let line = &buffer[start..];
+        let end = line
+            .iter()
+            .position(|&byte| matches!(byte, b'\r' | b'\n'))?;
+        let width = match &line[end..] {
+            [b'\r', b'\n', ..] => 2,
+            [b'\r'] if !eof => return None,
+            _ => 1,
+        };
+        start += end + width;
+        if end == 0 {
+            return Some(buffer.drain(..start).collect());
+        }
+    }
+    None
 }
 
 /// Parse one SSE frame: concatenated `data:` lines → JSON → [`CodeEvent`].
 fn parse_sse_frame(frame: &[u8]) -> Option<CodeEvent> {
     let text = String::from_utf8_lossy(frame);
     let mut data = String::new();
-    for line in text.lines() {
+    for line in text.split(['\r', '\n']) {
         if let Some(rest) = line.strip_prefix("data:") {
             if !data.is_empty() {
                 data.push('\n');
@@ -2435,9 +2459,12 @@ mod tests {
     /// never drawn.
     #[test]
     fn a_frame_boundary_is_only_a_blank_line() {
-        assert_eq!(find_frame_end(b"data: {}\n\ndata: {"), Some(8));
-        assert_eq!(find_frame_end(b"data: {}\n"), None);
-        assert_eq!(find_frame_end(b""), None);
+        assert_eq!(
+            take_event_frame(&mut b"data: {}\n\ndata: {".to_vec(), false),
+            Some(b"data: {}\n\n".to_vec())
+        );
+        assert_eq!(take_event_frame(&mut b"data: {}\n".to_vec(), false), None);
+        assert_eq!(take_event_frame(&mut Vec::new(), false), None);
     }
 
     /// The stream carries frames that are not events: comments and bare

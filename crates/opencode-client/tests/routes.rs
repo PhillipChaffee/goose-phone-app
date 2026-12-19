@@ -300,6 +300,23 @@ async fn serve_sse(sock: &mut TcpStream, path: &str) {
     let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\
                 Cache-Control: no-cache\r\nConnection: close\r\n\r\n";
     let _ = sock.write_all(head.as_bytes()).await;
+    if let Some([line, blank]) = match path {
+        "/chat/lf/event" => Some(["\n", "\n"]),
+        "/chat/crlf/event" => Some(["\r\n", "\r\n"]),
+        "/chat/cr/event" => Some(["\r", "\r"]),
+        "/chat/mixed/event" => Some(["\n", "\r\n"]),
+        _ => None,
+    } {
+        let stream = format!(
+            "data: {{\"type\":\"session.idle\",\"properties\":{{\"sessionID\":\"one\"}}}}{line}{blank}\
+             : keep-alive{line}{blank}\
+             data: {{\"type\":\"session.idle\",{line}data: \"properties\":{{\"sessionID\":\"two\"}}}}{line}{blank}"
+        );
+        for byte in stream.bytes() {
+            sock.write_u8(byte).await.unwrap();
+        }
+        return;
+    }
     let _ = sock.write_all(SSE_HEAD.as_bytes()).await;
     let _ = sock.flush().await;
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -895,6 +912,36 @@ async fn next_event(rx: &mut tokio::sync::mpsc::Receiver<CodeEvent>) -> CodeEven
         .await
         .expect("the event stream went silent")
         .expect("the channel closed before the disconnect arrived")
+}
+
+#[tokio::test]
+async fn event_framing_is_chunk_independent() {
+    let (client, log) = stub(Mode::Contract).await;
+    for chat_id in ["lf", "crlf", "cr", "mixed"] {
+        let mut rx = client.events(chat_id);
+        let mut observed = Vec::new();
+        let mut disconnect_count = 0;
+        while let Some(event) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap()
+        {
+            match event {
+                CodeEvent::SessionIdle { session_id } => observed.push(session_id),
+                CodeEvent::Disconnected { reason } => {
+                    assert_eq!(reason, "stream ended");
+                    disconnect_count += 1;
+                    observed.push("disconnected".to_owned());
+                }
+                other => panic!("unexpected event for {chat_id}: {other:?}"),
+            }
+        }
+        assert_eq!(observed, ["one", "two", "disconnected"], "{chat_id}");
+        assert_eq!(disconnect_count, 1);
+        assert_eq!(
+            lines(&log).last(),
+            Some(&format!("GET /chat/{chat_id}/event"))
+        );
+    }
 }
 
 /// The stream, end to end: frames split across chunk boundaries reassemble, a
