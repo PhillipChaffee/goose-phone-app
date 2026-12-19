@@ -4291,7 +4291,7 @@ mod tests {
     /// presses ⌘R and the list simply stays as old as the window.
     ///
     /// `diff` is the name asserted on because its arm answers without a
-    /// server: `code::load_code_diff` on a chat with no session says so in a
+    /// server: `code::open_code_diff` on a chat with no session says so in a
     /// toast, which is a sentence this test can read back out of the markup.
     #[test]
     fn the_refresh_chord_acts_on_the_name_the_page_sent() {

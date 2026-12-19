@@ -17,19 +17,38 @@ pub(super) struct CodeChatId(pub(super) String);
 struct OpenCodeSessionId(String);
 pub(super) struct PermissionId(pub(super) String);
 
-struct CodeTarget {
+pub(super) struct CodeTarget {
     owner: Owner,
     chat: CodeChatId,
     session: OpenCodeSessionId,
 }
 
 impl CodeTarget {
+    pub(super) fn current(ctx: &AppCtx) -> Option<Self> {
+        let c = ctx.code_chat.peek();
+        Some(Self {
+            owner: ctx.code_owner.peek().clone(),
+            chat: CodeChatId(c.chat_id.clone()?),
+            session: OpenCodeSessionId(c.session_id.clone()?),
+        })
+    }
+
+    pub(super) async fn diff(
+        &self,
+        client: &CodeClient,
+    ) -> Result<Vec<opencode_client::FileDiff>, CodeError> {
+        client.diff(&self.chat.0, &self.session.0).await
+    }
+
     fn selected(&self, ctx: &AppCtx, turn: RequestId) -> bool {
+        self.matches_chat(ctx) && ctx.code_chat.peek().turn_id == turn
+    }
+
+    pub(super) fn matches_chat(&self, ctx: &AppCtx) -> bool {
         let c = ctx.code_chat.peek();
         is_current(&ctx.code_owner.peek(), &self.owner)
             && c.chat_id.as_ref() == Some(&self.chat.0)
             && c.session_id.as_ref() == Some(&self.session.0)
-            && c.turn_id == turn
     }
 }
 
@@ -258,7 +277,7 @@ impl Turn {
                 text: self.text.clone(),
                 attachments: attach::records(&self.files),
             });
-            ctx.code_diff.clone().write().loaded = false;
+            ctx.code_diff.clone().write().status = super::DiffStatus::Initial;
         }
     }
 

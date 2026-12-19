@@ -399,26 +399,25 @@ fn diff_bars(added: u32, removed: u32) -> [&'static str; 5] {
 /// THE MOCKUP'S `Files touched · 2 of 5 viewed`, and both halves are real.
 ///
 /// `FileDiff`'s `file`/`additions`/`deletions` are the rows; "viewed" is
-/// `DiffState.view[path].seen == DiffFile.fingerprint`, which is the same
+/// `DiffState::is_reviewed`, which is the same
 /// comparison the review screen itself uses to decide whether a file is still
 /// marked read after the agent changed it again.
 ///
 /// WHAT IS NOT ON A ROW: the mockups' `.file.cur` row fill, which marks the
 /// file the reader is on. Nothing records that. `DiffState` (src/code.rs) has
-/// `seen`, `open`, `expanded` and `show_removed` per path and no cursor, and
+/// `reviewed_fingerprint`, `open`, `expanded` and `show_removed` per path and no cursor, and
 /// these rows are `div`s precisely because nothing here opens one — a fill
 /// naming a "current" file would be a state this app does not have.
 pub(crate) fn touched_files(ctx: &AppCtx) -> (Vec<Touched>, usize) {
     let diff = (ctx.code_diff)();
     let files: Vec<Touched> = diff
-        .files
+        .files()
         .iter()
         .map(|file| Touched {
             path: file.info.file.clone(),
             added: file.info.additions,
             removed: file.info.deletions,
-            seen: diff.view.get(&file.info.file).and_then(|view| view.seen)
-                == Some(file.fingerprint),
+            seen: diff.is_reviewed(file),
         })
         .collect();
     let seen = files.iter().filter(|f| f.seen).count();
@@ -1161,19 +1160,19 @@ mod tests {
                         (
                             path.to_owned(),
                             crate::code::FileView {
-                                seen: Some(seen),
+                                reviewed_fingerprint: Some(seen),
                                 ..crate::code::FileView::default()
                             },
                         )
                     })
                     .collect();
                 diff.set(crate::code::DiffState {
-                    files: vec![
+                    status: crate::code::DiffStatus::Ready,
+                    last_good: Some(vec![
                         diff_file("src/a.rs", 12, 3, 7),
                         diff_file("src/b.rs", 1, 0, 9),
-                    ],
+                    ]),
                     view,
-                    ..crate::code::DiffState::default()
                 });
             },
             touched_files,
@@ -1265,7 +1264,8 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(crate::code::DiffState {
-                    files: vec![diff_file("src/a.rs", 12, 3, 7)],
+                    status: crate::code::DiffStatus::Ready,
+                    last_good: Some(vec![diff_file("src/a.rs", 12, 3, 7)]),
                     ..crate::code::DiffState::default()
                 });
             },

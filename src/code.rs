@@ -239,24 +239,22 @@ pub(crate) struct CodeChatState {
 /// largest thing this tab holds, and the transcript has no use for it.
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct DiffState {
-    pub files: Vec<DiffFile>,
-    pub loading: bool,
-    /// An answer has landed for this chat, exactly as [`PullsState::loaded`]
-    /// means it — and it exists for the same reason one level over: `files`
-    /// being empty is true both before the fetch and after a fetch that found
-    /// nothing, so without this the Diff chip cannot tell "not asked yet" from
-    /// "nothing changed" and has to draw itself for both (#284).
-    ///
-    /// A chat with no session is `loaded` too. It is not an unanswered
-    /// question: `OpenCode` keeps the working tree under a session, so a chat
-    /// that has never been prompted has nothing to diff, and that is an answer
-    /// [`fetch_diff`] can give without asking anyone. Only a failure leaves
-    /// this false with the fetch behind it, because a failure is the one state
-    /// where the chip still has somewhere to lead — the error.
-    pub loaded: bool,
-    pub error: Option<String>,
+    /// An empty success answers the Diff chip's question. No answer yet
+    /// must leave the chip available, including after a failed first read.
+    pub last_good: Option<Vec<DiffFile>>,
+    pub status: DiffStatus,
     /// Per-file review state, keyed by path.
     pub view: HashMap<String, FileView>,
+}
+
+#[derive(Clone, PartialEq, Eq, Default)]
+pub(crate) enum DiffStatus {
+    #[default]
+    Initial,
+    Loading,
+    Ready,
+    Refreshing,
+    Failed(String),
 }
 
 /// One file, parsed once at fetch time rather than on every render — the
@@ -284,13 +282,13 @@ impl From<FileDiff> for DiffFile {
 
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct FileView {
-    /// Card expanded. `None` means "follow `seen`" — marking a file read
+    /// Card expanded. `None` means "follow `reviewed_fingerprint`" — marking a file read
     /// folds it away, which is what stops a long diff making you scroll past
     /// work you have finished with, while an explicit value keeps the two
     /// decoupled so a read file can be reopened without unmarking it.
     pub open: Option<bool>,
     /// The patch fingerprint that was marked reviewed, if any.
-    pub seen: Option<u64>,
+    pub reviewed_fingerprint: Option<u64>,
     /// Gap `start` -> lines revealed out of it.
     pub expanded: HashMap<usize, usize>,
     /// A deleted file's removed lines have been asked for.
@@ -298,24 +296,37 @@ pub(crate) struct FileView {
 }
 
 impl DiffState {
-    pub(crate) fn is_seen(&self, file: &DiffFile) -> bool {
-        self.view.get(&file.info.file).and_then(|v| v.seen) == Some(file.fingerprint)
+    pub(crate) fn files(&self) -> &[DiffFile] {
+        self.last_good.as_deref().unwrap_or_default()
+    }
+
+    fn apply_files(&mut self, files: Vec<FileDiff>) {
+        self.view = marks_to_view(&self.marks());
+        self.last_good = Some(files.into_iter().map(DiffFile::from).collect());
+        self.status = DiffStatus::Ready;
+    }
+
+    pub(crate) fn is_reviewed(&self, file: &DiffFile) -> bool {
+        self.view
+            .get(&file.info.file)
+            .and_then(|v| v.reviewed_fingerprint)
+            == Some(file.fingerprint)
     }
 
     pub(crate) fn is_open(&self, file: &DiffFile) -> bool {
         self.view
             .get(&file.info.file)
             .and_then(|v| v.open)
-            .unwrap_or_else(|| !self.is_seen(file))
+            .unwrap_or_else(|| !self.is_reviewed(file))
     }
 
-    pub(crate) fn reviewed(&self) -> usize {
-        self.files.iter().filter(|f| self.is_seen(f)).count()
+    pub(crate) fn reviewed_file_count(&self) -> usize {
+        self.files().iter().filter(|f| self.is_reviewed(f)).count()
     }
 
     /// (added, removed) across every file in the diff.
     pub(crate) fn totals(&self) -> (u32, u32) {
-        self.files.iter().fold((0, 0), |(a, d), f| {
+        self.files().iter().fold((0, 0), |(a, d), f| {
             (
                 a.saturating_add(f.info.additions),
                 d.saturating_add(f.info.deletions),
@@ -327,16 +338,16 @@ impl DiffState {
     fn marks(&self) -> HashMap<String, u64> {
         self.view
             .iter()
-            .filter_map(|(path, v)| v.seen.map(|hash| (path.clone(), hash)))
+            .filter_map(|(path, v)| v.reviewed_fingerprint.map(|hash| (path.clone(), hash)))
             .collect()
     }
 }
 
 /// Rebuild per-file review state from marks alone.
 ///
-/// Everything in `FileView` except `seen` is positional — an expanded gap is
+/// Everything in `FileView` except `reviewed_fingerprint` is positional — an expanded gap is
 /// an index into the patch that was parsed — so a fresh payload has to start
-/// from the marks and nothing else. `seen` survives because it carries the
+/// from the marks and nothing else. `reviewed_fingerprint` survives because it carries the
 /// fingerprint it was taken against and can check itself.
 fn marks_to_view(marks: &HashMap<String, u64>) -> HashMap<String, FileView> {
     marks
@@ -345,7 +356,7 @@ fn marks_to_view(marks: &HashMap<String, u64>) -> HashMap<String, FileView> {
             (
                 path.clone(),
                 FileView {
-                    seen: Some(*hash),
+                    reviewed_fingerprint: Some(*hash),
                     ..FileView::default()
                 },
             )
@@ -486,7 +497,6 @@ enum Read {
     Agents,
     Branches,
     DefaultModel,
-    Diff,
     Pulls,
     AllPulls,
 }
@@ -520,6 +530,7 @@ pub(crate) struct CodeRequests {
     stream_request: RequestId,
     creation: Creation,
     creation_attempt: RequestId,
+    diff_request: RequestId,
     retired: tokio::sync::watch::Sender<()>,
     reads: HashMap<Read, tokio::sync::watch::Sender<RequestId>>,
     blocked: bool,
@@ -1062,7 +1073,7 @@ pub(crate) fn ensure_code_agents(ctx: &AppCtx) {
 /// The request is not the cost it was: `attach_chat` reaches this point with
 /// the container already awake and five requests already spent on it, so
 /// `GET /agent` adds one round trip and no wake. That is the identical trade
-/// [`refresh_diff_counts`] makes two lines above it.
+/// `fetch_diff` makes for review counts.
 ///
 /// Quiet is load-bearing: an `OpenCode` build predating the route answers 404,
 /// and a loud fetch here would toast on every single chat open.
@@ -1492,7 +1503,7 @@ fn follow_chat(ctx: &AppCtx, client: &CodeClient, key: StreamKey) {
     // spawns, so none of them delays the transcript, the SSE attach, or each
     // other. A chip that names the mode and the model has to be told what they
     // are, and here is where asking is cheapest.
-    refresh_diff_counts(ctx);
+    fetch_diff(ctx, false);
     refresh_code_agents(ctx);
     resolve_default_model(ctx);
 
@@ -1661,7 +1672,7 @@ async fn pump_events(
                     // looked like before anything was said to it, for the
                     // whole life of the screen. Free, because the container
                     // has just answered a turn and is as awake as it gets.
-                    refresh_diff_counts(ctx);
+                    fetch_diff(ctx, false);
                 }
             }
             CodeEvent::Disconnected { .. } => {
@@ -2042,8 +2053,9 @@ pub(crate) fn open_chat_has_ask(ctx: &AppCtx) -> bool {
 /// Navigates first and fetches after: the request wakes a stopped container
 /// and can take the better part of a minute, and a chip that does nothing
 /// visible for that long reads as broken.
-pub(crate) fn load_code_diff(ctx: &AppCtx) {
-    if fetch_diff(ctx, true) {
+pub(crate) fn open_code_diff(ctx: &AppCtx) {
+    let request_started = fetch_diff(ctx, true);
+    if request_started {
         ctx.code_screen.clone().set(CodeScreen::Diff);
     }
 }
@@ -2094,34 +2106,29 @@ pub(crate) fn resolve_default_model(ctx: &AppCtx) {
     });
 }
 
-/// Fetch the diff without going anywhere, so the Diff chip can carry its
-/// `+N −M` before the review screen has ever been opened.
-///
-/// Quiet: a chat with no session yet is the normal state of a chat you have
-/// not prompted, and saying so on open would be noise rather than news.
-pub(crate) fn refresh_diff_counts(ctx: &AppCtx) {
-    fetch_diff(ctx, false);
+/// A pull on the review screen needs feedback even if it cannot start.
+pub(crate) fn refresh_code_diff(ctx: &AppCtx) {
+    fetch_diff(ctx, true);
 }
 
-/// Returns false when there was nothing to fetch.
-fn fetch_diff(ctx: &AppCtx, loud: bool) -> bool {
-    let chat = ctx.code_chat.peek();
-    let (Some(chat_id), Some(sid)) = (chat.chat_id.clone(), chat.session_id.clone()) else {
-        if loud {
+/// Reserve the request before spawning. Two refreshes in the same render
+/// must commit in user order even if their tasks first run in reverse.
+fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
+    let request = {
+        let mut requests = ctx.code_requests;
+        let mut state = requests.write();
+        state.diff_request = state.diff_request.next();
+        state.diff_request
+    };
+    let Some(target) = target::CodeTarget::current(ctx) else {
+        if show_start_errors {
             show_toast(ctx, "No changes yet — the chat has no session");
         }
-        drop(chat);
-        // Answered, not unanswered: a chat with no session has no working tree
-        // and so has no diff, and that is the whole state of the most common
-        // empty chat there is — one nobody has prompted yet. Left `false`, the
-        // Diff chip would wait forever for a fetch that is never going to
-        // start (`DiffState::loaded`).
-        ctx.code_diff.clone().write().loaded = true;
+        ctx.code_diff.clone().write().apply_files(Vec::new());
         return false;
     };
-    drop(chat);
     let Some(client) = ctx.code_client.peek().clone() else {
-        if loud {
+        if show_start_errors {
             show_toast(ctx, "Code plane not connected — check Settings");
         }
         return false;
@@ -2129,29 +2136,27 @@ fn fetch_diff(ctx: &AppCtx, loud: bool) -> bool {
     {
         let mut diff = ctx.code_diff;
         let mut d = diff.write();
-        d.loading = true;
-        d.error = None;
+        d.status = if d.last_good.is_some() {
+            DiffStatus::Refreshing
+        } else {
+            DiffStatus::Loading
+        };
     }
     let ctx = *ctx;
-    spawn_read(&ctx, Read::Diff, async move {
-        let result = client.diff(&chat_id, &sid).await;
-        // The user may have walked back to the list and opened another chat
-        // while the container woke; writing this chat's files into that one
-        // would be a silent lie about what changed.
-        if ctx.code_chat.peek().chat_id.as_deref() != Some(chat_id.as_str()) {
+    let epoch = *ctx.code_epoch.peek();
+    spawn_code(&ctx, async move {
+        let result = target.diff(&client).await;
+        if ctx.code_requests.peek().diff_request != request
+            || *ctx.code_epoch.peek() != epoch
+            || !target.matches_chat(&ctx)
+        {
             return;
         }
         let mut diff = ctx.code_diff;
         let mut d = diff.write();
-        d.loading = false;
         match result {
-            Ok(files) => {
-                d.view = marks_to_view(&d.marks());
-                d.files = files.into_iter().map(DiffFile::from).collect();
-                d.loaded = true;
-                d.error = None;
-            }
-            Err(e) => d.error = Some(e.to_string()),
+            Ok(files) => d.apply_files(files),
+            Err(error) => d.status = DiffStatus::Failed(error.message()),
         }
     });
     true
@@ -2163,7 +2168,7 @@ pub(crate) fn toggle_diff_file(ctx: &AppCtx, path: &str) {
     let mut diff = ctx.code_diff;
     let open = {
         let d = diff.peek();
-        d.files
+        d.files()
             .iter()
             .find(|f| f.info.file == path)
             .map(|f| d.is_open(f))
@@ -2174,34 +2179,34 @@ pub(crate) fn toggle_diff_file(ctx: &AppCtx, path: &str) {
 
 /// Mark a file reviewed, or clear the mark. Marking also folds the card,
 /// which is the point: a finished file stops occupying the scroll.
-pub(crate) fn toggle_diff_seen(ctx: &AppCtx, path: &str, fingerprint: u64) {
+pub(crate) fn toggle_diff_reviewed(ctx: &AppCtx, path: &str, fingerprint: u64) {
     let mut diff = ctx.code_diff;
     {
         let mut d = diff.write();
         let entry = d.view.entry(path.to_owned()).or_default();
-        if entry.seen == Some(fingerprint) {
-            entry.seen = None;
+        if entry.reviewed_fingerprint == Some(fingerprint) {
+            entry.reviewed_fingerprint = None;
             entry.open = Some(true);
         } else {
-            entry.seen = Some(fingerprint);
+            entry.reviewed_fingerprint = Some(fingerprint);
             entry.open = Some(false);
         }
     }
     write_cache(ctx);
 }
 
-pub(crate) fn mark_all_diff_seen(ctx: &AppCtx) {
+pub(crate) fn mark_all_diff_reviewed(ctx: &AppCtx) {
     let mut diff = ctx.code_diff;
     {
         let mut d = diff.write();
         let marks: Vec<(String, u64)> = d
-            .files
+            .files()
             .iter()
             .map(|f| (f.info.file.clone(), f.fingerprint))
             .collect();
         for (path, fingerprint) in marks {
             let entry = d.view.entry(path).or_default();
-            entry.seen = Some(fingerprint);
+            entry.reviewed_fingerprint = Some(fingerprint);
             entry.open = Some(false);
         }
     }
@@ -2808,7 +2813,7 @@ pub(crate) fn initialize_cache(key: String) {
 /// (`dioxus-interpreter-js-0.7.10/src/ts/native.ts:407`), whose body is
 /// `xhr.open("POST", endpoint, false)`: a synchronous XHR that holds the
 /// webview until the poll returns. Two of the six callers of [`write_cache`]
-/// are the reader's own hand — [`toggle_diff_seen`] and [`mark_all_diff_seen`],
+/// are the reader's own hand — [`toggle_diff_reviewed`] and [`mark_all_diff_reviewed`],
 /// which is one click per file in a review.
 ///
 /// # Why move it when it costs nothing today
@@ -4249,17 +4254,17 @@ mod tests {
             },
             |ctx| {
                 assert!(
-                    !ctx.code_diff.peek().loaded,
+                    ctx.code_diff.peek().last_good.is_none(),
                     "a chat starts having asked nothing"
                 );
-                super::refresh_diff_counts(ctx);
+                super::fetch_diff(ctx, false);
                 let diff = ctx.code_diff.peek();
                 assert!(
-                    diff.loaded,
+                    diff.last_good.is_some(),
                     "no session is an answer — there is no tree to have \
                      changed — and leaving it unanswered strands the chip"
                 );
-                assert!(diff.files.is_empty(), "and the answer is: nothing");
+                assert!(diff.files().is_empty(), "and the answer is: nothing");
             },
         );
     }

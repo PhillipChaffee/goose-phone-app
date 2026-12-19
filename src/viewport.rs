@@ -435,7 +435,7 @@ pub(crate) fn refresh_named(ctx: &crate::state::AppCtx, which: &str) {
                 crate::code::refresh_code_permissions(&ctx).await;
             });
         }
-        "diff" => crate::code::load_code_diff(&ctx),
+        "diff" => crate::code::refresh_code_diff(&ctx),
         "pulls" => crate::code::refresh_pulls(&ctx),
         // The extensions list has no refresh button on purpose
         // (`views/extensions.rs` says why), so this arm is the only way back

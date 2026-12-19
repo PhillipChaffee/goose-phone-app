@@ -15,13 +15,13 @@ use crate::code::{
     answer_code_permission, ask_label, borrowed_agents_from, can_offer_merge, checks_label,
     delete_code_chat_and_workspace, ensure_code_agent_list, ensure_code_agents,
     ensure_code_branches, ensure_code_catalogue, ensure_code_models, expand_diff_gap,
-    is_free_model, load_code_diff, mark_all_diff_seen, merge_pull, mergeability_label,
-    new_code_chat, open_chat_allows_free_models, open_code_chat, open_code_pulls, pull_state_label,
-    refresh_code_chats, refresh_code_permissions, repo_allows_free_models, reveal_removed_lines,
-    row_checks_label, row_pull_word, send_code_prompt, set_code_agent, set_code_effort,
-    set_code_model, start_code_poll, status_label, stop_code_turn, toggle_diff_file,
-    toggle_diff_seen, BranchList, CodeScreen, DiffFile, DiffState, NewCodeChatSpec,
-    NEW_CONVERSATION,
+    is_free_model, mark_all_diff_reviewed, merge_pull, mergeability_label, new_code_chat,
+    open_chat_allows_free_models, open_code_chat, open_code_diff, open_code_pulls,
+    pull_state_label, refresh_code_chats, refresh_code_diff, refresh_code_permissions,
+    repo_allows_free_models, reveal_removed_lines, row_checks_label, row_pull_word,
+    send_code_prompt, set_code_agent, set_code_effort, set_code_model, start_code_poll,
+    status_label, stop_code_turn, toggle_diff_file, toggle_diff_reviewed, BranchList, CodeScreen,
+    DiffFile, DiffState, DiffStatus, NewCodeChatSpec, NEW_CONVERSATION,
 };
 use crate::diff::Block;
 use crate::external::open_external;
@@ -1562,15 +1562,19 @@ pub fn CodeChatView() -> Element {
     // Three states per half, and both the chip and its count are decided out
     // of them: not asked yet, asked and empty, asked and not empty. `None`
     // here is the first of those — `loaded` is what tells it from the second
-    // on each side (`DiffState::loaded`, `PullsState::loaded`).
+    // on each side (`DiffState::last_good`, `PullsState::loaded`).
     //
     // The count keeps the rule it always had: a number is only ever shown once
     // an answer backs it, so a diff nobody has read says "Diff" and not
     // "+0 −0".
     let (diff_answer, diff_totals) = {
         let d = ctx.code_diff.read();
-        let has = (!d.files.is_empty()).then(|| d.totals());
-        (d.loaded.then(|| has.is_some()), has)
+        let has = (!d.files().is_empty()).then(|| d.totals());
+        (
+            (matches!(d.status, DiffStatus::Ready | DiffStatus::Refreshing))
+                .then_some(has.is_some()),
+            has,
+        )
     };
     let (pulls_answer, pull_count) = {
         let p = ctx.code_pulls.read();
@@ -1666,7 +1670,7 @@ pub fn CodeChatView() -> Element {
                     button {
                         class: "action-chip",
                         title: "Review the session's changes",
-                        onclick: move |_| load_code_diff(&ctx),
+                        onclick: move |_| open_code_diff(&ctx),
                         Icon { name: "diff" }
                         "Diff"
                         if let Some((added, removed)) = diff_totals {
@@ -1919,7 +1923,7 @@ fn CodeCompose(
 ///
 /// **Unified, not split.** At 402px the two columns of a split view get
 /// `(402 − 2×18 − 8) ÷ 2 = 179px`, about 24 monospace columns each.
-/// `pub(crate) fn load_code_diff(` is 30 characters, so every real line wraps
+/// `pub(crate) fn open_code_diff(` is 30 characters, so every real line wraps
 /// on both sides — and to *different* heights on each side, which stops the
 /// rows lining up. Lining the before and after up on one visual row is the
 /// entire value of split view, so at this width it is not merely cramped, it
@@ -1936,7 +1940,7 @@ fn CodeCompose(
 /// One expression for the header's subtitle line and the window bar's.
 fn diff_subtitle(ctx: &AppCtx) -> String {
     let diff = ctx.code_diff.read();
-    let total = diff.files.len();
+    let total = diff.files().len();
     let (added, removed) = diff.totals();
     if total == 0 {
         ctx.code_chat.read().title.clone()
@@ -1964,13 +1968,14 @@ pub fn CodeDiffView() -> Element {
     let diff = (ctx.code_diff)();
     let wrap = (ctx.code_diff_wrap)();
 
-    let total = diff.files.len();
-    let reviewed = diff.reviewed();
+    let total = diff.files().len();
+    let reviewed = diff.reviewed_file_count();
     let subtitle = diff_subtitle(&ctx);
     let percent = (reviewed * 100).checked_div(total).unwrap_or(0);
-    let show_empty = !diff.loading && diff.files.is_empty() && diff.error.is_none();
+    let loading = matches!(diff.status, DiffStatus::Loading | DiffStatus::Refreshing);
+    let show_empty = diff.status == DiffStatus::Ready && diff.files().is_empty();
     let cards = diff
-        .files
+        .files()
         .iter()
         .map(|file| render_diff_file(&ctx, &diff, file, wrap));
 
@@ -2007,11 +2012,12 @@ pub fn CodeDiffView() -> Element {
             class: "scroll diff",
             id: "code-diff-scroll",
             "data-refresh": "diff",
-            "data-refreshing": "{diff.loading}",
-            if let Some(error) = diff.error.as_ref() {
+            "data-refreshing": "{loading}",
+            if let DiffStatus::Failed(error) = &diff.status {
                 p { class: "error-box", "{error}" }
+                button { class: "btn", onclick: move |_| refresh_code_diff(&ctx), "Retry" }
             }
-            if diff.loading && diff.files.is_empty() {
+            if diff.status == DiffStatus::Loading {
                 p { class: "empty", "Reading the working tree — waking the container if it was asleep…" }
             }
             if show_empty {
@@ -2023,7 +2029,7 @@ pub fn CodeDiffView() -> Element {
                     if reviewed < total {
                         button {
                             class: "btn small secondary",
-                            onclick: move |_| mark_all_diff_seen(&ctx),
+                            onclick: move |_| mark_all_diff_reviewed(&ctx),
                             "Mark all"
                         }
                     }
@@ -2085,7 +2091,7 @@ fn render_diff_file(ctx: &AppCtx, state: &DiffState, file: &DiffFile, wrap: bool
     let (dir, name) = crate::diff::split_path(&file.info.file);
     let (dir, name) = (dir.to_owned(), name.to_owned());
     let fingerprint = file.fingerprint;
-    let seen = state.is_seen(file);
+    let seen = state.is_reviewed(file);
     let open = state.is_open(file);
     let binary = file.info.is_binary();
     let deleted = file.info.status == FileStatus::Deleted;
@@ -2187,7 +2193,7 @@ fn render_diff_file(ctx: &AppCtx, state: &DiffState, file: &DiffFile, wrap: bool
                     onclick: move |e: Event<MouseData>| {
                         e.stop_propagation();
                         e.prevent_default();
-                        toggle_diff_seen(&ctx, &path, fingerprint);
+                        toggle_diff_reviewed(&ctx, &path, fingerprint);
                     },
                     span { class: "cbox",
                         if seen {
@@ -2523,7 +2529,7 @@ mod tests {
         CodePullsView, CodeSessionsView, FileStatus, ModelInfo, NewLists, NewPill, NewSheet,
         PullRequest, RepoEntry, SessionSettingsSheet, DEFAULT_AGENT,
     };
-    use crate::code::{CodeChatState, DiffFile, DiffState, FileView, PullsState};
+    use crate::code::{CodeChatState, DiffFile, DiffState, DiffStatus, FileView, PullsState};
     use crate::shell::Shell;
     use crate::state::{use_app_ctx, AppCtx, ChatItem, ConnState};
     use crate::testkit::{render as mount, render_seeded as mount_seeded};
@@ -4767,11 +4773,11 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![
                         diff_file("src/a.rs", FileStatus::Modified, 9, 2, MODIFIED_PATCH),
                         diff_file("src/b.rs", FileStatus::Added, 3, 1, MODIFIED_PATCH),
-                    ],
-                    loaded: true,
+                    ]),
                     ..DiffState::default()
                 });
                 let mut pulls = ctx.code_pulls;
@@ -4829,7 +4835,8 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    loaded: true,
+                    status: DiffStatus::Ready,
+                    last_good: Some(Vec::new()),
                     ..DiffState::default()
                 });
                 let mut pulls = ctx.code_pulls;
@@ -4850,14 +4857,14 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/a.rs",
                         FileStatus::Modified,
                         9,
                         2,
                         MODIFIED_PATCH,
-                    )],
-                    loaded: true,
+                    )]),
                     ..DiffState::default()
                 });
                 let mut pulls = ctx.code_pulls;
@@ -4883,7 +4890,8 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    loaded: true,
+                    status: DiffStatus::Ready,
+                    last_good: Some(Vec::new()),
                     ..DiffState::default()
                 });
                 let mut pulls = ctx.code_pulls;
@@ -4998,13 +5006,14 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/main.rs",
                         FileStatus::Modified,
                         1,
                         1,
                         MODIFIED_PATCH,
-                    )],
+                    )]),
                     ..DiffState::default()
                 });
             },
@@ -5067,15 +5076,15 @@ mod tests {
         view.insert(
             "src/a.rs".to_owned(),
             FileView {
-                seen: Some(files[0].fingerprint),
+                reviewed_fingerprint: Some(files[0].fingerprint),
                 ..FileView::default()
             },
         );
         let mut diff = ctx.code_diff;
         diff.set(DiffState {
-            files,
+            status: DiffStatus::Ready,
+            last_good: Some(files),
             view,
-            ..DiffState::default()
         });
     }
 
@@ -5129,16 +5138,16 @@ mod tests {
                     view.insert(
                         file.info.file.clone(),
                         FileView {
-                            seen: Some(file.fingerprint),
+                            reviewed_fingerprint: Some(file.fingerprint),
                             ..FileView::default()
                         },
                     );
                 }
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files,
+                    status: DiffStatus::Ready,
+                    last_good: Some(files),
                     view,
-                    ..DiffState::default()
                 });
             },
             || rsx! { CodeDiffView {} },
@@ -5162,7 +5171,8 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![
                         diff_file("assets/logo.png", FileStatus::Modified, 0, 0, ""),
                         diff_file("src/old.rs", FileStatus::Deleted, 0, 2, DELETED_PATCH),
                         diff_file(
@@ -5172,7 +5182,7 @@ mod tests {
                             0,
                             METADATA_ONLY_PATCH,
                         ),
-                    ],
+                    ]),
                     ..DiffState::default()
                 });
             },
@@ -5220,15 +5230,15 @@ mod tests {
                 );
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/old.rs",
                         FileStatus::Deleted,
                         0,
                         2,
                         DELETED_PATCH,
-                    )],
+                    )]),
                     view,
-                    ..DiffState::default()
                 });
             },
             || rsx! { CodeDiffView {} },
@@ -5251,13 +5261,14 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/new.rs",
                         FileStatus::Added,
                         1,
                         1,
                         TRUNCATED_LINE_PATCH,
-                    )],
+                    )]),
                     ..DiffState::default()
                 });
             },
@@ -5294,13 +5305,14 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/wide.rs",
                         FileStatus::Modified,
                         2,
                         0,
                         &gapped_patch(),
-                    )],
+                    )]),
                     ..DiffState::default()
                 });
             },
@@ -5338,15 +5350,15 @@ mod tests {
                 );
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/wide.rs",
                         FileStatus::Modified,
                         2,
                         0,
                         &gapped_patch(),
-                    )],
+                    )]),
                     view,
-                    ..DiffState::default()
                 });
             },
             || rsx! { CodeDiffView {} },
@@ -5374,13 +5386,14 @@ mod tests {
                 let patch = CAPPED_PATCH.with(|slot| slot.borrow().clone());
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/huge.rs",
                         FileStatus::Modified,
                         900,
                         0,
                         &patch,
-                    )],
+                    )]),
                     ..DiffState::default()
                 });
             },
@@ -5439,7 +5452,7 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    error: Some("container is not responding".to_owned()),
+                    status: DiffStatus::Failed("container is not responding".to_owned()),
                     ..DiffState::default()
                 });
             },
@@ -5459,7 +5472,7 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    loading: true,
+                    status: DiffStatus::Loading,
                     ..DiffState::default()
                 });
             },
@@ -5478,7 +5491,16 @@ mod tests {
             "a verdict was given before the answer arrived"
         );
 
-        let clean = render(|| rsx! { CodeDiffView {} });
+        let clean = render_seeded(
+            |ctx| {
+                ctx.code_diff.clone().set(DiffState {
+                    last_good: Some(Vec::new()),
+                    status: DiffStatus::Ready,
+                    ..DiffState::default()
+                });
+            },
+            || rsx! { CodeDiffView {} },
+        );
         assert!(
             clean.contains("Nothing has changed on this branch yet."),
             "a settled empty diff is the good case and says so: {clean:.400}"
@@ -5494,13 +5516,14 @@ mod tests {
             |ctx| {
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/main.rs",
                         FileStatus::Modified,
                         1,
                         1,
                         MODIFIED_PATCH,
-                    )],
+                    )]),
                     ..DiffState::default()
                 });
             },
@@ -5521,13 +5544,14 @@ mod tests {
                 wrap.set(false);
                 let mut diff = ctx.code_diff;
                 diff.set(DiffState {
-                    files: vec![diff_file(
+                    status: DiffStatus::Ready,
+                    last_good: Some(vec![diff_file(
                         "src/main.rs",
                         FileStatus::Modified,
                         1,
                         1,
                         MODIFIED_PATCH,
-                    )],
+                    )]),
                     ..DiffState::default()
                 });
             },
@@ -6051,7 +6075,7 @@ mod pressing {
         CodeChatView, CodeDiffView, CodeNewView, CodePermissionModal, CodePullsView,
         CodeSessionsView, FileStatus,
     };
-    use crate::code::{CodeChatState, CodeScreen, DiffState, PullsState};
+    use crate::code::{CodeChatState, CodeScreen, DiffState, DiffStatus, PullsState};
     use crate::state::{use_app_ctx, AppCtx, ChatItem, ConnState, Settings};
 
     // ----------------------------------------------------------- the harness
@@ -7373,13 +7397,14 @@ mod pressing {
         ctx.code_screen.clone().set(CodeScreen::Diff);
         let mut diff = ctx.code_diff;
         diff.set(DiffState {
-            files: vec![diff_file(
+            status: DiffStatus::Ready,
+            last_good: Some(vec![diff_file(
                 "src/old.rs",
                 FileStatus::Deleted,
                 0,
                 2,
                 DELETED_PATCH,
-            )],
+            )]),
             ..DiffState::default()
         });
     }
@@ -7388,13 +7413,14 @@ mod pressing {
         ctx.code_screen.clone().set(CodeScreen::Diff);
         let mut diff = ctx.code_diff;
         diff.set(DiffState {
-            files: vec![diff_file(
+            status: DiffStatus::Ready,
+            last_good: Some(vec![diff_file(
                 "src/wide.rs",
                 FileStatus::Modified,
                 2,
                 0,
                 &gapped_patch(),
-            )],
+            )]),
             ..DiffState::default()
         });
     }
