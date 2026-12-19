@@ -4228,6 +4228,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn diff_refresh_interrupted_before_a_new_request_keeps_last_good_files() {
+        use super::{DiffState, DiffStatus};
+        use dioxus::prelude::*;
+
+        crate::testkit::with_ctx(
+            |ctx| {
+                ctx.code_chat.clone().write().chat_id = Some("chat_a".to_owned());
+                ctx.code_diff.clone().set(DiffState {
+                    status: DiffStatus::Refreshing,
+                    last_good: Some(vec![opencode_client::FileDiff {
+                        file: "a.rs".to_owned(),
+                        ..opencode_client::FileDiff::default()
+                    }
+                    .into()]),
+                    ..DiffState::default()
+                });
+            },
+            |ctx| {
+                let check = || {
+                    let diff = ctx.code_diff.peek();
+                    assert!(matches!(diff.status, DiffStatus::Failed(_)));
+                    assert_eq!(diff.files()[0].info.file, "a.rs");
+                };
+                super::retire_manager(ctx, false);
+                check();
+                ctx.code_diff.clone().write().status = DiffStatus::Refreshing;
+                assert!(!super::fetch_diff(ctx, false));
+                check();
+                ctx.code_diff.clone().write().status = DiffStatus::Refreshing;
+                ctx.code_chat.clone().write().session_id = Some("session_a".to_owned());
+                assert!(!super::fetch_diff(ctx, false));
+                check();
+            },
+        );
+    }
+
     /// The commonest empty chat there is — created, never prompted — and the
     /// one that decides whether #284's rule can ever fire.
     ///
@@ -4249,6 +4286,7 @@ mod tests {
                 chat.set(super::CodeChatState {
                     chat_id: Some("chat_a".to_owned()),
                     session_id: None,
+                    session_list_empty: true,
                     ..super::CodeChatState::default()
                 });
             },

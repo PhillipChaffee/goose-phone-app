@@ -135,3 +135,18 @@ fn diff_from_previous_manager_cannot_replace_review() {
     assert!(app.wait_for("first"));
     assert!(app.visible("0 of 2 files reviewed") && !app.refreshing());
 }
+
+#[test]
+fn diff_after_failed_session_lookup_does_not_claim_a_clean_tree() {
+    let mut app = Journey::code();
+    assert!(app.wait_for("Quickstart"));
+    let mut lookup = app.hold("GET /chat/notes-1/session");
+    app.tap("", "Quickstart");
+    app.received(&mut lookup);
+    lookup.release_http("{");
+    app.wait_for_code_error("Chat unreachable");
+    app.tap("", "Diff");
+    assert!(app.visible("Cannot read changes until the session is available."));
+    assert!(app.visible("Diff") && !app.visible(EMPTY));
+    assert!(app.calls(DIFF).is_empty());
+}

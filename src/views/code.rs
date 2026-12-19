@@ -6941,6 +6941,7 @@ mod pressing {
         open_chat(ctx);
         let mut chat = ctx.code_chat;
         chat.write().session_id = None;
+        chat.write().session_list_empty = true;
     }
 
     fn seed_running_chat(ctx: &AppCtx) {

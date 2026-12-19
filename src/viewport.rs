@@ -906,6 +906,7 @@ mod tests {
             |ctx| {
                 let mut chat = ctx.code_chat;
                 chat.write().chat_id = Some("chat-1".to_owned());
+                chat.write().session_list_empty = true;
             },
             || rsx! { div {} },
         );
