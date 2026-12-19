@@ -1,4 +1,5 @@
 mod deletion;
+mod diff;
 mod merge;
 mod repositories;
 mod streams;
