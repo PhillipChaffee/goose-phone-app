@@ -59,6 +59,8 @@ enum Mode {
     /// A 200 carrying a body outside every shape this client knows — a captive
     /// portal, a proxy error page, a manager mid-deploy.
     Garbled,
+    Raw(&'static str),
+    NoContent,
 }
 
 // --------------------------------------------------------------- fixtures
@@ -345,12 +347,16 @@ async fn handle(mut sock: TcpStream, log: Log, mode: Mode) {
         return;
     }
     let (code, body) = match mode {
+        Mode::Raw(_) => ("200 OK", Value::Null),
+        Mode::NoContent => ("204 No Content", Value::Null),
         Mode::Garbled => ("200 OK", json!("<html>sign in to the tailnet</html>")),
         Mode::Contract => {
             manager_answer(&method, &path).unwrap_or_else(|| chat_answer(&method, &path))
         }
     };
-    let body = if body.is_null() {
+    let body = if let Mode::Raw(raw) = mode {
+        raw.to_owned()
+    } else if body.is_null() {
         String::new()
     } else {
         body.to_string()
@@ -984,33 +990,28 @@ async fn dropping_the_receiver_hangs_up_on_the_stream() {
 
 // ------------------------------------------------- a gateway talking nonsense
 
-/// The captive-portal case: 200s all the way down, carrying a body from no
-/// version of this contract. Each route has a documented answer for it, and
-/// each one is a deliberate choice between "show less" and "say something
-/// false". A list route shows nothing; the two routes that create something,
-/// and the aggregate that is read as authority over what is *not* pending, must
-/// fail loudly instead.
+/// Required lists reject an unsupported envelope. Optional metadata and
+/// partial aggregates retain their documented fallbacks.
 #[tokio::test]
 async fn a_gateway_talking_nonsense_degrades_route_by_route() {
     let (client, _log) = stub(Mode::Garbled).await;
 
-    assert!(client.repos().await.unwrap().is_empty());
-    assert!(client.chats().await.unwrap().is_empty());
+    assert!(client.repos().await.is_err());
+    assert!(client.chats().await.is_err());
     // An empty map and not an error, unlike the pending-ask aggregate beside
     // it: the caller MERGES this one into what it already holds, so a body the
     // client cannot read costs the board nothing it had.
     assert!(client.all_pulls().await.unwrap().is_empty());
-    assert!(client.sessions(CHAT).await.unwrap().is_empty());
-    assert!(client.messages(CHAT, "ses_1").await.unwrap().is_empty());
-    assert!(client.diff(CHAT, "ses_1").await.unwrap().is_empty());
-    assert!(client.permissions(CHAT).await.unwrap().is_empty());
-    assert!(client.agents(CHAT).await.unwrap().is_empty());
+    assert!(client.sessions(CHAT).await.is_err());
+    assert!(client.messages(CHAT, "ses_1").await.is_err());
+    assert!(client.diff(CHAT, "ses_1").await.is_err());
+    assert!(client.permissions(CHAT).await.is_err());
+    assert!(client.agents(CHAT).await.is_err());
     assert!(client.models(CHAT).await.unwrap().is_empty());
     assert_eq!(client.default_model(CHAT).await.unwrap(), None);
 
-    let branches = client.branches("notes").await.unwrap();
-    assert!(branches.names().is_empty());
-    assert_eq!(branches.default_name(), None);
+    assert!(client.branches("notes").await.is_err());
+    assert!(client.pulls(CHAT).await.is_err());
 
     // A merge that did not report itself as merged is not one the app repaints
     // a row from.
@@ -1094,13 +1095,7 @@ async fn an_unreachable_gateway_is_a_transport_error() {
 
 /// Every route, against a gateway that is not there.
 ///
-/// The degrade-to-empty half of this client is right for a 2xx body it cannot
-/// read and catastrophic for a network that is down: "no sessions", "no
-/// changes", "no models" and "nothing is waiting on you" are all sentences the
-/// app would otherwise say confidently about a phone that has simply left the
-/// tailnet. The `?` on each route's `send()` is what keeps the two apart, and
-/// this is the test that would fail the day one of them grew an
-/// `unwrap_or_default` around the whole call.
+/// A transport failure cannot establish that a list is empty.
 #[tokio::test]
 async fn every_route_reports_an_unreachable_gateway_rather_than_an_empty_answer() {
     // Port 1 on the loopback: nothing binds it, so the connect is refused at
@@ -1185,4 +1180,135 @@ fn a_chat_is_running_only_when_the_manager_says_the_word() {
             if running { "" } else { " not" }
         );
     }
+}
+
+#[tokio::test]
+async fn invalid_success_cannot_replace_history() {
+    for mode in [
+        Mode::Raw("{"),
+        Mode::Raw("null"),
+        Mode::Raw("{}"),
+        Mode::Raw("[{}]"),
+        Mode::Raw(r#"{"ok":false}"#),
+        Mode::NoContent,
+    ] {
+        let (client, log) = stub(mode).await;
+        let health = client.health().await;
+        let chats = client.chats().await;
+        let history = client.messages(CHAT, "ses_1").await;
+        assert!(
+            health.is_err() && chats.is_err() && history.is_err(),
+            "{health:?} {chats:?} {history:?}"
+        );
+        assert_eq!(lines(&log).len(), 3);
+    }
+    let (client, _) = stub(Mode::Raw(r#"{"chats":[]}"#)).await;
+    assert!(client.chats().await.unwrap().is_empty());
+    let (client, _) = stub(Mode::Raw("[]")).await;
+    assert!(client.messages(CHAT, "ses_1").await.unwrap().is_empty());
+    assert!(client.sessions(CHAT).await.unwrap().is_empty());
+    let (client, _) = stub(Mode::NoContent).await;
+    client.abort(CHAT, "ses_1").await.unwrap();
+}
+
+#[tokio::test]
+async fn created_and_listed_targets_require_ids() {
+    for body in ["{}", r#"{"id":""}"#, r#"{"id":"  "}"#, r#"["ses_1"]"#] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.create_session(CHAT).await.is_err(), "{body}");
+        assert!(
+            client.create_chat("notes", "go", None, None).await.is_err(),
+            "{body}"
+        );
+    }
+    for body in ["[{}]", r#"[{"id":"  "}]"#] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.sessions(CHAT).await.is_err(), "{body}");
+    }
+    let (client, _) = stub(Mode::Raw(r#"{"chats":[{"id":" "}]}"#)).await;
+    assert!(client.chats().await.is_err());
+    let (client, _) = stub(Mode::Raw(r#"{"id":"ses_1","extra":42}"#)).await;
+    assert_eq!(client.create_session(CHAT).await.unwrap().id, "ses_1");
+}
+
+#[tokio::test]
+async fn blank_targets_never_reach_the_gateway() {
+    let (client, log) = stub(Mode::Contract).await;
+    for (chat_id, session_id) in [(CHAT, ""), (CHAT, "  "), (" ", "ses_1")] {
+        assert!(client
+            .prompt_async(
+                chat_id,
+                session_id,
+                &[PromptPart::text("hi")],
+                None,
+                None,
+                None
+            )
+            .await
+            .is_err());
+        assert!(client.abort(chat_id, session_id).await.is_err());
+        assert!(client.messages(chat_id, session_id).await.is_err());
+        assert!(client.diff(chat_id, session_id).await.is_err());
+        assert!(client
+            .reply_permission(chat_id, session_id, "ask", "once")
+            .await
+            .is_err());
+    }
+    assert!(client.create_session(" ").await.is_err());
+    assert!(client
+        .reply_permission(CHAT, "ses_1", " ", "once")
+        .await
+        .is_err());
+    assert!(lines(&log).is_empty());
+}
+
+#[tokio::test]
+async fn permission_report_requires_an_explicit_list() {
+    for body in ["{}", r#"{"error":"unavailable"}"#] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.pending_permissions().await.is_err(), "{body}");
+    }
+    let (client, _) = stub(Mode::Raw(r#"{"permissions":[]}"#)).await;
+    let report = client.pending_permissions().await.unwrap();
+    assert!(report.permissions.is_empty() && report.unreachable.is_empty());
+}
+
+#[tokio::test]
+async fn permission_report_requires_complete_reply_targets() {
+    for body in [
+        r#"{"permissions":[{"chatId":" ","id":"p","sessionID":"s"}]}"#,
+        r#"{"permissions":[{"chatId":"c","id":"","sessionID":"s"}]}"#,
+        r#"{"permissions":[{"chatId":"c","id":"p","sessionID":" "}]}"#,
+        r#"{"permissions":[{"id":"p","sessionID":"s"}]}"#,
+    ] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.pending_permissions().await.is_err(), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn per_chat_permissions_require_permission_and_session_ids() {
+    for body in [
+        r#"[{"id":"p","sessionID":" "}]"#,
+        r#"[{"id":"","sessionID":"s"}]"#,
+        r#"[{"id":"p"}]"#,
+    ] {
+        let (client, _) = stub(Mode::Raw(body)).await;
+        assert!(client.permissions(CHAT).await.is_err(), "{body}");
+    }
+    let (client, _) = stub(Mode::Raw("[]")).await;
+    assert!(client.permissions(CHAT).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn pull_aggregate_omits_malformed_lists_and_keeps_explicit_empty_lists() {
+    let (client, _) = stub(Mode::Raw(
+        r#"{"pulls":{"one":{},"two":[],"three":[{"number":"bad"},{"number":7}]}}"#,
+    ))
+    .await;
+    let pulls = client.all_pulls().await.unwrap();
+    assert!(!pulls.contains_key("one"));
+    assert!(pulls["two"].is_empty());
+    assert_eq!(pulls["three"].len(), 1);
+    assert_eq!(pulls["three"][0].number, 7);
 }
