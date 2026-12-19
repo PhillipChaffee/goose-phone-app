@@ -6,7 +6,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use serde_json::{json, Value};
 
 use crate::rpc::{session_update, Out};
-use crate::state::{now_epoch, stamp, Fixtures, Kind, SessionConfig, SessionData, Shared};
+use crate::state::{
+    now_epoch, stamp, Fixtures, Kind, SessionConfig, SessionData, SessionListFailure, Shared,
+};
 
 use super::Handled;
 
@@ -479,11 +481,17 @@ fn list_sessions(params: &Value, state: &Shared) -> Result<Value, (i64, String)>
 
     let mut listed: Vec<Listed> = {
         let mut s = state.lock().unwrap();
-        // One failure, then the truth: a list that answered `-32603` forever
-        // would be a screen the app could never be driven past, and the error
-        // state worth testing is the one a pull-to-refresh clears.
-        if matches!(s.fixtures, Fixtures::Broken) && !s.session_list_failed {
-            s.session_list_failed = true;
+        if matches!(s.session_list_failure, SessionListFailure::AwaitPagination) && after.is_some()
+        {
+            s.session_list_failure = SessionListFailure::NextRefresh;
+        }
+        let fail = match s.session_list_failure {
+            SessionListFailure::FixtureDefault => matches!(s.fixtures, Fixtures::Broken),
+            SessionListFailure::NextRefresh => after.is_none(),
+            SessionListFailure::AwaitPagination | SessionListFailure::Spent => false,
+        };
+        if fail {
+            s.session_list_failure = SessionListFailure::Spent;
             return Err((
                 -32603,
                 "failed to read the session store: database is locked".to_string(),

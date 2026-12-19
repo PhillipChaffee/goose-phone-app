@@ -102,6 +102,16 @@ impl Fixtures {
     }
 }
 
+/// A drawer refresh needs loaded rows and a live cursor before the error.
+/// Counting requests would let an extra initial load consume the failure.
+#[derive(Clone, Copy)]
+pub(crate) enum SessionListFailure {
+    FixtureDefault,
+    AwaitPagination,
+    NextRefresh,
+    Spent,
+}
+
 pub(crate) struct State {
     pub(crate) sessions: HashMap<String, SessionData>,
     /// Whatever the client last selected on each option, so a switch actually
@@ -121,10 +131,7 @@ pub(crate) struct State {
     /// path a person can walk. A mock that failed forever would show the error
     /// state and nothing else, which proves only half of it.
     pub(crate) skills_broken_spent: bool,
-    /// Whether [`Fixtures::Broken`] has already spent its one failure. The
-    /// broken list fails *once* and then works, because an error a refresh
-    /// cannot clear is a screen the app can never be driven past.
-    pub(crate) session_list_failed: bool,
+    pub(crate) session_list_failure: SessionListFailure,
     /// Stand in for a goose started without `--enable-scheduler`, whose
     /// scheduler methods answer `-32601` with the reason in `data`. Same
     /// story: plumbed here so a scheduler branch has somewhere to read it.
@@ -198,7 +205,7 @@ impl Default for State {
             fixtures: Fixtures::Full,
             extensions: crate::features::extensions::Store::default(),
             skills_broken_spent: false,
-            session_list_failed: false,
+            session_list_failure: SessionListFailure::FixtureDefault,
             no_scheduler: false,
             die_on_close: DieOnClose::Park,
         }
@@ -217,6 +224,13 @@ impl State {
             // `default`, so a unit test constructing a bare `State` starts
             // from nothing and says what it wants out loud.
             extensions: crate::features::extensions::Store::new(fixtures),
+            session_list_failure: if matches!(fixtures, Fixtures::Full)
+                && std::env::var("MOCK_FAIL_SESSION_REFRESH_ONCE").is_ok_and(|v| v == "1")
+            {
+                SessionListFailure::AwaitPagination
+            } else {
+                SessionListFailure::FixtureDefault
+            },
             no_scheduler: std::env::var("MOCK_NO_SCHEDULER").is_ok_and(|v| v == "1"),
             die_on_close: DieOnClose::from_env(),
             ..Self::default()

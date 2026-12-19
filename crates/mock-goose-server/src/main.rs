@@ -9,6 +9,7 @@
 //!   `MOCK_PILOT_LOG`=path    (append synthetic session events as JSON lines)
 //!   `MOCK_SECRET`=...                                    (default mock-secret)
 //!   `MOCK_FIXTURES`=full|empty|broken                        (default full)
+//!   `MOCK_FAIL_SESSION_REFRESH_ONCE`=1 (full only, first refresh after paging)
 //!   `MOCK_NO_SCHEDULER`=1        (goose started without --enable-scheduler)
 //!   `MOCK_DROP_ALLOWLIST`=1     (a goose that drops `available_tools` too)
 //!   `MOCK_SILENT`=1                    (go dead after the handshake)
