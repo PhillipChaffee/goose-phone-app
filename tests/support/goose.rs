@@ -88,13 +88,15 @@ async fn account(socket: TcpStream, log: Server) {
         reason = "the WebSocket handshake callback fixes the response type"
     )]
     let accept = |request: &Request, response: Response| {
-        name = match request
-            .headers()
-            .get("X-Secret-Key")
-            .and_then(|key| key.to_str().ok())
-        {
-            Some("synthetic-a") => "A",
-            Some("synthetic-b") => "B",
+        let headers = request.headers();
+        let key = headers
+            .get("x-secret-key")
+            .and_then(|key| key.to_str().ok());
+        let only_goose = !headers.contains_key("authorization")
+            && headers.get_all("x-secret-key").iter().count() == 1;
+        name = match key {
+            Some("synthetic-a") if only_goose => "A",
+            Some("synthetic-b") if only_goose => "B",
             _ => {
                 let mut denied = Response::new(()).map(|()| None);
                 *denied.status_mut() = StatusCode::UNAUTHORIZED;

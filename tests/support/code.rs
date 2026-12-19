@@ -10,14 +10,22 @@ use tokio::{
 };
 
 pub(super) fn serve(rt: &Runtime) -> Server {
-    serve_recording(rt, broadcast::channel(1).0)
+    serve_manager(rt, false)
+}
+
+pub(super) fn serve_manager(rt: &Runtime, require_account_a: bool) -> Server {
+    serve_recording(rt, broadcast::channel(1).0, require_account_a)
 }
 
 #[expect(
     clippy::expect_used,
     reason = "a bind failure prevents a loopback scenario"
 )]
-pub(super) fn serve_recording(rt: &Runtime, completed: broadcast::Sender<String>) -> Server {
+pub(super) fn serve_recording(
+    rt: &Runtime,
+    completed: broadcast::Sender<String>,
+    require_account_a: bool,
+) -> Server {
     let listener = rt
         .block_on(TcpListener::bind("127.0.0.1:0"))
         .expect("loopback listener");
@@ -28,7 +36,12 @@ pub(super) fn serve_recording(rt: &Runtime, completed: broadcast::Sender<String>
     let log = server.clone();
     rt.spawn(async move {
         while let Ok((socket, _)) = listener.accept().await {
-            tokio::spawn(handle(socket, log.clone(), completed.clone()));
+            tokio::spawn(handle(
+                socket,
+                log.clone(),
+                completed.clone(),
+                require_account_a,
+            ));
         }
     });
     server
@@ -38,6 +51,7 @@ async fn handle(
     mut socket: TcpStream,
     log: Server,
     completed: broadcast::Sender<String>,
+    require_account_a: bool,
 ) -> std::io::Result<()> {
     let mut input = BufReader::new(&mut socket);
     let mut line = String::new();
@@ -46,6 +60,8 @@ async fn handle(
         return Ok(());
     };
     let mut length = 0;
+    let mut account_a = None;
+    let mut extra_credential = false;
     let mut second = false;
     let mut refused = false;
     loop {
@@ -53,10 +69,13 @@ async fn handle(
         if input.read_line(&mut header).await? == 0 || header == "\r\n" {
             break;
         }
-        // Synthetic Basic auth for opencode:synthetic-b and opencode:synthetic-refused.
+        // Synthetic Basic auth for the two accounts and one refused login.
         // The log retains neither the Authorization header nor the account password.
         if let Some((key, value)) = header.split_once(':') {
+            extra_credential |= key.eq_ignore_ascii_case("x-secret-key");
             if key.eq_ignore_ascii_case("authorization") {
+                extra_credential |= account_a.is_some();
+                account_a = Some(value.trim() == "Basic b3BlbmNvZGU6c3ludGhldGljLWE=");
                 second = value.trim() == "Basic b3BlbmNvZGU6c3ludGhldGljLWI=";
                 refused = value.trim() == "Basic b3BlbmNvZGU6c3ludGhldGljLXJlZnVzZWQ=";
             }
@@ -64,6 +83,10 @@ async fn handle(
         if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
             length = value.trim().parse().unwrap_or(0);
         }
+    }
+    if require_account_a && (extra_credential || account_a != Some(true)) {
+        log.record_http("invalid credentials", &Value::Null).await;
+        return Ok(());
     }
     let mut bytes = vec![0; length];
     input.read_exact(&mut bytes).await?;

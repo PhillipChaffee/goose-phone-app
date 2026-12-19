@@ -72,7 +72,7 @@ impl Journey {
         let server = if let Some(script) = script {
             serverkit::serve(screen.runtime(), script)
         } else {
-            let server = code::serve_recording(screen.runtime(), code_completed.clone());
+            let server = code::serve_recording(screen.runtime(), code_completed.clone(), false);
             screen.with(|ctx| {
                 let mut settings = ctx.settings;
                 settings.write().code_server_url = server.base_url.clone();

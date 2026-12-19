@@ -18,6 +18,10 @@ impl Manager {
 }
 
 impl Journey {
+    pub(crate) fn manager_for_account_a(&self) -> Manager {
+        Manager(code::serve_manager(self.screen.runtime(), true))
+    }
+
     pub(crate) fn manager(&self) -> Manager {
         Manager(code::serve(self.screen.runtime()))
     }

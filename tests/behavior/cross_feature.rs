@@ -1,5 +1,6 @@
 mod permissions;
 mod session_settings;
+mod standalone;
 use crate::support::Journey;
 use serde_json::json;
 
