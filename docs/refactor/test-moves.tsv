@@ -239,3 +239,29 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				goose-mobile	bin	goose-mobile	behavior::goose::drafts::switching_chats_keeps_independent_picks_separate_from_a_refusal_preview	Phase 2A Mac follow-up preserve unsent text and file ownership across Goose navigation
 				goose-mobile	bin	goose-mobile	behavior::cross_feature::session_settings::session_settings_distinguishes_long_model_names_and_sends_the_selected_id	Phase 2A d0c897f distinguish long model labels and select the exact ID in Session settings
 				goose-mobile	bin	goose-mobile	behavior::goose::navigation::named_back_button_returns_from_a_goose_chat_to_chats	Phase 2A 70795da verify named chat Back navigation
+				goose-mobile	bin	goose-mobile	behavior::code::create_claims_submission_once	Phase 2B reserve Code workspace creation and recover uncertain results
+				goose-mobile	bin	goose-mobile	behavior::code::delayed_creation_cannot_retarget_a_delete_confirmation	Phase 2B reserve Code workspace creation and recover uncertain results
+				goose-mobile	bin	goose-mobile	behavior::code::deletion::cancelling_list_or_menu_deletion_preserves_both_chats	Phase 2B protect confirmed workspace deletion
+				goose-mobile	bin	goose-mobile	behavior::code::deletion::confirmed_list_or_menu_deletion_purges_only_the_selected_chat	Phase 2B protect confirmed workspace deletion
+				goose-mobile	bin	goose-mobile	behavior::code::deletion::discarding_an_unsent_task_neither_creates_nor_deletes_a_chat	Phase 2B protect confirmed workspace deletion
+				goose-mobile	bin	goose-mobile	behavior::code::deletion::refused_list_or_menu_deletion_keeps_both_chats	Phase 2B protect confirmed workspace deletion
+				goose-mobile	bin	goose-mobile	behavior::code::desktop_home_sends_first_code_prompt_once	Phase 2B reserve Code workspace creation and recover uncertain results
+				goose-mobile	bin	goose-mobile	behavior::code::invalid_create_restores_the_prompt_and_retry_reuses_the_session	Phase 2B preserve Code history and reconcile session creation
+				goose-mobile	bin	goose-mobile	behavior::code::invalid_success_cannot_replace_history	Phase 2B preserve Code history and reconcile session creation
+				goose-mobile	bin	goose-mobile	behavior::code::late_empty_session_list_cannot_authorize_duplicate_creation	Phase 2B preserve Code history and reconcile session creation
+				goose-mobile	bin	goose-mobile	behavior::code::new_code_chat_reopens_blank	Phase 2B reserve Code workspace creation and recover uncertain results
+				goose-mobile	bin	goose-mobile	behavior::code::repositories::branches_wait_for_a_repository_before_judging_manager_support	Phase 2B preserve repository and branch choices on retry
+				goose-mobile	bin	goose-mobile	behavior::code::repositories::failed_branches_retry_on_the_selected_repository	Phase 2B preserve repository and branch choices on retry
+				goose-mobile	bin	goose-mobile	behavior::code::repositories::failed_repositories_retry_to_a_genuinely_empty_allowlist	Phase 2B preserve repository and branch choices on retry
+				goose-mobile	bin	goose-mobile	behavior::code::repositories::late_branches_cannot_replace_the_selected_repository	Phase 2B preserve repository and branch choices on retry
+				goose-mobile	bin	goose-mobile	behavior::code::repositories::late_repositories_cannot_replace_another_managers_allowlist	Phase 2B preserve repository and branch choices on retry
+				goose-mobile	bin	goose-mobile	behavior::code::repositories::pending_repositories_are_not_an_empty_allowlist	Phase 2B preserve repository and branch choices on retry
+				goose-mobile	bin	goose-mobile	behavior::code::repositories::unsupported_branches_allow_the_repository_default	Phase 2B preserve repository and branch choices on retry
+				goose-mobile	bin	goose-mobile	behavior::code::uncertain_creation_checks_the_manager_before_retry	Phase 2B reserve Code workspace creation and recover uncertain results
+				opencode-client	test	routes	blank_targets_never_reach_the_gateway	Phase 2B validate manager reads and reply targets
+				opencode-client	test	routes	created_and_listed_targets_require_ids	Phase 2B validate manager reads and reply targets
+				opencode-client	test	routes	invalid_success_cannot_replace_history	Phase 2B validate manager reads and reply targets
+				opencode-client	test	routes	per_chat_permissions_require_permission_and_session_ids	Phase 2B validate manager reads and reply targets
+				opencode-client	test	routes	permission_report_requires_an_explicit_list	Phase 2B validate manager reads and reply targets
+				opencode-client	test	routes	permission_report_requires_complete_reply_targets	Phase 2B validate manager reads and reply targets
+				opencode-client	test	routes	pull_aggregate_omits_malformed_lists_and_keeps_explicit_empty_lists	Phase 2B validate manager reads and reply targets

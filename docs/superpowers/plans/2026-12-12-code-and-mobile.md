@@ -55,7 +55,7 @@ Use [the mounted driver](2026-12-12-test-harness.md) and independent HTTP record
 - Consumes: `CodeClient::json_of(resp: reqwest::Response) -> Result<Value, CodeError>`, `create_session(&self, chat_id: &str) -> Result<SessionMeta, CodeError>`.
 - Produces: Private `async fn required_json(resp: reqwest::Response) -> Result<Value, CodeError>` and `async fn action_result(resp: reqwest::Response) -> Result<(), CodeError>`. Keep public signatures.
 
-- [ ] **Step 1: Write `invalid_success_cannot_replace_history`**
+- [x] **Step 1: Write `invalid_success_cannot_replace_history`**
 
 Feed HTTP 200 invalid JSON to health, chats and history. Compare with valid empty lists and 204 abort. Create sessions with {}, blank ID, then valid ID plus unknown metadata.
 
@@ -66,7 +66,7 @@ assert_eq!(invalid_prompt_count, 0);
 assert_eq!(cached_titles, ["one"]);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked -p opencode-client --test routes`
 
@@ -74,11 +74,11 @@ Also run `python3 scripts/test-inventory.py one behavior::code::invalid_success_
 
 Expected — Bad JSON looks empty and blank IDs can become route components.
 
-- [ ] **Step 3: Separate read and action contracts**
+- [x] **Step 3: Separate read and action contracts**
 
 Check supported shapes before decoding. Preserve documented per-entry tolerance and 204 actions. Reject missing or whitespace-only target IDs. Keep old history, restore the originating draft and reread sessions before explicit retry. Revise public fallback documentation with compatibility tests.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run
 
@@ -89,7 +89,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::code
 
 Expected — No empty-ID route. Authoritative empty data succeeds and corrupted data cannot replace trusted state.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- crates/opencode-client/src/lib.rs src/code.rs crates/opencode-client/tests/routes.rs tests/behavior/code.rs
@@ -108,7 +108,7 @@ git commit -m "separate Code read validation from empty action responses"
 - Consumes: `new_code_chat(ctx: &AppCtx, spec: NewSessionSpec, files: Vec<PendingAttachment>)`, `CodeClient::delete_chat(&self, chat_id: &str, purge: bool)`.
 - Produces: Internal `RepoSelection { repo: String, base_branch: Option<String> }`, `NewCodeChatSpec`, `WorkspaceDisposition::{Keep,Purge}` and `delete_code_chat_and_workspace(ctx: &AppCtx, chat_id: String)`. Keep the lower-level API.
 
-- [ ] **Step 1: Write `create_claims_submission_once`**
+- [x] **Step 1: Write `create_claims_submission_once`**
 
 Pick repo, base, model, agent and files. Hold POST /api/chats, double-submit, refuse, retry explicitly and inspect payload. Exercise empty, failed and late repo or branch loads. Cancel and refuse deletion from list and menu. Discard an unsent draft separately. Name a dedicated protected test `new_code_chat_reopens_blank`. Type a task and submit it with a.txt, open the new form again and assert an empty task. Verify desktop Home dispatches the first prompt once.
 
@@ -122,27 +122,27 @@ assert_eq!(desktop_prompt_count, 1);
 assert_eq!(submitted_files, ["a.txt"]);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one behavior::code::create_claims_submission_once`
 
 Expected — Two concurrent creates reach the manager.
 
-- [ ] **Step 3: Claim before dispatch**
+- [x] **Step 3: Claim before dispatch**
 
 Synchronously reserve the form before spawning. Release on definite failure, preserve fields and files, show retry and distinguish empty results. Reconcile uncertain creation before retry. Cover real desktop and phone paths before removing DEAD-01’s artificial setup.
 
-- [ ] **Step 4: Clarify names and copy**
+- [x] **Step 4: Clarify names and copy**
 
 Map NewWhere and NewSessionSpec to the names above. Retain the warning about unpushed work and current purge semantics. Review “New Code chat”, “Delete chat and workspace?” and “Discard draft” separately with the owner before changing labels. Otherwise keep existing copy and selectors.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile behavior::code`
 
 Expected — Both delete entry points send the exact confirmed route once. Refusal and cancellation preserve the workspace. Selection survives retry.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/code.rs src/views/code.rs src/shell/desktop/home.rs tests/behavior/code.rs

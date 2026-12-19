@@ -8,6 +8,15 @@
 
 **Phase 2B in progress.** [Mac report phase-2b-c64c557-01](mac-verification-results.md#phase-2b-c64c557-01) tested `c64c557002c96286d46e7b24189f51009cd8f93a`. All 24 installed keyboard sends passed. Visual sign-off is on hold for eight [Thinking observations](visual-reference.md#thinking-at-the-transcript-boundary). Task 8 remains open for the native suite and physical-device matrix.
 
+### Phase 2B Code reads and workspaces at e08c92a
+
+The Linux workspace passed all 1,658 tests once, including 208 mounted behavior cases, with zero ignored. [Inventory changes](test-moves.tsv) add 19 mounted cases and seven client cases. The first discovery shared a Cargo target with another worktree and listed an extra pending merge test. Fresh isolated discovery and execution of all 107 client cases matched the workspace run exactly when combined with the other packages. Formatting, all-target check, strict Clippy and rustdoc passed. The seven browser suites passed 62 tests with zero skips.
+
+- Malformed reads previously returned empty history, accepted blank targets or cleared pending permissions. Require explicit lists and usable routing IDs, keep authoritative empty lists and retain 204 action support. A failed session create restores the draft and checks the session list before retry. A late empty list cannot grant a second creation.
+- Rapid submissions previously created two workspaces. Phone and development desktop now claim the form synchronously. An uncertain result preserves the task and files while the user refreshes the list. Repository and branch failures allow retry without changing the selected repository. Unsupported branch discovery still permits the repository default.
+- Cancellation and refusal retain both test workspaces. Both confirmed deletion paths sent the selected ID with `purge=1` exactly once. Delayed creation invalidates a stale delete confirmation. Preserve the existing labels and warning pending owner review. DEAD-01 removal remains in the cleanup phase.
+- These tests use loopback fixtures. Installed checks at `c64c557` predate this work. Real manager compatibility and the outstanding platform checks remain open.
+
 ### Earlier evidence
 
 **Earlier hold.** [Mac report phase-2a-a6c9dc7-02](mac-verification-results.md#phase-2a-a6c9dc7-02) tested `a6c9dc7bbc17d033d79f53f1cea1371e1db50382`. Both Back actions, horizontal Bash scrolling and readable Session settings passed. Neither the 418 original observations nor the 64 Bash observations returned. The [installed pilot](platforms.md#phase-2a-installed-rerun-at-a6c9dc7) passed on retry with both observers and zero skips. The wrong-name control failed as intended.
