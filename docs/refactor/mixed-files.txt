@@ -6,7 +6,6 @@ crates/goose-acp-client/src/goose/recipes.rs
 crates/goose-acp-client/src/goose/scheduler.rs
 crates/goose-acp-client/src/goose/skills.rs
 crates/goose-acp-client/src/lib.rs
-crates/goose-acp-client/src/probe.rs
 crates/goose-acp-client/src/tls.rs
 crates/goose-acp-client/src/types/config.rs
 crates/goose-acp-client/src/types/mod.rs
