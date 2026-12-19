@@ -88,8 +88,18 @@ impl ReplyGate {
     )]
     pub(crate) async fn reply(self, body: Result<Value, Value>) {
         let (queued, sent) = oneshot::channel();
-        let _ = self.release.send((Some(queued), Some(body)));
+        let _ = self.release.send((Some(queued), Some(Response::Rpc(body))));
         sent.await.expect("held reply was never queued");
+    }
+
+    pub(crate) fn release_http(self, raw: &str) {
+        self.release_http_status(200, raw);
+    }
+
+    pub(crate) fn release_http_status(self, status: u16, raw: &str) {
+        let _ = self
+            .release
+            .send((None, Some(Response::Http(status, raw.to_owned()))));
     }
 
     pub(crate) fn release(self) {
@@ -99,7 +109,12 @@ impl ReplyGate {
 
 // A caller checking the absence of a state change needs proof that the
 // response entered this socket's FIFO outbox before sending a follow-up.
-type Release = (Option<oneshot::Sender<()>>, Option<Result<Value, Value>>);
+type Release = (Option<oneshot::Sender<()>>, Option<Response>);
+
+enum Response {
+    Rpc(Result<Value, Value>),
+    Http(u16, String),
+}
 
 struct Pending {
     receipt: oneshot::Sender<Value>,
@@ -283,13 +298,29 @@ impl Server {
         }
     }
 
-    pub(crate) async fn record_http(&self, route: &str, body: &Value) -> bool {
+    async fn http_release(&self, route: &str, body: &Value) -> Option<Release> {
         let path = route.split_once('?').map_or(route, |(path, _)| path);
         let release = self.requests().record(route, body, path);
         if let Some(release) = release {
-            return release.await.is_ok();
+            return release.await.ok();
         }
-        true
+        Some((None, None))
+    }
+
+    pub(crate) async fn code_response(
+        &self,
+        route: &str,
+        body: &Value,
+        default: (&str, Value),
+    ) -> Option<(String, String)> {
+        match self.http_release(route, body).await? {
+            (_, Some(Response::Http(status, raw))) => Some((format!("{status} Test"), raw)),
+            _ => Some((default.0.to_owned(), default.1.to_string())),
+        }
+    }
+
+    pub(crate) async fn record_http(&self, route: &str, body: &Value) -> bool {
+        self.http_release(route, body).await.is_some()
     }
 
     pub(crate) fn notify(&self, frame: &Value) {
@@ -653,7 +684,10 @@ async fn session_loop(
             } else {
                 (None, None)
             };
-            let body = override_body.unwrap_or(body);
+            let body = match override_body {
+                Some(Response::Rpc(reply)) => reply,
+                _ => body,
+            };
             if !delay.is_zero() {
                 tokio::time::sleep(delay).await;
             }

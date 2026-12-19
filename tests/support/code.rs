@@ -64,11 +64,10 @@ async fn handle(mut socket: TcpStream, log: Server) -> std::io::Result<()> {
         serde_json::from_slice(&bytes)
             .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
-    if !log.record_http(route, &body).await {
+    let default = answer(route.split('?').next().unwrap_or_default(), second, refused);
+    let Some((status, body)) = log.code_response(route, &body, default).await else {
         return Ok(());
-    }
-    let (status, answer) = answer(route.split('?').next().unwrap_or_default(), second, refused);
-    let body = answer.to_string();
+    };
     let response = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
     socket.write_all(response.as_bytes()).await
 }
@@ -140,5 +139,22 @@ fn answer(route: &str, second: bool, refused: bool) -> (&'static str, Value) {
         | "POST /chat/notes-1/session/ses_1/permissions/per_1" => ("200 OK", json!({})),
         "DELETE /api/chats/notes-1" => ("403 Forbidden", json!({"error":"read-only manager"})),
         _ => ("404 Not Found", json!({"error":"unknown fixture route"})),
+    }
+}
+
+impl super::Journey {
+    pub(crate) fn wait_for_code_error(&mut self, prefix: &str) {
+        let start = std::time::Instant::now();
+        while !self.error_text().starts_with(prefix)
+            && start.elapsed() < std::time::Duration::from_secs(5)
+        {
+            self.screen.settle_for(1);
+        }
+        assert!(
+            self.error_text().starts_with(prefix),
+            "expected {prefix}, saw {} after {:?}",
+            self.error_text(),
+            self.routes()
+        );
     }
 }
