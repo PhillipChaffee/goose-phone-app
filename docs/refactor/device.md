@@ -38,15 +38,19 @@ target/debug/mock-opencode-server 4399
 
 | CASE | Mocks | Observable result |
 | --- | --- | --- |
-| MobileTests/testKeyboardAndFollow | G and C | Goose completes a turn before Code is configured. During a second turn the draft survives Done, Jump, refocus and Stop. Code sends one caption with a file and one without in sidebar search with both actions. |
+| MobileTests/testKeyboardAndFollow | G and C | Goose completes a turn before Code is configured. During a second turn the draft survives Done, Jump, refocus and Stop. Jump works with the keyboard up after Stop. Code sends one caption with a file in sidebar search with both actions. |
 | MobileTests/testDrawerAndRefresh | G-refresh | One failed refresh retains page two. Two subsequent pulls each restore page one. All seven headings match. Both rows survive swipe cancellation and Back. |
 | MobileTests/testPickerCancellation | G | Cancelling Files leaves both lines. Selecting the sample adds one removable file. Removing it preserves both lines. Zero prompts. |
 | MobileTests/testResumeDuringApproval | G-abort | One request remains after Home and activation. After termination, reconnect and replay show the original prompt once, a loss notice and no live permission. |
-| IndependentBackendTests/testCodeWithoutGoose | C | Code alone completes both sidebar sends. |
+| IndependentBackendTests/testCodeWithoutGoose | C | Code alone sends one text-only caption in sidebar search with both actions. |
+| IndependentBackendTests/testCodeWithFileWithoutGoose | C | Code alone sends one caption with the file in sidebar search with both actions. |
 | IndependentBackendTests/testCodeWithUnreachableGoose | C | Goose connection fails. Deny the synthetic Code permission and send in the chip-row chat without actions. |
 | IndependentBackendTests/testGooseWithUnreachableCode | G | Code reports a failure in Settings. Goose receives one prompt and completes its answer. |
 
-Run one method per clean install. The scheme includes the pilot, so scope
+Run one method per clean install and fresh mock. The [Code stream](../../crates/mock-opencode-server/src/turn.rs)
+uses the same message and part IDs for every reply. A second send in the
+same session updates the previous reply in place. The file and text-only
+checks therefore run separately. The scheme includes the pilot, so scope
 the invocation explicitly. Only the restart test keeps its installation
 across launches. On the dedicated Simulator remove the previous test
 installation before the next method. Skip uninstall on an empty Simulator.

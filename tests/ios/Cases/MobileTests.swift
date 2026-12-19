@@ -26,7 +26,7 @@ final class MobileTests: XCTestCase {
         phone.returnToChats()
         phone.navigate("Settings")
         phone.connectCode(fromConnectedGoose: true)
-        phone.checkCodeKeyboard()
+        phone.checkCodeKeyboard(withFile: true)
     }
 
     @MainActor
@@ -100,7 +100,16 @@ final class IndependentBackendTests: XCTestCase {
         let phone = Phone()
         phone.app.launch()
         phone.connectCode(fromConnectedGoose: false)
-        phone.checkCodeKeyboard()
+        phone.checkCodeKeyboard(withFile: false)
+    }
+
+    @MainActor
+    func testCodeWithFileWithoutGoose() {
+        continueAfterFailure = false
+        let phone = Phone()
+        phone.app.launch()
+        phone.connectCode(fromConnectedGoose: false)
+        phone.checkCodeKeyboard(withFile: true)
     }
 
     @MainActor
@@ -109,7 +118,7 @@ final class IndependentBackendTests: XCTestCase {
         let phone = Phone()
         phone.app.launch()
         phone.connectWithUnavailablePeer(gooseAvailable: false)
-        phone.checkCodeKeyboard(withActions: false)
+        phone.checkCodeKeyboard(withFile: false, withActions: false)
     }
 
     @MainActor

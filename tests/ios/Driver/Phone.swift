@@ -352,13 +352,17 @@ extension Phone {
         waitForGrowth()
         XCTAssertEqual(stream.frame.minY, oldPosition, accuracy: 2)
         XCTAssertTrue(jump.isHittable, "Follow resumed while reading history")
+        jumpToLatest()
+        waitForGrowth()
+        checkLatestLine()
+    }
+
+    private func jumpToLatest() {
         jump.tap()
         // WebKit may drop the transparent control from its accessibility tree.
         if jump.exists && jump.isHittable {
             XCTAssertTrue(jump.wait(for: \.isHittable, equalTo: false, timeout: 3) || !jump.exists)
         }
-        waitForGrowth()
-        checkLatestLine()
     }
 
     func refocusAndStop() {
@@ -369,11 +373,18 @@ extension Phone {
         waitForTurnEnd()
         wait(stream)
         XCTAssertFalse(stream.label.contains("chunk 40 of"))
+        // Exercise Jump with the keyboard up outside the timed stream.
+        if !keyboard.exists { draft.tap() }
+        wait(keyboard)
+        main.swipeDown()
+        checkKeyboardBounds(jump)
+        jumpToLatest()
+        checkLatestLine()
         if keyboard.exists { dismissKeyboard() }
         reachable(button("Send"))
     }
 
-    func checkCodeKeyboard(withActions: Bool = true) {
+    func checkCodeKeyboard(withFile: Bool, withActions: Bool = true) {
         if withActions {
             text("Give the sidebar a search box").tap()
         } else {
@@ -393,27 +404,25 @@ extension Phone {
             }
         }
         let ending = "was cut from the same one."
-        for withFile in (withActions ? [true, false] : [false]) {
-            if withFile { chooseFile(cancel: false) }
-            let caption = withFile ? "file notool\nsecond" : "text notool\nsecond"
-            let replies = main.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ending))
-            let before = replies.count
-            editMultiline(caption, action: "Send")
-            dismissKeyboard()
-            XCTAssertEqual(draft.value as? String, caption)
-            reachable(button("Send"))
-            draft.tap()
-            let send = button("Send")
-            checkKeyboardBounds(send)
-            XCTAssertTrue(send.isEnabled)
-            send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            wait(replies.element(boundBy: before))
-            waitForTurnEnd()
-            XCTAssertEqual(replies.count, before + 1)
-            XCTAssertEqual(main.staticTexts.matching(NSPredicate(format: "label == %@", caption)).count, 1)
-            XCTAssertFalse(button("Remove \(fileName)").exists)
-            if keyboard.exists { dismissKeyboard() }
-        }
+        if withFile { chooseFile(cancel: false) }
+        let caption = withFile ? "file notool\nsecond" : "text notool\nsecond"
+        let replies = main.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ending))
+        XCTAssertEqual(replies.count, 0, "Use a fresh Code mock for each caption")
+        editMultiline(caption, action: "Send")
+        dismissKeyboard()
+        XCTAssertEqual(draft.value as? String, caption)
+        reachable(button("Send"))
+        draft.tap()
+        let send = button("Send")
+        checkKeyboardBounds(send)
+        XCTAssertTrue(send.isEnabled)
+        send.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        wait(replies.element)
+        waitForTurnEnd()
+        XCTAssertEqual(replies.count, 1)
+        XCTAssertEqual(main.staticTexts.matching(NSPredicate(format: "label == %@", caption)).count, 1)
+        XCTAssertFalse(button("Remove \(fileName)").exists)
+        if keyboard.exists { dismissKeyboard() }
     }
 
     func chooseFile(cancel: Bool) {
@@ -502,7 +511,11 @@ extension Phone {
         wait(main.staticTexts.matching(NSPredicate(
             format: "label CONTAINS 'when the app closed. Review the chat before trying again.'"
         )).element)
-        wait(button("Dismiss"))
+        let dismiss = button("Dismiss")
+        wait(dismiss)
+        XCTAssertFalse(button("Allow once").exists)
+        dismiss.tap()
+        XCTAssertTrue(dismiss.waitForNonExistence(timeout: timeout))
         XCTAssertFalse(button("Allow once").exists)
         XCTAssertFalse(stop.exists)
     }
