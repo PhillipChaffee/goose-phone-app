@@ -517,6 +517,7 @@ pub(crate) fn creation(ctx: &AppCtx) -> (Creation, RequestId) {
 #[derive(Default)]
 pub(crate) struct CodeRequests {
     turns: target::Turns,
+    stream_request: RequestId,
     creation: Creation,
     creation_attempt: RequestId,
     retired: tokio::sync::watch::Sender<()>,
@@ -814,14 +815,14 @@ pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
         };
         // The chat with a live event stream, which is not the same as the chat
         // that was opened last — see `stream_events`.
-        let streaming = ctx.code_stream.peek().clone();
+        let streaming = ctx.code_stream.peek();
         let mut queue = ctx.code_permissions;
         let mut answered = ctx.code_answered;
         merge_permission_report(
             &mut queue.write(),
             &mut answered.write(),
             &report,
-            streaming.as_deref(),
+            streaming.as_ref().map(|key| key.chat.0.as_str()),
         );
     })
     .await;
@@ -1265,15 +1266,44 @@ pub(crate) fn set_code_effort(ctx: &AppCtx, effort: Option<&str>) {
 
 // ------------------------------------------------------------ open / fold
 
+/// Reopening the same chat and reconnecting its container both supersede
+/// outstanding reads, even if the manager and chat ID are unchanged.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct StreamKey {
+    owner: Owner,
+    chat: target::CodeChatId,
+    request: RequestId,
+}
+
+impl StreamKey {
+    fn begin(ctx: &AppCtx, chat: target::CodeChatId) -> Self {
+        let request = ctx.code_requests.peek().stream_request.next();
+        ctx.code_requests.clone().write().stream_request = request;
+        // The aggregate covers this chat until the new pump takes over.
+        ctx.code_stream.clone().set(None);
+        Self {
+            owner: ctx.code_owner.peek().clone(),
+            chat,
+            request,
+        }
+    }
+
+    fn current(&self, ctx: &AppCtx) -> bool {
+        is_current(&ctx.code_owner.peek(), &self.owner)
+            && ctx.code_requests.peek().stream_request == self.request
+            && ctx.code_chat.peek().chat_id.as_ref() == Some(&self.chat.0)
+    }
+}
+
 /// Open a chat: cached transcript instantly (read-only, "waking…" when the
 /// container is down), then wake + reconcile from the server, then live SSE.
 pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
-    let epoch = select_chat(ctx, &meta);
+    let key = select_chat(ctx, meta);
     let ctx = *ctx;
-    spawn_code(&ctx, async move { attach_chat(&ctx, meta.id, epoch).await });
+    spawn_code(&ctx, async move { attach_chat(&ctx, key).await });
 }
 
-fn select_chat(ctx: &AppCtx, meta: &ChatMeta) -> u64 {
+fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
     let mut chat = ctx.code_chat;
     let mut screen = ctx.code_screen;
     let mut epoch = ctx.code_epoch;
@@ -1318,10 +1348,10 @@ fn select_chat(ctx: &AppCtx, meta: &ChatMeta) -> u64 {
         title: if meta.title.is_empty() {
             meta.id.clone()
         } else {
-            meta.title.clone()
+            meta.title
         },
-        repo: meta.repo.clone(),
-        branch: meta.branch.clone(),
+        repo: meta.repo,
+        branch: meta.branch,
         session_list_empty: false,
         session_attempt: RequestId::default(),
         session_id: cached
@@ -1339,7 +1369,7 @@ fn select_chat(ctx: &AppCtx, meta: &ChatMeta) -> u64 {
         delivery_uncertain: false,
         loading: true,
         waking,
-        model: meta.model.clone(),
+        model: meta.model,
         effort: None,
         agent: None,
         agent_selected_by_user: false,
@@ -1366,7 +1396,7 @@ fn select_chat(ctx: &AppCtx, meta: &ChatMeta) -> u64 {
         ..PullsState::default()
     });
     refresh_pulls(ctx);
-    new_epoch
+    StreamKey::begin(ctx, target::CodeChatId(meta.id))
 }
 
 // A reconnect reports the last submitted turn. The model sheet and the
@@ -1389,7 +1419,10 @@ fn apply_session_choices(chat: &mut CodeChatState, session: &opencode_client::Se
 
 /// Wake (implicit in any request), fetch authoritative history, catch up on
 /// pending permissions, and attach the SSE stream. Also the reconnect path.
-async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
+async fn attach_chat(ctx: &AppCtx, key: StreamKey) {
+    if !key.current(ctx) {
+        return;
+    }
     let Some(client) = ctx.code_client.peek().clone() else {
         return;
     };
@@ -1399,8 +1432,8 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
     // still knows it, else the first existing, else none yet (created on
     // the first prompt).
     let attempt = chat.peek().session_attempt;
-    let sessions = client.sessions(&chat_id).await;
-    if *ctx.code_epoch.peek() != epoch {
+    let sessions = client.sessions(&key.chat.0).await;
+    if !key.current(ctx) {
         return;
     }
     // An opening prompt can resolve a session while this lookup is pending.
@@ -1433,7 +1466,7 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
         // Authoritative history replaces whatever the cache showed (A5/A11:
         // reconcile with no duplicates — full replace by construction).
         if let Some(sid) = &session_id {
-            if !load_history(ctx, &client, &chat_id, sid, epoch).await {
+            if !load_history(ctx, &client, &key, sid).await {
                 return;
             }
         }
@@ -1443,11 +1476,11 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
     chat.write().needs_follow = false;
     target::recover(ctx);
     chat.write().loading = false;
-    follow_chat(ctx, &client, chat_id, epoch);
+    follow_chat(ctx, &client, key);
 }
 
-fn follow_chat(ctx: &AppCtx, client: &CodeClient, chat_id: String, epoch: u64) {
-    if *ctx.code_epoch.peek() != epoch {
+fn follow_chat(ctx: &AppCtx, client: &CodeClient, key: StreamKey) {
+    if !key.current(ctx) {
         return;
     }
     // The Diff chip states what is there before you tap it, which means the
@@ -1465,13 +1498,13 @@ fn follow_chat(ctx: &AppCtx, client: &CodeClient, chat_id: String, epoch: u64) {
 
     // Start buffering events before a short opening turn can finish while
     // the permission read is pending.
-    let events = client.events(&chat_id);
+    let events = client.events(&key.chat.0);
     let client = client.clone();
     let ctx = *ctx;
     spawn_code(&ctx, async move {
-        catch_up_permissions(&ctx, &client, &chat_id).await;
-        if *ctx.code_epoch.peek() == epoch {
-            stream_events(&ctx, events, &chat_id, epoch).await;
+        catch_up_permissions(&ctx, &client, &key).await;
+        if key.current(&ctx) {
+            stream_events(&ctx, events, &key).await;
         }
     });
 }
@@ -1482,12 +1515,11 @@ fn follow_chat(ctx: &AppCtx, client: &CodeClient, chat_id: String, epoch: u64) {
 async fn load_history(
     ctx: &AppCtx,
     client: &CodeClient,
-    chat_id: &str,
+    key: &StreamKey,
     session_id: &str,
-    epoch: u64,
 ) -> bool {
-    let messages = client.messages(chat_id, session_id).await;
-    if *ctx.code_epoch.peek() != epoch {
+    let messages = client.messages(&key.chat.0, session_id).await;
+    if !key.current(ctx) || ctx.code_chat.peek().session_id.as_deref() != Some(session_id) {
         return false;
     }
     match messages {
@@ -1524,8 +1556,12 @@ fn apply_history(ctx: &AppCtx, msgs: &[MessageWithParts]) {
 
 /// Permission catch-up: asks raised while we were away still block their
 /// tool calls server-side.
-async fn catch_up_permissions(ctx: &AppCtx, client: &CodeClient, chat_id: &str) {
+async fn catch_up_permissions(ctx: &AppCtx, client: &CodeClient, key: &StreamKey) {
+    let chat_id = key.chat.0.as_str();
     if let Ok(pending) = client.permissions(chat_id).await {
+        if !key.current(ctx) {
+            return;
+        }
         let mut queue = ctx.code_permissions;
         let mut q = queue.write();
         for p in pending {
@@ -1553,15 +1589,14 @@ async fn catch_up_permissions(ctx: &AppCtx, client: &CodeClient, chat_id: &str) 
 async fn stream_events(
     ctx: &AppCtx,
     events: tokio::sync::mpsc::Receiver<CodeEvent>,
-    chat_id: &str,
-    epoch: u64,
+    key: &StreamKey,
 ) {
     let mut live = ctx.code_stream;
-    live.set(Some(chat_id.to_owned()));
-    pump_events(ctx, events, chat_id, epoch).await;
+    live.set(Some(key.clone()));
+    pump_events(ctx, events, key).await;
     // Not an unconditional clear: a re-attach that has already claimed the
     // marker owns it now, and this one is the ghost.
-    let still_ours = live.peek().as_deref() == Some(chat_id);
+    let still_ours = live.peek().as_ref() == Some(key);
     if still_ours {
         live.set(None);
     }
@@ -1571,11 +1606,11 @@ async fn stream_events(
 async fn pump_events(
     ctx: &AppCtx,
     mut events: tokio::sync::mpsc::Receiver<CodeEvent>,
-    chat_id: &str,
-    epoch: u64,
+    key: &StreamKey,
 ) {
+    let chat_id = key.chat.0.as_str();
     while let Some(event) = events.recv().await {
-        if *ctx.code_epoch.peek() != epoch {
+        if !key.current(ctx) {
             return; // another chat was opened; detach silently
         }
         match event {
@@ -1635,12 +1670,15 @@ async fn pump_events(
                 // unless the user has moved on.
                 ctx.code_chat.clone().write().turn_in_progress = false;
                 write_cache(ctx);
-                tokio::time::sleep(Duration::from_secs(5)).await;
-                if *ctx.code_epoch.peek() == epoch && *ctx.tab.peek() == Tab::Code {
-                    let ctx = *ctx;
-                    let chat_id = chat_id.to_string();
-                    spawn_code(&ctx, async move { attach_chat(&ctx, chat_id, epoch).await });
-                }
+                let ctx = *ctx;
+                let key = key.clone();
+                spawn_code(&ctx, async move {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    if key.current(&ctx) && *ctx.tab.peek() == Tab::Code {
+                        let next = StreamKey::begin(&ctx, key.chat);
+                        attach_chat(&ctx, next).await;
+                    }
+                });
                 return;
             }
             CodeEvent::Connected | CodeEvent::SessionStatus(_) | CodeEvent::Unknown { .. } => {}
@@ -2650,7 +2688,7 @@ pub(crate) fn new_code_chat(
             Ok(meta) if !meta.id.trim().is_empty() => {
                 refresh_code_chats(&ctx).await;
                 ctx.code_requests.clone().write().creation = Creation::Ready;
-                let epoch = select_chat(&ctx, &meta);
+                let key = select_chat(&ctx, meta);
                 // They are this chat's now, and the screen that held them is
                 // gone. Left behind they would be in the tray of the *next*
                 // new session, whatever repo that one is pointed at.
@@ -2674,7 +2712,7 @@ pub(crate) fn new_code_chat(
                 // reason. So there is no files-only case to guard for here,
                 // unlike in the chat composer where a photo is a message.
                 if spec.task.trim().is_empty() {
-                    attach_chat(&ctx, meta.id, epoch).await;
+                    attach_chat(&ctx, key).await;
                 } else {
                     ctx.code_chat.clone().write().session_id = None;
                     ctx.code_chat.clone().write().needs_follow = true;
@@ -2853,17 +2891,52 @@ impl dioxus_sdk_storage::StorageBacking for CacheBacking {
         // clones it again before writing (`client_storage/fs.rs:61`).
         let value = value.clone();
         let target = key.clone();
-        queue_cache_write(
+        enqueue_cache_write(
             key,
-            Box::new(move || {
-                let _ = crate::state::ownership::replace_file(&target, &value);
-            }),
+            Box::new(move || crate::state::ownership::replace_file(&target, &value)),
         );
     }
 }
 
 /// One deferred write, with the value it is going to write already inside it.
-type PendingWrite = Box<dyn FnOnce() + Send + 'static>;
+type PendingWrite = Box<dyn FnOnce() -> Result<(), ()> + Send + 'static>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CacheWriteResult {
+    Stored,
+    Failed,
+}
+
+// Test barriers and counters share the queue with real writes.
+#[cfg(test)]
+fn queue_cache_write(key: String, write: Box<dyn FnOnce() + Send>) {
+    enqueue_cache_write(
+        key,
+        Box::new(move || {
+            write();
+            Ok(())
+        }),
+    );
+}
+
+fn perform_cache_write(key: &str, write: PendingWrite) {
+    let outcome = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(write)) {
+        Ok(Ok(())) => CacheWriteResult::Stored,
+        Ok(Err(())) | Err(_) => CacheWriteResult::Failed,
+    };
+    if outcome == CacheWriteResult::Failed {
+        warn!("Code cache write failed");
+    }
+    #[cfg(test)]
+    write_queue()
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .outcomes
+        .insert(key.to_owned(), outcome);
+    #[cfg(not(test))]
+    let _ = key;
+}
 
 /// The writer thread's mailbox: at most one outstanding write per key, and
 /// whether one is being performed right now.
@@ -2874,6 +2947,8 @@ type PendingWrite = Box<dyn FnOnce() + Send + 'static>;
 #[derive(Default)]
 struct WriteQueue {
     pending: HashMap<String, PendingWrite>,
+    #[cfg(test)]
+    outcomes: HashMap<String, CacheWriteResult>,
     in_flight: bool,
 }
 
@@ -2901,7 +2976,7 @@ fn write_queue() -> &'static (std::sync::Mutex<WriteQueue>, std::sync::Condvar) 
               it is still held, or a writer between its predicate and its `wait` misses \
               the wakeup and sleeps on a queue that is not empty"
 )]
-fn queue_cache_write(key: String, write: PendingWrite) {
+fn enqueue_cache_write(key: String, write: PendingWrite) {
     static WRITER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let running = *WRITER.get_or_init(|| {
         std::thread::Builder::new()
@@ -2910,7 +2985,7 @@ fn queue_cache_write(key: String, write: PendingWrite) {
             .is_ok()
     });
     if !running {
-        write();
+        perform_cache_write(&key, write);
         return;
     }
     let (mailbox, wake) = write_queue();
@@ -2923,12 +2998,8 @@ fn queue_cache_write(key: String, write: PendingWrite) {
 
 /// Take writes one at a time, newest-per-key, forever.
 ///
-/// The `catch_unwind` is the one place this changes what a failure does. Every
-/// filesystem call on the way down unwraps (`client_storage/fs.rs:37-40`), so a
-/// full disk used to take the whole app with it; here it would instead kill the
-/// writer and leave the queue filling silently, which is worse. Swallowing it
-/// costs the cache and nothing else — which for a cache the server is
-/// authoritative for is the trade to make.
+/// Serialization and replacement run outside the lock. A failed write
+/// leaves the worker available for later snapshots.
 #[expect(
     clippy::significant_drop_tightening,
     reason = "the guard is what `Condvar::wait` consumes and hands back, so the loop \
@@ -2938,7 +3009,7 @@ fn queue_cache_write(key: String, write: PendingWrite) {
 fn writer_loop() {
     let (mailbox, wake) = write_queue();
     loop {
-        let write = {
+        let (key, write) = {
             let mut queue = mailbox
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -2946,7 +3017,7 @@ fn writer_loop() {
                 if let Some(key) = queue.pending.keys().next().cloned() {
                     if let Some(write) = queue.pending.remove(&key) {
                         queue.in_flight = true;
-                        break write;
+                        break (key, write);
                     }
                 }
                 queue.in_flight = false;
@@ -2956,7 +3027,7 @@ fn writer_loop() {
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
             }
         };
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(write));
+        perform_cache_write(&key, write);
         let mut queue = mailbox
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -2976,7 +3047,7 @@ fn writer_loop() {
               return, and holding it across the predicate is what makes the answer \
               true when it is read"
 )]
-pub(crate) fn drain_cache_writes() {
+pub(crate) fn drain_cache_writes() -> HashMap<String, CacheWriteResult> {
     let (mailbox, wake) = write_queue();
     let mut queue = mailbox
         .lock()
@@ -2986,6 +3057,7 @@ pub(crate) fn drain_cache_writes() {
             .wait(queue)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
     }
+    queue.outcomes.clone()
 }
 
 /// Write-through of the open chat's transcript into the persisted cache,

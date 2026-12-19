@@ -1,6 +1,7 @@
 mod deletion;
 mod merge;
 mod repositories;
+mod streams;
 
 use crate::support::Journey;
 use serde_json::Value;

@@ -12,7 +12,7 @@ use crate::state::ownership::{is_current, Owner, RequestId};
 use crate::state::{show_toast, AppCtx, ChatItem};
 
 #[derive(Clone, Eq, Hash, PartialEq)]
-struct CodeChatId(String);
+pub(super) struct CodeChatId(pub(super) String);
 #[derive(Clone, Eq, Hash, PartialEq)]
 struct OpenCodeSessionId(String);
 pub(super) struct PermissionId(pub(super) String);
@@ -283,11 +283,12 @@ impl Turn {
         if *ctx.code_epoch.peek() == self.epoch {
             ctx.code_chat.clone().write().session_id = Some(target.session.0.clone());
             if self.needs_follow {
-                load_history(ctx, &client, &target.chat.0, &target.session.0, self.epoch).await;
+                let key = super::StreamKey::begin(ctx, self.chat.clone());
+                load_history(ctx, &client, &key, &target.session.0).await;
                 if !self.current(ctx) {
                     return;
                 }
-                if target.selected(ctx, self.id) {
+                if key.current(ctx) && target.selected(ctx, self.id) {
                     let mut chat = ctx.code_chat;
                     let mut c = chat.write();
                     c.loading = false;
@@ -297,7 +298,7 @@ impl Turn {
                     self.known_messages =
                         c.history_loaded.then(|| c.roles.keys().cloned().collect());
                     drop(c);
-                    follow_chat(ctx, &client, self.chat.0.clone(), self.epoch);
+                    follow_chat(ctx, &client, key);
                 }
             }
         }

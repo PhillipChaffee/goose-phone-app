@@ -710,7 +710,7 @@ pub(crate) struct AppCtx {
     /// chat, and so who the manager's aggregate must not overrule — and, the
     /// moment the stream ends, must take back over
     /// (`crate::code::merge_permission_report`).
-    pub code_stream: Signal<Option<String>>,
+    pub code_stream: Signal<Option<crate::code::StreamKey>>,
     /// The review screen's state for the open chat. Deliberately not a field
     /// on `CodeChatState`: the chat screen clones its whole state on every
     /// keystroke, and parsed whole-file patches are the largest thing this
