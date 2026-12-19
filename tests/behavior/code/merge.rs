@@ -10,7 +10,7 @@ fn pull(number: u64, state: &str) -> Value {
         "draft":false,"mergeable":true,"checks":"passing"})
 }
 
-fn open(rows: Value) -> Journey {
+fn open(rows: &Value) -> Journey {
     let mut app = Journey::code();
     assert!(app.wait_for("Quickstart"));
     let mut initial = app.hold(PULLS);
@@ -34,7 +34,7 @@ fn merge_is_offered_only_for_eligible_pulls_and_cancel_never_posts() {
     failing["checks"] = json!("failing");
     let mut pending = pull(46, "open");
     pending["checks"] = json!("pending");
-    let mut app = open(json!([
+    let mut app = open(&json!([
         pull(42, "open"),
         pull(43, "closed"),
         draft,
@@ -60,10 +60,11 @@ fn merge_is_offered_only_for_eligible_pulls_and_cancel_never_posts() {
     app.tap(CONFIRM, "Cancel");
     assert!(!app.visible(CONFIRM));
     assert!(app.calls(MERGE).is_empty());
+    drop(app);
 }
 
 fn confirm() -> (Journey, ReplyGate) {
-    let mut app = open(json!([pull(42, "open"), pull(43, "closed")]));
+    let mut app = open(&json!([pull(42, "open"), pull(43, "closed")]));
     let mut post = app.hold(MERGE);
     app.tap("Change 42", "Merge");
     assert!(app.calls(MERGE).is_empty());
@@ -179,7 +180,7 @@ fn refusal_remains_visible_during_and_after_a_failed_reread() {
 
 #[test]
 fn refreshing_eligibility_hides_stale_merge_actions() {
-    let mut app = open(json!([pull(42, "open")]));
+    let mut app = open(&json!([pull(42, "open")]));
     let mut refresh = app.hold(PULLS);
     app.refresh_feature("pulls");
     app.received(&mut refresh);
@@ -188,6 +189,7 @@ fn refreshing_eligibility_hides_stale_merge_actions() {
     assert!(app.wait_for("closed"));
     assert!(!app.visible("Merge"));
     assert!(app.calls(MERGE).is_empty());
+    drop(app);
 }
 
 #[test]
