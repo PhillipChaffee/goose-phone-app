@@ -234,7 +234,7 @@ git commit -m "bind Code turns and cancellations to immutable destinations"
 - Consumes: Existing OpenCode event decoder and raw loopback byte stream.
 - Produces: `fn take_event_frame(buffer: &mut Vec<u8>, eof: bool) -> Option<Vec<u8>>` in the client. Retain public event names.
 
-- [ ] **Step 1: Write `event_framing_is_chunk_independent`**
+- [x] **Step 1: Write `event_framing_is_chunk_independent`**
 
 Write two session.idle events and a comment heartbeat using LF, CRLF, lone CR and mixed endings. Split each delimiter at every byte. Close the connection, counting idle events and disconnects.
 
@@ -243,7 +243,7 @@ assert_eq!(observed, ["one", "two", "disconnected"]);
 assert_eq!(disconnect_count, 1);
 ```
 
-- [ ] **Step 2: Check decoder remainder privately**
+- [x] **Step 2: Check decoder remainder privately**
 
 Declare `#[cfg(test)] mod frame_tests;` in lib.rs. Write `retains_only_unfinished_frame` in frame_tests.rs against the existing delimiter logic. Feed a complete first frame and the prefix of the second, then finish it. Exercise actual byte splits here because socket writes may coalesce. The public route case reads only events from `CodeClient::events`.
 
@@ -252,7 +252,7 @@ assert_eq!(after_first_frame, second_prefix);
 assert!(remaining.is_empty());
 ```
 
-- [ ] **Step 3: Check the starting behavior**
+- [x] **Step 3: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one event_framing_is_chunk_independent --package opencode-client --test routes`
 
@@ -260,15 +260,15 @@ Run `cargo test --locked -p opencode-client --lib frame_tests::retains_only_unfi
 
 Expected — CRLF currently yields only Disconnected.
 
-- [ ] **Step 4: Read logical lines**
+- [x] **Step 4: Read logical lines**
 
 Consume the actual separator length, waiting for a possible LF after trailing CR unless at EOF. Dispatch complete nonempty data frames in order, ignore heartbeats and preserve incomplete bytes between reads.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Repeat both commands. Every split emits exactly two ordered events before one disconnect. Only the private test inspects the buffer.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- crates/opencode-client/src/frame_tests.rs crates/opencode-client/src/lib.rs crates/opencode-client/tests/routes.rs
@@ -461,7 +461,7 @@ git commit -m "require confirmation before showing a successful merge"
 - Consumes: Harness `Phone` and `Journey`. Launch the Goose and Code mocks separately on 3285 and 4399 and together.
 - Produces: `MobileTests.testKeyboardAndFollow()`, `testDrawerAndRefresh()`, `testPickerCancellation()`, `testResumeDuringApproval()`. Add `standalone_backends_keep_credentials_separate` in Rust.
 
-- [ ] **Step 1: Write `testKeyboardAndFollow`**
+- [x] **Step 1: Write `testKeyboardAndFollow`**
 
 Register MobileTests.swift in the shared functional scheme first. Put accessibility queries in the driver. Send slow notool, type a multiline draft, hide keyboard, scroll up and observe a later chunk, jump to latest, switch focus and stop. Bind draft and Stop elements by accessibility labels.
 
@@ -570,7 +570,7 @@ git commit -m "distinguish cached chat reopen from private Goose replay"
 - Consumes: The existing smoke example’s two positional arguments, a disposable local Goose profile, synthetic secret and a fresh Goose mock. Use the measured local Goose 1.46.0 from `0641583:docs/corrected-findings.md` as the initial compatibility pin. This makes no assumption about the private deployment.
 - Produces: A sanitized table with exact binary version and digest, client and mock revisions, probe outcome, initialization, user-session listing shape and any drift. After the [example rename](2026-12-12-cleanup-and-full-lint.md#task-6-keep-distinct-diagnostics-and-remove-launcher-assumptions) select `goose_smoke`.
 
-- [ ] **Step 1: Check `local_goose_list_without_prompt`**
+- [x] **Step 1: Check `local_goose_list_without_prompt`**
 
 Use a dedicated synthetic OS profile on the Mac or Linux with no private sessions or credentials. Seed one synthetic user conversation through the isolated local fixture setup so the required row fields are exercised. If only an empty list is available, report the populated-row comparison as Unrun. Set `GOOSE_BIN` to the pinned executable. Verify `"$GOOSE_BIN" --version` and `shasum -a 256 "$GOOSE_BIN"`. Record a missing pin as Unrun. Compare each service with the same client. Require the following observations.
 
@@ -579,15 +579,15 @@ assert probe_ok and initialized and user_list_decoded
 assert new_sessions == prompts == 0
 ```
 
-- [ ] **Step 2: Prove refusal is visible**
+- [x] **Step 2: Prove refusal is visible**
 
 Start `cargo run --locked -p mock-goose-server -- 3285` in a separate terminal. Run `cargo run --locked -p goose-acp-client --example smoke -- http://127.0.0.1:3285 wrong-synthetic-key`. Expected — Mock authentication fails before listing. Use deliberate failures only on the mock.
 
-- [ ] **Step 3: Start the pinned local service**
+- [x] **Step 3: Start the pinned local service**
 
 In the disposable profile run `GOOSE_SERVER__SECRET_KEY=local-synthetic-key "$GOOSE_BIN" serve --platform desktop --enable-scheduler --host 127.0.0.1 --port 3284`. Use loopback only. Confirm the installed version supports these options.
 
-- [ ] **Step 4: Compare the successful paths**
+- [x] **Step 4: Compare the successful paths**
 
 ```bash
 cargo run --locked -p goose-acp-client --example smoke -- http://127.0.0.1:3285 mock-secret
@@ -596,7 +596,7 @@ cargo run --locked -p goose-acp-client --example smoke -- http://127.0.0.1:3284 
 
 Expected — Both probe, initialize and list successfully without mode flags. Compare required fields and kinds. Different session counts are valid. Verify the smoke invocation issues no create or prompt by checking the selected branch and available request records. Keep raw output local because titles and snippets are printed. Investigate drift before relying on affected fixtures. Repeat after protocol or mock changes.
 
-- [ ] **Step 5: Commit only the sanitized observations**
+- [x] **Step 5: Commit only the sanitized observations**
 
 ```bash
 git add -- docs/refactor/mock-compatibility.md

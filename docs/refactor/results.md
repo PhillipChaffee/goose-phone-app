@@ -8,6 +8,14 @@
 
 **Phase 2B in progress.** [Mac report phase-2b-c64c557-01](mac-verification-results.md#phase-2b-c64c557-01) tested `c64c557002c96286d46e7b24189f51009cd8f93a`. All 24 installed keyboard sends passed. Visual sign-off is on hold for eight [Thinking observations](visual-reference.md#thinking-at-the-transcript-boundary). Task 8 remains open for the native suite and physical-device matrix.
 
+### Phase 2B protocol and native suite at a34d313
+
+[Mac request phase-2b-a34d313-02](mac-verification-request.md) targets `a34d3134fca047e3d045559e08da7f2673dfebec`. [Eight Simulator cases](device.md) passed static review. Xcode compilation, execution, forced-follow control and fresh visual comparison are pending. The mock can now fail the first refresh after pagination once under `MOCK_FAIL_SESSION_REFRESH_ONCE=1`. Normal and broken fixtures retain their previous behavior.
+
+The client previously returned only a disconnect for CRLF streams. All 111 isolated client tests passed after the event decoder and model parser changes. Both the public event test and the private partial-frame test passed individually. The client rejects malformed model overrides before POST and retains nested model IDs. The mounted turn changes are separate from this checkpoint.
+
+The [pinned local comparison](mock-compatibility.md) passed probe, initialization and populated listing with zero creates and prompts. Goose 1.46.0 omitted the delete capability the mock advertises. Pagination and deletion were outside this comparison. [Private LIVE-01 through LIVE-03](live.md) remain unrun.
+
 ### Phase 2B Code reads and workspaces at e08c92a
 
 The Linux workspace passed all 1,658 tests once, including 208 mounted behavior cases, with zero ignored. [Inventory changes](test-moves.tsv) add 19 mounted cases and seven client cases. The first discovery shared a Cargo target with another worktree and listed an extra pending merge test. Fresh isolated discovery and execution of all 107 client cases matched the workspace run exactly when combined with the other packages. Formatting, all-target check, strict Clippy and rustdoc passed. The seven browser suites passed 62 tests with zero skips.
