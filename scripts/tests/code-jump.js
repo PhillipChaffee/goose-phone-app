@@ -66,6 +66,23 @@ for (const theme of ['light', 'dark']) {
     const box = await summary.boundingBox();
     const transcript = await chat.boundingBox();
     const edge = transcript.y + transcript.height;
+    const hits = await hitCount(summary);
+    const misses = await summary.evaluate((el, box) => {
+      const points = [];
+      for (const fy of [0.15, 0.5, 0.85]) {
+        for (const fx of [0.15, 0.5, 0.85]) {
+          const x = box.x + box.width * fx;
+          const y = box.y + box.height * fy;
+          const target = document.elementFromPoint(x, y);
+          if (el.contains(target)) continue;
+          const blocker = target ? [target.localName, ...target.classList].join('.') : 'none';
+          points.push({ x, y, blocker });
+        }
+      }
+      return points;
+    }, box);
+    t.diagnostic(`Thinking before scrolling in ${theme} received ${hits}/9 hits, transcript edge y=${edge}, `
+      + `misses ${JSON.stringify(misses)}`);
     assert.ok(edge <= (await page.locator('.action-row').boundingBox()).y);
     // The audit's bottom samples straddle the last pixel of the scroller.
     // A touch there must still open Thinking even with Output expanded.
