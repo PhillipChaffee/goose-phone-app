@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { launchBrowser, mountPhone, watchTranscript, hitCount } = require('./phone-fixture');
 
 // The mock chip-row session has one completed read and no diff or pull requests.
-function showChipRowSession() {
+function showChipRowSession(withActions = false) {
   const chat = document.querySelector('#code-chat-scroll');
   const user = chat.querySelector('.bubble.user');
   const assistant = chat.querySelector('.bubble.assistant');
@@ -18,7 +18,7 @@ function showChipRowSession() {
     + 'so the model name cannot shrink below its content and the whole row overflows instead. '
     + 'I want to push the branch and let CI measure it.';
   chat.replaceChildren(user, assistant, tool, reply);
-  document.querySelector('.action-row').remove();
+  if (!withActions) document.querySelector('.action-row').remove();
 }
 
 async function readBack(page, chat) {
@@ -37,6 +37,54 @@ async function readBack(page, chat) {
 }
 
 for (const theme of ['light', 'dark']) {
+  test(`Code Thinking opens at the transcript edge and after scrolling in ${theme}`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ hasTouch: true });
+    await mountPhone(page, 'code-chat', { width: 360, height: 800, root: 16, theme });
+    await page.evaluate(showChipRowSession, true);
+    await page.evaluate(() => {
+      const chat = document.querySelector('#code-chat-scroll');
+      const stopped = chat.querySelector('.assistant').cloneNode(true);
+      stopped.querySelector('p').textContent = 'Stopped — I will leave the branch unpushed.';
+      const prompt = chat.querySelector('.user').cloneNode(true);
+      prompt.querySelector('.bubble-text').textContent = 'pnlc\ngo';
+      const tool = chat.querySelector('.tool').cloneNode(true);
+      tool.querySelector('.tool-title').textContent = 'src/shell/desktop/home.rs';
+      tool.querySelector('pre').textContent = '1793 lines';
+      chat.querySelector('.tool-output').open = true;
+      chat.append(stopped, prompt);
+      chat.insertAdjacentHTML('beforeend', `<details class="thought"><summary>Thinking</summary>
+        <div class="md"><p>Reading the tree before I touch anything.</p></div></details>`);
+      chat.append(tool);
+      document.querySelector('.stat.count').textContent = '0';
+    });
+
+    const chat = page.locator('#code-chat-scroll');
+    const thought = chat.locator('.thought');
+    const summary = thought.locator('summary');
+    const box = await summary.boundingBox();
+    const transcript = await chat.boundingBox();
+    const edge = transcript.y + transcript.height;
+    assert.ok(edge <= (await page.locator('.action-row').boundingBox()).y);
+    // The audit's bottom samples straddle the last pixel of the scroller.
+    // A touch there must still open Thinking even with Output expanded.
+    const y = box.y + box.height * 0.85;
+    assert.ok(y < edge && edge < box.y + box.height);
+    for (const fraction of [0.15, 0.5, 0.85]) {
+      await page.touchscreen.tap(box.x + box.width * fraction, y);
+      assert.equal(await thought.evaluate(el => el.open), true);
+      await thought.evaluate(el => { el.open = false; });
+    }
+
+    await readBack(page, chat);
+    await summary.evaluate(el => el.scrollIntoView({ block: 'end' }));
+    assert.equal(await hitCount(summary), 9);
+    assert.equal(await hitCount(page.locator('.scroll-bottom')), 9);
+    await summary.tap();
+    assert.equal(await thought.evaluate(el => el.open), true);
+  });
+
   test(`Code Output and Jump receive taps while reading back in ${theme}`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
