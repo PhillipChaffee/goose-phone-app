@@ -689,3 +689,61 @@ fn only_sending_the_live_preview_consumes_its_backup() {
         drop(app);
     }
 }
+
+#[test]
+fn warm_reopen_and_replay_are_distinct() {
+    let loads_for_a = |app: &Journey| {
+        app.calls(LOAD)
+            .iter()
+            .filter(|params| params["sessionId"] == "A")
+            .count()
+    };
+    let exchange = [
+        json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"Review notes"}}),
+        json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Notes reviewed"}}),
+    ];
+    let assert_exchange = |app: &Journey| {
+        let transcript = app.transcript_html();
+        assert_eq!(transcript.matches("Review notes").count(), 1);
+        assert_eq!(transcript.matches("Notes reviewed").count(), 1);
+        assert!(transcript.find("Review notes") < transcript.find("Notes reviewed"));
+    };
+    let replay_a = |app: &mut Journey| {
+        let mut load = app.hold(LOAD);
+        open(app, "A");
+        assert_eq!(app.received(&mut load)["sessionId"], "A");
+        app.push_history("A", &exchange);
+        app.release_and_wait(load);
+        assert_exchange(app);
+    };
+
+    let mut app = connect(Journey::goose());
+    open(&mut app, "A");
+    let mut load_counts_for_a = vec![loads_for_a(&app)];
+    app.type_text(INPUT, "Review notes");
+    let mut prompt = app.hold(PROMPT);
+    app.tap("", "Send");
+    let sent = app.received(&mut prompt);
+    assert_eq!(sent["sessionId"], "A");
+    assert_eq!(sent["prompt"][0], exchange[0]["content"]);
+    app.push_history("A", &exchange[1..]);
+    app.reply(prompt, Ok(json!({"stopReason":"end_turn"})));
+    assert_exchange(&app);
+
+    open(&mut app, "A");
+    assert_exchange(&app);
+    load_counts_for_a.push(loads_for_a(&app));
+    open(&mut app, "B");
+    assert!(app.visible("No messages yet."));
+    replay_a(&mut app);
+    load_counts_for_a.push(loads_for_a(&app));
+
+    app.relaunch();
+    app = connect(app);
+    app.round_trip();
+    assert_eq!(loads_for_a(&app), 2);
+    replay_a(&mut app);
+    load_counts_for_a.push(loads_for_a(&app));
+    assert_eq!(load_counts_for_a, [1, 1, 2, 3]);
+    assert_eq!(app.calls(PROMPT).len(), 1);
+}
