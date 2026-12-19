@@ -162,7 +162,7 @@ git commit -m "prevent duplicate Code workspace creation and preserve form state
 - Consumes: Goose plan `Owner` and `RequestId`. `send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttachment]) -> bool` and `stop_code_turn(ctx: &AppCtx)`.
 - Produces: In target.rs add `CodeChatId(String)`, `OpenCodeSessionId(String)`, `PermissionId(String)` and `CodeTarget { owner: Owner, chat: CodeChatId, session: OpenCodeSessionId }`. In the client add `pub struct ModelRef` with `pub fn parse(input: Option<&str>) -> Result<Option<ModelRef>, CodeError>`. Split at the first slash and preserve the remainder.
 
-- [ ] **Step 1: Write `delayed_first_prompt_keeps_its_target`**
+- [x] **Step 1: Write `delayed_first_prompt_keeps_its_target`**
 
 Hold session creation for one, open two and release. Repeat for existing session switched before dispatch, a 400, lost reply and late stop. Read raw request parts and body from the first POST.
 
@@ -174,7 +174,7 @@ assert_eq!((body["variant"].as_str(), body["agent"].as_str()), (Some("high"), So
 assert!(second_stop_visible && second_draft_unchanged);
 ```
 
-- [ ] **Step 2: Write `model_reference_controls_the_exact_request`**
+- [x] **Step 2: Write `model_reference_controls_the_exact_request`**
 
 Write `invalid_model_preserves_draft` in the app and drive it with no override, `p/m`, `p/family/name`, `missing-slash`, `/m`, `p/` and an explicitly empty selection. Distinguish absent override from malformed input. Hold all other fields fixed. In routes.rs compare the full body for accepted selections, including the unchanged parts. The app case supplies the malformed-input counts below. Assert zero prompt writes and recoverable input on every rejected app selection.
 
@@ -186,7 +186,7 @@ for (actual, id) in [(simple, "m"), (nested, "family/name")] {
 assert_eq!(malformed_prompt_counts, [0, 0, 0, 0]);
 ```
 
-- [ ] **Step 3: Check the starting behavior**
+- [x] **Step 3: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one behavior::code::delayed_first_prompt_keeps_its_target`
 
@@ -194,15 +194,15 @@ Also run `python3 scripts/test-inventory.py one model_reference_controls_the_exa
 
 Expected — A first prompt may go to two, combine one with sid2 or clear B on failure.
 
-- [ ] **Step 4: Freeze the send inputs**
+- [x] **Step 4: Freeze the send inputs**
 
 Capture owner, manager chat, turn ID, model, variant, agent, text and files before spawning. Resolve a missing session within that chat, then construct CodeTarget. Validate ownership after waits. Use one validated model parser in the client for session selection and prompt serialization. Expose it additively after checking public API compatibility. The app imports the same type. Accept absent override and reject missing or empty halves.
 
-- [ ] **Step 5: Keep state with its turn**
+- [x] **Step 5: Keep state with its turn**
 
 Apply stop, error, unknown delivery and cache effects only to the origin. Verify actual text and decoded files once. Keep `model_or_effort_selected_by_user` and `agent_selected_by_user` through reconnect. Distinguish `selected_chat_id`, `turn_in_progress` and `is_container_running` while preserving the public method.
 
-- [ ] **Step 6: Verify the result**
+- [x] **Step 6: Verify the result**
 
 Run
 
@@ -214,7 +214,7 @@ cargo test --locked -p opencode-client --test routes
 
 Expected — No mixed route, duplicate sends or lost recovery. An idle awake container has no active Stop action.
 
-- [ ] **Step 7: Commit the reviewed change**
+- [x] **Step 7: Commit the reviewed change**
 
 ```bash
 git add -- src/code/target.rs src/code.rs crates/opencode-client/src/lib.rs src/views/code.rs crates/opencode-client/tests/routes.rs tests/behavior/code.rs tests/behavior/cross_feature.rs
@@ -288,7 +288,7 @@ git commit -m "parse OpenCode event boundaries across network chunks"
 - Produces: `StreamKey { owner: Owner, chat: CodeChatId, request: RequestId }` and `CacheWriteResult::{Stored,Failed}` in code.rs. `open_code_diff(ctx: &AppCtx)` navigates and `refresh_code_diff(ctx: &AppCtx)` updates files.
 - Produces: In `src/code.rs` use `DiffStatus::{Initial,Loading,Ready,Refreshing,Failed(String)}` and `DiffState.last_good: Option<Vec<DiffFile>>`, separate from display state and review marks. `Some(vec![])` is an authoritative empty success.
 
-- [ ] **Step 1: Write `old_stream_cleanup_cannot_end_a_new_stream`**
+- [x] **Step 1: Write `old_stream_cleanup_cannot_end_a_new_stream`**
 
 Select one, two and one again. Fail old history, delay permission catch-up, close the old stream and reverse diff replies. Compare cache-only, sleeping and reconciled versions. Force a cache write failure followed by a good write. Relaunch offline after each. Check the previously saved transcript and then the replacement.
 
@@ -299,7 +299,7 @@ assert_eq!(latest_reviewed_files, ["a.rs"]);
 assert_eq!(visible_after_offline_restarts, ["last good", "newly saved"]);
 ```
 
-- [ ] **Step 2: Write `diff_refresh_keeps_last_good_files`**
+- [x] **Step 2: Write `diff_refresh_keeps_last_good_files`**
 
 Exercise initial error, retry to populated data, failed refresh, successful empty response and a late success from a previous manager. Inspect lists and errors through the screen. Keep valid rows on refresh failure and clear them on authoritative empty success or manager replacement.
 
@@ -311,27 +311,27 @@ assert!(refresh_error_visible && empty_success_visible);
 assert!(!a_file_visible_on_b && !spinner_after_completion);
 ```
 
-- [ ] **Step 3: Check the starting behavior**
+- [x] **Step 3: Check the starting behavior**
 
-Run `python3 scripts/test-inventory.py one behavior::code::old_stream_cleanup_cannot_end_a_new_stream`
+Run `python3 scripts/test-inventory.py one behavior::code::streams::old_stream_cleanup_cannot_end_a_new_stream`
 
 Run `python3 scripts/test-inventory.py one behavior::code::diff_refresh_keeps_last_good_files` separately.
 
 Expected — Chat-only checks can clear a successor. Draining a failed write looks successful.
 
-- [ ] **Step 4: Guard each continuation**
+- [x] **Step 4: Guard each continuation**
 
 Check owner and request on errors, cleanup, cache writes and refresh after every await. Use Loading without prior data and Refreshing with prior data. Commit Ready only on success, keep prior data on Failed and clear owner-specific state on manager replacement. Preserve latest data during wake. Report only sanitized write status. Verify the independent permission journal survives a failing write.
 
-- [ ] **Step 5: Pin review semantics**
+- [x] **Step 5: Pin review semantics**
 
 Exercise expand, hidden lines, mark, changed fingerprint, refresh, reopen and server switch. Use `is_reviewed`, `reviewed_fingerprint`, `reviewed_file_count` and `show_start_errors`. Keep `diff_seen` compatible and use `request_started` only for successful initiation.
 
-- [ ] **Step 6: Verify the result**
+- [x] **Step 6: Verify the result**
 
 Repeat both named cases. Latest history, stream and marks survive. Opening a file never marks it reviewed. Last good cache restores without duplicate parts.
 
-- [ ] **Step 7: Commit the reviewed change**
+- [x] **Step 7: Commit the reviewed change**
 
 ```bash
 git add -- src/code.rs src/views/code.rs tests/behavior/code.rs tests/behavior/cross_feature.rs
@@ -350,7 +350,7 @@ git commit -m "keep Code stream and cache completion with their owner"
 - Consumes: Manager permission responses, `CodeTarget`, `PermissionId` and active stream events.
 - Produces: In the client `fn decode_permission_report(body: Value) -> Result<PermissionReport, CodeError>`. In the app `enum CodeDecision { Once, Always, Reject }` with `as_wire(&self) -> &'static str`. `answer_code_permission(ctx: &AppCtx, target: CodeTarget, id: PermissionId, decision: CodeDecision)`.
 
-- [ ] **Step 1: Write `missing_permissions_is_not_an_empty_report`**
+- [x] **Step 1: Write `permission_report_requires_an_explicit_list`**
 
 Use the public routes case for decoding and `rejected_list_decision_stays_actionable` in behavior/code.rs for app effects. Send {"version":1}, invalid entry, unreachable chat and valid empty array in separate trials. Reject a list answer with 409 while streaming. Race a concurrent remote answer. Exercise list and modal options, harmless extra fields and omitted unreachable.
 
@@ -362,22 +362,22 @@ assert_eq!(automatic_retries, 0);
 assert!(retry_visible_after_409 && no_navigation && remote_answer_clears_action);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run the two targets independently against the old behavior.
 
 ```bash
-python3 scripts/test-inventory.py one missing_permissions_is_not_an_empty_report --package opencode-client --test routes
-python3 scripts/test-inventory.py one behavior::code::rejected_list_decision_stays_actionable
+python3 scripts/test-inventory.py one permission_report_requires_an_explicit_list --package opencode-client --test routes
+python3 scripts/test-inventory.py one behavior::code::permissions::rejected_list_decision_stays_actionable
 ```
 
 Expected — Missing permissions can clear the queue and a rejected decision can disappear while attached.
 
-- [ ] **Step 3: Reconcile authoritatively**
+- [x] **Step 3: Reconcile authoritatively**
 
 Require the array and routing IDs. Preserve unresolved status for ambiguous results. Reconcile a rejected choice against the target session even if its stream is active. Do not revive expired or externally answered requests. Convert only the three explicit choices at the wire boundary.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Repeat both focused cases, then run
 
@@ -388,7 +388,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::code
 
 Expected — Unknown choices never grant permission. One confirmed decision targets one request. Row actions do not navigate.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- crates/opencode-client/src/lib.rs src/code.rs src/views/code.rs crates/opencode-client/tests/routes.rs tests/behavior/code.rs
@@ -407,7 +407,7 @@ git commit -m "preserve Code approvals until authoritative reconciliation"
 - Consumes: `PullRequest::is_mergeable(&self) -> bool` and `MergeOutcome { merged, sha, pull }`.
 - Produces: App-only `fn can_offer_merge(pull: &PullRequest) -> bool` and `fn confirmed_merge(number: u64, outcome: &MergeOutcome) -> bool` in code.rs. Preserve the server field and public method.
 
-- [ ] **Step 1: Write `unconfirmed_merge_never_reports_success`**
+- [x] **Step 1: Write `unconfirmed_merge_never_reports_success`**
 
 Use mock #42. Inspect open, closed, draft and check-state eligibility. Cancel, then send once. Respond with merged false, malformed data, mismatched pull, 409, 422, lost reply and confirmed success in independent cases.
 
@@ -418,17 +418,17 @@ assert!(!app.visible("Merged #42"));
 assert!(pull_still_open && same_pull_refetched);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
-Run `python3 scripts/test-inventory.py one behavior::code::unconfirmed_merge_never_reports_success`
+Run `python3 scripts/test-inventory.py one behavior::code::merge::unconfirmed_merge_never_reports_success`
 
 Expected — HTTP 200 with {"merged":false} can display Merged #42.
 
-- [ ] **Step 3: Confirm the specific operation**
+- [x] **Step 3: Confirm the specific operation**
 
 Require positive merged status corroborated by a nonempty SHA or an authoritative reread of the same merged pull. Reject contradictory evidence and mismatched returned numbers. Refresh only the initiating chat and pull on uncertainty. Keep status and error visible, never repeat the write.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run
 
@@ -439,7 +439,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::code
 
 Expected — Negative variants never show premature success. A confirmed eligible mock merge updates only #42.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/code.rs src/views/code.rs crates/opencode-client/src/lib.rs crates/opencode-client/tests/pulls.rs tests/behavior/code.rs
@@ -480,11 +480,11 @@ Run `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITe
 
 Expected — An empty target, wrong shell or inaccessible action is a gap. In a disposable fixture force auto-follow while reading and require failure.
 
-- [ ] **Step 3: Add the Simulator cases**
+- [x] **Step 3: Add the Simulator cases**
 
 Cover all seven drawer destinations, Back, cancelled swipes, pull success and failure with spinner cleared, picker selection and cancellation, force quit, resume and relaunch. Keep state only for restart tests. Assert one original prompt and no repeated approval. Exercise each backend with the other absent and unreachable. Verify endpoints and auth headers independently without logging secrets.
 
-- [ ] **Step 4: Record the physical matrix**
+- [x] **Step 4: Record the physical matrix**
 
 In device.md give the setup, action, observable outcome and result per IOS ID. Repeat Photos, Camera, Files, denied permissions, network loss, Wi-Fi to cellular, stale connection, large accessibility text and VoiceOver on iPhone. Use small and large Simulators with both themes. Require draft recovery, reachable actions, correct replay and no duplicate send.
 
@@ -499,7 +499,7 @@ python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separ
 
 Expected — All four XCUITests and independent backend checks pass. Report the device-only cases individually.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- tests/ios/Cases/MobileTests.swift docs/refactor/device.md tests/ios/Driver/Phone.swift tests/ios/GooseUITests.xcodeproj/project.pbxproj tests/behavior/cross_feature.rs
@@ -519,7 +519,7 @@ git commit -m "cover mobile gestures lifecycle and backend isolation"
 - Consumes: A private test-only Goose endpoint, an isolated working directory, installed app and a known non-personal chat. Code unset.
 - Produces: A redacted record per live ID with revision, OS, route class, server/provider/model version, prompt label and outcome. `warm_reopen_and_replay_are_distinct` verifies the distinction on the mock.
 
-- [ ] **Step 1: Write `warm_reopen_and_replay_are_distinct`**
+- [x] **Step 1: Write `warm_reopen_and_replay_are_distinct`**
 
 Count session/load requests for A on initial open, same-chat reopen, B then A, and a relaunch and explicit reselect of A on the same server. Save only counts and outcome.
 
@@ -529,7 +529,7 @@ assert_eq!(complete_exchange_copies, 1);
 assert_eq!(sent_prompts, 1);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one warm_reopen_and_replay_are_distinct`
 
@@ -547,11 +547,11 @@ Only where test model usage is intended, send one short tool-free text prompt in
 
 Background the app or change the network, reconnect and verify the same test session without resubmission. Keep fault injection and all destructive operations on mocks.
 
-- [ ] **Step 6: Verify the result**
+- [x] **Step 6: Verify the result**
 
 Repeat Step 2. Mock counts match. Mark each live run Passed, Failed or Unrun with the reason. Never substitute a mock pass for the private check.
 
-- [ ] **Step 7: Commit the reviewed change**
+- [x] **Step 7: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/live.md docs/refactor/results.md tests/behavior/goose.rs
@@ -604,5 +604,7 @@ git commit -m "record no-prompt mock compatibility against pinned local Goose"
 ```
 
 ## Exit
+
+See [platform evidence for all 32 journeys](../../refactor/results.md#functional-coverage-by-platform). The installed suite, expanded audit and [private checks](../../refactor/live.md) remain open. Do not freeze the baseline.
 
 Run `cargo test --locked --workspace` and the functional iOS scheme. Record all 32 functional IDs and three live IDs with their platform and evidence. Hold affected changes with unresolved wrong-target, unconfirmed write or lost-decision behavior.

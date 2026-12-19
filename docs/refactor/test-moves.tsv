@@ -272,3 +272,50 @@ goose-mobile	bin	goose-mobile	state::tests::a_refused_create_gives_the_first_mes
 				opencode-client	test	routes	event_framing_is_chunk_independent	Phase 2B SSE frame boundaries
 				opencode-client	test	routes	model_reference_controls_the_exact_request	Phase 2B model validation before dispatch
 				opencode-client	test	routes	session_model_requires_an_unambiguous_provider_and_nonblank_ids	Phase 2B model validation before dispatch
+				goose-mobile	bin	goose-mobile	behavior::code::cached_turn_revalidates_its_session_when_the_list_order_changes	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::delayed_abort_cannot_stop_another_chat	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::delayed_first_prompt_keeps_its_target	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::delayed_session_creation_preserves_the_target_and_isolates_refusal	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::diff_after_failed_session_lookup_does_not_claim_a_clean_tree	Phase 2B preserve reviewed patches through refresh
+				goose-mobile	bin	goose-mobile	behavior::code::diff_from_previous_manager_cannot_replace_review	Phase 2B preserve reviewed patches through refresh
+				goose-mobile	bin	goose-mobile	behavior::code::diff_refresh_does_not_navigate	Phase 2B preserve reviewed patches through refresh
+				goose-mobile	bin	goose-mobile	behavior::code::diff_refresh_keeps_last_good_files	Phase 2B preserve reviewed patches through refresh
+				goose-mobile	bin	goose-mobile	behavior::code::diff_review_follows_the_patch_across_refresh_and_reopen	Phase 2B preserve reviewed patches through refresh
+				goose-mobile	bin	goose-mobile	behavior::code::existing_session_keeps_the_choices_at_dispatch	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::failed_delivery_check_waits_for_fresh_history_before_retry	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::invalid_model_preserves_draft	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::lost_prompt_reply_reconciles_history_without_resending	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::lost_reply_requires_a_new_message_with_all_the_sent_parts	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::merge::a_missing_sha_waits_for_the_specific_merged_pull	Phase 2B require positive merge evidence
+				goose-mobile	bin	goose-mobile	behavior::code::merge::ambiguous_or_malformed_rereads_cannot_confirm_a_merge	Phase 2B require positive merge evidence
+				goose-mobile	bin	goose-mobile	behavior::code::merge::merge_is_offered_only_for_eligible_pulls_and_cancel_never_posts	Phase 2B require positive merge evidence
+				goose-mobile	bin	goose-mobile	behavior::code::merge::positive_merge_with_sha_updates_only_the_selected_pull	Phase 2B require positive merge evidence
+				goose-mobile	bin	goose-mobile	behavior::code::merge::refreshing_eligibility_hides_stale_merge_actions	Phase 2B require positive merge evidence
+				goose-mobile	bin	goose-mobile	behavior::code::merge::refusal_remains_visible_during_and_after_a_failed_reread	Phase 2B require positive merge evidence
+				goose-mobile	bin	goose-mobile	behavior::code::merge::unconfirmed_merge_never_reports_success	Phase 2B require positive merge evidence
+				goose-mobile	bin	goose-mobile	behavior::code::missing_cached_session_restores_input_without_selecting_another	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::a_background_list_answer_uses_the_request_session	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::a_partial_event_cannot_hide_the_complete_ask	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::a_reused_request_id_belongs_to_the_new_session	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::disconnected_answer_remains_unresolved_when_the_check_is_invalid	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::expired_or_replaced_requests_do_not_return	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::modal_choices_target_the_parked_request_once	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::only_a_reachable_valid_report_can_clear_the_card	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::reconnect_checks_pending_answers_without_sending_again	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::rejected_list_decision_stays_actionable	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::remote_answer_before_a_local_failure_survives_a_stale_poll	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::permissions::remote_answer_wins_over_a_stale_permission_check	Phase 2B reconcile permissions by target without resubmission
+				goose-mobile	bin	goose-mobile	behavior::code::refusal_does_not_displace_newer_files_in_a_full_tray	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::refused_prompt_recovers_text_and_files_beside_new_edits	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::refused_turn_is_recoverable_when_its_own_session_reopens	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::retry_after_opening_lookup_failure_follows_the_resolved_session	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::code::streams::failed_cache_write_keeps_saved_history_until_a_successful_replacement	Phase 2B protect active stream and last saved cache
+				goose-mobile	bin	goose-mobile	behavior::code::streams::old_history_and_catch_up_cannot_change_reopened_chat	Phase 2B protect active stream and last saved cache
+				goose-mobile	bin	goose-mobile	behavior::code::streams::old_stream_cleanup_cannot_end_a_new_stream	Phase 2B protect active stream and last saved cache
+				goose-mobile	bin	goose-mobile	behavior::code::unmatched_lost_reply_keeps_a_visible_delivery_warning	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::replaced_manager_cannot_restore_a_turn_into_the_same_chat_id	Phase 2B bind Code sends and recovery to the original turn
+				goose-mobile	bin	goose-mobile	behavior::cross_feature::standalone::standalone_backends_keep_credentials_separate	Phase 2B verify standalone backend routing
+				goose-mobile	bin	goose-mobile	behavior::goose::replay::warm_reopen_and_replay_are_distinct	Phase 2B distinguish Goose replay from warm reopening
+				goose-mobile	bin	goose-mobile	code::tests::diff_refresh_interrupted_before_a_new_request_keeps_last_good_files	Phase 2B preserve reviewed patches through refresh
+				goose-mobile	bin	goose-mobile	code::tests::session_choices::reconnect_keeps_each_user_choice_independently	Phase 2B bind Code sends and recovery to the original turn
+				opencode-client	test	pulls	a_malformed_merge_response_is_a_decode_error	Phase 2B reject positional merge evidence

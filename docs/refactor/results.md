@@ -8,6 +8,17 @@
 
 **Phase 2B in progress.** [Mac report phase-2b-c64c557-01](mac-verification-results.md#phase-2b-c64c557-01) tested `c64c557002c96286d46e7b24189f51009cd8f93a`. All 24 installed keyboard sends passed. Visual sign-off is on hold for eight [Thinking observations](visual-reference.md#thinking-at-the-transcript-boundary). Task 8 remains open for the native suite and physical-device matrix.
 
+### Phase 2B integrated Code behavior at 7d3e8a5
+
+Linux passed 1,712 Rust tests, including 252 behavior cases, with no ignored or missing cases. [The ledger](test-moves.tsv) adds 47 identities since the previous native checkpoint. All-target check, formatting, strict Clippy, rustdoc, test placement, both mock builds, ACP examples and two observer tests passed. The default workspace rerun and eight exact mounted checks passed. Cargo still warns about two examples named `smoke`. The separate inventory controls passed all 13 Python tests. The installed [Mac request](mac-verification-request.md) targets an earlier revision. Its device guide mentions the independent Rust case that first landed later in `87a8388`. Do not count the current Linux checks as native evidence.
+
+- **Turns.** Delayed first sends previously borrowed another chat. A refused prompt lost the original text, a late Stop cleared a different chat and malformed overrides reached the server. The app captures settings, text, files and destination before dispatch. Failed session lookup keeps the cached target. Reordered sessions cannot redirect a retry. A missing session restores input. Lost responses require a new matching message and complete parts before treating delivery as confirmed. No automatic resend.
+- **Cache and review.** Late history, permission catch-up and stream cleanup now check ownership. A failed atomic replacement left the saved file byte-for-byte intact, followed by a successful save and remount. Refresh stays on the current screen. Errors and unknown targets retain the previous patch. A confirmed empty response clears it. Opening a file does not mark it reviewed.
+- **Permissions.** Rejected list or modal replies reconcile the original chat, session and request. Partial events cannot suppress complete asks. Remote answers beat stale checks. A reply event with only a permission ID cannot distinguish simultaneous matching IDs across sessions in the same chat. Keep that protocol limitation separate from aggregate and HTTP routing.
+- **Merges.** On synthetic pull 42, a false, malformed or ambiguous result cannot report success. Require a positive merge response and a nonblank SHA or independent confirmation of that same merged pull. Never repeat the POST. The broad suite caught a scalar gateway fallback regression. The client again returns an unconfirmed default for scalar responses and rejects positional arrays.
+- **Backend isolation and replay.** Five synthetic backend configurations passed. A deliberately incorrect Code password failed the control. Mounted Goose loads for A were 1, 1, 2 and 3 after opening, warm reopening, switching back and remounting. There was one prompt and one copy of the exchange. This mounted restart exercises a synthetic server.
+- **Integration reruns.** A fixture originally held every event response open, preventing three permission checks from observing closure. Only explicit open streams now stay open. The desktop refresh probe explicitly seeds a confirmed empty session list. Test-only cache instrumentation now uses syntax supported by the original source scanner. The 63 mounted Code checks and 17 source checks passed without changing scanner rules.
+
 ### Phase 2B protocol and native suite at a34d313
 
 [Mac request phase-2b-a34d313-02](mac-verification-request.md) targets `a34d3134fca047e3d045559e08da7f2673dfebec`. [Eight Simulator cases](device.md) passed static review. Xcode compilation, execution, forced-follow control and fresh visual comparison are pending. The mock can now fail the first refresh after pagination once under `MOCK_FAIL_SESSION_REFRESH_ONCE=1`. Normal and broken fixtures retain their previous behavior.
@@ -170,3 +181,44 @@ LLVM version: 22.1.8
 | Phase 2A installed exit | IOS-01, CORE-03, CORE-06 | Pilot, negative control, gap marker, Output, Bash, settings and captures | [Mac report](mac-verification-results.md#phase-2a-08e0d8c-03) | `08e0d8c` | macOS 26.6.1, iOS 26.5 | **Passed**. 1,632 workspace tests including 189 behavior cases. All 53 browser tests and 15,552 stock composer cases passed. All original keys retained. Four fresh audits clean. | [Installed evidence](platforms.md#phase-2a-installed-rerun-at-08e0d8c) | [Device and live checks](platforms.md#signed-device-and-live-services) remain unrun. Code model search remains unverified. |
 | Phase 2B Task 8 | IOS-02 | Focus Code with actions and a pending file at maximum text size | [Steps](mac-verification-results.md#ios-02-keyboard-constraint) | `08e0d8c` | iOS 26.5 Simulator | **Failed**. The keyboard covered Send. Done restored access and the file and caption sent together. | [Browser matrix](visual-reference.md#code-keyboard-case-for-ios-02) | Repeat with and without a file on the corrected installed app. |
 | Phase 2B Task 8 browser slice | IOS-02 | Focus a multiline draft with Jump and a pending file, then dismiss the keyboard | `node --test scripts/tests/code-jump.js`, all seven CI suites, `node docs/measure-scroll-bottom.js both`, `node docs/audit.js both` | `c64c557` | Linux, Chromium | **Passed**. Before correction Send received 0/9 hits in the 402 × 481 file case and three small viewport cases. After correction all six viewport cases and all 60 browser tests passed. Both Jump checks and the original gallery passed. | [Reproduction](visual-reference.md#code-keyboard-case-for-ios-02) | Batched Linux composer measurements matched all 15,552 prior cases including 84 Min failures. Insets and keyboard geometry simulated. |
+
+## Functional coverage by platform
+
+These are evidence references for the [32 journeys](../review-findings.md#functional-test-inventory). A Linux result covers the exercised mock or mounted behavior only. The [device matrix](device.md#device-matrix) tracks installed and hardware gaps separately.
+
+| ID | Linux evidence | Installed evidence or remaining check |
+| --- | --- | --- |
+| CORE-01 | Settings, ACP trust and [pinned Goose](mock-compatibility.md) | Simulator pilot passed. Private authentication unrun. |
+| CORE-02 | Session list, cursor, search, rename and delete tests | Pilot opens a seeded session and cancels deletion. Native refresh pending. |
+| CORE-03 | Send, stream, refusal and late Stop tests | Pilot verified one send. New streaming controls pending. |
+| CORE-04 | [Live output versus replay](../../tests/behavior/goose/replay.rs) | Pilot replay passed. Private replay unrun. |
+| CORE-05 | Goose permission routing, reply and interruption tests | Mock approvals exercised. Native restart case pending. |
+| CORE-06 | Attachments, picker conversion and refused sends | Simulator keyboard with files passed at c64c557. Native picker matrix pending. |
+| CORE-07 | Reordered model, effort and mode selection tests | Full installed settings matrix open. |
+| CORE-08 | Legacy settings, account isolation, cache and journal restarts | Signed upgrade unrun. |
+| GOOSE-01 | Phase 2A recipe action and scan warning cases | Installed navigation pending. |
+| GOOSE-02 | Phase 2A skill inspection and draft transfer | Installed navigation pending. |
+| GOOSE-03 | Phase 2A scheduler actions and error recovery | Installed navigation pending. |
+| GOOSE-04 | Phase 2A extension configuration and retries | Installed navigation pending. |
+| CODE-01 | Workspace claims, repository selection, confirmed deletion | Installed form checks pending. |
+| CODE-02 | Session lookup, cache restart and retired streams | Installed sleep and restart coverage open. |
+| CODE-03 | Exact prompt parts, split events, permission replies and Stop | Keyboard sends passed at c64c557. Later changes need installed verification. |
+| CODE-04 | Diff retries, mark fingerprints, refresh and manager changes | Installed review checks open. |
+| CODE-05 | Mock eligibility, cancellation, refusal and positive merge evidence | Destructive cases remain mock-only. |
+| IOS-01 | Mounted navigation | Pilot Back and swipe passed. All drawer destinations pending. |
+| IOS-02 | Browser keyboard and Send hit tests | 24/24 Simulator cases at c64c557. New suite pending. |
+| IOS-03 | Jump, Output and transcript follow tests | Read-back spot checks passed. Forced-follow control pending. |
+| IOS-04 | Mock first refresh failure after pagination | Pull gesture and spinner checks pending. |
+| IOS-05 | Browser attachment picker cases | Files matrix pending. Photos, Camera and denial unrun. |
+| IOS-06 | Mock interrupted approvals and relaunch | Installed background and force-quit matrix pending. |
+| IOS-07 | Mock reconnect and stale response cases | Route loss and cellular switch unrun. |
+| IOS-08 | Browser themes, hit tests and text sizing | Expanded Thinking audit on hold. VoiceOver and Accessibility Inspector unrun. |
+| CROSS-01 | Delayed first prompt, per-chat history and late abort | Installed switching with pending turns open. |
+| CROSS-02 | Same chat ID across replacement managers and accounts | Installed server change open. |
+| CROSS-03 | Background approvals, refusal and remote answers | Installed cross-chat approval open. |
+| CROSS-04 | Blank chat, independent drafts and delayed creation | Phase 2A installed draft checks passed. |
+| CROSS-05 | Interrupted requests, journal recovery and replay | Native restart matrix pending. |
+| CROSS-06 | Out-of-order selections, branches and history | Mounted evidence only. |
+| CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent installed cases pending. |
+
+[Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. The [Mac report](mac-verification-results.md#phase-2b-c64c557-01) applies only to its tested revision.

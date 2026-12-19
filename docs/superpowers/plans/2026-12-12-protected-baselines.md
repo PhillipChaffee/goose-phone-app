@@ -184,7 +184,9 @@ git commit -m "move one private test module without changing coverage"
 - Produces: One integration target with private child modules. A validated one-to-one name mapping for every split or approved rename, with behavior case IDs in the reason.
 - Produces: `check_moves(before: list[tuple], after: list[tuple], mapping: list[tuple]) -> None` in check-test-moves.py. CLI arguments are two four-column inventory paths and the current batch’s nine-column translations. Reject stale, ambiguous, many-to-one, added and retired mappings. Compare translated rows as multisets, including kind and target.
 
-- [ ] **Step 1: Write `test_equal_counts_can_hide_missing_cases`**
+Inventory preparation at `d1ef8c8` and `a515c5d` passed all 13 Python checks. The count-only control missed a replaced case. The inventory producer also missed an empty integration helper until the new check. Capture fresh inventories and exercise the integration target for each actual split. No mechanical migrations or baseline freeze are recorded here.
+
+- [x] **Step 1: Write `test_equal_counts_can_hide_missing_cases`**
 
 Supply an importable checker that initially compares counts. Create two cases with equal short names in distinct targets. Test one intentional move and a dropped case replaced by a duplicate, plus an accidental extra helper binary. Check approved target renames explicitly.
 
