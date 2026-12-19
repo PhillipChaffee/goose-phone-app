@@ -1411,7 +1411,6 @@ async fn attach_chat(ctx: &AppCtx, chat_id: String, epoch: u64) {
             Err(e) => {
                 chat.write().session_list_empty = false;
                 chat.write().needs_follow = true;
-                chat.write().session_id = None;
                 chat.write().loading = false;
                 chat.write().waking = false;
                 show_toast(ctx, format!("Chat unreachable: {e}"));

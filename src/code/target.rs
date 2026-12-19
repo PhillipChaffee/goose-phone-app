@@ -212,7 +212,7 @@ impl Turn {
         ctx: &AppCtx,
         client: &CodeClient,
     ) -> Result<OpenCodeSessionId, String> {
-        if let Some(session) = &self.session {
+        if let Some(session) = self.session.as_ref().filter(|_| !self.needs_follow) {
             return Ok(session.clone());
         }
         if !self.session_list_empty {
@@ -220,6 +220,14 @@ impl Turn {
                 .sessions(&self.chat.0)
                 .await
                 .map_err(|e| format!("Session lookup failed: {e}"))?;
+            // A failed lookup leaves the cached transcript visible. A later
+            // list can change order without changing the user's destination.
+            if let Some(preferred) = &self.session {
+                if sessions.iter().any(|session| session.id == preferred.0) {
+                    return Ok(preferred.clone());
+                }
+                return Err("Session lookup failed: the open session is unavailable".into());
+            }
             if let Some(session) = sessions.into_iter().next() {
                 return Ok(OpenCodeSessionId(session.id));
             }

@@ -438,3 +438,51 @@ fn failed_delivery_check_waits_for_fresh_history_before_retry() {
     assert_eq!(prompt_routes(&app), [PROMPT]);
     drop(app);
 }
+
+fn cached_turn_after_failed_session_list() -> Journey {
+    let mut app = Journey::code();
+    assert!(app.wait_for("Quickstart"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    let mut sessions = app.hold("GET /chat/notes-1/session");
+    app.tap("", "Quickstart");
+    app.received(&mut sessions);
+    sessions.release_http_status(503, "{}");
+    app.wait_for_code_error("Chat unreachable");
+    assert!(app.bubble_visible("A-only"));
+    app.type_text(CODE_INPUT, "Review cached notes");
+    attach_file(&mut app, "a.txt");
+    app
+}
+
+#[test]
+fn cached_turn_revalidates_its_session_when_the_list_order_changes() {
+    let mut app = cached_turn_after_failed_session_list();
+    let mut sessions = app.hold("GET /chat/notes-1/session");
+    let mut post = app.hold(QUICKSTART_PROMPT);
+    app.tap("", "Send");
+    app.received(&mut sessions);
+    sessions.release_http(r#"[{"id":"ses_2"},{"id":"ses_1"}]"#);
+    check_parts(&app.received(&mut post), "Review cached notes");
+    assert_eq!(prompt_routes(&app), [QUICKSTART_PROMPT]);
+    post.release();
+    drop(app);
+}
+
+#[test]
+fn missing_cached_session_restores_input_without_selecting_another() {
+    let mut app = cached_turn_after_failed_session_list();
+    let mut sessions = app.hold("GET /chat/notes-1/session");
+    app.tap("", "Send");
+    app.received(&mut sessions);
+    sessions.release_http(r#"[{"id":"ses_2"}]"#);
+    app.wait_for_code_error("Session lookup failed");
+    assert!(app.bubble_visible("A-only"));
+    assert_eq!(app.draft(), "Review cached notes");
+    assert!(app.visible("a.txt"));
+    assert!(prompt_routes(&app).is_empty());
+    assert!(app.calls("POST /chat/notes-1/session").is_empty());
+    drop(app);
+}
