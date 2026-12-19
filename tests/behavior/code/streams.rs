@@ -41,7 +41,7 @@ fn old_stream_cleanup_cannot_end_a_new_stream() {
     assert!(app.bubble_visible("A-only"));
     latest.release_http(&history("latest history"));
     app.received(&mut live);
-    live.release_http(concat!(
+    live.open_event_stream(concat!(
         "data: {\"type\":\"message.part.updated\",\"properties\":{\"part\":{\"id\":\"prt_1\",\"messageID\":\"msg_1\",\"sessionID\":\"ses_1\",\"type\":\"text\",\"text\":\"latest history\"}}}\n\n",
         "data: {\"type\":\"message.part.updated\",\"properties\":{\"part\":{\"id\":\"prt_2\",\"messageID\":\"msg_1\",\"sessionID\":\"ses_1\",\"type\":\"text\",\"text\":\"next chunk\"}}}\n\n"
     ));

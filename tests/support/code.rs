@@ -1,6 +1,6 @@
 //! The JSON routes use the same manager contract as opencode-client/tests/routes.rs.
 //! A connection owns just one request, so a held reply can't block a later one.
-use crate::serverkit::Server;
+use crate::serverkit::{CodeResponse, Server};
 use serde_json::{json, Value};
 use tokio::{
     io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
@@ -97,20 +97,21 @@ async fn handle(
             .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     let default = answer(route.split('?').next().unwrap_or_default(), second, refused);
-    let Some((status, body)) = log.code_response(route, &body, default).await else {
-        return Ok(());
-    };
-    // A live stream stays open after the first batch of parts.
-    if route.ends_with("/event") && body.starts_with("data: ") {
-        socket
+    let (status, body) = match log.code_response(route, &body, default).await {
+        None => return Ok(()),
+        Some(CodeResponse::Complete(status, body)) => (status, body),
+        Some(CodeResponse::OpenStream(body)) => {
+            assert!(route.ends_with("/event"));
+            socket
             .write_all(
                 b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
             )
             .await?;
-        socket.write_all(body.as_bytes()).await?;
-        assert_eq!(socket.read(&mut [0]).await?, 0);
-        return Ok(());
-    }
+            socket.write_all(body.as_bytes()).await?;
+            assert_eq!(socket.read(&mut [0]).await?, 0);
+            return Ok(());
+        }
+    };
     let response = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
     socket.write_all(response.as_bytes()).await?;
     // Each request has its own connection. A late-reply assertion waits for

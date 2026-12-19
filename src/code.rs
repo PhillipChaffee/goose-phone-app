@@ -869,7 +869,7 @@ pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
 #[derive(Clone, Eq, Hash, PartialEq)]
 pub(crate) struct PermissionKey {
     chat: String,
-    session: String,
+    session_id: String,
     id: String,
 }
 
@@ -877,13 +877,13 @@ impl PermissionKey {
     fn new(chat: &str, ask: &CodePermission) -> Self {
         Self {
             chat: chat.to_owned(),
-            session: ask.session_id.clone(),
+            session_id: ask.session_id.clone(),
             id: ask.id.clone(),
         }
     }
 
     fn matches(&self, chat: &str, ask: &CodePermission) -> bool {
-        self.chat == chat && self.session == ask.session_id && self.id == ask.id
+        self.chat == chat && self.session_id == ask.session_id && self.id == ask.id
     }
 }
 
@@ -2978,15 +2978,19 @@ fn perform_cache_write(key: &str, write: PendingWrite) {
         warn!("Code cache write failed");
     }
     #[cfg(test)]
-    write_queue()
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .outcomes
-        .insert(key.to_owned(), outcome);
+    {
+        WRITE_OUTCOMES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key.to_owned(), outcome);
+    }
     #[cfg(not(test))]
     let _ = key;
 }
+
+#[cfg(test)]
+static WRITE_OUTCOMES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, CacheWriteResult>>> =
+    std::sync::LazyLock::new(std::sync::Mutex::default);
 
 /// The writer thread's mailbox: at most one outstanding write per key, and
 /// whether one is being performed right now.
@@ -2997,8 +3001,6 @@ fn perform_cache_write(key: &str, write: PendingWrite) {
 #[derive(Default)]
 struct WriteQueue {
     pending: HashMap<String, PendingWrite>,
-    #[cfg(test)]
-    outcomes: HashMap<String, CacheWriteResult>,
     in_flight: bool,
 }
 
@@ -3101,7 +3103,11 @@ pub(crate) fn drain_cache_writes() -> HashMap<String, CacheWriteResult> {
             .wait(queue)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
     }
-    queue.outcomes.clone()
+    drop(queue);
+    WRITE_OUTCOMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 /// Write-through of the open chat's transcript into the persisted cache,

@@ -588,7 +588,7 @@ pub(crate) fn answer_code_permission(
     }
     let key = super::PermissionKey {
         chat: target.chat.0,
-        session: target.session.0,
+        session_id: target.session.0,
         id: id.0,
     };
     let mut queue = ctx.code_permissions;
@@ -601,7 +601,7 @@ pub(crate) fn answer_code_permission(
     };
     let (_, original) = queue.write().remove(index);
     // A partial stream event cannot be retried or suppress a later, routable ask.
-    if key.session.trim().is_empty() || key.chat.trim().is_empty() || key.id.trim().is_empty() {
+    if key.session_id.trim().is_empty() || key.chat.trim().is_empty() || key.id.trim().is_empty() {
         show_toast(ctx, "Permission reply failed: missing request details");
         return;
     }
@@ -619,7 +619,7 @@ pub(crate) fn answer_code_permission(
     spawn_code(&ctx, async move {
         let current = || ctx.code_requests.peek().pending_answers.get(&key) == Some(&attempt);
         let result = client
-            .reply_permission(&key.chat, &key.session, &key.id, decision.as_wire())
+            .reply_permission(&key.chat, &key.session_id, &key.id, decision.as_wire())
             .await;
         if !current() {
             return;
@@ -636,7 +636,7 @@ pub(crate) fn answer_code_permission(
                 match client.permissions(&key.chat).await {
                     Ok(pending) => pending
                         .into_iter()
-                        .find(|p| p.id == key.id && p.session_id == key.session),
+                        .find(|p| p.id == key.id && p.session_id == key.session_id),
                     Err(_) => Some(original),
                 }
             }

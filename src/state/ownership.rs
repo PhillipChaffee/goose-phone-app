@@ -329,7 +329,9 @@ pub(crate) fn replace_file<T: Serialize + Send + Sync + Clone + 'static>(
         Backing::set(temporary, value);
     }));
     #[cfg(test)]
-    crate::testkit::discard_staged_if_marked(&target, &source);
+    {
+        crate::testkit::discard_staged_if_marked(&target, &source);
+    }
     let published = {
         let unreadable = UNREADABLE_CACHES
             .lock()

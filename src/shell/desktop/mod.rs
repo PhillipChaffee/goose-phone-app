@@ -4291,14 +4291,18 @@ mod tests {
     /// presses ⌘R and the list simply stays as old as the window.
     ///
     /// `diff` is the name asserted on because its arm answers without a
-    /// server: `code::open_code_diff` on a chat with no session says so in a
+    /// server: `code::refresh_code_diff` on a chat with no session says so in a
     /// toast, which is a sentence this test can read back out of the markup.
     #[test]
     fn the_refresh_chord_acts_on_the_name_the_page_sent() {
         let _alone = alone();
 
+        let no_session = |ctx: &crate::state::AppCtx| {
+            let mut chat = ctx.code_chat;
+            chat.write().session_list_empty = true;
+        };
         page_sends(&["diff"]);
-        let html = crate::testkit::render_settled(|_| {}, || rsx! { RefreshKeyProbe {} });
+        let html = crate::testkit::render_settled(no_session, || rsx! { RefreshKeyProbe {} });
         assert!(
             installed("__refreshKeyWired"),
             "the shell never asked the page to listen for ⌘R"
@@ -4312,7 +4316,7 @@ mod tests {
         // And a name with no arm is silent rather than wrong: the scrollers
         // that set no `data-refresh` are the majority.
         page_sends(&["nothing-answers-to-this"]);
-        let quiet = crate::testkit::render_settled(|_| {}, || rsx! { RefreshKeyProbe {} });
+        let quiet = crate::testkit::render_settled(no_session, || rsx! { RefreshKeyProbe {} });
         assert!(
             !quiet.contains("No changes yet"),
             "an unrecognised refresh name reached the `diff` arm: {quiet}"

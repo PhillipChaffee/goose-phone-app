@@ -41,6 +41,7 @@ fn only_a_reachable_valid_report_can_clear_the_card() {
     }
     refresh(&mut app, r#"{"version":1,"permissions":[]}"#);
     assert!(!app.visible("Approve"));
+    drop(app);
 }
 
 #[test]

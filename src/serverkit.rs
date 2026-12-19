@@ -92,6 +92,12 @@ impl ReplyGate {
         sent.await.expect("held reply was never queued");
     }
 
+    pub(crate) fn open_event_stream(self, frames: &str) {
+        let _ = self
+            .release
+            .send((None, Some(Response::OpenStream(frames.to_owned()))));
+    }
+
     pub(crate) fn release_http(self, raw: &str) {
         self.release_http_status(200, raw);
     }
@@ -114,6 +120,12 @@ type Release = (Option<oneshot::Sender<()>>, Option<Response>);
 enum Response {
     Rpc(Result<Value, Value>),
     Http(u16, String),
+    OpenStream(String),
+}
+
+pub(crate) enum CodeResponse {
+    Complete(String, String),
+    OpenStream(String),
 }
 
 struct Pending {
@@ -313,10 +325,16 @@ impl Server {
         route: &str,
         body: &Value,
         default: (&str, Value),
-    ) -> Option<(String, String)> {
+    ) -> Option<CodeResponse> {
         match self.http_release(route, body).await? {
-            (_, Some(Response::Http(status, raw))) => Some((format!("{status} Test"), raw)),
-            _ => Some((default.0.to_owned(), default.1.to_string())),
+            (_, Some(Response::OpenStream(frames))) => Some(CodeResponse::OpenStream(frames)),
+            (_, Some(Response::Http(status, raw))) => {
+                Some(CodeResponse::Complete(format!("{status} Test"), raw))
+            }
+            _ => Some(CodeResponse::Complete(
+                default.0.to_owned(),
+                default.1.to_string(),
+            )),
         }
     }
 
