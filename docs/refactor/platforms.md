@@ -294,3 +294,9 @@ At `a197eb3` the browser reproduced the 34 px Jump gap with follow still enabled
 [Trial 06](mac-verification-results.md#phase-2b-0c79ca3-06) failed on iOS 26.5. All 1,713 Mac workspace tests, both builds, the unchanged pilot with both observers and all 24 standalone Code trials passed. The combined streaming method passed on all four iPhone 17 configurations. The matched forced-follow control failed on the first history drag as intended.
 
 Repeat only `MobileTests/testKeyboardAndFollow` on SE Large and Accessibility XXXL during debugging. Large showed a hittable Jump despite zero opacity and a visible latest line. With maximum text the two pans from (302, 30) left the paragraph unmoved in the 151 pt transcript beside the rail. Keep the >48 pt threshold, keyboard checks, retained draft and exact Code send. Full sign-off remains open.
+
+### SE diagnostics after trial 06
+
+The role query for Jump still found a button after refocus at 375 × 667 with the keyboard viewport at 339 px in both themes. Hiding Jump at the end of its fade removed it from the role query. Scrolling back restored it. All 67 related browser tests and both scroll measurement themes passed.
+
+At maximum text size the earlier pan started 10 pt below the transcript top. The revised keyboard-up gesture starts in the center column one third down the inset transcript. In the 151 pt sample this moves the origin from (302, 30) to approximately (239, 74). A Chromium touch diagnostic moved content from both origins and failed to move it from the rail. The original WebKit failure remains unexplained. Require actual displacement above 48 pt and the original end-to-end assertions on Simulator.

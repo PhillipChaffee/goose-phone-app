@@ -147,3 +147,31 @@ for (const [action, drag] of [['Jump', 0], ['Jump', 15], ['Jump', 100], ['Send',
     assert.equal(result.jump, readBack);
   });
 }
+
+for (const theme of ['light', 'dark']) {
+  test(`Jump leaves the accessibility tree when the composer regains focus in ${theme}`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await mountPhone(page, 'chat', { width: 375, height: 667, root: 17, theme });
+    const chat = page.locator('#chat-scroll');
+    const button = page.getByRole('button', { name: 'Jump to the latest' });
+    await chat.evaluate(el => el.insertAdjacentHTML('beforeend', '<p>History</p>'.repeat(40)));
+    await watchTranscript(page, chat);
+    const composer = page.locator('.composer textarea');
+    await composer.focus();
+    await composer.blur();
+    await chat.evaluate(el => { el.scrollTop = 0; });
+    await page.waitForFunction(() => window.__atBottom === false);
+    assert.equal(await button.count(), 1);
+    await page.evaluate(jump);
+    await composer.focus();
+    await page.evaluate(() => document.documentElement.style.setProperty('--vv-height', '339px'));
+    await page.waitForFunction(() => window.__atBottom && document.querySelector('#chat-scroll').clientHeight < 339);
+    await button.waitFor({ state: 'detached', timeout: 2000 });
+    assert.equal(await button.count(), 0);
+    await chat.evaluate(el => { el.scrollTop -= 100; });
+    await page.waitForFunction(() => window.__atBottom === false);
+    assert.equal(await button.count(), 1);
+  });
+}

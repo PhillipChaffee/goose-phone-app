@@ -488,19 +488,29 @@ extension Phone {
     private func dragIntoHistory(endingAbove keyboardTop: CGFloat? = nil) {
         guard let sample = settledTranscript("drag area", selecting: { _ in [] }) else { return }
         let viewport = sample.viewport.insetBy(dx: 10, dy: 10)
-        // Keep a numbered anchor on screen during streaming. After Stop the
-        // pan can continue over the composer once it starts in the transcript.
-        let distance = keyboardTop.map { $0 - 10 - viewport.minY } ?? min(130, viewport.height)
+        // With the banner beside the transcript, its top edge meets the
+        // status bar. Start the keyboard-up pan well inside the scroll area.
+        // During streaming keep the short drag that leaves an anchor in view.
+        let x = keyboardTop == nil ? viewport.minX + 0.75 * viewport.width : viewport.midX
+        let y = keyboardTop == nil ? viewport.minY : viewport.minY + viewport.height / 3
+        let distance = keyboardTop.map { $0 - 10 - y } ?? min(130, viewport.height)
         guard viewport.height >= 80, distance >= 80 else {
             XCTFail("Too little exposed transcript for read-back in \(sample.viewport)")
             return
         }
         let screen = app.frame
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
-            dx: viewport.minX + 0.75 * viewport.width - screen.minX, dy: viewport.minY - screen.minY
+            dx: x - screen.minX, dy: y - screen.minY
         ))
         let end = start.withOffset(CGVector(dx: 0, dy: distance))
-        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        if keyboardTop != nil {
+            // Reserve a full 44 pt touch target around the resolved origin.
+            XCTAssertTrue(sample.viewport.insetBy(dx: 22, dy: 22).contains(start.screenPoint),
+                          "Pan at \(start.screenPoint) too close to edge of \(sample.viewport)")
+        }
+        XCTContext.runActivity(named: "History pan \(start.screenPoint) to \(end.screenPoint) in \(sample.viewport)") { _ in
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
     }
 
     func checkFollowWhileStreaming() {

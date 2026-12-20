@@ -413,6 +413,8 @@ Expected — An unfiltered median includes the failed result or mixes incompatib
 
 - [ ] **Step 4: Version the input set**
 
+The [picker inputs](../../refactor/performance.md#picker-inputs) landed in `45043ed`. Run `python3 -B -m unittest discover -s scripts/tests -p 'test_performance_*.py'` for the versioned inputs, changed-digest controls and reset behavior. Keep this step open for native registration, measured intervals and units.
+
 Use Task 4’s controller and manifest for the histories, stream cadences, transport states and Code. In the test driver reset the default seeded stores between standalone functional cases, preserving each intentional interruption or replay within its own case. Stop ordinary mock processes before starting the controller on the same ports. Add a fixed synthetic 4,096 × 3,072 image, dimension and byte digest and a near-limit tray set. Register every required case, scenario, interval and unit in v1.json. Define the six test IDs from Tasks 5 and 6 and include each under the performance scheme only. Keep control variants and phone-only metrics separate from the ordinary Simulator smoke run.
 
 - [ ] **Step 5: Implement the remaining cases**

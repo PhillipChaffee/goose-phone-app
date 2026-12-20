@@ -2466,17 +2466,20 @@ body.away-from-bottom .app > #code-chat-scroll + .scroll-bottom-slot + :is(.acti
   /* Pinned, like every other fixed tap target: a circle that does not grow
    * cannot hold a glyph that does. */
   font-size: var(--icon-md);
+  visibility: hidden;
   opacity: 0;
   pointer-events: none;
   /* The rise the button is revealed with, and now the whole of what this
      property does — it used to carry the centring as well, which is why
      undoing the centring meant touching all three of these rules. */
   transform: translateY(8px);
-  transition: opacity 140ms ease, transform 140ms ease;
+  transition: opacity 140ms ease, transform 140ms ease, visibility 0s 140ms;
   cursor: pointer;
 }
 
 body.away-from-bottom .scroll-bottom {
+  visibility: visible;
+  transition-delay: 0s;
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
@@ -2489,7 +2492,7 @@ body.away-from-bottom .scroll-bottom {
 /* The fade is not motion and stays; the 8px rise is. */
 @media (prefers-reduced-motion: reduce) {
   .scroll-bottom {
-    transition: opacity 140ms ease;
+    transition: opacity 140ms ease, visibility 0s 140ms;
     transform: translateY(0);
   }
 }
