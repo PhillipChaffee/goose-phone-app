@@ -5,7 +5,6 @@ src/shell/desktop/mod.rs
 src/shell/desktop/sidebar.rs
 src/state.rs
 src/viewport.rs
-src/views/attach.rs
 src/views/chat.rs
 src/views/chrome.rs
 src/views/code.rs
