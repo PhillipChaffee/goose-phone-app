@@ -719,3 +719,79 @@ Both positives passed direct Send from history, Done, visible latest paragraph, 
 To reproduce the negative, suppress only the second Goose prompt’s matching ID-less cancellation at the relay. The recorded notification arrived 235 ms after Line 25 and was withheld. All other traffic continued. Lines 26 through 40 and the second end_turn arrived. Send returned within its 15-second wait. The first failure was Phone.swift line 637 at 98.46 s, Stop missed the end of the stream (exit 65). The second Jump and upload were unreached. Restoring forwarding passed immediately. No unexpected mismatch, setup failure or diagnostic retry. These observations do not establish the cause of trial 10.
 
 No full matrix, pilot, browser, gallery or Phase 3 rerun. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain unrun. Keep iOS 27.2 UIScene for owner review. No tracked implementation, harness or baseline changes.
+
+## phase-2b-0b203fb-12
+
+Tested `0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a`. Completed 2026-12-20 20:06:47 UTC. **Hold Phase 2B sign-off.** The pilot passed. Nine of 36 first attempts timed out during repeated Mac sleep and wake cycles. All nine passed on separate retries. Every completed streaming case confirmed cancellation. Build, browser and visual checks met the requested criteria.
+
+Checked the current request and trial 11 evidence before verifying ancestry on origin/refactor/mobile and HEAD in a clean detached worktree. Reviewed AGENTS.md, CONTEXT.md, Phase 2B Task 8, results, platforms, device and visual instructions. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Simulator SDK 27.2, disposable iOS 26.5, Rust/Cargo 1.98.0, dx 0.7.10, Node 22.23.3, Playwright 1.62.1, Chromium 151.0.7922.34.
+
+### Build, discovery and local checks passed
+
+- Built the checked-in UI target first with `xcodebuild build-for-testing -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination 'generic/platform=iOS Simulator'`, then GoosePerformance. Unfiltered `test-without-building -enumerate-tests -test-enumeration-style flat` showed nine enabled functional and six enabled performance methods with no overlap. Performance discovery only. XCTest, XCUIAutomation and libXCTestSwiftSupport linked for 17.0 against deployment 16.0. AppIntents metadata extraction skipped. Simulator reported duplicate UIAccessibilityLoaderWebShared.
+- `cargo test --locked --workspace` passed 1,726 tests including 253 behavior cases, zero failed or ignored. Counts matched expectations, up three overall from trial 10. Passed `python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separate`, `cargo check --locked -p goose-acp-client --examples`, `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins` and build and two tests of the ios_sessions example.
+- Passed `cargo check --locked -p goose-mobile --target aarch64-apple-ios`, unseeded `dx build --ios` and `dx build --desktop --profile fast`. Stock desktop reached Settings with isolated HOME and CFFIXED_USER_HOME. Warnings included smoke output collisions, future incompatibility in block 0.1.6 and unfulfilled lint expectations at src/nav.rs 265 and 401.
+
+### Pilot and standalone checks
+
+Primed software keyboards, Done and Files on both devices. Verified the sole mobile-fixture.txt (24 bytes), then removed setup installs. Used `xcodebuild test` with the same project and GooseUITests scheme, explicit Simulator destination, `-parallel-testing-enabled NO`, one `-only-testing:GooseUITests/<class>/<method>` per clean installation, fresh mocks and separate results. Reviewed xcresulttool summaries, attachments and loopback observers. Preserved the intentional restart and terminated idle peers.
+
+The unchanged GooseTests/testConnectSendReplayAndSwipe pilot ran separately first on 17 Large light with Code blank. Passed 1/1 with zero skips, both Back to Chats taps and successful ios_sessions before and after. Independent events showed 12 lists, three loads, one prompt and one deletion.
+
+The four standalone first attempts passed on 17 Large light.
+
+- MobileTests/testDrawerAndRefresh preserved page two through the injected -32603. Two subsequent pulls restored page one. Seven list requests and all seven destinations confirmed. The 14 pt drag kept actions concealed. Full swipe targeted the certificate row. Delete, Cancel, opening the seeded chat and Back preserved both rows without a deletion.
+- testPickerCancellation preserved the two-line draft through cancellation, selection and removal. One load, zero prompts.
+- testResumeDuringApproval kept one request after activation and replayed the original prompt once after restart with a loss notice. One prompt, two loads, one permission request and zero replies through Dismiss.
+- IndependentBackendTests/testGooseWithUnreachableCode completed one Goose prompt with one load and one transcript copy.
+
+### First-attempt gate missed
+
+**27 passed, nine failed, zero skipped** across 36 independent first attempts in addition to the pilot. The 32 keyboard cases used MobileTests/testKeyboardAndFollow and IndependentBackendTests/testCodeWithoutGoose, testCodeWithFileWithoutGoose and testCodeWithUnreachableGoose.
+
+| iOS 26.5 configuration | Light | Dark |
+| --- | ---: | ---: |
+| SE third generation Large | 4/4 | 4/4 |
+| SE third generation Accessibility XXXL | 1/4 | 4/4 |
+| iPhone 17 Large | 4/4 | 4/4 |
+| iPhone 17 Accessibility XXXL | 0/4 | 2/4 |
+
+The Mac repeatedly entered sleep and briefly woke in the background during nine consecutive Accessibility XXXL attempts. Each produced a timed-out XCTest event, exit 65. Elapsed time gaps of 624 to 1,227 seconds appeared in the affected logs. The first 21 and last six matrix attempts passed. The nine timeouts occurred before the tested send or follow behavior. The evidence does not isolate an app defect.
+
+- First failure on 17 light, testKeyboardAndFollow. On a clean install enter Goose settings and reveal Save & Connect. A drag on main from normalized (0.50,0.75) to (0.50,0.30) started at +578.32 s. Event synthesis timed out at +1595.87 s, Phone.swift line 45. Neither a load nor a prompt reached Goose.
+- The same reveal gesture timed out at line 45 for all three 17 light Code cases, SE light Code text and file, and 17 dark combined and Code text. On SE light with unreachable Goose, typing into the Goose URL field timed out at Phone.swift line 61. No Code prompts in the nine failures. Exact failed gesture rectangles were not consistently available. No follow failure reached the point requiring a reflow probe.
+- Separately paired the clean SE Accessibility XXXL light positive with a disposable build bypassing only the away-from-bottom return in src/viewport.rs. The expected negative failed at Phone.swift line 11. Jump was missing after the first intentional pan from (276.25,146) to (276.25,276) in (0,136,375,363). The stream reached Line 40. No upload reached. No suppressed-cancel trial was run.
+
+**Separate diagnostics after the Mac woke.** Repeated only the nine interrupted cases, each once with fresh installs, fixtures and bundles. All nine passed without skips. This provides a completed journey in each configuration but does not replace the first attempts. The independent Code methods completed 17/24 on first attempts and 7/7 on retries. Each completed Code case had one message load and one prompt. Exact two-line captions matched. Each file prompt contained exactly one mobile-fixture.txt with all 24 bytes. Each unreachable-Goose case rejected exactly one permission request.
+
+Native frames were retained locally. On SE (375×667) keyboard and Done started at y=451 and 354. Control tops were 190, 235, 244 and 282 at Large and 196, 203, 272 and 295 at Accessibility XXXL. On 17 (402×874) keyboard and Done started at y=583 and 486. Control tops were 315 and 414 at Large and 238, 303, 335 and 404 at Accessibility XXXL. All completed checks cleared the toolbar. No separate Web Inspector viewport recording.
+
+### Streaming and Stop evidence
+
+Used trial 11 forwarding throughout with separate Goose and Code relays on loopback 3285 to 3286 and 4399 to 4400. No previous attempts reused. Six first attempts reached the combined stream. The two interrupted 17 runs reached it on separate retries. For each completed stream, one load and two prompts shared one connection and session. All three request IDs were distinct and each upstream response matched its request. History ended with end_turn. Exactly one ID-less session/cancel for that session was forwarded during the second prompt and its matched terminal response was cancelled.
+
+Stop tap is in XCTest elapsed seconds. The next three columns are seconds since the relay received the second prompt. The last two count numbered chunks before and after the relay received cancellation. Kept the 800 ms cadence. Observed median intervals ranged from 801.9 to 802.7 ms.
+
+| Device, size and theme | Attempt | Stop tap | Relay received | Forwarded | Cancelled | Before | After |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SE Large light | First | 65.42 | 21.6970 | 21.6973 | 21.6977 | 25 | 0 |
+| SE Large dark | First | 65.96 | 21.8661 | 21.8666 | 21.8677 | 25 | 0 |
+| SE Accessibility XXXL light | First | 97.53 | 21.8173 | 21.8175 | 21.8179 | 25 | 0 |
+| SE Accessibility XXXL dark | First | 91.86 | 21.7849 | 21.7854 | 21.7861 | 25 | 0 |
+| 17 Large light | First | 66.31 | 22.0164 | 22.0166 | 22.0169 | 25 | 0 |
+| 17 Large dark | First | 66.08 | 21.9326 | 21.9330 | 21.9334 | 25 | 0 |
+| 17 Accessibility XXXL light | Retry | 84.74 | 21.8337 | 21.8344 | 21.8352 | 25 | 0 |
+| 17 Accessibility XXXL dark | Retry | 85.16 | 21.8001 | 21.8005 | 21.8013 | 25 | 0 |
+
+All eight completed journeys passed direct Send from history without an extra Jump, latest paragraph after Done, stable reading anchor during growth, both Jumps, Stop after Line 25 with no Line 40, exact two-line draft retention, keyboard-up displacement over 48 pt without accidental activation, and one matching Code upload. The driver asserts the threshold without logging the exact displacement.
+
+### Browser and visual checks met the acceptance criteria
+
+- `node --test scripts/tests/{attachment-picker,chat-code-block,chat-recovery,chat-timestamp,code-jump,mobile-actions,session-settings,chat-follow,desktop-code-toast}.js` passed 91/91 with no skips. Passed `node docs/measure-scroll-bottom.js both`, `node docs/measure-composer.js` (15,552 cases) and the original `node docs/audit.js both`.
+- Recaptured both shells. Revisited the desktop diff because its first visit did not emit the key. With four rows of draft and Sonnet 4.5 selected, the proxy returned 503 before forwarding creation. Captured desktop-code-list-toast-compose with .home-dock .input and the intact draft. One retry forwarded one creation with that model and one asynchronous prompt. Captured the preparing-workspace notice in desktop-code-chat-toast.
+- Replayed these and a separate synthetic notice on fresh desktop-code-new with `node --test gallery/scripts/tests/fresh.js`. Passed all 12 configurations per state at 480×560, 704×760, 972×800 and 1440×860 with sidebar/inspector closed/open, closed/closed and open/open. No input, toast, sidebar, scrim or titlebar obstruction. Jump checked on chat only. At 480×560 closed/open the list and chat inputs ended at y=455 and 459. Both notices started at 520.
+- Exported with `scripts/capture-gallery.py`. Ran the unchanged audit twice per dataset with byte-identical results within each pair. All 70 original keys freshly captured and all 81 fresh keys (56 phone, 25 desktop) passed twice. Both expanded runs of 123 keys (86 phone, 37 desktop) exited 1 with exactly eight raw findings. Only the two retained Thinking samples 15 and 16 at 360×800 root 16, both themes and normal and long text. Summary y=634.125–654.125 and action row y=652 reproduced the documented 6/9 hits. The same three fractional probes per case reached the action row at y=651.125. Touchscreen replay opened Thinking 24/24 with no unrelated actions. All eight scrolled checks and Jump targets had 9/9 hits. No new or worse finding. Keep this owner-approved follow-up nonblocking.
+
+### Remaining scope
+
+Schedule another uninterrupted first-attempt run on an awake Mac connected to power. Keep the original timeouts and the 36/36 requirement. No tracked implementation, test, fixture, threshold or baseline edits. Preserved v1.json and kept raw evidence local. No Phase 3 measurements. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain unrun. Leave iOS 27.2 UIScene for separate owner review.
