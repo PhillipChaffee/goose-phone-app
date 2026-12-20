@@ -246,9 +246,6 @@ const UNDECIDED: &[&str] = &[
     // src/views/settings.rs — the About block.
     "about",
     "about-conn",
-    // src/app.rs — the toast, which floats over both shells at the phone's
-    // width and position.
-    "toast",
     // src/shell/desktop/inspector.rs — `.dot.off`, the offline badge #213 is
     // about, and the one name on this list the desktop shell renders itself.
     "off",

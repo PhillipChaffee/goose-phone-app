@@ -154,6 +154,11 @@ const TRANSCRIPT_BOTTOM: &str = r"
   // next frame pins it again, and an exact test would flash the button on
   // for that frame of every streamed part.
   const NEAR = 48;
+  const pinned = new WeakMap();
+  window.__tbPin = (el) => {
+    el.scrollTop = el.scrollHeight;
+    pinned.set(el, el.scrollTop);
+  };
   const settle = (el) => {
     const away = el.scrollHeight - el.scrollTop - el.clientHeight > NEAR;
     window.__atBottom = !away;
@@ -161,6 +166,8 @@ const TRANSCRIPT_BOTTOM: &str = r"
   };
   document.addEventListener('scroll', (e) => {
     if (e.target !== window.__transcript) return;
+    if (window.__atBottom && pinned.get(e.target) === e.target.scrollTop) return;
+    pinned.delete(e.target);
     settle(e.target);
   }, { capture: true, passive: true });
   // A shorter transcript, same scrollTop. Being at the bottom is a place
@@ -174,8 +181,9 @@ const TRANSCRIPT_BOTTOM: &str = r"
   const observer = new ResizeObserver(() => {
     const el = window.__transcript;
     if (!el) return;
-    if (window.__atBottom === false) settle(el);
-    else el.scrollTop = el.scrollHeight;
+    const last = pinned.get(el);
+    if (window.__atBottom === false || (last !== undefined && el.scrollTop < last)) settle(el);
+    else window.__tbPin(el);
   });
   window.__tbWatch = (el) => {
     if (window.__tbWatched === el) return;
@@ -234,7 +242,7 @@ fn pin_script(id: &str) -> String {
              document.body.classList.remove('away-from-bottom'); \
            }} \
            if (window.__atBottom === false) return; \
-           el.scrollTop = el.scrollHeight; \
+           if (window.__tbPin) window.__tbPin(el); else el.scrollTop = el.scrollHeight; \
          }});"
     )
 }
@@ -260,7 +268,7 @@ fn jump_script(id: &str) -> String {
            if (!el) return; \
            window.__atBottom = true; \
            document.body.classList.remove('away-from-bottom'); \
-           el.scrollTop = el.scrollHeight; \
+           if (window.__tbPin) window.__tbPin(el); else el.scrollTop = el.scrollHeight; \
          }})();"
     )
 }

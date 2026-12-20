@@ -111,6 +111,7 @@ jobs:
           node --test scripts/tests/attachment-picker.js scripts/tests/chat-code-block.js
           scripts/tests/chat-recovery.js scripts/tests/chat-timestamp.js scripts/tests/code-jump.js
           scripts/tests/mobile-actions.js scripts/tests/session-settings.js
+          scripts/tests/chat-follow.js scripts/tests/desktop-code-toast.js
 
       - name: Audit both themes
         run: node docs/audit.js both
