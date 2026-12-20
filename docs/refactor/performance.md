@@ -52,11 +52,17 @@ xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerforman
   -only-testing:GooseUITests/CoreMeasurements/testReplayAndWarmOpen
 ```
 
-Check that the functional scheme still selects only the nine existing methods and the performance scheme selects only the replay method. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
+Check that the functional scheme still selects only the nine existing methods and the performance scheme selects only the launch and replay methods on the Simulator. Trial 07 verified the replay-only revision. Launch discovery remains pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
 
 The controller accepts `POST /counts` with the current invocation UUID and returns the invocation, total session loads and total prompts from that invocation's mock event log. Both readings for each interval are outside the measured tap and rendering work. Require one additional load on opening the seed, zero on reopening it, and zero prompts throughout. Preserve the receipt and both JSON interval attachments from the result bundle.
 
 In a separate disposable build remove only the agent answer with message ID `seed_m1` from the Goose seed conversation, retaining the title, snippet, question and completed tool. Build both mocks in a separate target directory. Restart the controller pointing `--bin-dir` to those binaries. The same method must fail for missing answer evidence after the question appears. A setup or connection error does not count. Restore stock binaries and repeat from a clean install. Never replace the checked-in baseline with a diagnostic run.
+
+### Launch calibration on the Simulator
+
+Use the same loopback controller and a separate fresh, unseeded 17 Large light installation. Run only `-only-testing:GooseUITests/CoreMeasurements/testLaunchAndConnect`. A terminated process retains saved settings, so reinstall before switching methods. Verify every XCTest measurement callback resets the seeded mocks with a fresh UUID before launch. A timeout while waiting for the receipt is a setup failure.
+
+Keep the launch metric and the clock interval through usable Settings. Check blank fields outside timing. Match each JSON attachment to its reset receipt. Distinguish first-install and process-relaunch recordings. Exclude any warm-up attachments from comparisons. The retained attachment includes seconds for Settings, Save & Connect to the hittable seeded row, and activation to that row after Home. Check the unique seed and certificate rows. For the negative control rename only the seeded title in a disposable mock. Require the populated list to appear and the expected row check to fail. Restore stock mocks and repeat cleanly. Do not count a setup or connection failure as a successful negative control.
 
 ### Offline replay checks
 

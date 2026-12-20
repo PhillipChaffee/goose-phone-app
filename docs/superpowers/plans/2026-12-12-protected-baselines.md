@@ -340,7 +340,13 @@ XCTAssertTrue(answerLabel.contains("Your project contains"))
 
 - [ ] **Step 2: Check the starting behavior**
 
-Run `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:GooseUITests/CoreMeasurements`
+Run each method separately on a fresh unseeded install with its own output directory. Start with `METHOD=testReplayAndWarmOpen`. For Step 3 repeat with `METHOD=testLaunchAndConnect` and for Step 4 add `METHOD=testStreamAndStop` after registration. Follow the [Simulator procedure](../../refactor/performance.md#replay-calibration-on-the-simulator).
+
+```sh
+xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance \
+  -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+  "-only-testing:GooseUITests/CoreMeasurements/${METHOD:?}" -resultBundlePath "${RUN_DIR:?}/$METHOD.xcresult"
+```
 
 Expected — A missing final answer must fail even when a first frame arrives. Validate accessibility timestamps against the visible phone.
 
