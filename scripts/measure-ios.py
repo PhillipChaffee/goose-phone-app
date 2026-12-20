@@ -1,0 +1,147 @@
+"""Validate iOS capture identity and discovery with an injected test runner."""
+
+import hashlib
+import json
+import plistlib
+import subprocess
+import time
+from pathlib import Path
+from uuid import UUID, uuid4
+
+
+BUNDLE_ID = "com.goosemobile.app"
+RUNS = (
+    ("GooseUITests", "functional", 1),
+    ("GoosePerformance", "performance-1", 10),
+    ("GoosePerformance", "performance-2", 10),
+)
+
+
+def file_hash(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def bundle_hash(bundle):
+    digest = hashlib.sha256()
+    if not bundle.is_dir() or bundle.is_symlink():
+        raise ValueError("expected a new result directory")
+    files = 0
+    for item in sorted(bundle.rglob("*")):
+        if item.is_symlink():
+            raise ValueError("unexpected linked result")
+        if item.is_file():
+            files += 1
+            digest.update(item.relative_to(bundle).as_posix().encode() + b"\0")
+            digest.update(bytes.fromhex(file_hash(item)))
+    if not files:
+        raise ValueError("empty result bundle")
+    return digest.hexdigest()
+
+
+def check_revision(root, revision):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    if git("rev-parse", "HEAD") != revision or git("status", "--porcelain", "--untracked-files=all"):
+        raise ValueError("measurement requires a clean checkout of the requested revision")
+
+
+def check_build(root, revision, app):
+    build = json.loads(Path(f"{app}.build.json").read_text(encoding="utf-8"))
+    info = plistlib.loads((app / "Info.plist").read_bytes())
+    executable = info.get("CFBundleExecutable")
+    if (info.get("CFBundleIdentifier") != BUNDLE_ID or not isinstance(executable, str)
+            or not executable or Path(executable).name != executable):
+        raise ValueError("unexpected application identity")
+    binary = app / executable
+    if binary.is_symlink() or not binary.is_file():
+        raise ValueError("missing application executable")
+    required = dict(source_sha=revision, bundle_id=BUNDLE_ID, build_mode="release",
+                    app_hash=file_hash(binary), mock_revision=revision,
+                    fixture_digest=file_hash(root / "tests/fixtures/performance/v1.json"))
+    if not isinstance(build, dict) or any(build.get(k) != v for k, v in required.items()):
+        raise ValueError("application or fixture does not match build record")
+    for field in ("signing_mode", "xcode", "rust"):
+        if not isinstance(build.get(field), str) or not build[field].strip():
+            raise ValueError(f"missing build field {field}")
+    return build
+
+
+def check_cases(cases, expected, iterations, used):
+    first = 0 if iterations > 1 else 1
+    pending = {(case, i) for case in expected for i in range(first, iterations + 1)}
+    if not isinstance(cases, list) or not pending:
+        raise ValueError("missing case inventory")
+    for row in cases:
+        if not isinstance(row, dict) or row.get("status") != "passed":
+            raise ValueError("unsuccessful case")
+        case, iteration = row.get("case"), row.get("iteration")
+        if (not isinstance(case, str) or type(iteration) is not int
+                or (case, iteration) not in pending or row.get("warmup") is not (iteration == 0)):
+            raise ValueError("unexpected or repeated measurement")
+        pending.remove((case, iteration))
+        if not isinstance(row.get("invocation"), str):
+            raise ValueError("missing invocation UUID")
+        invocation = UUID(row["invocation"])
+        if invocation in used:
+            raise ValueError("repeated invocation")
+        used.add(invocation)
+    if pending:
+        raise ValueError("incomplete measurement set")
+
+
+def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: Path, expected) -> Path:
+    """Require three fresh runner results and retain local bundle identity records."""
+    check_revision(root, revision)
+    build = check_build(root, revision, app)
+    for scheme, _, _ in RUNS:
+        names = expected.get(scheme)
+        if not names or any(not name.strip() for name in names) or len(names) != len(set(names)):
+            raise ValueError("invalid expected cases")
+    if not device.strip() or out.exists() or out.is_symlink():
+        raise ValueError("missing destination or reused output directory")
+    out.mkdir(parents=True, mode=0o700)
+    runner.install(app, device)
+    installed_ns = time.time_ns()
+    used = set()
+    for scheme, label, iterations in RUNS:
+        check_revision(root, revision)
+        if runner.installed_hash(device) != build["app_hash"]:
+            raise ValueError("installed application changed")
+        bundle = out / f"{label}.xcresult"
+        if bundle.exists() or bundle.is_symlink():
+            raise ValueError("reused result bundle")
+        run = uuid4()
+        if run in used:
+            raise ValueError("reused run")
+        used.add(run)
+        start = time.time_ns()
+        runner.run(scheme, device, bundle, str(run), iterations)
+        end = time.time_ns()
+        digest = bundle_hash(bundle)
+        summary = runner.read_summary(bundle)
+        if bundle_hash(bundle) != digest:
+            raise ValueError("bundle changed while extracting results")
+        if not isinstance(summary, dict):
+            raise ValueError("missing test summary")
+        started = summary.get("started_ns")
+        if (summary.get("run") != str(run) or summary.get("scheme") != scheme
+                or summary.get("device") != device or type(started) is not int
+                or not start <= started <= end):
+            raise ValueError("stale or unrelated result")
+        if runner.installed_hash(device) != build["app_hash"]:
+            raise ValueError("runner replaced the measured application")
+        check_revision(root, revision)
+        check_cases(summary.get("cases"), expected[scheme], iterations, used)
+        record = dict(run=str(run), scheme=scheme, device=device, source_sha=revision,
+                      installed_ns=installed_ns, started_ns=started, completed_ns=end,
+                      app_hash=build["app_hash"], expected=expected[scheme],
+                      bundle_digest=digest, iterations=iterations)
+        with (out / f"{label}.json").open("x", encoding="utf-8") as target:
+            json.dump(record, target, sort_keys=True)
+    return out
+
+
+if __name__ == "__main__":
+    raise SystemExit("Native collection is not calibrated. Only injected runner tests are available.")

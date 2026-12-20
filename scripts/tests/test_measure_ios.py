@@ -1,0 +1,254 @@
+"""Exercise capture identity and completeness without Xcode or a connected phone."""
+
+import hashlib
+import importlib.util
+import json
+import plistlib
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from uuid import uuid4
+
+SCRIPT = Path(__file__).resolve().parents[1] / "measure-ios.py"
+SPEC = importlib.util.spec_from_file_location("measure_ios", SCRIPT)
+measure_ios = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(measure_ios)
+
+DEVICE = "synthetic-phone"
+FUNCTIONAL = "GooseUITests"
+PERFORMANCE = "GoosePerformance"
+EXPECTED = {
+    FUNCTIONAL: ["ChatTests/testSend", "ChatTests/testSwitch"],
+    PERFORMANCE: ["CoreMeasurements/testSwitch", "WorkloadTests/testCode"],
+}
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class FakeRunner:
+    def __init__(self):
+        self.installs = []
+        self.checks = []
+        self.runs = []
+        self.mutate = lambda result: None
+
+    def install(self, app, device):
+        self.installs.append((app, device))
+        self.binary_hash = digest(app / "goose-mobile")
+
+    def installed_hash(self, device):
+        self.checks.append((device, len(self.runs)))
+        return self.binary_hash
+
+    def run(self, scheme, device, bundle, run_id, iterations):
+        self.runs.append((scheme, device, bundle, run_id, iterations))
+        result = dict(run=run_id, scheme=scheme, device=device, started_ns=time.time_ns())
+        result["cases"] = [
+            dict(case=case, iteration=index, status="passed",
+                 invocation=str(uuid4()), warmup=index == 0)
+            for case in EXPECTED[scheme]
+            for index in range(0 if scheme == PERFORMANCE else 1, iterations + 1)
+        ]
+        self.mutate(result)
+        bundle.mkdir()
+        (bundle / "summary.json").write_text(json.dumps(result))
+
+    def read_summary(self, bundle):
+        return json.loads((bundle / "summary.json").read_text())
+
+
+class CaptureTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        base = Path(temporary.name).resolve()
+        self.root = base / "checkout"
+        self.fixture = self.root / "tests/fixtures/performance/v1.json"
+        self.fixture.parent.mkdir(parents=True)
+        self.fixture.write_text("{}")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--no-gpg-sign", "-qm", "fixture")
+        self.revision = self.git("rev-parse", "HEAD")
+        self.app = base / "Goose.app"
+        self.app.mkdir()
+        self.binary = self.app / "goose-mobile"
+        self.binary.write_bytes(b"synthetic executable")
+        self.plist = self.app / "Info.plist"
+        self.plist.write_bytes(plistlib.dumps(dict(
+            CFBundleIdentifier="com.goosemobile.app", CFBundleExecutable=self.binary.name,
+        )))
+        self.build = dict(
+            source_sha=self.revision, bundle_id="com.goosemobile.app",
+            app_hash=digest(self.binary), build_mode="release", signing_mode="development",
+            xcode="16.3", rust="1.90", fixture_digest=digest(self.fixture),
+            mock_revision=self.revision,
+        )
+        self.out = base / "capture"
+        self.runner = FakeRunner()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
+
+    def collect(self):
+        Path(f"{self.app}.build.json").write_text(json.dumps(self.build))
+        return measure_ios.collect(
+            self.revision, self.app, DEVICE, self.out,
+            runner=self.runner, root=self.root, expected=EXPECTED,
+        )
+
+    def test_capture_checks_install_before_each_fresh_bundle(self):
+        self.collect()
+        self.assertEqual(self.runner.installs, [(self.app, DEVICE)])
+        for index in range(3):
+            self.assertIn((DEVICE, index), self.runner.checks)
+        self.assertEqual(
+            [(scheme, device, path, count)
+             for scheme, device, path, _, count in self.runner.runs],
+            [(FUNCTIONAL, DEVICE, self.out / "functional.xcresult", 1),
+             (PERFORMANCE, DEVICE, self.out / "performance-1.xcresult", 10),
+             (PERFORMANCE, DEVICE, self.out / "performance-2.xcresult", 10)],
+        )
+        self.assertEqual(len({run[3] for run in self.runner.runs}), 3)
+
+    def test_capture_rejects_dirty_checkout_before_install(self):
+        (self.root / "untracked").touch()
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse(self.runner.installs)
+
+    def test_capture_requires_current_head_even_when_build_matches_request(self):
+        self.revision = self.build["source_sha"] = self.build["mock_revision"] = "e" * 40
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse(self.runner.installs)
+
+    def test_capture_rejects_mismatched_build_before_install(self):
+        for key, value in dict(source_sha="f" * 40, app_hash="c" * 64,
+                               bundle_id="other.app", build_mode="debug",
+                               fixture_digest="d" * 64).items():
+            with self.subTest(key=key):
+                original = self.build[key]
+                self.build[key] = value
+                self.out = self.out.parent / key
+                with self.assertRaises(ValueError):
+                    self.collect()
+                self.assertFalse(self.runner.installs)
+                self.build[key] = original
+
+    def test_capture_checks_app_identifier_in_plist(self):
+        info = plistlib.loads(self.plist.read_bytes())
+        info["CFBundleIdentifier"] = "other.app"
+        self.plist.write_bytes(plistlib.dumps(info))
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse(self.runner.installs)
+
+    def test_capture_rejects_stale_results(self):
+        bundle = self.out / "functional.xcresult"
+        bundle.mkdir(parents=True)
+        previous = bundle / "summary.json"
+        previous.write_text("previous run")
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(previous.read_text(), "previous run")
+        self.assertFalse(self.runner.installs)
+
+    def test_capture_rejects_wrong_installed_hash_before_running(self):
+        self.runner.installed_hash = lambda device: "b" * 64
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse(self.runner.runs)
+
+    def test_capture_rejects_unrelated_or_failed_summary(self):
+        for change in (dict(started_ns=1), dict(run=str(uuid4())),
+                       dict(scheme=PERFORMANCE), dict(device="other-phone"),
+                       dict(cases=[])):
+            with self.subTest(change=change):
+                self.out = self.out.parent / next(iter(change))
+                self.runner = FakeRunner()
+                self.runner.mutate = lambda result: result.update(change)
+                with self.assertRaises(ValueError):
+                    self.collect()
+                self.assertEqual(len(self.runner.runs), 1)
+
+    def test_failed_functional_case_blocks_performance(self):
+        self.runner.mutate = lambda result: result["cases"][0].update(status="failed")
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(len(self.runner.runs), 1)
+
+    def test_capture_requires_every_iteration_and_warmup_exactly_once(self):
+        for name, mutate in {
+            "partial": lambda rows: rows.pop(),
+            "missing-warmup": lambda rows: rows.pop(0),
+            "wrong-warmup": lambda rows: rows[0].update(warmup=False),
+            "duplicate-iteration": lambda rows: rows[-1].update(iteration=9),
+            "unexpected-case": lambda rows: rows[-1].update(case="other"),
+            "duplicate-invocation": lambda rows: rows[-1].update(invocation=rows[1]["invocation"]),
+            "numeric-id": lambda rows: rows[0].update(invocation=10 ** 31),
+        }.items():
+            with self.subTest(name=name):
+                self.out = self.out.parent / name
+                self.runner = FakeRunner()
+                self.runner.mutate = lambda result: (
+                    mutate(result["cases"]) if result["scheme"] == PERFORMANCE else None
+                )
+                with self.assertRaises(ValueError):
+                    self.collect()
+                self.assertEqual(len(self.runner.runs), 2)
+
+    def test_capture_rejects_invocation_reused_between_sets(self):
+        repeated = str(uuid4())
+
+        def reuse_invocation(result):
+            if result["scheme"] == PERFORMANCE:
+                result["cases"][1]["invocation"] = repeated
+
+        self.runner.mutate = reuse_invocation
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(len(self.runner.runs), 3)
+
+    def test_replaced_result_does_not_get_a_valid_sidecar(self):
+        run = self.runner.run
+
+        def replace(scheme, device, bundle, run_id, iterations):
+            result = run(scheme, device, bundle, run_id, iterations)
+            (bundle / "summary.json").write_text(json.dumps({"run": "stale"}))
+            return result
+
+        self.runner.run = replace
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse((self.out / "functional.json").exists())
+
+    def test_preserves_local_sidecars_for_each_valid_bundle(self):
+        self.collect()
+        for scheme, _, bundle, run_id, count in self.runner.runs:
+            record = json.loads(bundle.with_suffix(".json").read_text())
+            self.assertEqual(record["run"], run_id)
+            self.assertEqual(record["device"], DEVICE)
+            self.assertEqual(record["source_sha"], self.revision)
+            self.assertEqual(record["app_hash"], self.build["app_hash"])
+            self.assertEqual(record["scheme"], scheme)
+            self.assertEqual(record["iterations"], count)
+            self.assertEqual(record["bundle_digest"], measure_ios.bundle_hash(bundle))
+
+    def test_capture_rejects_result_modified_during_extraction(self):
+        read = self.runner.read_summary
+
+        def change(bundle):
+            summary = read(bundle)
+            (bundle / "summary.json").write_text("{}")
+            return summary
+
+        self.runner.read_summary = change
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse((self.out / "functional.json").exists())
