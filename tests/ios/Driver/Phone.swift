@@ -399,15 +399,48 @@ extension Phone {
         XCTFail("Latest line did not settle inside the transcript.\n" + samples.joined(separator: "\n"))
     }
 
+    // The floating header covers the top of main. Keep both ends of the
+    // drag inside the exposed transcript, even with the keyboard up. A
+    // flick can coast past all the numbered paragraphs into older history.
+    private func dragIntoHistory() {
+        let viewport = main.frame.intersection(app.frame)
+        let top = banner.frame.maxY
+        let startY = max(viewport.minY, top) + 6
+        let distance = min(110, viewport.maxY - 6 - startY)
+        guard distance > 0 else {
+            XCTFail("No exposed transcript in \(viewport) below header at \(top)")
+            return
+        }
+        let origin = main.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        let start = origin.withOffset(CGVector(dx: 0, dy: startY - main.frame.minY))
+        let end = start.withOffset(CGVector(dx: 0, dy: distance))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+
     func checkFollowWhileStreaming() {
         wait(line(1))
         waitForGrowth()
         checkLatestLine()
-        main.swipeDown()
+        dragIntoHistory()
         reachable(jump)
-        let oldPosition = line(1).frame.minY
+        let viewport = main.frame.intersection(app.frame)
+        let top = banner.frame.maxY
+        // Resolve the same numbered paragraph on both sides of the append.
+        guard let number = stride(from: lines.count, through: 1, by: -1).first(where: {
+            let candidate = line($0)
+            let frame = candidate.frame
+            return !frame.isEmpty && viewport.contains(frame) && frame.minY >= top && candidate.isHittable
+        }) else {
+            XCTFail("No readable numbered line in \(viewport) below header at \(top)")
+            return
+        }
+        let anchor = line(number)
+        let oldPosition = anchor.frame.minY
+        let firstPosition = line(1).frame.minY
         waitForGrowth()
-        XCTAssertEqual(line(1).frame.minY, oldPosition, accuracy: 2)
+        XCTAssertEqual(line(1).frame.minY, firstPosition, accuracy: 2)
+        XCTAssertEqual(anchor.frame.minY, oldPosition, accuracy: 2, "Line \(number) moved during growth")
+        XCTAssertTrue(anchor.isHittable, "Line \(number) left the visible transcript")
         XCTAssertTrue(jump.isHittable, "Follow resumed while reading history")
         jumpToLatest()
         waitForGrowth()
@@ -433,7 +466,7 @@ extension Phone {
         // Exercise Jump with the keyboard up outside the timed stream.
         if !keyboard.exists { draft.tap() }
         wait(keyboard)
-        main.swipeDown()
+        dragIntoHistory()
         checkKeyboardBounds(jump)
         jumpToLatest()
         checkLatestLine()
@@ -488,24 +521,32 @@ extension Phone {
 
     func chooseFile(cancel: Bool) {
         button("Attach an image or a file").tap()
-        // The offscreen file input shares the native Files menu item's label.
-        // Wait for the menu to appear before deciding which button to tap.
-        let choices = app.buttons.matching(NSPredicate(format: "label IN %@", ["Choose File", "Choose Files"]))
-        let screen = app.frame
+        // The native menu and offscreen HTML input share a label. Live
+        // indices can disappear between counting matches and reading frames.
         let deadline = Date().addingTimeInterval(timeout)
-        var visible: [XCUIElement] = []
+        var visible: [CGVector] = []
         repeat {
-            visible = choices.allElementsBoundByIndex.filter { item in
-                let frame = item.frame
-                return !frame.isEmpty && screen.contains(CGPoint(x: frame.midX, y: frame.midY)) && item.isHittable
+            visible.removeAll()
+            if let snapshot = try? app.snapshot() {
+                let screen = snapshot.frame
+                var pending = snapshot.children
+                while let item = pending.popLast() {
+                    pending.append(contentsOf: item.children)
+                    guard item.elementType == .button, item.isEnabled,
+                          ["Choose File", "Choose Files"].contains(item.label) else { continue }
+                    let frame = item.frame
+                    let center = CGPoint(x: frame.midX, y: frame.midY)
+                    if !frame.isEmpty && screen.contains(center) {
+                        visible.append(CGVector(dx: center.x - screen.minX, dy: center.y - screen.minY))
+                    }
+                }
             }
-            if !visible.isEmpty { break }
+            if visible.count == 1 { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         } while Date() < deadline
         XCTAssertEqual(visible.count, 1, "Expected one visible Files menu item")
-        guard visible.count == 1, let choose = visible.first else { return }
-        reachable(choose)
-        choose.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        guard visible.count == 1, let offset = visible.first else { return }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(offset).tap()
         let cancelButton = app.buttons["Cancel"]
         wait(cancelButton)
         if cancel {
@@ -544,10 +585,28 @@ extension Phone {
                     withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(rowExists(title))
         XCTAssertFalse(button("Cancel").exists)
-        for name in ["Rename", "Delete"] {
-            XCTAssertFalse(main.buttons.matching(NSPredicate(format: "label == %@", name))
-                .allElementsBoundByIndex.contains { $0.isHittable })
+        // WebKit reports Rename hittable even when the row clips it.
+        // The full-width search field and rows share a trailing edge.
+        // The tray starts just inside the row's one-point border.
+        let edge = field("Search messages").frame.maxX - 1
+        XCTAssertGreaterThan(edge, 0)
+        let titleY = row.frame.midY
+        guard let snapshot = try? main.snapshot() else {
+            XCTFail("Could not inspect the swipe trays")
+            return
         }
+        var pending = snapshot.children
+        var actions: [String] = []
+        while let item = pending.popLast() {
+            pending.append(contentsOf: item.children)
+            guard item.elementType == .button, ["Rename", "Delete"].contains(item.label) else { continue }
+            let frame = item.frame
+            XCTAssertGreaterThanOrEqual(frame.minX, edge - 1, "Exposed \(item.label) at \(frame)")
+            if !frame.isEmpty && frame.minY <= titleY && titleY < frame.maxY {
+                actions.append(item.label)
+            }
+        }
+        XCTAssertEqual(actions.sorted(), ["Delete", "Rename"], "Missing swipe actions for \(title)")
     }
 
     private func pull() {
