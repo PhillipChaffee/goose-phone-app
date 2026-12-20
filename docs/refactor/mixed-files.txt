@@ -1,7 +1,6 @@
 src/code.rs
 src/css.rs
 src/extensions.rs
-src/external.rs
 src/icons.rs
 src/markdown.rs
 src/nav.rs
