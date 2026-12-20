@@ -424,6 +424,7 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
     used = set()
     installed = None
     previous_end = 0
+    sets = []
     for scheme, label, iterations in RUNS:
         path = out / f"{label}.json"
         if path.is_symlink() or not path.is_file():
@@ -454,6 +455,47 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
         used.add(run)
         check_cases(summary.get("cases"), expected[scheme], iterations, used,
                     required if scheme == "GoosePerformance" else None)
+        if scheme == "GoosePerformance":
+            sets.append((record, summary["cases"]))
+    return len(data), sets
+
+
+def export_samples(out, build, device, fixture, expected, read_summary, observations, *,
+                   device_model, os_version, symbols):
+    """Export complete verified sets for local comparison using per-invocation observations."""
+    fixture_bytes, sets = verify_capture(out, build, device, fixture, expected, read_summary)
+    if not isinstance(observations, dict):
+        raise ValueError("expected observations keyed by invocation")
+    remaining = observations.copy()
+    samples = []
+    device_key = hashlib.sha256(device.encode()).hexdigest()
+    for n, (record, cases) in enumerate(sets, start=1):
+        common = {k: record[k] for k in ("source_sha", "app_hash", "build_mode", "scheme",
+                                         "xcode", "rust", "mock_revision", "fixture_digest", "run")}
+        common.update(set=n, trace=record["bundle_digest"], device_key=device_key,
+                      device_model=device_model, os=os_version, symbols=symbols,
+                      fixture_bytes=fixture_bytes)
+        for case in cases:
+            observed = remaining.pop(case["invocation"], None)
+            if not isinstance(observed, dict):
+                raise ValueError("missing invocation observations")
+            methods = observed.get("methods")
+            if not isinstance(methods, dict) or methods.keys() != {i["metric"] for i in case["intervals"]}:
+                raise ValueError("observation methods do not match measured intervals")
+            context = {k: case[k] for k in ("case", "scenario", "iteration", "warmup", "invocation")}
+            context.update({k: observed.get(k) for k in ("cadence", "route", "cache", "power", "thermal")})
+            for interval in case["intervals"]:
+                samples.append(common | context | interval | {
+                    "method": methods[interval["metric"]], "pass": True, "failure": None,
+                })
+    if remaining:
+        raise ValueError("unexpected invocation observations")
+    COMPARATOR["index"](samples)
+    path = out / "samples.jsonl"
+    with path.open("x", encoding="utf-8") as target:
+        for sample in samples:
+            target.write(json.dumps(sample, allow_nan=False, sort_keys=True) + "\n")
+    return path
 
 
 def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: Path, expected) -> Path:

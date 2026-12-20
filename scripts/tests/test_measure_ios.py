@@ -127,6 +127,75 @@ class CaptureTests(unittest.TestCase):
         measure_ios.verify_capture(self.out, self.build, DEVICE, self.fixture, EXPECTED,
                                    self.runner.read_summary)
 
+    def observations(self):
+        self.collect()
+        observations = {}
+        for label in ("performance-1", "performance-2"):
+            summary = self.runner.read_summary(self.out / f"{label}.xcresult")
+            for row in summary["cases"]:
+                observations[row["invocation"]] = dict(
+                    cadence="steady", route="loopback", cache="cold", power="battery",
+                    thermal="nominal", methods={i["metric"]: "XCTest" for i in row["intervals"]},
+                )
+        return observations
+
+    def export(self, observations):
+        return measure_ios.export_samples(
+            self.out, self.build, DEVICE, self.fixture, EXPECTED, self.runner.read_summary,
+            observations, device_model="iPhone16,1", os_version="18.4", symbols="release-symbols",
+        )
+
+    def test_export_keeps_sets_warmups_and_invocation_identity(self):
+        def set_values(summary):
+            if summary["scheme"] == PERFORMANCE:
+                for case in summary["cases"]:
+                    for interval in case["intervals"]:
+                        interval["value"] = case["iteration"] or 999
+
+        self.runner.mutate = set_values
+        observations = self.observations()
+        path = self.export(observations)
+        self.assertEqual(path, self.out / "samples.jsonl")
+        self.verify_capture()
+        self.assertNotIn(DEVICE, path.read_text())
+        self.assertNotIn(str(self.root.parent), path.read_text())
+        rows = measure_ios.COMPARATOR["read_samples"](path)
+        self.assertEqual(len(rows), 88)
+        self.assertEqual({r["fixture_bytes"] for r in rows}, {self.fixture.stat().st_size})
+        self.assertEqual({r["fixture_digest"] for r in rows}, {digest(self.fixture)})
+        self.assertEqual({r["device_key"] for r in rows}, {hashlib.sha256(DEVICE.encode()).hexdigest()})
+        self.assertEqual(sum(r["warmup"] for r in rows), 8)
+        self.assertEqual({r["invocation"] for r in rows}, set(observations))
+        for n in (1, 2):
+            record = json.loads((self.out / f"performance-{n}.json").read_text())
+            group = [r for r in rows if r["set"] == n]
+            self.assertEqual(len(group), 44)
+            self.assertEqual({r["run"] for r in group}, {record["run"]})
+            self.assertEqual({r["trace"] for r in group}, {record["bundle_digest"]})
+        report = measure_ios.COMPARATOR["compare"](rows, rows, control=True, metrics=METRICS)
+        self.assertEqual([g["reference_count"] for g in report["groups"]], [20] * 4)
+        self.assertEqual([g["reference_median"] for g in report["groups"]], [5.5] * 4)
+        with self.assertRaises(FileExistsError):
+            self.export(observations)
+        self.assertEqual(measure_ios.COMPARATOR["read_samples"](path), rows)
+
+    def test_export_rejects_missing_extra_or_mislabelled_observations(self):
+        observations = self.observations()
+        key = next(iter(observations))
+        bad = observations[key] | {"methods": {"unrelated": "XCTest"}}
+        for change in (None, {}, observations | {str(uuid4()): bad}, observations | {key: bad},
+                       observations | {key: observations[key] | {"thermal": ""}}):
+            with self.assertRaises(ValueError):
+                self.export(change)
+            self.assertFalse((self.out / "samples.jsonl").exists())
+
+    def test_export_checks_last_bundle_before_writing(self):
+        observations = self.observations()
+        (self.out / "performance-2.xcresult/changed").touch()
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.export(observations)
+        self.assertFalse((self.out / "samples.jsonl").exists())
+
     def test_duplicate_build_identity_is_rejected_before_installation(self):
         record = Path(f"{self.app}.build.json")
         record.write_text('{"source_sha":"stale",' + json.dumps(self.build)[1:])

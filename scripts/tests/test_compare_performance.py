@@ -84,6 +84,25 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(report["candidate_count"], 2)
         self.assertEqual(report["reference_median"], 100)
 
+    def test_mixed_conditions_suppress_only_the_affected_side_timings(self):
+        reference = samples(100, 120) + samples(130, set_number=2)
+        for field, value in (("device_key", "phone-b"), ("cache", "warm")):
+            with self.subTest(field=field):
+                candidate = samples(90, 1) + samples(80, set_number=2, **{field: value})
+                candidate[1] = failed(candidate[1], "timeout")
+                report = compare(reference, candidate)
+                self.assertEqual(report["status"], "incomparable")
+                self.assertEqual(report["mismatches"], [field])
+                self.assertEqual(report["unit"], "ms")
+                self.assertEqual(report["candidate_count"], 2)
+                self.assertEqual(report["candidate_failures"], 1)
+                self.assertEqual(report["candidate_timeouts"], 1)
+                for stat in ("median", "range", "variation"):
+                    self.assertIsNone(report["candidate_" + stat])
+                self.assertEqual(report["reference_median"], 120)
+                self.assertEqual(report["reference_range"], [100, 130])
+                self.assertEqual(report["reference_variation"], 20)
+
     def test_zero_reference_has_no_percent_change(self):
         report = compare(samples(0), samples(5))
         self.assertIsNone(report["percent_change"])
@@ -99,6 +118,8 @@ class ComparisonTests(unittest.TestCase):
             with self.subTest(field=field):
                 report = compare(samples(100), samples(80, **{field: value}))
                 self.assertEqual(report["status"], "incomparable")
+                self.assertEqual(report["reference_median"], 100)
+                self.assertEqual(report["candidate_median"], 80)
 
     def test_rejects_missing_invalid_and_reused_samples(self):
         reference = samples(100, 120)

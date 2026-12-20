@@ -103,6 +103,10 @@ def index(rows):
     return groups, set(runs.values()) | invocations.keys()
 
 
+def mixed_conditions(rows):
+    return [field for field in CONDITIONS if len({row[field] for row in rows}) != 1]
+
+
 def summary(rows):
     sets = defaultdict(list)
     failures = timeouts = 0
@@ -115,12 +119,13 @@ def summary(rows):
     values = [value for group in sets.values() for value in group]
     if not values:
         raise ValueError("no successful measured intervals")
-    units = {row["unit"] for row in rows}
+    mixed = mixed_conditions(rows)
+    unit = None if "unit" in mixed else next(iter(rows))["unit"]
     counts = dict(count=len(values), failures=failures, timeouts=timeouts)
-    if len(units) != 1:
-        return dict(unit=None, median=None, range=None, variation=None, **counts)
+    if mixed:
+        return dict(unit=unit, median=None, range=None, variation=None, **counts)
     medians = [median(group) for group in sets.values()]
-    return dict(median=median(values), range=[min(values), max(values)], unit=units.pop(), **counts,
+    return dict(median=median(values), range=[min(values), max(values)], unit=unit, **counts,
                 variation=max(medians) - min(medians) if len(medians) >= 2 else None)
 
 
@@ -128,7 +133,7 @@ def compare_group(left, right, spec):
     if left.keys() != right.keys():
         raise ValueError("missing interval or different iteration sets")
     rows = [*left.values(), *right.values()]
-    mismatches = [field for field in CONDITIONS if len({row[field] for row in rows}) != 1]
+    mismatches = mixed_conditions(rows)
     if spec and spec["unit"] != rows[0]["unit"] and "unit" not in mismatches:
         mismatches.append("unit")
     before, after = summary(left.values()), summary(right.values())
