@@ -23,6 +23,15 @@ EXPECTED = {
     FUNCTIONAL: ["ChatTests/testSend", "ChatTests/testSwitch"],
     PERFORMANCE: ["CoreMeasurements/testSwitch", "WorkloadTests/testCode"],
 }
+METRICS = [
+    dict(case=case, scenario=scenario, metric=metric, unit="ms", direction="lower", resolution=1)
+    for case, scenario, metric in (
+        (EXPECTED[PERFORMANCE][0], "seeded", "first-text"),
+        (EXPECTED[PERFORMANCE][0], "seeded", "ready"),
+        (EXPECTED[PERFORMANCE][1], "cached", "ready"),
+        (EXPECTED[PERFORMANCE][1], "fresh", "ready"),
+    )
+]
 
 
 def digest(path):
@@ -53,6 +62,15 @@ class FakeRunner:
             for case in EXPECTED[scheme]
             for index in range(0 if scheme == PERFORMANCE else 1, iterations + 1)
         ]
+        if scheme == PERFORMANCE:
+            result["cases"] = [
+                dict(row, invocation=str(uuid4()), scenario=scenario, intervals=[
+                    dict(metric=m["metric"], unit=m["unit"], value=0)
+                    for m in METRICS if (m["case"], m["scenario"]) == (row["case"], scenario)
+                ])
+                for row in result["cases"]
+                for scenario in sorted({m["scenario"] for m in METRICS if m["case"] == row["case"]})
+            ]
         self.mutate(result)
         bundle.mkdir()
         (bundle / "summary.json").write_text(json.dumps(result))
@@ -69,7 +87,7 @@ class CaptureTests(unittest.TestCase):
         self.root = base / "checkout"
         self.fixture = self.root / "tests/fixtures/performance/v1.json"
         self.fixture.parent.mkdir(parents=True)
-        self.fixture.write_text("{}")
+        self.fixture.write_text(json.dumps({"metrics": METRICS}))
         self.git("init", "-q")
         self.git("add", ".")
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
@@ -202,6 +220,34 @@ class CaptureTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.collect()
                 self.assertEqual(len(self.runner.runs), 2)
+
+    def test_capture_requires_manifest_coverage(self):
+        for metrics in (None, [], METRICS[:2], METRICS + METRICS[:1]):
+            with self.subTest(metrics=metrics), self.assertRaises(ValueError):
+                measure_ios.required_intervals({"metrics": metrics}, EXPECTED[PERFORMANCE])
+
+    def test_capture_requires_exact_intervals_for_every_invocation(self):
+        for name, mutate in {
+            "missing-warmup-interval": lambda rows: rows[0]["intervals"].pop(),
+            "missing-intervals": lambda rows: rows[-1].pop("intervals"),
+            "duplicate": lambda rows: rows[1]["intervals"].append(rows[1]["intervals"][0]),
+            "wrong-unit": lambda rows: rows[1]["intervals"][0].update(unit="s"),
+            "wrong-metric": lambda rows: rows[1]["intervals"][0].update(metric="other"),
+            "wrong-scenario": lambda rows: rows[1].update(scenario="other"),
+            "boolean": lambda rows: rows[1]["intervals"][0].update(value=True),
+            "infinite": lambda rows: rows[1]["intervals"][0].update(value=float("inf")),
+            "negative": lambda rows: rows[1]["intervals"][0].update(value=-1),
+        }.items():
+            with self.subTest(name=name):
+                self.out = self.out.parent / name
+                self.runner = FakeRunner()
+                self.runner.mutate = lambda result: (
+                    mutate(result["cases"]) if len(self.runner.runs) == 3 else None
+                )
+                with self.assertRaises(ValueError):
+                    self.collect()
+                self.assertEqual(len(self.runner.runs), 3)
+                self.assertFalse((self.out / "performance-2.json").exists())
 
     def test_capture_rejects_invocation_reused_between_sets(self):
         repeated = str(uuid4())

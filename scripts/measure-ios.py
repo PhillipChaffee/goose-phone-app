@@ -3,12 +3,14 @@
 import hashlib
 import json
 import plistlib
+import runpy
 import subprocess
 import time
 from pathlib import Path
 from uuid import UUID, uuid4
 
 
+COMPARATOR = runpy.run_path(str(Path(__file__).with_name("compare-performance.py")))
 BUNDLE_ID = "com.goosemobile.app"
 RUNS = (
     ("GooseUITests", "functional", 1),
@@ -57,30 +59,64 @@ def check_build(root, revision, app):
     binary = app / executable
     if binary.is_symlink() or not binary.is_file():
         raise ValueError("missing application executable")
+    fixture = (root / "tests/fixtures/performance/v1.json").read_bytes()
     required = dict(source_sha=revision, bundle_id=BUNDLE_ID, build_mode="release",
                     app_hash=file_hash(binary), mock_revision=revision,
-                    fixture_digest=file_hash(root / "tests/fixtures/performance/v1.json"))
+                    fixture_digest=hashlib.sha256(fixture).hexdigest())
     if not isinstance(build, dict) or any(build.get(k) != v for k, v in required.items()):
         raise ValueError("application or fixture does not match build record")
     for field in ("signing_mode", "xcode", "rust"):
         if not isinstance(build.get(field), str) or not build[field].strip():
             raise ValueError(f"missing build field {field}")
-    return build
+    return build, json.loads(fixture)
 
 
-def check_cases(cases, expected, iterations, used):
-    first = 0 if iterations > 1 else 1
-    pending = {(case, i) for case in expected for i in range(first, iterations + 1)}
+def required_intervals(manifest, expected):
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
+        raise ValueError("manifest requires a metrics array")
+    required = {}
+    for (case, scenario, metric), spec in COMPARATOR["metric_index"](manifest["metrics"]).items():
+        required.setdefault((case, scenario), {})[metric] = spec["unit"]
+    if {case for case, _ in required} != set(expected):
+        raise ValueError("manifest metrics do not match performance cases")
+    return required
+
+
+def check_intervals(intervals, required):
+    if not isinstance(intervals, list):
+        raise ValueError("missing intervals")
+    pending = required.copy()
+    for interval in intervals:
+        if not isinstance(interval, dict) or interval.keys() != {"metric", "unit", "value"}:
+            raise ValueError("invalid interval fields")
+        metric = interval["metric"]
+        if (not isinstance(metric, str) or metric not in pending
+                or interval["unit"] != pending.pop(metric)
+                or not COMPARATOR["number"](interval["value"])):
+            raise ValueError("unexpected, repeated or invalid interval")
+    if pending:
+        raise ValueError("incomplete interval set")
+
+
+def check_cases(cases, expected, iterations, used, required=None):
+    scenarios = required if required is not None else {(case, None) for case in expected}
+    first = 0 if required is not None else 1
+    pending = {(key, i) for key in scenarios for i in range(first, iterations + 1)}
     if not isinstance(cases, list) or not pending:
         raise ValueError("missing case inventory")
     for row in cases:
         if not isinstance(row, dict) or row.get("status") != "passed":
             raise ValueError("unsuccessful case")
         case, iteration = row.get("case"), row.get("iteration")
+        scenario = row.get("scenario") if required is not None else None
+        key = case, scenario
         if (not isinstance(case, str) or type(iteration) is not int
-                or (case, iteration) not in pending or row.get("warmup") is not (iteration == 0)):
+                or (required is not None and not isinstance(scenario, str))
+                or (key, iteration) not in pending or row.get("warmup") is not (iteration == 0)):
             raise ValueError("unexpected or repeated measurement")
-        pending.remove((case, iteration))
+        pending.remove((key, iteration))
+        if required is not None:
+            check_intervals(row.get("intervals"), required[key])
         if not isinstance(row.get("invocation"), str):
             raise ValueError("missing invocation UUID")
         invocation = UUID(row["invocation"])
@@ -94,11 +130,12 @@ def check_cases(cases, expected, iterations, used):
 def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: Path, expected) -> Path:
     """Require three fresh runner results and retain local bundle identity records."""
     check_revision(root, revision)
-    build = check_build(root, revision, app)
+    build, manifest = check_build(root, revision, app)
     for scheme, _, _ in RUNS:
         names = expected.get(scheme)
         if not names or any(not name.strip() for name in names) or len(names) != len(set(names)):
             raise ValueError("invalid expected cases")
+    required = required_intervals(manifest, expected["GoosePerformance"])
     if not device.strip() or out.exists() or out.is_symlink():
         raise ValueError("missing destination or reused output directory")
     out.mkdir(parents=True, mode=0o700)
@@ -133,7 +170,8 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
         if runner.installed_hash(device) != build["app_hash"]:
             raise ValueError("runner replaced the measured application")
         check_revision(root, revision)
-        check_cases(summary.get("cases"), expected[scheme], iterations, used)
+        check_cases(summary.get("cases"), expected[scheme], iterations, used,
+                    required if scheme == "GoosePerformance" else None)
         record = dict(run=str(run), scheme=scheme, device=device, source_sha=revision,
                       installed_ns=installed_ns, started_ns=started, completed_ns=end,
                       app_hash=build["app_hash"], expected=expected[scheme],
