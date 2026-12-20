@@ -16,12 +16,12 @@ from functools import cache
 from pathlib import Path
 
 HOST = "127.0.0.1"
+IMAGES = runpy.run_path(str(Path(__file__).with_name("performance-images.py")))
 
 
 @cache
 def attachment_metadata():
-    generator = runpy.run_path(str(Path(__file__).with_name("performance-images.py")))
-    return generator["generate"]()
+    return IMAGES["generate"]()
 
 
 def scenarios():
@@ -52,7 +52,7 @@ def scenarios():
 
 
 def validate(manifest):
-    if manifest != scenarios():
+    if not IMAGES["matches_fixture"](manifest, scenarios()):
         raise ValueError("invalid fixture version, counts or digest")
 
 
@@ -163,7 +163,7 @@ class ProxyClient(asyncio.StreamReaderProtocol):
 
 class Controller:
     def __init__(self, manifest, bin_dir, ports=(3285, 4399, 4386)):
-        data = json.loads(manifest.read_text())
+        data = IMAGES["read_manifest"](manifest)
         validate(data)
         self.profiles = data["scenarios"]
         self.bin_dir = bin_dir

@@ -47,6 +47,26 @@ async def request(port, path, data=None):
 
 
 class AttachmentManifestTests(unittest.TestCase):
+    def test_manifest_numbers_require_exact_integer_types(self):
+        for path, value in ((("version",), True), (("scenarios", "even", "batch"), True),
+                            (("scenarios", "seeded", "chunks"), False),
+                            (("attachments", "tray", "files", 0, "bytes"), 3999999.0)):
+            manifest = fixtures.scenarios()
+            parent = manifest
+            for part in path[:-1]:
+                parent = parent[part]
+            parent[path[-1]] = value
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                fixtures.validate(manifest)
+
+    def test_controller_rejects_duplicate_nested_keys_even_if_last_is_valid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "manifest.json"
+            path.write_text(MANIFEST.read_text().replace('"items":', '"items": 999, "items":', 1))
+            with self.assertRaises(ValueError):
+                controller = fixtures.Controller(path, ROOT / "target/debug")
+                controller.temp.cleanup()
+
     def test_mutation_cannot_change_the_validation_reference(self):
         manifest = fixtures.scenarios()
         manifest["attachments"]["image"]["digest"] = "0" * 64

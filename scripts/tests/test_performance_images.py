@@ -145,6 +145,8 @@ class AttachmentFixtures(unittest.TestCase):
         valid = json.dumps({"version": 1, "attachments": self.metadata})
         manifest.write_text('{"version": 2, ' + valid[1:])
         self.assert_rejected("tray", tray, "manifest", script)
+        manifest.write_text(valid.replace("3999999", "3999999.0", 1))
+        self.assert_rejected("tray", tray, "manifest", script)
         self.metadata["tray"]["digest"] = "0" * 64
         manifest.write_text(json.dumps({"version": 1, "attachments": self.metadata}))
         self.assert_rejected("tray", tray, "manifest", script)

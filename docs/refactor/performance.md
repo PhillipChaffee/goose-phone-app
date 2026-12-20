@@ -14,6 +14,8 @@ python3 scripts/performance-fixtures.py serve --manifest tests/fixtures/performa
 
 For optimized mocks build with `--release` and pass `--bin-dir target/release` to the controller. Keep build mode constant within each comparison. The controller binds 127.0.0.1 on port 4385. A reset launches fresh mock children on 3285 and 4399 and the Goose recovery proxy on 4386. Stop the controller with Ctrl-C. Leave any unrelated process on a busy port alone.
 
+The controller rejects duplicate manifest keys and checks the generated v1 field types and values. The staged picker check applies the same rules to the version and attachment metadata. Keep counts and byte lengths as JSON integers.
+
 Send JSON POST requests with Content-Type application/json. For each reset use a new UUID, even for discarded warm-ups. Reject a response unless version, invocation, scenario, readiness, counts, byte length and digest match [the manifest](../../tests/fixtures/performance/v1.json). A retained same-chat reopen stays within the current invocation.
 
 ```sh
@@ -115,7 +117,9 @@ For delayed replay, compare the session load and acknowledgement with observed d
 
 ### Recovery calibration on the Simulator
 
-This test is pending native verification. Use the loopback controller with a fresh unseeded iOS 26.5 Simulator install for each mode. Stop ordinary mocks first. Enumerate both schemes unfiltered. Run the command separately with `MODE=resume`, `MODE=close` and `MODE=silent`.
+[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) passed all three recovery modes and a restored positive in XCTest. The wrapper rejected all four exports. Recheck the retained exports before considering a fresh run.
+
+For a new calibration, use the loopback controller with a fresh unseeded iOS 26.5 Simulator install for each mode. Stop ordinary mocks first. Enumerate both schemes unfiltered. Run the command separately with `MODE=resume`, `MODE=close` and `MODE=silent`.
 
 ```sh
 TEST_RUNNER_GOOSE_PERF_RECOVERY="${MODE:?}" xcodebuild test \
@@ -133,7 +137,9 @@ For the stale recovery control use a disposable controller copy that omits only 
 
 ### Attachment calibration on the Simulator
 
-Native verification is pending. Start the loopback controller and use a fresh unseeded iOS 26.5 Simulator install per mode. Generate the [picker inputs](#picker-inputs) once. Place only large.png in one empty directory and only tray-1.txt through tray-6.txt in another. Verify each staged directory by path on the Mac before selecting its files. Keep it separate from the functional mobile-fixture.txt folder.
+[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) stopped at ambiguous Files labels in both modes. An exploratory driver completed the tray, but two image attempts failed on the eighth read. The revised driver and image cleanup still need installed verification.
+
+Start the loopback controller and use a fresh unseeded iOS 26.5 Simulator install per mode. Generate the [picker inputs](#picker-inputs) once. Place only large.png in one empty directory and only tray-1.txt through tray-6.txt in another. Verify each staged directory by path on the Mac before selecting its files. Keep it separate from the functional mobile-fixture.txt folder.
 
 ```sh
 python3 scripts/performance-images.py --verify image "$IMAGE_DIR"
@@ -180,7 +186,7 @@ Pass the original code-diff receipt and code-seconds JSON attachment pairs to `p
 
 Only the second history read for this code-diff session waits two seconds and adds “History refreshed.” The completed streamed turn must survive reconciliation. The manifest digest covers patch contents. The injected wait is for distinguishing cache and server observations. Keep these timings separate from normal service latency. Missing the cached state fails calibration even if the refreshed result looks correct.
 
-In a disposable mock build change only the last filename to fixture-101.txt while retaining the totals and patch lines. Require failure at the diff check after history and stream pass. Restore the original binaries and rerun on a fresh install. Native checks remain pending.
+In a disposable mock build change only the last filename to fixture-101.txt while retaining the totals and patch lines. Require failure at the diff check after history and stream pass. Restore the original binaries and rerun on a fresh install. [The first calibration](mac-verification-results.md#phase-3-f9b6847-01) reached Review but failed the same snapshot check on stock, the wrong filename and restored stock. The control can establish coverage only after stock passes. Inspect the separate totals, progress, ordered names and last-file lines in the revised driver's timeout diagnostics.
 
 ### Offline attachment checks
 

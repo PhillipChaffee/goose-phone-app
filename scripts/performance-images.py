@@ -69,13 +69,22 @@ def _unique_object(pairs):
     return obj
 
 
+def read_manifest(path: Path):
+    return json.loads(path.read_bytes(), object_pairs_hook=_unique_object)
+
+
+def matches_fixture(actual, expected):
+    # Python equality treats True, 1 and 1.0 as interchangeable.
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
 def verify(kind: str, directory: Path) -> dict:
     manifest = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
     expected = generate()
     try:
-        fixture = json.loads(manifest.read_bytes(), object_pairs_hook=_unique_object)
+        fixture = read_manifest(manifest)
         version = fixture["version"]
-        if type(version) is not int or version != 1 or fixture["attachments"] != expected:
+        if type(version) is not int or version != 1 or not matches_fixture(fixture["attachments"], expected):
             raise ValueError
     except (OSError, KeyError, TypeError, ValueError):
         raise ValueError("v1 manifest must match the picker generator") from None
