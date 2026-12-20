@@ -1,7 +1,6 @@
 src/code.rs
 src/css.rs
 src/icons.rs
-src/recipes.rs
 src/scheduler.rs
 src/shell/desktop/home.rs
 src/shell/desktop/inspector.rs
