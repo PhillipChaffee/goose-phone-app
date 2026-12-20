@@ -79,6 +79,60 @@ def check_mocks(runner, build):
         raise ValueError("running mocks do not match the pinned build")
 
 
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate replay JSON key")
+    return obj
+
+
+def parse_replay_attachments(attachments, invocation, manifest):
+    """Validate one replay method's logical XCTest names and bytes, preserving seconds."""
+    if not isinstance(invocation, str) or str(UUID(invocation)) != invocation.lower():
+        raise ValueError("invalid replay invocation UUID")
+    scenarios = manifest.get("scenarios") if isinstance(manifest, dict) else None
+    workload = scenarios.get("seeded") if isinstance(scenarios, dict) else None
+    counts = {"items", "chunks", "interval_ms", "batch", "files", "changed_lines",
+              "answer_delay_ms", "load_delay_ms", "bytes"}
+    if (not isinstance(workload, dict) or workload.keys() != counts | {"digest"}
+            or type(manifest.get("version")) is not int or manifest["version"] != 1
+            or not isinstance(workload["digest"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", workload["digest"])
+            or any(type(workload[k]) is not int or workload[k] < 0 for k in counts)):
+        raise ValueError("invalid seeded replay manifest")
+
+    phases = ("server-load", "retained-reopen")
+    receipt = f"workload-seeded-{invocation}.json"
+    pending = {receipt, *(f"{invocation}-{phase}-seconds.json" for phase in phases)}
+    records = {}
+    for name, data in attachments:
+        if not isinstance(name, str) or name not in pending or not isinstance(data, bytes):
+            raise ValueError("unexpected, repeated or invalid replay attachment")
+        pending.remove(name)
+        records[name] = json.loads(data, object_pairs_hook=_unique_object)
+    if pending:
+        raise ValueError("missing replay attachment")
+
+    request = dict(version=1, scenario="seeded", invocation=invocation)
+    evidence = records[receipt]
+    # Python equality alone accepts booleans and floats in integer fields.
+    if (evidence != dict(request=request, workload=workload)
+            or type(evidence["request"]["version"]) is not int
+            or any(type(evidence["workload"][k]) is not int for k in counts)):
+        raise ValueError("replay receipt differs from requested workload")
+
+    seconds = {}
+    for phase in phases:
+        events = records[f"{invocation}-{phase}-seconds.json"]
+        if (not isinstance(events, dict)
+                or events.keys() != {"question", "completed-tool", "answer", "ready"}
+                or not all(COMPARATOR["number"](value) for value in events.values())
+                or not events["question"] <= events["completed-tool"] <= events["answer"]):
+            raise ValueError(f"invalid replay observations for {phase}")
+        seconds[phase] = events
+    return seconds
+
+
 def required_intervals(manifest, expected):
     if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
         raise ValueError("manifest requires a metrics array")

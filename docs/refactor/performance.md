@@ -58,6 +58,19 @@ The controller accepts `POST /counts` with the current invocation UUID and retur
 
 In a separate disposable build remove only the agent answer with message ID `seed_m1` from the Goose seed conversation, retaining the title, snippet, question and completed tool. Build both mocks in a separate target directory. Restart the controller pointing `--bin-dir` to those binaries. The same method must fail for missing answer evidence after the question appears. A setup or connection error does not count. Restore stock binaries and repeat from a clean install. Never replace the checked-in baseline with a diagnostic run.
 
+### Offline replay checks
+
+Run these from the repository root with Python 3.11 or later.
+
+```sh
+python3 -B -m unittest discover -s scripts/tests -p test_ios_schemes.py
+python3 -B -m unittest discover -s scripts/tests -p test_replay_attachments.py
+```
+
+The scheme checks resolve the UI test target and its source and resource phases. They check complementary performance class filters in the two shared schemes. On Mac, enumerate both schemes without a method selector before relying on the selected replay case. A filtered run alone cannot establish isolation.
+
+For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the seeded receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Native extraction and calibration remain open.
+
 ## Compare sanitized intervals
 
 The comparator can be checked independently of iOS using synthetic records.
