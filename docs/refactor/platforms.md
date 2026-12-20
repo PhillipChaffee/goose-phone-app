@@ -300,3 +300,9 @@ Repeat only `MobileTests/testKeyboardAndFollow` on SE Large and Accessibility XX
 The role query for Jump still found a button after refocus at 375 × 667 with the keyboard viewport at 339 px in both themes. Hiding Jump at the end of its fade removed it from the role query. Scrolling back restored it. All 67 related browser tests and both scroll measurement themes passed.
 
 At maximum text size the earlier pan started 10 pt below the transcript top. The revised keyboard-up gesture starts in the center column one third down the inset transcript. In the 151 pt sample this moves the origin from (302, 30) to approximately (239, 74). A Chromium touch diagnostic moved content from both origins and failed to move it from the rail. The original WebKit failure remains unexplained. Require actual displacement above 48 pt and the original end-to-end assertions on Simulator.
+
+## Phase 2B SE and replay at 639d2d4
+
+[Trial 07](mac-verification-results.md#phase-2b-639d2d4-07) passed both Large themes and Accessibility XXXL dark. In light mode at maximum size, Line 11 started at y=764 outside the visible y=136–447 after Done. A separate diagnostic passed, including a 260 pt keyboard-up drag. The matched Large light forced-follow control failed at the first history drag as expected. The previous Jump and drag failures did not recur in completed paths. No full sign-off run was attempted.
+
+Xcode enumerated nine functional cases and one performance case. The 17 Large light Simulator replay passed with one additional seed load, no load on reopen and no prompts. Removing seed_m1 failed on the missing answer despite visible question, tool and ready state. Restoration passed. Tied accessibility samples leave visible render order unverified. Signed measurements remain open.

@@ -1,6 +1,6 @@
 # Installed phone checks
 
-**Status** — [Trial 06](mac-verification-results.md#phase-2b-0c79ca3-06) passed 32/36 first attempts. For debugging select only the combined streaming method on SE Large and Accessibility XXXL. For sign-off repeat the entire matrix below. Terminate idle peers and run the [pilot with both observers](platforms.md#reproduce-the-trials) separately.
+**Status** — [Trial 07](mac-verification-results.md#phase-2b-639d2d4-07) passed three of four focused SE attempts. Trace the combined streaming method after Done on SE Accessibility XXXL light. Preserve the full matrix and separate pilot for sign-off.
 
 ## Simulator trials
 

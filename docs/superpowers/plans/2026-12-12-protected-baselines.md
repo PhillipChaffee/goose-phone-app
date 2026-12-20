@@ -325,7 +325,9 @@ Verified in `16f9dbd` with the [loopback controller procedure](../../refactor/pe
 - Produces: Dedicated `GoosePerformance` shared scheme. `CoreMeasurements.testLaunchAndConnect()`, `testReplayAndWarmOpen()` and `testStreamAndStop()`. Retain .xcresult and sanitized samples.
 - Produces: In Workloads.swift, `func reset(_ scenario: String, invocation: UUID) async throws` validates the fresh invocation, version, counts and SHA-256 from Task 4. Configure private endpoints only in the local test runner. Record scenario and digest in result attachments.
 
-- [ ] **Step 1: Write `testReplayAndWarmOpen`**
+- [x] **Step 1: Write `testReplayAndWarmOpen`**
+
+[Trial 07](../../refactor/mac-verification-results.md#phase-2b-639d2d4-07) passed scheme enumeration, the seeded replay, missing-answer negative control and clean restoration. Keep Step 2 open for visible rendering comparison. The accessibility observations tied.
 
 Restore the starting state manually first. Create the shared scheme, register CoreMeasurements.swift and the driver in the existing target, and select only performance cases in GoosePerformance. Exclude them from GooseUITests. Implement reset before the first run. Use a disposable fixture missing the final answer as the negative control. Verify the seeded question, completed shell: ls and final answer in order. Observe first readable text, complete answer and enabled Send as independent intervals. Count each semantic event.
 
