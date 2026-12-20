@@ -10,7 +10,6 @@ src/views/chat.rs
 src/views/chrome.rs
 src/views/code.rs
 src/views/extensions.rs
-src/views/mod.rs
 src/views/recipes.rs
 src/views/scheduler.rs
 src/views/session_settings.rs
