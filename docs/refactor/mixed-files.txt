@@ -1,6 +1,5 @@
 src/code.rs
 src/shell/desktop/home.rs
-src/shell/desktop/inspector.rs
 src/shell/desktop/mod.rs
 src/shell/desktop/sidebar.rs
 src/state.rs
