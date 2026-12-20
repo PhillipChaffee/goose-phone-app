@@ -1,0 +1,143 @@
+import asyncio
+import base64
+import importlib.util
+import json
+import socket
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location("fixtures", ROOT / "scripts/performance-fixtures.py")
+fixtures = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(fixtures)
+MANIFEST = ROOT / "tests/fixtures/performance/v1.json"
+
+
+async def request(port, path, data=None):
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        body = json.dumps(data).encode() if data is not None else b""
+        auth = base64.b64encode(b"opencode:mock-code-secret").decode()
+        writer.write((f"{'POST' if body else 'GET'} {path} HTTP/1.1\r\nHost: localhost\r\n"
+                      f"Authorization: Basic {auth}\r\nContent-Type: application/json\r\n"
+                      f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body)
+        await writer.drain()
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+        length = next(int(line.split(b":")[1]) for line in head.lower().splitlines()
+                      if line.startswith(b"content-length:"))
+        payload = await asyncio.wait_for(reader.readexactly(length), 5)
+        return int(head.split()[1]), json.loads(payload)
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+class WorkloadTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.fixture = fixtures.Controller(MANIFEST, ROOT / "target/debug", ports=(0, 0, 0))
+        self.addAsyncCleanup(self.fixture.stop)
+        self.server = await self.fixture.serve(0)
+        self.addCleanup(self.server.close)
+        self.port = self.server.sockets[0].getsockname()[1]
+
+    async def reset(self, invocation, **options):
+        data = dict(version=1, scenario="seeded", invocation=invocation)
+        status, result = await request(self.port, "/reset", data | options)
+        self.assertEqual(status, 200, result)
+        self.assertTrue(result["ready"])
+        return result
+
+    async def test_reset_isolates_each_invocation(self):
+        first = await self.reset("first")
+        path = "/chat/goose-phone-app-7b13de/session/ses_7b13de/"
+
+        async def history():
+            status, messages = await request(self.fixture.code, path + "message")
+            self.assertEqual(status, 200)
+            return messages
+
+        original = await history()
+        status, _ = await request(self.fixture.code, path + "prompt_async",
+                                  {"parts": [{"type": "text", "text": "reset marker"}]})
+        self.assertEqual(status, 200)
+        self.assertIn("reset marker", json.dumps(await history()))
+        second = await self.reset("second")
+        self.assertEqual(first["digest"], second["digest"])
+        self.assertNotEqual(first["invocation"], second["invocation"])
+        restored = await history()
+        self.assertEqual(len(restored), len(original))
+        self.assertNotIn("reset marker", json.dumps(restored))
+        for bad in ({"version": 2}, {"scenario": "unknown"}, {"invocation": "first"}):
+            data = dict(version=1, scenario="seeded", invocation="third") | bad
+            self.assertEqual((await request(self.port, "/reset", data))[0], 400)
+        self.assertEqual((await request(self.port, "/transport",
+                                       {"invocation": "first", "action": "close"}))[0], 400)
+        self.assertEqual(await history(), restored)
+
+    async def test_busy_port_keeps_unrelated_listener(self):
+        with socket.socket() as other:
+            other.bind(("127.0.0.1", 0))
+            other.listen()
+            self.fixture.ports = (0, other.getsockname()[1], 0)
+            status, _ = await request(self.port, "/reset",
+                                      dict(version=1, scenario="seeded", invocation="busy"))
+            self.assertEqual(status, 503)
+            self.assertEqual(other.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN), 1)
+            self.assertFalse(self.fixture.children)
+
+    async def test_silence_restore_and_close(self):
+        await self.reset("network", scenario="recovery")
+
+        async def control(action):
+            result = await request(self.port, "/transport", {"invocation": "network", "action": action})
+            self.assertEqual(result[0], 200, result)
+
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.fixture.proxy)
+        self.addCleanup(writer.close)
+        await control("silent")
+        writer.write(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        await writer.drain()
+        with self.assertRaises(asyncio.TimeoutError):
+            await asyncio.wait_for(reader.read(1), 0.2)
+        await control("restore")
+        self.assertIn(b"200 OK", await asyncio.wait_for(reader.readline(), 2))
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.fixture.proxy)
+        self.addCleanup(writer.close)
+        pids = [child.pid for child in self.fixture.children]
+        await control("close")
+        self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
+        await control("restore")
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.fixture.proxy)
+        self.addCleanup(writer.close)
+        writer.write(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        await writer.drain()
+        self.assertIn(b"200 OK", await asyncio.wait_for(reader.readline(), 2))
+        self.assertEqual(pids, [child.pid for child in self.fixture.children])
+        self.assertTrue(all(p.returncode is None for p in self.fixture.children))
+
+    async def test_stale_binary_cannot_claim_readiness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.fixture.bin_dir = Path(directory)
+            for binary in ("mock-goose-server", "mock-opencode-server"):
+                path = self.fixture.bin_dir / binary
+                path.write_text("""#!/usr/bin/env python3
+import socket
+import sys
+with socket.socket() as listener:
+    listener.bind(('127.0.0.1', 0))
+    listener.listen()
+    print(f'listening on http://127.0.0.1:{listener.getsockname()[1]} (old)', flush=True)
+    sys.stdin.read()
+""")
+                path.chmod(0o700)
+            status, _ = await request(self.port, "/reset",
+                                      dict(version=1, scenario="history-600", invocation="stale"))
+            self.assertEqual(status, 503)
+            self.assertFalse(self.fixture.children)
+
+    def test_changed_digest_is_rejected(self):
+        manifest = json.loads(MANIFEST.read_text())
+        manifest["scenarios"]["history-50"]["digest"] = "0" * 64
+        with self.assertRaises(ValueError):
+            fixtures.validate(manifest)

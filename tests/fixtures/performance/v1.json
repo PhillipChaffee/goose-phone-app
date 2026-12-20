@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "scenarios": {
+    "seeded": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "recovery": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "answer-delay": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 500,
+      "load_delay_ms": 0,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "load-delay": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 500,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "history-50": {
+      "items": 50,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "86d8b1a0c8ba8857ef6e3e7ee55f395f86851aa14662490b63ca2ab7c0f3414e",
+      "bytes": 701
+    },
+    "history-200": {
+      "items": 200,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "49c4af4b2950ed069d9180f588e365ca9bbfedecc26a55529d03b646d5e835c1",
+      "bytes": 2952
+    },
+    "history-600": {
+      "items": 600,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "b8e271717554e43dcb0d7cd6675c5efdb39d7a4bd2ed7cbea068d26cdc6b9848",
+      "bytes": 9092
+    },
+    "even": {
+      "items": 0,
+      "chunks": 40,
+      "interval_ms": 40,
+      "batch": 1,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "355796dd263b0fbc21722da6ea0aed1344bfbea66d5afe2fc553d0873eb70b54",
+      "bytes": 351
+    },
+    "burst": {
+      "items": 0,
+      "chunks": 40,
+      "interval_ms": 400,
+      "batch": 10,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "355796dd263b0fbc21722da6ea0aed1344bfbea66d5afe2fc553d0873eb70b54",
+      "bytes": 351
+    },
+    "slow": {
+      "items": 0,
+      "chunks": 40,
+      "interval_ms": 400,
+      "batch": 1,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "a9c243646d27755bd8f07a75cb50fcba62e1627b88f307a792699c39e17c39b1",
+      "bytes": 1751
+    },
+    "code-diff": {
+      "items": 0,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 100,
+      "changed_lines": 2000,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "2f2ad41dd785e29c6f4f7c339630405629cab5148fa27a33361233bf9bec783d",
+      "bytes": 30940
+    }
+  }
+}

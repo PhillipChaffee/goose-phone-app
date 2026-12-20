@@ -113,6 +113,7 @@ pub(crate) enum SessionListFailure {
 }
 
 pub(crate) struct State {
+    pub(crate) scenario: crate::workload::Scenario,
     pub(crate) sessions: HashMap<String, SessionData>,
     /// Whatever the client last selected on each option, so a switch actually
     /// sticks and a reload shows it.
@@ -195,6 +196,7 @@ pub(crate) struct SessionConfig {
 impl Default for State {
     fn default() -> Self {
         Self {
+            scenario: crate::workload::Scenario::default(),
             sessions: HashMap::new(),
             config: SessionConfig {
                 provider: "anthropic".to_string(),
@@ -455,7 +457,19 @@ pub(crate) fn seed(state: &Shared) {
     }
 
     let now = now_epoch();
-    for fixture in fixtures() {
+    let sessions = if let crate::workload::Scenario::History(items) = s.scenario {
+        vec![Fixture {
+            ago: 0,
+            kind: Kind::User,
+            cwd: "/home/demo",
+            title: "Seeded example chat",
+            snippet: "Question 1",
+            conversation: crate::workload::history(items),
+        }]
+    } else {
+        fixtures()
+    };
+    for fixture in sessions {
         let at = stamp(now - fixture.ago);
         let id = s.mint_session_id(&at.day);
         s.sessions.insert(

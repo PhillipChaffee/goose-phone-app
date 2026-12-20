@@ -6,6 +6,7 @@
 //! session/load.
 //!
 //!   cargo run -p mock-goose-server -- `port`          (default 3285, 0 = any)
+//!   `MOCK_WORKLOAD`=path     (isolated v1 measurement scenario)
 //!   `MOCK_PILOT_LOG`=path    (append synthetic session events as JSON lines)
 //!   `MOCK_SECRET`=...                                    (default mock-secret)
 //!   `MOCK_FIXTURES`=full|empty|broken                        (default full)
@@ -46,6 +47,7 @@ mod features;
 mod rpc;
 mod state;
 mod turn;
+mod workload;
 
 use std::collections::HashMap;
 use std::io;
@@ -130,14 +132,21 @@ fn record_pilot_request(state: &Shared, method: &str, params: &Value) {
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), String> {
     let port: u16 = std::env::args()
         .nth(1)
         .and_then(|p| p.parse().ok())
         .unwrap_or(3285);
     let secret = std::env::var("MOCK_SECRET").unwrap_or_else(|_| "mock-secret".to_string());
 
-    let state: Shared = Arc::new(Mutex::new(State::from_env()));
+    let mut initial = State::from_env();
+    let request = std::env::var_os("MOCK_WORKLOAD")
+        .map(|path| workload::read(std::path::Path::new(&path)))
+        .transpose()?;
+    if let Some(run) = &request {
+        initial.scenario = workload::Scenario::parse(run)?;
+    }
+    let state: Shared = Arc::new(Mutex::new(initial));
     seed(&state);
     if let Some(path) = std::env::var_os("MOCK_PILOT_LOG") {
         let file = std::fs::OpenOptions::new()
@@ -167,6 +176,10 @@ async fn main() {
          (secret: {secret}, fixtures: {fixtures}, scheduler: {scheduler}, \
          die-on-close: {die_on_close})"
     );
+
+    if let Some(run) = request {
+        println!("{run}");
+    }
 
     // STOP WHEN STDIN CLOSES, and this is about coverage rather than about
     // tidiness.
@@ -210,6 +223,7 @@ async fn main() {
             let _ = handle_conn(socket, state, secret).await;
         });
     }
+    Ok(())
 }
 
 async fn handle_conn(mut socket: TcpStream, state: Shared, secret: String) -> io::Result<()> {
@@ -277,6 +291,27 @@ async fn handle_conn(mut socket: TcpStream, state: Shared, secret: String) -> io
 }
 
 type Ws = tokio_tungstenite::WebSocketStream<Prefixed>;
+
+fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, out: &rpc::Out) {
+    let response = features::dispatch(method, params, state, out);
+    let delayed = method == "session/load"
+        && response.is_ok()
+        && state.lock().unwrap().scenario == workload::Scenario::LoadDelay;
+    let message = Message::Text(response_frame(id, response).to_string().into());
+    if delayed {
+        // Dispatch has enqueued the replay. Delay only the acknowledgement,
+        // keeping the socket responsive to unrelated requests and pings.
+        let sender = out.downgrade();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if let Some(sender) = sender.upgrade() {
+                let _ = sender.send(message);
+            }
+        });
+    } else {
+        let _ = out.send(message);
+    }
+}
 
 async fn serve_ws(ws: Ws, state: Shared) {
     // MOCK_SILENT=1 simulates a half-open connection: the socket stays open
@@ -368,9 +403,7 @@ async fn serve_ws(ws: Ws, state: Shared) {
                 }));
             }
             (Some(m), Some(id)) => {
-                let response = features::dispatch(m, &params, &state, &out_tx);
-                let frame = response_frame(&id, response);
-                let _ = out_tx.send(Message::Text(frame.to_string().into()));
+                dispatch_request(m, &id, &params, &state, &out_tx);
 
                 if silent_after && m == "initialize" {
                     // Answer the handshake, then go dead while holding the

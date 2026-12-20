@@ -22,6 +22,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::rpc::{error_frame, notify, session_update, Out};
 use crate::state::{now_epoch, stamp, Shared};
+use crate::workload::Scenario;
 
 static SERVER_REQ_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -94,8 +95,12 @@ impl Turn {
 
     /// Pause between updates, ending the turn early if a cancel lands first.
     async fn step(&self) -> Result<(), Cancelled> {
+        self.pause(self.delay).await
+    }
+
+    async fn pause(&self, delay: Duration) -> Result<(), Cancelled> {
         tokio::select! {
-            () = tokio::time::sleep(self.delay) => Ok(()),
+            () = tokio::time::sleep(delay) => Ok(()),
             () = self.cancel.notified() => Err(Cancelled),
         }
     }
@@ -253,7 +258,12 @@ impl Turn {
     }
 
     /// Assistant message stream (markdown showcase).
-    async fn answer(&mut self, answer: Answer) -> Result<(), Cancelled> {
+    async fn answer(
+        &mut self,
+        answer: Answer,
+        batch: usize,
+        interval: Duration,
+    ) -> Result<(), Cancelled> {
         if self.attachments > 0 {
             let n = self.attachments;
             let plural = if n == 1 { "" } else { "s" };
@@ -277,8 +287,10 @@ impl Turn {
                 "Anything ~~broken~~ else you'd like me to look at?".into(),
             ],
         };
-        for chunk in chunks {
-            self.step().await?;
+        for (index, chunk) in chunks.into_iter().enumerate() {
+            if index % batch == 0 {
+                self.pause(interval).await?;
+            }
             self.emit(
                 json!({"sessionUpdate":"agent_message_chunk","messageId":"m_1",
                        "content":{"type":"text","text":chunk}}),
@@ -298,7 +310,16 @@ impl Turn {
                 Step::Plain => self.plain_call().await?,
             }
         }
-        self.answer(script.answer).await
+        let (answer, batch, interval) = match script.scenario {
+            Scenario::Even => (Answer::Paragraphs, 1, Duration::from_millis(40)),
+            Scenario::Burst => (Answer::Paragraphs, 10, Duration::from_millis(400)),
+            Scenario::AnswerDelay => {
+                self.pause(Duration::from_millis(500)).await?;
+                (script.answer, 1, self.delay)
+            }
+            _ => (script.answer, 1, self.delay),
+        };
+        self.answer(answer, batch, interval).await
     }
 }
 
@@ -331,6 +352,7 @@ enum Answer {
 /// keyword in one place, which is a list the module comment, `main.rs`,
 /// `README.md` and `CLAUDE.md` all repeat.
 struct Script {
+    scenario: Scenario,
     /// The cards, in the order the turn plays them.
     steps: Vec<Step>,
     answer: Answer,
@@ -361,7 +383,11 @@ impl Script {
         } else {
             Answer::Showcase
         };
-        Self { steps, answer }
+        Self {
+            steps,
+            answer,
+            scenario: Scenario::Seeded,
+        }
     }
 }
 
@@ -405,7 +431,13 @@ pub(crate) async fn run_turn(
         return;
     }
 
-    let script = Script::from_prompt(&user_text);
+    let mut script = Script::from_prompt(&user_text);
+    script.scenario = state.lock().unwrap().scenario;
+    script.answer = match script.scenario {
+        Scenario::Even | Scenario::Burst => Answer::Showcase,
+        Scenario::Slow => Answer::Slow,
+        _ => script.answer,
+    };
     let mut turn = Turn {
         out,
         sid,

@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Resettable loopback workloads for the mobile measurement harness."""
+
+import argparse
+import asyncio
+import hashlib
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+HOST = "127.0.0.1"
+
+
+def scenarios():
+    seeded = "What files are in my project?shell: lsYour project contains **Cargo.toml**, a `src/` directory, and a README."
+    stream = "".join(f"Line {i}\n\n" for i in range(1, 41))
+    slow = "".join(f"chunk {i} of a very long streaming answer… " for i in range(1, 41))
+    patch = "".join(f"File {i} line {j}\n" for i in range(1, 101) for j in range(1, 21))
+    result = {}
+
+    def add(name, text, **counts):
+        payload = text.encode()
+        result[name] = dict.fromkeys(("items", "chunks", "interval_ms", "batch", "files",
+                                      "changed_lines", "answer_delay_ms", "load_delay_ms"), 0)
+        result[name].update(counts, digest=hashlib.sha256(payload).hexdigest(), bytes=len(payload))
+
+    for name in ("seeded", "recovery", "answer-delay", "load-delay"):
+        add(name, seeded, items=3, answer_delay_ms=500 if name == "answer-delay" else 0,
+            load_delay_ms=500 if name == "load-delay" else 0)
+    for size in (50, 200, 600):
+        history = "".join((f"```text\nAnswer {i}\n```", f"**Question {i}**", f"Tool {i}")[i % 3]
+                          for i in range(1, size + 1))
+        add(f"history-{size}", history, items=size)
+    add("even", stream, chunks=40, interval_ms=40, batch=1)
+    add("burst", stream, chunks=40, interval_ms=400, batch=10)
+    add("slow", slow, chunks=40, interval_ms=400, batch=1)
+    add("code-diff", patch, files=100, changed_lines=2000)
+    return {"version": 1, "scenarios": result}
+
+
+def validate(manifest):
+    if manifest != scenarios():
+        raise ValueError("invalid fixture version, counts or digest")
+
+
+class Controller:
+    def __init__(self, manifest, bin_dir, ports=(3285, 4399, 4386)):
+        data = json.loads(manifest.read_text())
+        validate(data)
+        self.profiles = data["scenarios"]
+        self.bin_dir = bin_dir
+        self.ports = ports
+        self.children = []
+        self.used = set()
+        self.invocation = None
+        self.listener = None
+        self.connections = set()
+        self.lock = asyncio.Lock()
+        self.temp = tempfile.TemporaryDirectory()
+        self.forward = asyncio.Event()
+        self.closed = False
+
+    async def launch(self, binary, port, profile):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MOCK_")}
+        child = await asyncio.create_subprocess_exec(
+            self.bin_dir / binary, str(port), env=env | {"MOCK_WORKLOAD": str(profile)},
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL)
+        self.children.append(child)
+        line = await asyncio.wait_for(child.stdout.readline(), 5)
+        match = re.search(rb"listening on http://127\.0\.0\.1:(\d+) ", line)
+        if not match:
+            raise OSError("mock failed to bind")
+        receipt = await asyncio.wait_for(child.stdout.readline(), 2)
+        try:
+            confirmed = json.loads(receipt)
+        except ValueError as error:
+            raise OSError("missing workload acknowledgement") from error
+        if confirmed != json.loads(profile.read_text()):
+            raise OSError("unexpected workload acknowledgement")
+        bound = int(match[1])
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(HOST, bound), 2)
+        writer.close()
+        await writer.wait_closed()
+        return bound
+
+    async def shutdown(self):
+        self.invocation = None
+        self.closed = True
+        if self.listener:
+            self.listener.close()
+            await self.listener.wait_closed()
+            self.listener = None
+        await self.disconnect()
+        for child in self.children:
+            child.stdin.close()
+            try:
+                await asyncio.wait_for(child.wait(), 2)
+            except asyncio.TimeoutError:
+                child.kill()
+                await child.wait()
+        self.children.clear()
+
+    async def stop(self):
+        async with self.lock:
+            await self.shutdown()
+            self.temp.cleanup()
+
+    async def reset(self, version, scenario, invocation):
+        if (type(version) is not int or version != 1 or scenario not in self.profiles
+                or not isinstance(invocation, str) or not invocation.strip()
+                or invocation in self.used):
+            raise ValueError("unknown or reused workload")
+        params = dict(version=version, scenario=scenario, invocation=invocation)
+        await self.shutdown()
+        profile = Path(self.temp.name) / "profile.json"
+        profile.write_text(json.dumps(params))
+        try:
+            self.goose = await self.launch("mock-goose-server", self.ports[0], profile)
+            self.code = await self.launch("mock-opencode-server", self.ports[1], profile)
+            self.closed = False
+            self.forward.set()
+            self.listener = await asyncio.start_server(self.bridge, HOST, self.ports[2])
+            self.proxy = self.listener.sockets[0].getsockname()[1]
+        except (OSError, asyncio.TimeoutError):
+            await self.shutdown()
+            raise
+        self.invocation = invocation
+        self.used.add(invocation)
+        return params | self.profiles[scenario] | {"ready": True}
+
+    async def disconnect(self):
+        tasks = list(self.connections)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def bridge(self, reader, writer):
+        async def copy(source, destination):
+            while chunk := await source.read(65536):
+                await self.forward.wait()
+                destination.write(chunk)
+                await destination.drain()
+
+        task = asyncio.current_task()
+        self.connections.add(task)
+        upstream = None
+        pumps = []
+        try:
+            if self.closed:
+                return
+            remote, upstream = await asyncio.open_connection(HOST, self.goose)
+            pumps = [asyncio.create_task(copy(reader, upstream)),
+                     asyncio.create_task(copy(remote, writer))]
+            await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
+        except OSError:
+            pass
+        finally:
+            for pump in pumps:
+                pump.cancel()
+            if upstream:
+                upstream.close()
+            writer.close()
+            await asyncio.gather(*pumps, return_exceptions=True)
+            self.connections.discard(task)
+
+    async def transport(self, invocation, action):
+        if not self.invocation or invocation != self.invocation:
+            raise ValueError("stale invocation")
+        if action == "close":
+            self.closed = True
+            await self.disconnect()
+        elif action == "silent":
+            self.closed = False
+            self.forward.clear()
+        elif action == "restore":
+            self.closed = False
+            self.forward.set()
+        else:
+            raise ValueError("unknown transport action")
+        return {"invocation": invocation, "action": action}
+
+    async def handle(self, reader, writer):
+        status, result = 400, {"error": "invalid control request"}
+        try:
+            head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 3)
+            route = head.split(b"\r\n", 1)[0]
+            size = re.search(rb"(?im)^Content-Length:\s*(\d+)\r$", head)
+            if not size or int(size[1]) > 4096 or not re.search(
+                    rb"(?im)^Content-Type: *application/json(?:;[^\r]*)?\r$", head):
+                raise ValueError
+            body = json.loads(await asyncio.wait_for(reader.readexactly(int(size[1])), 3))
+            async with self.lock:
+                if route == b"POST /reset HTTP/1.1":
+                    result = await self.reset(**body)
+                elif route == b"POST /transport HTTP/1.1":
+                    result = await self.transport(**body)
+                else:
+                    raise ValueError
+                status = 200
+        except (TypeError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+            pass
+        except (OSError, asyncio.TimeoutError):
+            status, result = 503, {"error": "fixture unavailable"}
+        payload = json.dumps(result).encode()
+        reason = {200: "OK", 400: "Bad Request", 503: "Service Unavailable"}[status]
+        writer.write((f"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\n"
+                      f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n").encode() + payload)
+        try:
+            await writer.drain()
+        finally:
+            writer.close()
+
+    async def serve(self, port):
+        return await asyncio.start_server(self.handle, HOST, port, limit=8192)
+
+
+async def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["serve"])
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--bin-dir", type=Path, default=Path("target/debug"))
+    args = parser.parse_args()
+    controller = Controller(args.manifest, args.bin_dir)
+    try:
+        async with await controller.serve(4385) as server:
+            print("Synthetic workload controller ready on 127.0.0.1:4385", flush=True)
+            await server.serve_forever()
+    finally:
+        await controller.stop()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

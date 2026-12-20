@@ -1066,3 +1066,12 @@ goose-mobile	bin	goose-mobile	views::skills::tests::a_read_only_skill_says_so	go
 mock-goose-server	test	scheduler_over_the_wire	a_scheduler_less_server_says_so_in_goose_s_own_words	mock-goose-server	test	scheduler_over_the_wire	disabled_scheduler_returns_unsupported_with_reason_on_first_list_request	NAME-23 The first refusal identifies Scheduler, method and reason, and a repeat remains unsupported.
 opencode-client	test	routes	purging_a_chat_says_so_in_the_query_string	opencode-client	test	routes	delete_chat_adds_purge_query_only_when_requested	NAME-23 Only the purge request appends ?purge=1 to the DELETE route.
 goose-mobile	bin	goose-mobile	code::tests::a_chat_with_no_session_has_answered_the_diff_question_rather_than_ducked_it	goose-mobile	bin	goose-mobile	code::tests::missing_session_marks_diff_loaded_and_empty	NAME-23 No session marks the empty diff loaded.
+				mock-goose-server	test	workload	default_mock_keeps_the_seeded_pilot	Phase 3 Task 4 synthetic workload protocol check
+				mock-goose-server	test	workload	delayed_load_allows_concurrent_requests_and_immediate_errors	Phase 3 Task 4 synthetic workload protocol check
+				mock-goose-server	test	workload	invalid_workload_exits_before_listening	Phase 3 Task 4 synthetic workload protocol check
+				mock-goose-server	test	workload	only_the_selected_reply_is_delayed	Phase 3 Task 4 synthetic workload protocol check
+				mock-goose-server	test	workload	slow_stream_retains_all_forty_chunks	Phase 3 Task 4 synthetic workload protocol check
+				mock-goose-server	test	workload	stream_schedules_deliver_the_same_ordered_answer	Phase 3 Task 4 synthetic workload protocol check
+				mock-goose-server	test	workload	workload_matches_manifest_after_reset	Phase 3 Task 4 synthetic workload protocol check
+				mock-opencode-server	test	workload	invalid_workloads_fail_before_the_listening_banner	Phase 3 Task 4 synthetic workload protocol check
+				mock-opencode-server	test	workload	workload_matches_manifest_after_reset	Phase 3 Task 4 synthetic workload protocol check

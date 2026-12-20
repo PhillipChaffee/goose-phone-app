@@ -262,7 +262,7 @@ pub(crate) enum Step {
 }
 
 impl State {
-    pub(crate) fn from_env() -> Self {
+    pub(crate) fn from_env(code_diff: bool) -> Self {
         let password =
             std::env::var("MOCK_CODE_PASSWORD").unwrap_or_else(|_| "mock-code-secret".to_owned());
         let fixtures = match std::env::var("MOCK_FIXTURES").as_deref() {
@@ -276,8 +276,8 @@ impl State {
             unreachable: Vec::new(),
             pending: HashMap::new(),
         };
-        if fixtures == Fixtures::Full {
-            state.seed();
+        if code_diff || fixtures == Fixtures::Full {
+            state.seed(code_diff);
         } else {
             // Connected and empty is a STATE, not an absence: the repo list
             // still answers, because a gateway with no chats still knows which
@@ -300,13 +300,17 @@ impl State {
     /// still unrepresented: three of the fixtures carry no pull request, and
     /// "the repo runs no checks" is what the list is asked to say nothing
     /// about (`code::row_checks_label`).
-    fn seed(&mut self) {
+    fn seed(&mut self, code_diff: bool) {
         let t = now();
         self.repos = repos();
+        let mut reviewed = reviewed_chat(t);
+        if code_diff {
+            crate::workload::seed_diff(&mut reviewed);
+        }
         self.chats = vec![
             waiting_chat(t),
             awake_chat(t),
-            reviewed_chat(t),
+            reviewed,
             asleep_chat(
                 t,
                 "goose-phone-app",

@@ -5,6 +5,7 @@
 //!   cargo run -p mock-opencode-server -- `port`      (default 4399, 0 = any)
 //!   `MOCK_CODE_PASSWORD`=...                    (default mock-code-secret)
 //!   `MOCK_FIXTURES`=full|empty                             (default full)
+//!   `MOCK_WORKLOAD`=path              (optional performance run JSON)
 //!   `MOCK_SILENT`=1                          (accept, then never answer)
 //!
 //! 4399 is not a guess: `src/state.rs`'s `dev_seed!` doc and the "Testing on
@@ -53,6 +54,7 @@ mod routes;
 mod state;
 mod turn;
 mod wire;
+mod workload;
 
 use std::io;
 use std::sync::Arc;
@@ -68,12 +70,18 @@ use state::{now_ms, State, Step};
 type Shared = Arc<Mutex<State>>;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), String> {
     let port: u16 = std::env::args()
         .nth(1)
         .and_then(|a| a.parse().ok())
         .unwrap_or(4399);
-    let state: Shared = Arc::new(Mutex::new(State::from_env()));
+    let request = std::env::var_os("MOCK_WORKLOAD")
+        .map(|path| workload::read(std::path::Path::new(&path)))
+        .transpose()?;
+    let code_diff = request
+        .as_ref()
+        .is_some_and(|run| run["scenario"] == "code-diff");
+    let state: Shared = Arc::new(Mutex::new(State::from_env(code_diff)));
 
     let listener = TcpListener::bind(("127.0.0.1", port)).await.expect("bind");
     let addr = listener.local_addr().expect("addr");
@@ -91,6 +99,10 @@ async fn main() {
             s.repos.len(),
             if s.chats.is_empty() { "empty" } else { "full" },
         );
+    }
+
+    if let Some(run) = request {
+        println!("{run}");
     }
 
     // A closed stdin rather than a signal, for `mock-goose-server`'s reason:
@@ -117,6 +129,7 @@ async fn main() {
             _ = &mut rx => break,
         }
     }
+    Ok(())
 }
 
 /// One connection. Keep-alive is honoured, because the client is `reqwest` with
