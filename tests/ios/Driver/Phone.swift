@@ -451,12 +451,13 @@ extension Phone {
         XCTAssertFalse(jump.exists && jump.isHittable, "Jump visible at Line \(current.latest)")
     }
 
-    private func dragIntoHistory() {
+    private func dragIntoHistory(endingAbove keyboardTop: CGFloat? = nil) {
         guard let sample = settledTranscript("drag area", selecting: { _ in [] }) else { return }
         let viewport = sample.viewport.insetBy(dx: 10, dy: 10)
-        // Exceed the 48-point follow threshold without coasting past the
-        // numbered paragraphs. Stay clear of both the text and the edge.
-        guard viewport.height >= 80 else {
+        // Keep a numbered anchor on screen during streaming. After Stop the
+        // pan can continue over the composer once it starts in the transcript.
+        let distance = keyboardTop.map { $0 - 10 - viewport.minY } ?? min(130, viewport.height)
+        guard viewport.height >= 80, distance >= 80 else {
             XCTFail("Too little exposed transcript for read-back in \(sample.viewport)")
             return
         }
@@ -464,7 +465,7 @@ extension Phone {
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
             dx: viewport.minX + 0.75 * viewport.width - screen.minX, dy: viewport.minY - screen.minY
         ))
-        let end = start.withOffset(CGVector(dx: 0, dy: min(130, viewport.height)))
+        let end = start.withOffset(CGVector(dx: 0, dy: distance))
         start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 
@@ -503,6 +504,25 @@ extension Phone {
         }
     }
 
+    private func readBackWithKeyboard() {
+        let done = app.buttons["Done"]
+        wait(done)
+        guard let before = settledTranscript("stopped paragraph", selecting: { [$0.latest] }),
+              let start = before.frames[before.latest] else { return }
+        // Two short pans on the SE can leave only a 35 pt gap. Measure the
+        // paragraph relative to the top because Jump reserves space below it.
+        let initialY = start.minY - before.viewport.minY
+        var movement: CGFloat = 0
+        for _ in 0..<2 {
+            dragIntoHistory(endingAbove: min(done.frame.minY, keyboard.frame.minY))
+            guard let after = settledTranscript("keyboard-up read-back", selecting: { _ in [before.latest] }),
+                  let end = after.frames[before.latest] else { return }
+            movement = end.minY - after.viewport.minY - initialY
+            if movement > 48 { break }
+        }
+        XCTAssertGreaterThan(movement, 48, "Keyboard-up drag stayed inside the follow threshold")
+    }
+
     func refocusAndStop() {
         draft.tap()
         checkKeyboardBounds(stop)
@@ -514,12 +534,7 @@ extension Phone {
         // Exercise Jump with the keyboard up outside the timed stream.
         if !keyboard.exists { draft.tap() }
         wait(keyboard)
-        dragIntoHistory()
-        // A short keyboard-up drag may stop inside the follow threshold.
-        // Only repeat after Stop, never during the forced-follow control.
-        if !jump.wait(for: \.isHittable, toEqual: true, timeout: 1) {
-            dragIntoHistory()
-        }
+        readBackWithKeyboard()
         checkKeyboardBounds(jump)
         jumpToLatest()
         checkLatestLine()

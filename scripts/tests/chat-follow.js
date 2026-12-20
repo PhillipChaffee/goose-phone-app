@@ -91,9 +91,10 @@ for (const [gap, readBack, delayed = false] of [[34, false], [78, false], [588, 
   });
 }
 
-for (const action of ['Jump', 'Send']) for (const readBack of [false, true]) {
+for (const [action, drag] of [['Jump', 0], ['Jump', 15], ['Jump', 100], ['Send', 0], ['Send', 100]]) {
+  const readBack = drag > 0;
   const change = action === 'Jump' ? '34px safe inset restoration' : 'growth before the queued scroll';
-  test(`${action} from history preserves ${readBack ? 'read-back' : 'follow'} through ${change}`, async t => {
+  test(`${action} from history preserves ${readBack ? `${drag}px read-back` : 'follow'} through ${change}`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage();
@@ -109,7 +110,7 @@ for (const action of ['Jump', 'Send']) for (const readBack of [false, true]) {
     await watchTranscript(page, chat);
     await chat.evaluate(el => { el.scrollTop = 0; });
     await page.waitForFunction(() => window.__atBottom === false);
-    const result = await chat.evaluate(async (el, { action, jump, pin, readBack }) => {
+    const result = await chat.evaluate(async (el, { action, jump, pin, drag }) => {
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
       // A successful Send uses the same scroll_to_bottom script as Jump.
@@ -123,7 +124,7 @@ for (const action of ['Jump', 'Send']) for (const readBack of [false, true]) {
       const clamped = el.scrollTop;
       // Commit the intermediate offset before Chromium can undo the clamp.
       el.scrollTop = clamped - 1;
-      el.scrollTop = clamped - (readBack ? 100 : 0);
+      el.scrollTop = clamped - drag;
       if (action === 'Jump') style.setProperty('--safe-bottom', '34px');
       else el.lastElementChild.style.height = '91px';
       const initialGap = distance();
@@ -137,10 +138,10 @@ for (const action of ['Jump', 'Send']) for (const readBack of [false, true]) {
       await frame();
       return { pinned, clamped, initialGap, top: el.scrollTop, gap: distance(),
         follow: window.__atBottom, jump: document.body.classList.contains('away-from-bottom') };
-    }, { action, jump, pin, readBack });
+    }, { action, jump, pin, drag });
     assert.ok(result.clamped < result.pinned, JSON.stringify(result));
-    assert.equal(result.initialGap, (action === 'Jump' ? 34 : 91) + (readBack ? 100 : 0), JSON.stringify(result));
-    if (readBack) assert.equal(result.top, result.clamped - 100);
+    assert.equal(result.initialGap, (action === 'Jump' ? 34 : 91) + drag, JSON.stringify(result));
+    if (readBack) assert.equal(result.top, result.clamped - drag);
     else assert.ok(Math.abs(result.gap) <= 1, JSON.stringify(result));
     assert.equal(result.follow, !readBack);
     assert.equal(result.jump, readBack);

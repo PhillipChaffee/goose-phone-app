@@ -160,10 +160,11 @@ const TRANSCRIPT_BOTTOM: &str = r"
     el.scrollTop = el.scrollHeight;
     pinned.set(el, { top: el.scrollTop, height: el.clientHeight });
   };
-  const clampedByResize = (el, last) => {
-    if (!last || el.clientHeight <= last.height) return false;
-    const limit = Math.max(0, last.top + last.height - el.clientHeight);
-    return Math.abs(el.scrollTop - limit) <= 1;
+  const clampedByLayout = (el, last) => {
+    const previousBottom = last.top + last.height;
+    if (el.clientHeight === last.height && el.scrollHeight === previousBottom) return false;
+    const limit = Math.max(0, previousBottom - Math.max(last.height, el.clientHeight));
+    return Math.abs(el.scrollTop - limit) <= NEAR;
   };
   const settle = (el) => {
     const away = el.scrollHeight - el.scrollTop - el.clientHeight > NEAR;
@@ -174,7 +175,7 @@ const TRANSCRIPT_BOTTOM: &str = r"
     if (e.target !== window.__transcript) return;
     const last = pinned.get(e.target);
     if (window.__atBottom && last) {
-      if (clampedByResize(e.target, last)) return window.__tbPin(e.target);
+      if (clampedByLayout(e.target, last)) return window.__tbPin(e.target);
       if (last.top === e.target.scrollTop) return;
     }
     pinned.delete(e.target);
@@ -192,7 +193,7 @@ const TRANSCRIPT_BOTTOM: &str = r"
     const el = window.__transcript;
     if (!el) return;
     const last = pinned.get(el);
-    const movedUp = last && el.scrollTop < last.top && !clampedByResize(el, last);
+    const movedUp = last && el.scrollTop < last.top && !clampedByLayout(el, last);
     if (window.__atBottom === false || movedUp) return settle(el);
     window.__tbPin(el);
     const position = pinned.get(el);
