@@ -28,14 +28,15 @@ const SYNC: &str = r"
   const sync = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      root.style.setProperty('--vv-top', vv.offsetTop + 'px');
-      root.style.setProperty('--vv-height', vv.height + 'px');
       // The bottom inset exists to clear the home indicator. Once the
       // keyboard is over it, reserving it again just parks the composer 42px
       // above the keyboard on a strip of nothing. A shorter visual viewport
       // than layout viewport is the keyboard; '' drops the override and lets
       // env(safe-area-inset-bottom) come back.
-      const covered = vv.height < root.clientHeight - 1;
+      const height = vv.height;
+      const covered = height < root.clientHeight - 1;
+      root.style.setProperty('--vv-top', vv.offsetTop + 'px');
+      root.style.setProperty('--vv-height', height + 'px');
       root.style.setProperty('--safe-bottom', covered ? '0px' : '');
     });
   };
@@ -157,7 +158,12 @@ const TRANSCRIPT_BOTTOM: &str = r"
   const pinned = new WeakMap();
   window.__tbPin = (el) => {
     el.scrollTop = el.scrollHeight;
-    pinned.set(el, el.scrollTop);
+    pinned.set(el, { top: el.scrollTop, height: el.clientHeight });
+  };
+  const clampedByResize = (el, last) => {
+    if (!last || el.clientHeight <= last.height) return false;
+    const limit = Math.max(0, last.top + last.height - el.clientHeight);
+    return Math.abs(el.scrollTop - limit) <= 1;
   };
   const settle = (el) => {
     const away = el.scrollHeight - el.scrollTop - el.clientHeight > NEAR;
@@ -166,7 +172,11 @@ const TRANSCRIPT_BOTTOM: &str = r"
   };
   document.addEventListener('scroll', (e) => {
     if (e.target !== window.__transcript) return;
-    if (window.__atBottom && pinned.get(e.target) === e.target.scrollTop) return;
+    const last = pinned.get(e.target);
+    if (window.__atBottom && last) {
+      if (clampedByResize(e.target, last)) return window.__tbPin(e.target);
+      if (last.top === e.target.scrollTop) return;
+    }
     pinned.delete(e.target);
     settle(e.target);
   }, { capture: true, passive: true });
@@ -182,8 +192,16 @@ const TRANSCRIPT_BOTTOM: &str = r"
     const el = window.__transcript;
     if (!el) return;
     const last = pinned.get(el);
-    if (window.__atBottom === false || (last !== undefined && el.scrollTop < last)) settle(el);
-    else window.__tbPin(el);
+    const movedUp = last && el.scrollTop < last.top && !clampedByResize(el, last);
+    if (window.__atBottom === false || movedUp) return settle(el);
+    window.__tbPin(el);
+    const position = pinned.get(el);
+    requestAnimationFrame(() => {
+      if (el === window.__transcript && window.__atBottom && pinned.get(el) === position
+          && el.scrollTop === position.top && el.scrollHeight > el.clientHeight + position.top + 1) {
+        window.__tbPin(el);
+      }
+    });
   });
   window.__tbWatch = (el) => {
     if (window.__tbWatched === el) return;

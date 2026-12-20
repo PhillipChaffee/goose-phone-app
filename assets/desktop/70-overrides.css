@@ -661,10 +661,10 @@
   position: fixed;
 }
 
-/* The new Code session field fills its pane, and the transcript puts
- * Jump immediately above the input. Reserve a row below the shell for
- * either notice, with the same scrolling limit as a Goose chat refusal. */
-.app:has(.compose-field, #code-chat-scroll) > .toast {
+/* A failed create leaves the draft in the Code home dock. Reserve a
+ * row below the shell so a notice clears that input, the full-pane
+ * session field and the transcript's Jump control. */
+.app:has(.home-dock, .compose-field, #code-chat-scroll) > .toast {
   position: relative;
   bottom: auto;
   align-self: flex-start;
