@@ -1,4 +1,3 @@
-crates/opencode-client/src/lib.rs
 src/ask_journal.rs
 src/attach.rs
 src/code.rs
