@@ -45,6 +45,9 @@ class FakeRunner:
         self.runs = []
         self.mutate = lambda result: None
 
+    def mock_revision(self):
+        return "c" * 40
+
     def install(self, app, device):
         self.installs.append((app, device))
         self.binary_hash = digest(app / "goose-mobile")
@@ -101,14 +104,14 @@ class CaptureTests(unittest.TestCase):
         self.plist.write_bytes(plistlib.dumps(dict(
             CFBundleIdentifier="com.goosemobile.app", CFBundleExecutable=self.binary.name,
         )))
+        self.runner = FakeRunner()
         self.build = dict(
             source_sha=self.revision, bundle_id="com.goosemobile.app",
             app_hash=digest(self.binary), build_mode="release", signing_mode="development",
             xcode="16.3", rust="1.90", fixture_digest=digest(self.fixture),
-            mock_revision=self.revision,
+            mock_revision=self.runner.mock_revision(),
         )
         self.out = base / "capture"
-        self.runner = FakeRunner()
 
     def git(self, *args):
         return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
@@ -121,6 +124,8 @@ class CaptureTests(unittest.TestCase):
         )
 
     def test_capture_checks_install_before_each_fresh_bundle(self):
+        self.runner.mock_revision = lambda: self.revision
+        self.build["mock_revision"] = self.revision
         self.collect()
         self.assertEqual(self.runner.installs, [(self.app, DEVICE)])
         for index in range(3):
@@ -133,6 +138,34 @@ class CaptureTests(unittest.TestCase):
              (PERFORMANCE, DEVICE, self.out / "performance-2.xcresult", 10)],
         )
         self.assertEqual(len({run[3] for run in self.runner.runs}), 3)
+
+    def test_pinned_mocks_are_independent_of_the_measured_app(self):
+        self.assertNotEqual(self.revision, self.build["mock_revision"])
+        self.collect()
+        for _, _, bundle, _, _ in self.runner.runs:
+            record = json.loads(bundle.with_suffix(".json").read_text())
+            self.assertEqual(record["mock_revision"], self.runner.mock_revision())
+            self.assertEqual(record["source_sha"], self.revision)
+
+    def test_wrong_mock_revision_blocks_install_even_when_it_matches_app(self):
+        self.build["mock_revision"] = self.revision
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse(self.runner.installs)
+
+    def test_mock_replacement_during_install_blocks_the_first_run(self):
+        self.runner.mock_revision = lambda: "e" * 40 if self.runner.installs else "c" * 40
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(len(self.runner.installs), 1)
+        self.assertFalse(self.runner.runs)
+
+    def test_mock_replacement_during_capture_invalidates_the_bundle(self):
+        self.runner.mock_revision = lambda: "e" * 40 if len(self.runner.runs) == 2 else "c" * 40
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(len(self.runner.runs), 2)
+        self.assertFalse((self.out / "performance-1.json").exists())
 
     def test_capture_rejects_dirty_checkout_before_install(self):
         (self.root / "untracked").touch()

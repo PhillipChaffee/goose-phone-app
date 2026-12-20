@@ -3,6 +3,7 @@
 import hashlib
 import json
 import plistlib
+import re
 import runpy
 import subprocess
 import time
@@ -61,7 +62,7 @@ def check_build(root, revision, app):
         raise ValueError("missing application executable")
     fixture = (root / "tests/fixtures/performance/v1.json").read_bytes()
     required = dict(source_sha=revision, bundle_id=BUNDLE_ID, build_mode="release",
-                    app_hash=file_hash(binary), mock_revision=revision,
+                    app_hash=file_hash(binary),
                     fixture_digest=hashlib.sha256(fixture).hexdigest())
     if not isinstance(build, dict) or any(build.get(k) != v for k, v in required.items()):
         raise ValueError("application or fixture does not match build record")
@@ -69,6 +70,13 @@ def check_build(root, revision, app):
         if not isinstance(build.get(field), str) or not build[field].strip():
             raise ValueError(f"missing build field {field}")
     return build, json.loads(fixture)
+
+
+def check_mocks(runner, build):
+    revision = build.get("mock_revision")
+    if (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or runner.mock_revision() != revision):
+        raise ValueError("running mocks do not match the pinned build")
 
 
 def required_intervals(manifest, expected):
@@ -131,6 +139,7 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
     """Require three fresh runner results and retain local bundle identity records."""
     check_revision(root, revision)
     build, manifest = check_build(root, revision, app)
+    check_mocks(runner, build)
     for scheme, _, _ in RUNS:
         names = expected.get(scheme)
         if not names or any(not name.strip() for name in names) or len(names) != len(set(names)):
@@ -144,6 +153,7 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
     used = set()
     for scheme, label, iterations in RUNS:
         check_revision(root, revision)
+        check_mocks(runner, build)
         if runner.installed_hash(device) != build["app_hash"]:
             raise ValueError("installed application changed")
         bundle = out / f"{label}.xcresult"
@@ -167,12 +177,14 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
                 or summary.get("device") != device or type(started) is not int
                 or not start <= started <= end):
             raise ValueError("stale or unrelated result")
+        check_mocks(runner, build)
         if runner.installed_hash(device) != build["app_hash"]:
             raise ValueError("runner replaced the measured application")
         check_revision(root, revision)
         check_cases(summary.get("cases"), expected[scheme], iterations, used,
                     required if scheme == "GoosePerformance" else None)
         record = dict(run=str(run), scheme=scheme, device=device, source_sha=revision,
+                      mock_revision=build["mock_revision"], fixture_digest=build["fixture_digest"],
                       installed_ns=installed_ns, started_ns=started, completed_ns=end,
                       app_hash=build["app_hash"], expected=expected[scheme],
                       bundle_digest=digest, iterations=iterations)
