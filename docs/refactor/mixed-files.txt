@@ -3,7 +3,6 @@ crates/mock-goose-server/src/features/extensions.rs
 crates/mock-goose-server/src/features/recipes.rs
 crates/mock-goose-server/src/features/scheduler.rs
 crates/mock-goose-server/src/features/skills.rs
-crates/mock-goose-server/src/rpc.rs
 crates/mock-goose-server/src/state.rs
 crates/opencode-client/src/lib.rs
 src/ask_journal.rs
