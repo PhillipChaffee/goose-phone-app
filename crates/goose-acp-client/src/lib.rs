@@ -6,25 +6,7 @@
 //! is UI-framework agnostic: pure tokio + tungstenite + rustls, so it builds
 //! unchanged for iOS, Android, and desktop targets.
 //!
-//! ```no_run
-//! # async fn demo() -> Result<(), goose_acp_client::AcpError> {
-//! use goose_acp_client::{AcpClient, ConnectConfig, ContentBlock};
-//!
-//! let cfg = ConnectConfig {
-//!     base_url: "https://goose-box.tailnet.ts.net".into(),
-//!     secret: "my-secret".into(),
-//!     fingerprint: None,
-//! };
-//! let (client, mut events, info) = AcpClient::connect(&cfg).await?;
-//! println!("connected to {} {}", info.agent_name, info.agent_version);
-//! let session = client.session_new("/home/me").await?;
-//! let stop = client
-//!     .prompt(&session.session_id, &[ContentBlock::text("Hello goose!")])
-//!     .await?;
-//! # let _ = (stop, events.recv().await);
-//! # Ok(())
-//! # }
-//! ```
+#![doc = include_str!("../tests/fixtures/client_example.md")]
 //!
 //! The layout: `client` owns the transport and the base ACP methods, `types`
 //! holds the base ACP wire types, `goose` holds everything in goose's own

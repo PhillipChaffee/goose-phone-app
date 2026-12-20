@@ -1,4 +1,3 @@
-crates/goose-acp-client/src/lib.rs
 crates/mock-goose-server/src/features/core.rs
 crates/mock-goose-server/src/features/extensions.rs
 crates/mock-goose-server/src/features/recipes.rs
