@@ -52,7 +52,7 @@ pub(crate) struct Server {
     /// The pipe the banner was read from, kept open for the process's
     /// lifetime: a child that writes to a closed stdout dies of SIGPIPE, and
     /// this one may grow more startup output later.
-    _stdout: BufReader<ChildStdout>,
+    stdout: Option<BufReader<ChildStdout>>,
     /// How to reach this same process again. A test that needs to see what
     /// the server kept after the client went away has to come *back*, and a
     /// second connection to the same mock is the only way to ask.
@@ -61,7 +61,7 @@ pub(crate) struct Server {
     /// exception is structural rather than lazy: this module is compiled once
     /// per test binary, `permission_loss` is the only one that reconnects, and
     /// an `expect` would be unfulfilled — and so itself an error — in exactly
-    /// that binary. The same goes for [`Server::reconnect`] below.
+    /// that binary. The same goes for [`Server::reconnect_after_cleanup`] below.
     #[allow(dead_code)]
     cfg: ConnectConfig,
 }
@@ -89,6 +89,21 @@ impl Drop for Server {
 }
 
 impl Server {
+    async fn wait_for_disconnect_cleanup(&mut self) {
+        let mut stdout = self.stdout.take().unwrap();
+        let next = tokio::task::spawn_blocking(move || {
+            let mut line = String::new();
+            stdout.read_line(&mut line).unwrap();
+            (stdout, line)
+        });
+        let (stdout, line) = tokio::time::timeout(Duration::from_secs(10), next)
+            .await
+            .expect("mock did not finish closing the previous connection")
+            .unwrap();
+        self.stdout = Some(stdout);
+        assert_eq!(line.trim(), "connection cleanup complete");
+    }
+
     /// Open a second, independent connection to the same running mock.
     ///
     /// Its event stream is returned rather than folded into `self.events`:
@@ -96,7 +111,8 @@ impl Server {
     /// before it died, and a test comparing "during" with "after" needs the
     /// two kept apart.
     #[allow(dead_code)]
-    pub(crate) async fn reconnect(&self) -> (AcpClient, Receiver<AcpEvent>) {
+    pub(crate) async fn reconnect_after_cleanup(&mut self) -> (AcpClient, Receiver<AcpEvent>) {
+        self.wait_for_disconnect_cleanup().await;
         let (client, events, _info) = AcpClient::connect(&self.cfg).await.unwrap();
         (client, events)
     }
@@ -116,7 +132,10 @@ pub(crate) async fn spawn_mock() -> (Server, AcpClient) {
 /// two such tests do not see each other.
 pub(crate) async fn spawn_mock_with(env: &[(&str, &str)]) -> (Server, AcpClient) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_mock-goose-server"));
-    command.arg("0").env("MOCK_SECRET", SECRET);
+    command
+        .arg("0")
+        .env("MOCK_SECRET", SECRET)
+        .env("MOCK_REPORT_CLOSE", "1");
     for (key, value) in env {
         command.env(key, value);
     }
@@ -160,7 +179,7 @@ pub(crate) async fn spawn_mock_with(env: &[(&str, &str)]) -> (Server, AcpClient)
             child,
             stdin,
             events,
-            _stdout: stdout,
+            stdout: Some(stdout),
             cfg,
         },
         client,

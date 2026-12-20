@@ -402,6 +402,13 @@ async fn serve_ws(ws: Ws, state: Shared) {
     }
 
     writer.abort();
+    report_disconnect_cleanup();
+}
+
+fn report_disconnect_cleanup() {
+    if std::env::var_os("MOCK_REPORT_CLOSE").is_some() {
+        println!("connection cleanup complete");
+    }
 }
 
 /// Kill every round this connection had running and keep what a real goose
