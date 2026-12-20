@@ -175,3 +175,61 @@ for (const theme of ['light', 'dark']) {
     assert.equal(await button.count(), 1);
   });
 }
+
+const sync = source.match(/const SYNC: &str = r"([\s\S]*?)";/)[1];
+
+for (const [reading, before, after] of [
+  ['following', false, false],
+  ['reading history before Done', true, false],
+  ['reading history after Done', false, 100],
+  ['starting a short drag after Done', false, 15],
+]) {
+  test('SE at maximum text reflows from the side rail while ' + reading, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await mountPhone(page, 'chat', { width: 375, height: 667, root: 53 });
+    const chat = page.locator('#chat-scroll');
+    await chat.evaluate(el => {
+      document.documentElement.style.setProperty('--safe-top', '20px');
+      Object.defineProperty(window.visualViewport, 'height', { value: 339, configurable: true });
+      el.querySelector('.md').innerHTML = '<p>History of Goose chats</p>'.repeat(10)
+        + Array.from({ length: 10 }, (_, i) => '<p>Line ' + (i + 1) + '</p>').join('');
+    });
+    await page.addScriptTag({ content: sync });
+    await watchTranscript(page, chat);
+    const result = await chat.evaluate(async (el, { before, after, pin }) => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      await frame();
+      new Function(pin)();
+      await frame();
+      await frame();
+      const width = el.clientWidth;
+      const pinned = el.scrollTop;
+      // History wraps onto fewer lines, so only an offset far from the bottom survives the clamp.
+      if (before) el.scrollTop = 100;
+      await frame();
+      delete window.visualViewport.height;
+      window.visualViewport.dispatchEvent(new Event('resize'));
+      await frame();
+      // Commit the wider layout before the next streamed paragraph, ahead of scroll delivery.
+      const clamped = el.scrollTop;
+      if (after) el.scrollTop -= after;
+      const md = el.querySelector('.md');
+      md.insertAdjacentHTML('beforeend', '<p>Line 11</p>');
+      new Function(pin)();
+      await frame();
+      await frame();
+      return { width, pinned, clamped, newWidth: el.clientWidth, top: el.scrollTop,
+        gap: el.scrollHeight - el.clientHeight - el.scrollTop, follow: window.__atBottom,
+        jump: document.body.classList.contains('away-from-bottom') };
+    }, { before, after, pin });
+    assert.equal(result.width, 273);
+    assert.equal(result.newWidth, 375);
+    assert.ok(result.clamped < result.pinned, JSON.stringify(result));
+    if (!before && !after) assert.ok(Math.abs(result.gap) <= 1, JSON.stringify(result));
+    else assert.equal(result.top, before ? 100 : result.clamped - after);
+    assert.equal(result.follow, !before && !after);
+    assert.equal(result.jump, Boolean(before || after));
+  });
+}

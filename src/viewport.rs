@@ -35,9 +35,13 @@ const SYNC: &str = r"
       // env(safe-area-inset-bottom) come back.
       const height = vv.height;
       const covered = height < root.clientHeight - 1;
+      const el = window.__transcript;
+      const resizing = root.style.getPropertyValue('--vv-height') !== height + 'px';
+      const width = resizing && el?.isConnected && window.__tbPinned?.(el) ? el.clientWidth : 0;
       root.style.setProperty('--vv-top', vv.offsetTop + 'px');
       root.style.setProperty('--vv-height', height + 'px');
       root.style.setProperty('--safe-bottom', covered ? '0px' : '');
+      if (width && el.clientWidth !== width) window.__tbPin(el, true);
     });
   };
   vv.addEventListener('resize', sync);
@@ -156,13 +160,14 @@ const TRANSCRIPT_BOTTOM: &str = r"
   // for that frame of every streamed part.
   const NEAR = 48;
   const pinned = new WeakMap();
-  window.__tbPin = (el) => {
+  window.__tbPinned = (el) => window.__atBottom && pinned.get(el)?.top === el.scrollTop;
+  window.__tbPin = (el, afterReflow = false) => {
     el.scrollTop = el.scrollHeight;
-    pinned.set(el, { top: el.scrollTop, height: el.clientHeight });
+    pinned.set(el, { top: el.scrollTop, height: el.clientHeight, afterReflow });
   };
   const clampedByLayout = (el, last) => {
     const previousBottom = last.top + last.height;
-    if (el.clientHeight === last.height && el.scrollHeight === previousBottom) return false;
+    if (el.clientHeight === last.height && (last.afterReflow || el.scrollHeight === previousBottom)) return false;
     const limit = Math.max(0, previousBottom - Math.max(last.height, el.clientHeight));
     return Math.abs(el.scrollTop - limit) <= NEAR;
   };
