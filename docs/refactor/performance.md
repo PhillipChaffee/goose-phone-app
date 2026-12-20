@@ -52,7 +52,7 @@ xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerforman
   -only-testing:GooseUITests/CoreMeasurements/testReplayAndWarmOpen
 ```
 
-Check that the functional scheme still selects only the nine existing methods and the performance scheme selects only the launch and replay methods on the Simulator. Trial 07 verified the replay-only revision. Launch discovery remains pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
+Check that the functional scheme still selects only the nine existing methods and the performance scheme selects only the launch, replay and streaming methods on the Simulator. Trial 07 verified the replay-only revision. Launch and streaming discovery remain pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
 
 The controller accepts `POST /counts` with the current invocation UUID and returns the invocation, total session loads and total prompts from that invocation's mock event log. Both readings for each interval are outside the measured tap and rendering work. Require one additional load on opening the seed, zero on reopening it, and zero prompts throughout. Preserve the receipt and both JSON interval attachments from the result bundle.
 
@@ -63,6 +63,31 @@ In a separate disposable build remove only the agent answer with message ID `see
 Use the same loopback controller and a separate fresh, unseeded 17 Large light installation. Run only `-only-testing:GooseUITests/CoreMeasurements/testLaunchAndConnect`. A terminated process retains saved settings, so reinstall before switching methods. Verify every XCTest measurement callback resets the seeded mocks with a fresh UUID before launch. A timeout while waiting for the receipt is a setup failure.
 
 Keep the launch metric and the clock interval through usable Settings. Check blank fields outside timing. Match each JSON attachment to its reset receipt. Distinguish first-install and process-relaunch recordings. Exclude any warm-up attachments from comparisons. The retained attachment includes seconds for Settings, Save & Connect to the hittable seeded row, and activation to that row after Home. Check the unique seed and certificate rows. For the negative control rename only the seeded title in a disposable mock. Require the populated list to appear and the expected row check to fail. Restore stock mocks and repeat cleanly. Do not count a setup or connection failure as a successful negative control.
+
+### Stream and Stop calibration on the Simulator
+
+Use the same seeded controller and a fresh unseeded install per method and scenario, including the controls. Prime the software keyboard as in [device.md](device.md). Run the following once for each row of the table with a new result path. Set `METHOD` and `SCENARIO` from that row.
+
+| METHOD | SCENARIO | Observation |
+| --- | --- | --- |
+| testStreamAndStop | seeded | Ordinary local echo, answer, completion and Stop recovery |
+| testStreamAndStop | answer-delay | First answer shifts by about 500 ms without a corresponding local echo shift |
+| testReplayAndWarmOpen | seeded | Ordinary server load and retained reopen |
+| testReplayAndWarmOpen | load-delay | Successful load acknowledgement delayed by 500 ms after replay was enqueued |
+
+```sh
+TEST_RUNNER_GOOSE_PERF_SCENARIO="${SCENARIO:?}" xcodebuild test \
+  -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance \
+  -destination "platform=iOS Simulator,id=${UDID:?}" -parallel-testing-enabled NO \
+  "-only-testing:GooseUITests/CoreMeasurements/${METHOD:?}" \
+  -resultBundlePath "$(mktemp -d)/Calibration.xcresult"
+```
+
+Check the receipt for the requested scenario, fresh invocation and exact delay fields. If Xcode fails to forward the variable as `GOOSE_PERF_SCENARIO`, record a setup failure. Never use a second seeded capture as the delayed trial. Run the mock timing control separately with `cargo test --locked -p mock-goose-server --test workload only_the_selected_reply_is_delayed -- --exact`.
+
+For streaming, require one session load and prompt totals of zero, one and two. The first turn uses `notool`. Measure from Send through the exact user echo, the first assistant paragraph and the final answer suffix with Send enabled. Exclude thinking text. The second prompt uses `slow notool paragraphs` under the same scenario. Confirm the reading anchor holds, Jump restores follow and Stop recovers a usable Send with the two-line draft intact before Line 40. Keep the reset receipt and the stream and Stop attachments. For a disposable negative control change only the first assistant paragraph and require the missing first-answer check to fail even if the final suffix appears. Restore the stock mock.
+
+For delayed replay, compare the session load and acknowledgement with observed display on the same timeline. Report first text, completed answer and readiness separately. A tied snapshot or a server-side delay alone cannot establish rendering order. Keep hitches unmeasured unless an actual scrolling trace contains samples.
 
 ### Offline replay checks
 
@@ -75,7 +100,7 @@ python3 -B -m unittest discover -s scripts/tests -p test_replay_attachments.py
 
 The scheme checks resolve the UI test target and its source and resource phases. They check complementary performance class filters in the two shared schemes. On Mac, enumerate both schemes without a method selector before relying on the selected replay case. A filtered run alone cannot establish isolation.
 
-For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the seeded receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Native extraction and calibration remain open.
+For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the seeded receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Use `parse_stream_attachments` with the same arguments for stream and Stop seconds. Both parsers default to seeded. Pass `scenario="answer-delay"` for delayed streaming and `scenario="load-delay"` for delayed replay. Native extraction and calibration remain open.
 
 ## Compare sanitized intervals
 
