@@ -574,3 +574,64 @@ In src/viewport.rs, the resize observer took the movedUp branch and settled at z
 **Follow-up.** Add a regression that inserts a paragraph after resize settles at the new bottom but before its scroll callback. Check that the new bottom is remembered across reflow and that deliberate reader movement still suspends follow. Retain the forced-follow control.
 
 No full suite, gallery, pilot, replay, signed-device, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver or pinned visual checks ran. Leave iOS 27.2 UIScene compatibility to the owner. No tracked code, harness or baseline edits.
+
+## phase-2b-d34da19-09
+
+Tested `d34da19b348e8000dad6c813f2e3063eb1eb9c46`. Verification finished 2026-12-20 07:18:58 UTC. **Pass for the requested Simulator scope.** All three deliberate faults failed at the intended checks. No open verification blocker.
+
+Verified ancestry on origin/refactor/mobile and checked HEAD in a fresh detached worktree. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Simulator SDK 27.2, disposable iOS 26.5, Rust and Cargo 1.98.0, dx 0.7.10. Reviewed AGENTS.md, CONTEXT.md, plans, device and performance instructions. Used unseeded `dx build --ios`, `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`, software keyboards, fresh installs and loopback only. Diagnostic copies kept v1.json unchanged.
+
+Both schemes passed `xcodebuild build-for-testing` and unfiltered `test-without-building -enumerate-tests -test-enumeration-style flat` with nine functional and three performance methods enabled. Diagnostics included unfulfilled lint expectations in nav.rs at 265 and 401, XCTest, XCUIAutomation and Swift support linked for 17 against deployment 16, and skipped AppIntents metadata. Used `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -parallel-testing-enabled NO` with individual -only-testing selectors and unique result bundles.
+
+### SE follow passed, including the trial 08 ordering
+
+SE third generation, Accessibility XXXL light, GooseUITests scheme, `GooseUITests/MobileTests/testKeyboardAndFollow` only. Setup initially stopped after keyboard onboarding because a local Files automation helper was missing. Restored the helper, resumed Files setup and removed the setup install before testing.
+
+The unchanged first attempt passed. Direct Send from history restored follow. After Done, growth reached Line 11 and the settled latest paragraph was fully visible without Jump. The success log does not number the final settled sample. The reader anchor held while streaming, both Jumps worked, Stop cancelled after 25 lines, the two-line draft survived and keyboard-up displacement passed the >48 pt assertion (exact displacement not logged). All three independent probe runs also passed on first attempt with the same counts. Both Goose observers agreed on one load and two prompts in one session per positive. Code received exactly one upload per positive with the exact two-line caption, filename and 24 fixture bytes.
+
+The trial 08 memory probe recorded the new reflow flag. Times below are milliseconds after the second Send. Geometry is scroll top / content height / client height. The rail vanished as transcript width grew from 273 to 375. No touch movement occurred during these transitions.
+
+- Trial 2 reproduced the critical interleaving. At +7966 Line 7 had 4141/4292/151. At +8018 the new geometry was 3154/3653/499. The reflow pin changed from (4141,151) to (3154,499) and held across resize entry and exit. Line 8 arrived before scroll. At +8031 both scroll entry and exit had 3154/3748/499, a 95 pt gap, the new pin and follow still true. Pinning then moved top from 3154 to 3249, bringing Line 8 from y=468.5 to 373.5, height 87. The next scroll retained follow at +8048. This is where trial 08 lost follow.
+- Trials 1 and 3 already had Line 8 at reflow. The prior pin (4236,151) became (3249,499). Resize entry and exit at +8080 and +8215 respectively and scroll entry and exit at +8101 and +8249 held 3249/3748/499. Line 9 arrived later. Pinning advanced 3249/3843/499 to 3344/3843/499, again fully exposing the latest paragraph with follow true. Neither observed an intervening append.
+
+Forced-follow control failed as required. Bypass only the away-from-bottom return in src/viewport.rs, rebuild separately and repeat the same selector. The first intentional history pan lacked Jump (Phone.swift line 11, exit 65). The stream reached Line 40. Later checks including upload were unreached.
+
+### Simulator calibration
+
+Stopped ordinary mocks and used a separate 17 Large light with `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json --bin-dir <build>` restarted per run. Used GoosePerformance with `GooseUITests/CoreMeasurements/` and the method below, setting TEST_RUNNER_GOOSE_PERF_SCENARIO per run. Checked exported xcresult attachments against reset receipts and the manifest. All intervals are seconds.
+
+**testLaunchAndConnect passed.** Each run had two distinct seeded receipts. The synchronous waiter completed before each measurement, and the three blank Settings checks passed outside timing. Excluded first-install warm-ups (2.9482, 2.9671 for the control, 2.9409 restored). Each retained positive had one list request, unique seeded and certificate rows after Save & Connect and again after Home and activation.
+
+| Process relaunch | XCTest launch | XCTest clock | Usable Settings | Connect | Resume |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First stock | 0.7135 | 2.8995 | 2.9466 | 1.4333 | 1.1671 |
+| Restored | 0.7018 | 2.8826 | 2.9295 | 1.4279 | 1.1655 |
+
+Renaming only the seeded mock title to Calibration renamed chat produced the intended failure at CoreMeasurements.swift line 49. The hierarchy contained the renamed and certificate rows. Reset and connection succeeded. No retained interval attachment followed that failure. Restoring stock passed immediately.
+
+**testStreamAndStop passed.** Each positive confirmed one load and prompt totals 0, 1 and 2. The first prompt was `notool`. The second was `slow notool paragraphs`. The anchor held, Jump restored follow and Stop recovered usable Send with the two-line draft before Line 40.
+
+| Scenario | Local echo | First answer | Complete with Send | Stop recovery |
+| --- | ---: | ---: | ---: | ---: |
+| seeded | 0.6458 | 0.7065 | 1.4797 | 2.9191 |
+| answer-delay | 0.6305 | 1.1555 | 1.9150 | 2.8879 |
+| seeded restored | 0.6300 | 0.6904 | 1.4752 | 2.9390 |
+
+First answer shifted by +449 ms while echo shifted by -15 ms. Changing only the first assistant paragraph in the seeded mock preserved echo at 0.6451 and completion at 1.4364 but left first-answer absent. The unwrap failed as expected at line 136 after one prompt, before Stop. Stock restoration passed on first try.
+
+**testReplayAndWarmOpen passed.** Each run recorded four lists and two loads including certificate setup. The target added one load on open and zero on retained reopen. The ordered question, completed tool and single answer were present with readiness.
+
+| Scenario and phase | Question | Completed tool | Full answer | Ready |
+| --- | ---: | ---: | ---: | ---: |
+| seeded server | 0.3680 | 0.3680 | 0.3680 | 0.3680 |
+| seeded retained | 0.3815 | 0.3815 | 0.3815 | 0.3815 |
+| load-delay server | 0.3676 | 0.3676 | 0.3676 | 0.7143 |
+| load-delay retained | 0.3824 | 0.3824 | 0.3824 | 0.3824 |
+
+A separate load-delay diagnostic paired wall time immediately before the tap timer with mock timestamps. Load dispatch began at +0.1591, replay was enqueued by +0.1596, question, tool and full answer were first observed together at +0.3611, acknowledgement queued successfully at +0.6622 and readiness was observed at +0.7493. Retained observations tied at 0.3794. This locates the observations relative to the queue, leaving socket delivery, exact display onset and rendering order unresolved. No scrolling hitch samples were taken.
+
+All 13 invocation receipts were distinct and matched v1. Timing attachments matched their respective invocations. Answer/load delays in ms were 0/0 for seeded, 500/0 for answer-delay and 0/500 for load-delay. The standalone control `cargo test --locked -p mock-goose-server --test workload only_the_selected_reply_is_delayed -- --exact` passed (one test, six filtered).
+
+### Remaining scope
+
+Keep the SE interleaving as regression coverage. Treat these single observations as calibration only. Signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and pinned Linux remain unrun. Skipped full workspace, pilot, matrix, gallery and desktop checks. Leave iOS 27.2 UIScene to owner review. No baseline or implementation changes.
