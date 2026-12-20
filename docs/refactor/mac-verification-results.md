@@ -955,3 +955,35 @@ One method per bundle. Summary, tests, device, method identifier, invocation, re
 Only database.sqlite3 had a modification time after the tray command window. It appeared about 0.22 seconds after command completion. On a disposable copy excluding only that late file, the full wrapper hash matched the original capture digest. Running `xcrun xcresulttool get test-results summary` on that copy created database.sqlite3 and changed the hash. Reading both views and exporting again on an already indexed copy left the contents stable. Preserve the original bundle and digest, perform extraction on a separate verified copy and recheck the untouched source. Do not accept this capture as a successful measurement.
 
 Repeat the affected cases after fixes. No signed performance, energy or memory conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain outstanding. Keep iOS 27.2 UIScene for separate owner review.
+
+## phase-3-870b018-03
+
+**Hold Phase 3 calibration.** Tested `870b018f1fb502f58ddf9520ecceda9bf88df267`. Completed 2026-12-20 23:29:52 UTC. Two native failures in two first attempts, zero skips and zero retries. The eighth image failed at **Decode**. Review rendered but XCTest found **multiple matching elements** when resolving the WebView. The old tray capture passed the separate extraction diagnostic.
+
+### Setup and evidence
+
+Verified the request at `166d128`, ancestry and clean detached HEAD. Read AGENTS.md, CONTEXT.md, the performance procedure and the previous report. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10, Python 3.13.3. Disposable iPhone 17, iOS 26.5, Large light, software keyboard, temporary idle sleep assertion on battery.
+
+Built once with `dx build --ios` in debug mode and confirmed the debug stage warning in the executable. Built the unchanged mocks once with `cargo build --locked -p mock-goose-server -p mock-opencode-server`. Used the same app and binaries across fresh unseeded installs with new loopback controllers, invocations and output directories. Ran `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json` with the debug binaries and `python3 -B scripts/run-simulator-measurement.py` with the exact revision, app, Simulator and single method. Polled /counts independently and retained events, activities, logs and video locally.
+
+Both wrappers exited 65. Both run records had the requested scenario and null measurement. No successful native capture was available for extraction. Manual xcresulttool summary, tests and attachment reads used separate copies. Each had one failed method with the correct identifier and fixture receipt. Both original bundles still matched their recorded digests.
+
+### Image failed on selection eight
+
+- Ran WorkloadTests/testAttachments with `TEST_RUNNER_GOOSE_PERF_PICKER=image`. Verified the sole staged large.png in Simulator Files with `python3 scripts/performance-images.py --verify image` before use and after failure. One load and zero prompts.
+- Select the same image and tap Open, then remove the named thumbnail. All seven completed cycles hit on the first return query, so onset is unresolved. After the eighth Open, Files dismissed and the app reported that large.png could not be read. Phone.swift:965 timed out waiting for the named image. No eighth removal or cycles nine and ten.
+- XCTest sent stdout to the null device. The launch observer's first LLDB redirection failed on an ambiguous function name. The second succeeded during settings setup, before the first selection. Startup output was missed. The debugger detached before picker interaction. The redirected stream covered all eight selections through dismissal and yielded one fixed stage, **Decode**. This includes deferred file reads. The warning alone cannot distinguish a file-read failure from image decoding. Investigate the file data and image decode paths separately before changing rendering or timeouts.
+
+### Code failed at WebView resolution
+
+- Ran WorkloadTests/testCode without overrides. Open the sidebar search chat, send slow notool, reopen the chat and tap Diff. Cold content, streamed echo and answer, keyboard dismissal, read-only cached turn and delayed “History refreshed.” with enabled Send preceded Diff. Video and the completed preceding assertions agreed. The controller showed zero Goose loads and prompts, which do not count Code traffic.
+- Diff was tapped at 42.02 XCTest seconds. Video showed Review, 100 files, +2000 −0, zero reviewed and the first expanded patch. Phone.swift:806 reported incompleteDiff with no Review snapshot. **Zero successful Review snapshots** across 25 WebView lookups. No parsed name or type samples were produced. The complete ordered list and both exact final-file boundaries remain unverified.
+- lastSnapshotError domain `com.apple.dt.xctest.ui-testing.error`, code `10006`. The activity marked the reason unclassified. Runner diagnostics exported from the disposable result copy identified multiple matching elements when finding a single element. The driver uses `app.webViews.element`. The reason filter expects different wording. Resolve the Review WebView by its content or inspect the application snapshot and require a unique Review subtree. Retain the exact file, total and line checks.
+
+Skipped both conditional controls and restored positives because both stock cases failed. No new tray, recovery or unrelated suite runs.
+
+### Retained tray extraction passed as a diagnostic only
+
+Reconstructed a scratch copy of the previous `70d0f1a` tray evidence excluding only the known late root database.sqlite3. Verified the original independently stored SHA-256 of capture.json and the full reconstructed bundle digest against that record **before** calling recheck_capture. Used the original Simulator identity and digest-matched v1 bytes. All six timings and the invocation matched the prior export exactly. In file order the rounded seconds were 0.05230, 0.02104, 0.06985, 0.02426, 0.02374 and 0.02653.
+
+Rechecked both capture files and both bundle hashes afterward. The inputs stayed unchanged and no index appeared in the reconstructed input. The rejected historical capture remains diagnostic only. No signed performance, memory or energy conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain outstanding. Keep iOS 27.2 UIScene separate for owner review.
