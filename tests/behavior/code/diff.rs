@@ -155,3 +155,46 @@ fn diff_after_failed_session_lookup_does_not_claim_a_clean_tree() {
     assert!(app.calls(DIFF).is_empty());
     drop(app);
 }
+
+#[test]
+fn large_diff_rejects_the_wrong_file() {
+    let files = (1..=100)
+        .map(|number| {
+            let file = format!("fixture-{number:03}.txt");
+            let lines = (1..=20)
+                .map(|line| format!("+File {number} line {line}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            serde_json::json!({
+                "file": file,
+                "patch": format!("Index: {file}\n===================================================================\n--- {file}\n+++ {file}\n@@ -0,0 +1,20 @@\n{lines}\n"),
+                "additions": 20, "deletions": 0, "status": "added"
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut app = Journey::code();
+    open_diff_chat(&mut app);
+    let mut initial = app.hold(DIFF);
+    app.tap("", "Diff");
+    app.received(&mut initial);
+    initial.release_http(&Value::Array(files).to_string());
+    assert!(app.wait_for("0 of 100 files reviewed"));
+
+    // Both names remain on screen when the bodies are folded.
+    let target_open = |app: &Journey| {
+        app.visible("fixture-100.txt")
+            && app.visible("File 100 line 1")
+            && app.visible("File 100 line 20")
+    };
+    app.tap("", "fixture-099.txt");
+    app.tap("", "fixture-100.txt");
+    assert!(!app.visible("File 99 line 20") && !app.visible("File 100 line 20"));
+    app.tap("", "fixture-099.txt");
+    assert!(app.visible("File 99 line 20"));
+    assert!(!target_open(&app), "opening file 99 satisfied file 100");
+    app.tap("", "fixture-099.txt");
+    app.tap("", "fixture-100.txt");
+    assert!(target_open(&app));
+    assert!(!app.visible("File 99 line 20"));
+    drop(app);
+}

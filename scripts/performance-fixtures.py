@@ -181,6 +181,9 @@ class Controller:
         self.reset_observations()
 
     def reset_observations(self):
+        self.recovery = False
+        self.before_loss = None
+        self.before_restore = None
         self.proxy_attempts = 0
         self.loss_started = None
         self.first_retry_ms = None
@@ -220,6 +223,7 @@ class Controller:
                 self.children, self.bin_dir / "mock-opencode-server", self.ports[1], {}, profile)
             self.closed = False
             self.reset_observations()
+            self.recovery = scenario == "recovery"
             self.forward.set()
             self.listener = await self.start_proxy(self.ports[2])
             self.proxy = self.listener.sockets[0].getsockname()[1]
@@ -291,6 +295,9 @@ class Controller:
         if not self.invocation or invocation != self.invocation:
             raise ValueError("stale invocation")
         if action in ("silent", "close"):
+            if self.recovery:
+                self.before_loss = self.session_requests()
+                self.before_restore = None
             self.loss_started = asyncio.get_running_loop().time()
             self.first_retry_ms = None
         if action == "close":
@@ -300,6 +307,8 @@ class Controller:
             self.closed = False
             self.forward.clear()
         elif action == "restore":
+            if self.recovery and self.loss_started is not None:
+                self.before_restore = self.session_requests()
             self.loss_started = None
             self.closed = False
             self.forward.set()
@@ -307,13 +316,32 @@ class Controller:
             raise ValueError("unknown transport action")
         return {"invocation": invocation, "action": action}
 
+    def session_requests(self):
+        events = (json.loads(line) for line in self.events.read_text().splitlines())
+        return [(event["method"], event.get("sessionId")) for event in events
+                if event["method"] in ("session/load", "session/prompt")]
+
+    def recovery_requests_match(self, requests):
+        if (self.first_retry_ms is None or self.before_restore != self.before_loss
+                or not self.before_loss or len(self.before_loss) != 1):
+            return False
+        method, session = self.before_loss[0]
+        if method != "session/load" or not isinstance(session, str) or not session:
+            return False
+        return requests == [("session/load", session), ("session/load", session),
+                            ("session/prompt", session)]
+
     def counts(self, invocation):
         if not self.invocation or invocation != self.invocation:
             raise ValueError("stale invocation")
-        methods = [json.loads(line)["method"] for line in self.events.read_text().splitlines()]
-        return {"invocation": invocation, "proxy_attempts": self.proxy_attempts,
-                "first_retry_ms": self.first_retry_ms, "loads": methods.count("session/load"),
-                "prompts": methods.count("session/prompt")}
+        requests = self.session_requests()
+        methods = [method for method, _ in requests]
+        result = {"invocation": invocation, "proxy_attempts": self.proxy_attempts,
+                  "first_retry_ms": self.first_retry_ms, "loads": methods.count("session/load"),
+                  "prompts": methods.count("session/prompt")}
+        if self.recovery:
+            result["recovery_requests_match"] = self.recovery_requests_match(requests)
+        return result
 
     async def handle(self, reader, writer):
         status, result = 400, {"error": "invalid control request"}

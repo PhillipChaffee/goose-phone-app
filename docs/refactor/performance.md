@@ -31,6 +31,18 @@ Use the seeded recovery workload only. Its traffic fits below the 16 MiB read pa
 
 Use the first retry as an externally observed upper bound on detection. Allow over 90 seconds for silent keepalive expiry. An upstream disconnect during silence must stay hidden until restore or explicit close. Time restore to usable chat separately. For a disconnected open chat require one additional session load, no unsolicited prompt and a complete replay. Healthy resume can reuse the existing connection. In every case verify a fresh probe turn with one new prompt and a completed answer. Cached text and enabled Send alone can survive an outage. These are controller observations and acceptance criteria. Installed recovery, energy and wakeups still need native verification.
 
+## Simulator results from trial 09
+
+[Mac trial 09](mac-verification-results.md#phase-2b-d34da19-09) enumerated nine functional and three performance methods on iOS 26.5. All 13 invocation receipts matched the fixture. The launch measurement excluded the first-install warm-up. A missing chat row and changed first paragraph failed independently before clean restoration. The 500 ms answer delay moved first answer by +449 ms and local echo by −15 ms. In the separate load diagnostic the question, tool and answer tied at +361 ms, the server queued acknowledgement at +662 ms and readiness appeared at +749 ms. Retained reopen added zero loads. These samples establish Simulator calibration only. Rendering order, exact display onset, scrolling hitches and physical-device performance remain unresolved.
+
+## Offline workload controls
+
+- Run `node --test scripts/tests/attachment-picker.js`. Suppressing the thumbnail fails the same check that accepts a decoded 192 × 144 preview of the pinned large image. The six text files retain their order and all 7,999,999 bytes.
+- Run `python3 -B -m unittest discover -s scripts/tests -p test_performance_fixtures.py -k recovery`. For explicit close or silence in the recovery workload, check `recovery_requests_match` on `/counts` after the fresh probe. Require one load before loss, a retry during loss, no additional load or prompt before restore, then one reload and one prompt for that same session. Stale totals, swapped sessions, a missing session and duplicate prompts fail. The controller returns no session IDs. A separate loopback ACP check passed through close, failed retry, restore, reload and prompt. Still check the visible answer separately. This loss check does not apply to healthy resume.
+- Run `python3 scripts/test-inventory.py one large_diff_rejects_the_wrong_file`. With 100 mounted files and 2,000 additions, opening file 99 satisfied a filename-only check for file 100. Require the target name and its first and last added lines. The wrong file now fails that check and the intended file passes.
+
+These controls prepare the inputs for the installed workloads. Native measurements and negative controls remain open.
+
 ## Standalone functional fixtures
 
 Use [fresh mocks for one method](device.md#fresh-mocks-for-one-method) between standalone Simulator tests. The controller and functional helper share mock startup and shutdown. Only a performance reset supplies a workload profile and requires its acknowledgement. Keep one mock process per required service throughout a method, including any interruption and replay. Stop the helper before starting the performance controller.

@@ -1,6 +1,6 @@
 # Installed phone checks
 
-**Status** — [Trial 08](mac-verification-results.md#phase-2b-3c370fe-08) reproduced a stale pin on SE Accessibility XXXL light when the next line arrived between resize and scroll. Verify the corrected revision with the same combined streaming method. Preserve the full matrix and separate pilot for sign-off.
+**Status** — [Trial 09](mac-verification-results.md#phase-2b-d34da19-09) passed the corrected SE follow check including the trial 08 interleaving on Accessibility XXXL light. The full matrix and separate pilot remain required for sign-off.
 
 ## Simulator trials
 

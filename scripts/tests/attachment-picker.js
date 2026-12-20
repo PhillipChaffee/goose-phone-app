@@ -1,10 +1,14 @@
 // Exercise the shipped picker with File, Image and canvas in Chromium.
 // Run with the same Playwright installation as docs/audit.js.
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
+const { attachments } = require('../../tests/fixtures/performance/v1.json');
 
 function picker() {
   const source = fs.readFileSync(path.join(__dirname, '../../src/attach.rs'), 'utf8');
@@ -38,6 +42,88 @@ async function mountedPicker(t) {
   });
   return page;
 }
+
+async function fixturePicker(t, inputs) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goose-picker-'));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const generator = path.join(__dirname, '../performance-images.py');
+  assert.deepEqual(JSON.parse(execFileSync('python3', [generator, dir])), attachments);
+  const paths = inputs.map(({ name, bytes, digest }) => {
+    const file = path.join(dir, name);
+    const data = fs.readFileSync(file);
+    assert.equal(data.length, bytes);
+    assert.equal(createHash('sha256').update(data).digest('hex'), digest);
+    return file;
+  });
+  const page = await mountedPicker(t);
+  // Keep the source files separate because opening the picker resets its input.
+  await page.evaluate(() => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.id = 'fixtures';
+    document.body.append(input);
+  });
+  await page.locator('#fixtures').setInputFiles(paths);
+  return page;
+}
+
+test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, async t => {
+  const page = await fixturePicker(t, [attachments.image]);
+  async function checkImage(omitThumbnail) {
+    const result = await page.evaluate(async omit => {
+      const encode = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function (...args) {
+        if (omit && this.width === 192) return 'data:,';
+        return encode.apply(this, args);
+      };
+      try {
+        const { files, rejected } = await window.pick(document.querySelector('#fixtures').files);
+        async function dimensions(data) {
+          if (!data) return null;
+          const image = new Image();
+          image.src = 'data:image/jpeg;base64,' + data;
+          await image.decode();
+          return [image.naturalWidth, image.naturalHeight];
+        }
+        return { rejected, images: await Promise.all(files.map(async ({ name, mime, data, thumb }) => ({
+          name, mime, full: await dimensions(data), thumbnail: await dimensions(thumb),
+        }))) };
+      } finally {
+        HTMLCanvasElement.prototype.toDataURL = encode;
+      }
+    }, omitThumbnail);
+    assert.deepEqual(result.rejected, []);
+    assert.equal(result.images.length, 1);
+    const { thumbnail, ...image } = result.images[0];
+    assert.deepEqual(image, { name: attachments.image.name, mime: 'image/jpeg', full: [1280, 960] });
+    assert.ok(thumbnail, 'missing large image thumbnail');
+    assert.deepEqual(thumbnail, [192, 144]);
+  }
+  await assert.rejects(checkImage(true), { code: 'ERR_ASSERTION', message: 'missing large image thumbnail' });
+  await checkImage(false);
+});
+
+test('the v1 near-limit tray retains every text file in order', { timeout: 30000 }, async t => {
+  const { tray } = attachments;
+  const page = await fixturePicker(t, tray.files);
+  const result = await page.evaluate(async () => {
+    const inputs = document.querySelector('#fixtures').files;
+    const { files, rejected } = await window.pick(inputs);
+    // The v1 text files are ASCII, so each character is exactly one input byte.
+    const accepted = await Promise.all(files.map(async ({ name, mime, data, text }, index) => {
+      const original = await inputs[index].text();
+      const decoded = atob(data);
+      return { name, mime, bytes: decoded.length, intact: decoded === original && text === original };
+    }));
+    return { accepted, rejected };
+  });
+  assert.deepEqual(result.rejected, []);
+  assert.deepEqual(result.accepted, tray.files.map(({ name, bytes }) => ({
+    name, mime: 'text/plain', bytes, intact: true,
+  })));
+  assert.equal(result.accepted.reduce((sum, file) => sum + file.bytes, 0), tray.bytes);
+});
 
 test('the picker downscales and retries while preserving valid files', { timeout: 30000 }, async t => {
   const page = await mountedPicker(t);

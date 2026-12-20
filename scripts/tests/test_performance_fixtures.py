@@ -175,6 +175,53 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await counts("cold"))[0], 400)
         self.assertEqual(await counts("next"), (200, dict(empty, invocation="next")))
 
+    async def test_recovery_requires_a_fresh_reload_and_probe_in_the_original_chat(self):
+        await self.reset("probe", scenario="recovery")
+        load = {"method": "session/load", "sessionId": "original"}
+        prompt = {"method": "session/prompt", "sessionId": "original"}
+
+        def log(*events):
+            with self.fixture.events.open("a") as stream:
+                for event in events:
+                    print(json.dumps(event), file=stream)
+
+        async def matches():
+            status, counts = await request(self.port, "/counts", {"invocation": "probe"})
+            self.assertEqual(status, 200)
+            self.assertNotIn("original", json.dumps(counts))
+            return counts["recovery_requests_match"]
+
+        log(load)
+        await self.fixture.transport("probe", "close")
+        reader, writer = await asyncio.open_connection(fixtures.HOST, self.fixture.proxy)
+        self.addCleanup(writer.close)
+        self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
+        await self.fixture.transport("probe", "restore")
+        self.assertFalse(await matches())
+        for events in ((prompt,), (prompt, load), (load | {"sessionId": "other"}, prompt),
+                       (load, prompt | {"sessionId": None}), (load, prompt, prompt)):
+            with self.subTest(events=events):
+                self.fixture.events.write_text("")
+                log(load, *events)
+                self.assertFalse(await matches())
+        self.fixture.events.write_text("")
+        log(load, {"method": "session/list"}, load, prompt)
+        self.assertTrue(await matches())
+
+    async def test_counts_before_restore_cannot_prove_recovery(self):
+        await self.reset("stale", scenario="recovery")
+        with self.fixture.events.open("a") as stream:
+            for method in ("session/load", "session/load", "session/prompt"):
+                print(json.dumps({"method": method, "sessionId": "old"}), file=stream)
+        await self.fixture.transport("stale", "silent")
+        _, writer = await asyncio.open_connection(fixtures.HOST, self.fixture.proxy)
+        self.addCleanup(writer.close)
+        await request(self.port, "/transport", {"invocation": "stale", "action": "restore"})
+        counts = self.fixture.counts("stale")
+        self.assertEqual((counts["loads"], counts["prompts"]), (2, 1))
+        self.assertIsNotNone(counts["first_retry_ms"])
+        self.assertFalse(counts["recovery_requests_match"])
+
     async def test_recovery_attempts_are_scoped_to_the_loss_and_invocation(self):
         async def counts(invocation="loss"):
             status, data = await request(self.port, "/counts", {"invocation": invocation})
