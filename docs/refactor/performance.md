@@ -89,16 +89,18 @@ For streaming, require one session load and prompt totals of zero, one and two. 
 
 For delayed replay, compare the session load and acknowledgement with observed display on the same timeline. Report first text, completed answer and readiness separately. A tied snapshot or a server-side delay alone cannot establish rendering order. Keep hitches unmeasured unless an actual scrolling trace contains samples.
 
-### Offline replay checks
+### Offline attachment checks
 
 Run these from the repository root with Python 3.11 or later.
 
 ```sh
 python3 -B -m unittest discover -s scripts/tests -p test_ios_schemes.py
-python3 -B -m unittest discover -s scripts/tests -p test_replay_attachments.py
+python3 -B -m unittest discover -s scripts/tests -p 'test_*attachments.py'
 ```
 
 The scheme checks resolve the UI test target and its source and resource phases. They check complementary performance class filters in the two shared schemes. On Mac, enumerate both schemes without a method selector before relying on the selected replay case. A filtered run alone cannot establish isolation.
+
+For launch, use `parse_launch_attachments(attachments, invocations, manifest)` with the UUIDs in reset callback order, including warm-ups. Pass the original attachment pairs without deduplicating them. Only the final callback supplies retained seconds, identified as first-install or process-relaunch.
 
 For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the seeded receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Use `parse_stream_attachments` with the same arguments for stream and Stop seconds. Both parsers default to seeded. Pass `scenario="answer-delay"` for delayed streaming and `scenario="load-delay"` for delayed replay. Native extraction and calibration remain open.
 
