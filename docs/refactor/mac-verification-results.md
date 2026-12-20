@@ -987,3 +987,40 @@ Skipped both conditional controls and restored positives because both stock case
 Reconstructed a scratch copy of the previous `70d0f1a` tray evidence excluding only the known late root database.sqlite3. Verified the original independently stored SHA-256 of capture.json and the full reconstructed bundle digest against that record **before** calling recheck_capture. Used the original Simulator identity and digest-matched v1 bytes. All six timings and the invocation matched the prior export exactly. In file order the rounded seconds were 0.05230, 0.02104, 0.06985, 0.02426, 0.02374 and 0.02653.
 
 Rechecked both capture files and both bundle hashes afterward. The inputs stayed unchanged and no index appeared in the reconstructed input. The rejected historical capture remains diagnostic only. No signed performance, memory or energy conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain outstanding. Keep iOS 27.2 UIScene separate for owner review.
+
+## phase-3-41df1b9-04
+
+**Hold image calibration. Code passed, including extraction and the negative control.** Tested `41df1b9574385300fdb76ab0854b07b9cfa34cb8`. Completed 2026-12-20 23:50:45 UTC. Two initial stock invocations, one pass and one failure. The separate Code control failed for the intended reason and the restored stock run passed. Four executions, no skips or retries.
+
+### Setup and evidence
+
+Checked the request at `3810a1f`, ancestry, clean detached HEAD, AGENTS.md, CONTEXT.md, the performance procedure and previous findings. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10, Python 3.13.3. Used a new disposable iPhone 17 matching iOS 26.5, Large light, software keyboard and a temporary idle sleep assertion. Setup began on battery and the host was charging during testing.
+
+Built one stock debug app with `dx build --ios` and the unchanged mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server`. Reused that app with fresh unseeded installs, invocation IDs, loopback controllers and output directories. Used `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json` with the matching binaries. Ran `python3 -B scripts/run-simulator-measurement.py` with the exact revision, copied app, Simulator, selected case and new output for each stock invocation.
+
+Polled /counts separately and kept events, video, activities, receipts and logs locally. Manual xcresulttool summary, tests, activities and attachment reads used disposable copies. Confirmed one matching method per bundle. All three original wrapper bundle hashes matched the recorded digests after inspection. Verified both successful capture checksums. The direct control bundle matched its inspection copy after accounting for the new index in the copy. No tracked or baseline changes during testing.
+
+### Image failed at FileRead
+
+Ran WorkloadTests/testAttachments with TEST_RUNNER_GOOSE_PERF_PICKER=image. Used `python3 scripts/performance-images.py --verify image` on Simulator storage before and after. Only the verified 3,149,108-byte large.png was staged. Independent counts showed one load and zero prompts.
+
+1. Select large.png, tap Open, wait for Files dismissal, require one named thumbnail and Remove control, remove it and repeat on the same installation.
+2. Seven selections and removals completed. Cycles 1–3 and 5–7 hit on the first return query, so visual onset remains unresolved. Cycle 4 needed a subsequent query.
+3. On the eighth Open, Files dismissed and video showed “Not attached: large.png could not be read”. Phone.swift:990 reported missingAttachment for the named thumbnail. No eighth removal or cycles 9–10. Native exit 65 with a null measurement. No parser failure. Skipped the conditional missing-thumbnail control and restoration because stock failed.
+
+The launch observer redirected the disposable app's stdout with LLDB and detached before the first selection. Early startup output before redirection was unavailable. The captured stream covered all eight selections. The single fixed stage was **FileRead**. The explicit fallback read failed before a second decode. This stage includes a reader error, abort or thrown read operation. It does not distinguish them. Separate these outcomes and investigate access to the selected file across repeated picker dismissals. Preserve the original read deadline and byte limit.
+
+### Code and Review passed
+
+Ran WorkloadTests/testCode without overrides. The cold sidebar chat showed the seed and enabled composer. Sending slow notool produced one echo, a growing reply, keyboard dismissal and completed response. Reopening showed the retained turn with disabled Send before the delayed “History refreshed.” and enabled composer. Video agreed with the native sequence. The controller's Goose counters remained at zero as expected for Code. They do not count Code requests.
+
+Both stock passes found one Review heading in the application snapshot and validated its WebView. All 100 filenames were in order from fixture-001.txt through fixture-100.txt, with +2000 −0 and zero reviewed. The final file had the exact File 100 line 1 and File 100 line 20 boundaries. Both wrapper runs exited zero. Original receipt and timing pairs parsed to the retained measurements. Seconds are relative to each phase's own start.
+
+| Stock | Cold content / ready | Echo | First answer | Complete | Cached | Fresh / ready | Diff |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 0.3793 | 0.6187 | 0.7856 | 2.0696 | 0.3843 | 2.2633 | 2.7754 |
+| Restored | 0.3796 | 0.6260 | 0.9593 | 2.3181 | 0.3886 | 2.2263 | 2.8042 |
+
+For the control, rebuilt only the Code mock in a disposable copy with the last filename changed to fixture-101.txt, leaving patch text and totals intact. Ran `xcodebuild test` under GoosePerformance with parallel testing off and only GooseUITests/WorkloadTests/testCode. The snapshot reached Review and failed incompleteDiff as intended. Static text showed unchanged totals, progress and both boundary strings. The filename buttons listed 001–099 then 101, so no boundaries qualified under file 100. Restoring the original mock and reinstalling gave the second pass above.
+
+No new tray, recovery or full runs. No signed performance, memory or energy conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain open. Keep iOS 27.2 UIScene separate for owner review.
