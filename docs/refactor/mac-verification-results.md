@@ -852,3 +852,60 @@ Normal forwarding throughout. For each row one connection and session carried a 
 The separate SE Accessibility XXXL light forced-follow control reproduced the expected failure. In a disposable copy bypass only the away-from-bottom return in src/viewport.rs at line 269. Run testKeyboardAndFollow and pan from (276.25,146) to (276.25,276) in (0,136,375,363) after the Line 10 check. Phone.swift line 11 reported missing “Jump to the latest”. The stream reached Line 40. The unchanged positive passed. No suppressed-cancel diagnostic was repeated. No candidate follow failures required the trial 09 probe.
 
 Proceed with the installed Phase 2B gate under the approved battery exception. Signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux remain unrun. Leave iOS 27.2 UIScene for separate owner review. No Phase 3 measurements or baseline changes.
+
+## phase-3-f9b6847-01
+
+**Hold Phase 3 Simulator calibration.** Tested `f9b68479f0a7c4d6e2267765c7c02fc3a6efb1d7`. Completed 2026-12-20 22:50:10 UTC. Recovery passed natively but its exports were rejected. Both picker modes and Code failed in XCTest. No accepted Simulator measurements.
+
+### Scope and counts
+
+- Confirmed the request at `615a43a`, target ancestry, prior results and a clean detached checkout. Reviewed AGENTS.md, CONTEXT.md and the performance procedure. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), iOS 26.5 (23F77), Rust 1.98.0, dx 0.7.10, Python 3.13.3. Disposable iPhone 17, Large light, software keyboard, battery with a temporary idle sleep assertion. Preserved v1.json, thresholds and tracked sources.
+- Built `cargo build --locked -p mock-goose-server -p mock-opencode-server` and `dx build --ios`. Copied the unseeded bundle outside Git. Used a new install, results directory and invocation per run. Used `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json` with the matching binaries on loopback. Polled /counts separately, retained controller events and sampled Simulator video locally.
+- For each stock run used `python3 -B scripts/run-simulator-measurement.py` with the exact revision, app, Simulator, case and new output path. Used TEST_RUNNER_GOOSE_PERF_RECOVERY for resume, close and silent, TEST_RUNNER_GOOSE_PERF_PICKER for image and tray, and no override for Code. Separate controls used `xcodebuild test` with GoosePerformance, parallel testing disabled and one explicit GooseUITests/WorkloadTests selector.
+- Six initial stock runs yielded three native passes and three failures. Three stock restorations yielded one native pass and two failures. All nine wrapper runs failed overall. Three separate negative controls failed natively, only stale recovery discriminated with the checked-in driver. One execution per bundle, no skips. Setup, offline tests and exploratory diagnostics are excluded.
+
+### Recovery passed in XCTest
+
+| Mode | Proxy attempts | Loads | Prompts | Retry (s) | Ready (s) | Probe (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Resume | 1 to 1 | 1 | 1 | n/a | 0.1133 | 2.7996 |
+| Close | 1 to 3 | 2 | 1 | 0.0052 | 2.1325 | 2.8057 |
+| Close restored | 1 to 3 | 2 | 1 | 0.0042 | 2.0907 | 2.8143 |
+| Silent | 1 to 2 | 2 | 1 | 88.2092 | 0.1608 | 2.8369 |
+
+Diagnostic seconds only. Mode names matched. The controller confirmed the requested session sequence in every pass. Both loss modes saw a new attempt before restore and one additional load before the probe. Resume reused the connection. Each original chat showed one new prompt and one completed answer. Video showed replay, probe typing on the software keyboard, keyboard retraction on Send and return to an enabled composer. Ready includes activation or restore and polling. Retry bounds detection from above.
+
+In a disposable controller copy, report one load after restore while still forwarding both. Close retried and reached three attempts. Two actual loads, one reported, zero prompts. Video showed the seeded chat but WorkloadTests.swift:181 rejected readiness after 45 seconds with “Incomplete replay or unusable composer”. No timing attachment. Restoring stock passed natively.
+
+### Attachment selection failed before timing
+
+Generated inputs with `python3 scripts/performance-images.py` and ran `--verify tray` and `--verify image` against the actual Simulator Files storage before selection. The six ordered files totaled 7,999,999 bytes. The separate image set contained only large.png (4096 × 3072). One load and zero prompts per attachment run.
+
+On the checked-in driver, open Files in On My iPhone with the corresponding verified set. Both tray and image stopped at Phone.swift:892 with ambiguousFile on tray-1.txt or large.png. Video showed one copy of each file. The missing-thumbnail build and restored stock also stopped at ambiguity, before they could test the thumbnail. No stock cycles completed. A setup-only inspection found both the metadata cell and its child text matched the broad predicate in grid view. List view exposed three matching elements. The first setup tap missed List, then a busy setup port was left untouched and a fresh port used for the successful inspection.
+
+**Seven separate exploratory runs (one pass, six failures), including controls, excluded from acceptance.** In disposable driver copies, kept the same method and timeouts. Restricting selection to cells alone still failed for tray, missing-thumbnail image and stock image. After selection Cancel disappeared while Files remained open with Open visible. No target appeared. Checking both Cancel and Open in a second copy allowed the picker to dismiss.
+
+- Tray then passed all six ordered additions and six front removals. All six Remove controls were already present on the first return query.
+- Suppressing only the picker thumbnail in a disposable build produced exactly one Remove control and zero named images, then missingAttachment as intended. The video showed a generic file chip.
+- With stock app restored, seven image selections and removals completed. All seven named images appeared on the first query. On cycle eight the app displayed “Not attached: large.png could not be read” and both counts stayed zero until timeout. A fresh install and separate diagnostic retry reproduced the same message and failure on cycle eight after seven first-query hits. The staged bytes still verified. Neither reached ten.
+- First-query hits leave visual onset unresolved. These observations do not measure decoding or paint time. Investigate the repeated eighth-cycle read failure independently and select only actionable file rows, confirming true dismissal before timing.
+
+### Code failed natively
+
+On a fresh code-diff reset, open the sidebar search chat, send slow notool, return, reopen and tap Diff. Stock, wrong filename and restored stock all reached Diff after the cold, stream and reopen assertions. Video showed the seed, echo and growing answer, then the completed cached turn with grey Send before “History refreshed.” and enabled Send. The refresh included the intentional two-second delay.
+
+All three threw incompleteDiff at Phone.swift:759. Review was visible with 100 files, +2000 −0, zero reviewed and the first expanded patch. The stock mock workload test independently verified every filename in order and all 20 lines per file including File 100 line 1 and File 100 line 20. The installed accessibility check did not establish the full list and those final boundaries. Changing only the last file field to fixture-101.txt in a disposable mock retained patch text and totals. This control cannot discriminate because stock failed identically. Capture separate totals, element types, parsed names and last-file lines on failure to identify which predicate is missing.
+
+### Export rejection is separate from native failures
+
+Inspected `xcrun xcresulttool get test-results` with summary and tests, plus `xcrun xcresulttool export attachments`. The single device matched across views. Epoch-second startTime and finishTime fell inside the outer command window. Summary counts were integers. The sole configuration reported passedTests, failedTests, expectedFailures and skippedTests consistently and omitted totalTestCount. The UI test bundle was GooseUITests. Test Case nodeIdentifier and manifest testIdentifier agreed on WorkloadTests/testRecovery(), WorkloadTests/testAttachments() or WorkloadTests/testCode().
+
+All four passing recovery bundles exited the wrapper with status 2 at simulator_timings, “expected one Simulator workload receipt”. Xcode preserved the invocation but suggestedHumanReadableName included a suffix, for example `workload-recovery-<invocation>_0_<uuid>.json` and `<invocation>-recovery-close-seconds_0_<uuid>.json`. The anchored receipt pattern requires .json immediately after the invocation. The unchanged simulator_case also rejected these original pairs. No run.json for those four. The five native stock failures exited 65 and retained run.json with the requested scenario and null measurement.
+
+Each invocation was distinct and its receipt matched the controller profile and manifest. Export arrays placed newer JSON first. Receipt timestamps preceded inputs and timings where present. No launch cases or multi-reset chronology tested. Removing only the observed export suffix in memory for diagnosis allowed the checked-in parser to verify recovery durations. Original bundles and exports retained locally. Recommend recognizing validated export suffixes, preserving duplicates for rejection and ordering receipts by verified chronology. Recheck with actual Xcode exports.
+
+### Offline checks and follow-up
+
+- `cargo test --locked -p <mock> --test workload` passed 7 Goose and 3 Code tests. Python unittest discovery under scripts/tests passed test_performance_images.py (9), test_ios_intervals.py (6) and test_simulator_case.py (4).
+- `python3 -B -m unittest discover -s scripts/tests -p test_performance_fixtures.py` had 17 passes and three errors on both attempts. The two busy-port tests hit macOS errno 42 reading SO_ACCEPTCONN at lines 118 and 282. The refused-upstream silent test timed out waiting for EOF one second after restore at line 326. Check listener preservation portably and investigate the restore path separately from installed silent recovery.
+- Resolve the driver and export issues and repeat on stock before accepting calibration. No signed performance, memory or energy conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain unrun. iOS 27.2 UIScene remains for separate owner review.
