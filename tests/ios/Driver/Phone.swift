@@ -115,6 +115,40 @@ final class Phone {
         button("Send").tap()
     }
 
+    func waitForReplayReadiness() {
+        XCTAssertTrue(button("Send").wait(for: \.isEnabled, toEqual: true, timeout: timeout))
+    }
+
+    func replaySample() -> ReplaySample? {
+        guard let snapshot = try? app.webViews.firstMatch.snapshot() else { return nil }
+        var pending = [snapshot]
+        var composer = false
+        var enabled = false
+        var labels: [String]?
+        while let element = pending.popLast() {
+            if element.placeholderValue == "Message goose…" { composer = true }
+            if element.elementType == .button && element.label == "Send" {
+                enabled = element.isEnabled
+            }
+            if element.elementType == .other && element.label == "main" {
+                guard labels == nil else { return nil }
+                var contents = [element]
+                var transcript: [String] = []
+                while let item = contents.popLast() {
+                    if item.elementType == .staticText {
+                        transcript.append(item.label)
+                    } else {
+                        contents.append(contentsOf: item.children.reversed())
+                    }
+                }
+                labels = transcript
+            }
+            pending.append(contentsOf: element.children.reversed())
+        }
+        guard composer, let labels else { return nil }
+        return ReplaySample(labels: labels, ready: enabled)
+    }
+
     func waitForTurnEnd() {
         wait(button("Send"))
     }

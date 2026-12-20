@@ -75,6 +75,20 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
                                        {"invocation": "first", "action": "close"}))[0], 400)
         self.assertEqual(await history(), restored)
 
+    async def test_replay_counts_belong_to_one_invocation(self):
+        await self.reset("cold")
+        with self.fixture.events.open("a") as log:
+            for method in ("session/list", "session/load", "session/load", "session/prompt"):
+                print(json.dumps({"method": method, "sessionId": "synthetic"}), file=log)
+
+        async def counts(invocation):
+            return await request(self.port, "/counts", {"invocation": invocation})
+
+        self.assertEqual(await counts("cold"), (200, {"invocation": "cold", "loads": 2, "prompts": 1}))
+        await self.reset("next")
+        self.assertEqual((await counts("cold"))[0], 400)
+        self.assertEqual(await counts("next"), (200, {"invocation": "next", "loads": 0, "prompts": 0}))
+
     async def test_busy_port_keeps_unrelated_listener(self):
         with socket.socket() as other:
             other.bind(("127.0.0.1", 0))

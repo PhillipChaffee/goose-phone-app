@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7">
+  <BuildAction parallelizeBuildables="NO" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A0000000000000000000000C" BuildableName="GooseUITests.xctest" BlueprintName="GooseUITests" ReferencedContainer="container:GooseUITests.xcodeproj"/>
+      </BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO" codeCoverageEnabled="NO">
+    <Testables>
+      <TestableReference skipped="NO" parallelizable="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A0000000000000000000000C" BuildableName="GooseUITests.xctest" BlueprintName="GooseUITests" ReferencedContainer="container:GooseUITests.xcodeproj"/>
+        <SelectedTests>
+          <Test Identifier="CoreMeasurements"/>
+        </SelectedTests>
+      </TestableReference>
+    </Testables>
+  </TestAction>
+</Scheme>

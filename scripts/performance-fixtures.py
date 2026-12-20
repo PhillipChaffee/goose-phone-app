@@ -59,11 +59,14 @@ class Controller:
         self.connections = set()
         self.lock = asyncio.Lock()
         self.temp = tempfile.TemporaryDirectory()
+        self.events = Path(self.temp.name) / "requests.jsonl"
         self.forward = asyncio.Event()
         self.closed = False
 
     async def launch(self, binary, port, profile):
         env = {k: v for k, v in os.environ.items() if not k.startswith("MOCK_")}
+        if binary == "mock-goose-server":
+            env["MOCK_PILOT_LOG"] = str(self.events)
         child = await asyncio.create_subprocess_exec(
             self.bin_dir / binary, str(port), env=env | {"MOCK_WORKLOAD": str(profile)},
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -116,6 +119,7 @@ class Controller:
         params = dict(version=version, scenario=scenario, invocation=invocation)
         await self.shutdown()
         profile = Path(self.temp.name) / "profile.json"
+        self.events.write_text("")
         profile.write_text(json.dumps(params))
         try:
             self.goose = await self.launch("mock-goose-server", self.ports[0], profile)
@@ -182,6 +186,13 @@ class Controller:
             raise ValueError("unknown transport action")
         return {"invocation": invocation, "action": action}
 
+    def counts(self, invocation):
+        if not self.invocation or invocation != self.invocation:
+            raise ValueError("stale invocation")
+        methods = [json.loads(line)["method"] for line in self.events.read_text().splitlines()]
+        return {"invocation": invocation, "loads": methods.count("session/load"),
+                "prompts": methods.count("session/prompt")}
+
     async def handle(self, reader, writer):
         status, result = 400, {"error": "invalid control request"}
         try:
@@ -195,6 +206,8 @@ class Controller:
             async with self.lock:
                 if route == b"POST /reset HTTP/1.1":
                     result = await self.reset(**body)
+                elif route == b"POST /counts HTTP/1.1":
+                    result = self.counts(**body)
                 elif route == b"POST /transport HTTP/1.1":
                     result = await self.transport(**body)
                 else:

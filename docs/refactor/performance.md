@@ -35,3 +35,19 @@ The v1 digest covers ordered UTF-8 payload bytes without extra separators. The g
 - `code-diff` hashes the added contents in filename order across 100 files of 20 lines each.
 
 The defaults failed the larger history and patch expectations with three visible items and two files respectively. Reusing mutated children retained a sent prompt. A stale binary with only a listening banner also incorrectly reported readiness. Negative timing controls detected changed thinking cadence and blocked concurrent requests. Keep these checks separate from app measurements. No signed reference, performance verdict or optimization follows from producer tests alone.
+
+## Replay calibration on the Simulator
+
+This is Phase 3 Task 5's first check. No timed reference is approved yet. Start the loopback controller above on the Mac. Use a disposable iOS 26.5 Simulator with the software keyboard primed, tutorial dismissed and a fresh unseeded app install. Restore the same initial state for each independent run.
+
+```sh
+xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance \
+  -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+  -only-testing:GooseUITests/CoreMeasurements/testReplayAndWarmOpen
+```
+
+Check that the functional scheme still selects only the nine existing methods and the performance scheme selects only the replay method. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
+
+The controller accepts `POST /counts` with the current invocation UUID and returns the invocation, total session loads and total prompts from that invocation's mock event log. Both readings for each interval are outside the measured tap and rendering work. Require one additional load on opening the seed, zero on reopening it, and zero prompts throughout. Preserve the receipt and both JSON interval attachments from the result bundle.
+
+In a separate disposable build remove only the agent answer with message ID `seed_m1` from the Goose seed conversation, retaining the title, snippet, question and completed tool. Build both mocks in a separate target directory. Restart the controller pointing `--bin-dir` to those binaries. The same method must fail for missing answer evidence after the question appears. A setup or connection error does not count. Restore stock binaries and repeat from a clean install. Never replace the checked-in baseline with a diagnostic run.

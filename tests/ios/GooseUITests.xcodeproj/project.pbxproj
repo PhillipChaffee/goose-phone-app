@@ -55,6 +55,8 @@
 				<string>A00000000000000000000003</string>
 				<string>A00000000000000000000004</string>
 				<string>A00000000000000000000012</string>
+				<string>A00000000000000000000016</string>
+				<string>A00000000000000000000017</string>
 			</array>
 			<key>runOnlyForDeploymentPostprocessing</key>
 			<string>0</string>
@@ -92,6 +94,9 @@
 				<string>A00000000000000000000001</string>
 				<string>A00000000000000000000002</string>
 				<string>A00000000000000000000011</string>
+				<string>A00000000000000000000013</string>
+				<string>A00000000000000000000014</string>
+				<string>A00000000000000000000015</string>
 				<string>A00000000000000000000007</string>
 			</array>
 			<key>sourceTree</key>
@@ -164,6 +169,7 @@
 			<key>buildPhases</key>
 			<array>
 				<string>A00000000000000000000005</string>
+				<string>A00000000000000000000019</string>
 			</array>
 			<key>buildRules</key>
 			<array/>
@@ -269,6 +275,73 @@
 			<string>PBXBuildFile</string>
 			<key>fileRef</key>
 			<string>A00000000000000000000011</string>
+		</dict>
+		<key>A00000000000000000000013</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>Driver/Workloads.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>A00000000000000000000016</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>A00000000000000000000013</string>
+		</dict>
+		<key>A00000000000000000000014</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>Performance/CoreMeasurements.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>A00000000000000000000017</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>A00000000000000000000014</string>
+		</dict>
+		<key>A00000000000000000000015</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>text.json</string>
+			<key>path</key>
+			<string>../fixtures/performance/v1.json</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>A00000000000000000000018</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>A00000000000000000000015</string>
+		</dict>
+		<key>A00000000000000000000019</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXResourcesBuildPhase</string>
+			<key>buildActionMask</key>
+			<string>2147483647</string>
+			<key>files</key>
+			<array>
+				<string>A00000000000000000000018</string>
+			</array>
+			<key>runOnlyForDeploymentPostprocessing</key>
+			<string>0</string>
 		</dict>
 	</dict>
 	<key>rootObject</key>

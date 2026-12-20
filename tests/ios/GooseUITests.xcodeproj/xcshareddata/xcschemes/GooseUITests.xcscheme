@@ -11,6 +11,9 @@
     <Testables>
       <TestableReference skipped="NO" parallelizable="NO">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A0000000000000000000000C" BuildableName="GooseUITests.xctest" BlueprintName="GooseUITests" ReferencedContainer="container:GooseUITests.xcodeproj"/>
+        <SkippedTests>
+          <Test Identifier="CoreMeasurements"/>
+        </SkippedTests>
       </TestableReference>
     </Testables>
   </TestAction>
