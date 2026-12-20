@@ -1,7 +1,7 @@
 use super::{path_for, Icon, STROKE};
 use dioxus::prelude::*;
 
-/// Every arm of this file's own table, read out of the source rather than
+/// Every arm of the parent module's icon table, read out of the source rather than
 /// repeated here.
 ///
 /// A second copy of the list is a list that goes stale, and the question
