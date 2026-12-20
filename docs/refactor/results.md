@@ -191,6 +191,7 @@ LLVM version: 22.1.8
 | Phase 3 Task 2 | TEST-03 | Separate seven mock Goose modules and OpenCode client tests | Package tests, stale allowance rejection, placement, exact inventory, workspace, formatting and strict Clippy after every move | `a3179b3`, `9a96244`, `6814b61`, `610dda6`, `c84e0c7`, `a0baf82`, `e9f4992`, `a5b51b4` | Linux | **Passed**. Each run matched 1,713 tests once including 252 behavior cases. All 80 mock tests and 56 client tests kept their original identities. | [Mixed files](mixed-files.txt) | 32 app files remain. No changes to fixtures, baselines or the pending Mac target. |
 | Phase 3 Task 2 | TEST-03 | Separate approval journal, attachment, cron and external link tests | App package before extraction, focused tests, placement and stale allowance checks, inventory, workspace, formatting and strict Clippy per move | `c3fab4e`, `a058651`, `b35b0c5`, `1adb3f1` | Linux | **Passed**. Every run executed all 1,713 tests once including 252 behavior cases. All 40 affected test names stayed intact, including the nested journal overflow case. Both browser picker tests passed. | [Mixed files](mixed-files.txt) | 28 files remain. No fixture, discovery or baseline changes. |
 | Phase 3 Task 2 | TEST-03 | Separate extension, Markdown and navigation tests | Focused module tests, placement and stale allowance checks, inventory, workspace, formatting and strict Clippy per move | `ed85ef3`, `953e0ab`, `95227f3` | Linux | **Passed**. Each run matched 1,713 tests once including 252 behavior cases. All 57 extracted tests retained their names. | [Mixed files](mixed-files.txt) | 25 files remain. Recipes and Scheduler each exceed 1,000 effective lines and need scenario modules. |
+| Phase 2B Task 8 | IOS-01–06, CROSS-07 | Pilot and 36 independent executions | [Fourth Mac report](mac-verification-results.md#phase-2b-2777262-04) | `2777262` | Xcode 27.2, iOS 26.5 | **Failed**. Pilot and both observers passed. 28 of 36 independent cases passed with zero skips. All 1,713 Rust and 68 browser tests passed. | [Native evidence](platforms.md#phase-2b-native-suite-at-2777262) | All eight combined streaming attempts failed. Desktop creation error covered the input. Eight fractional Thinking findings remain. |
 
 ## Functional coverage by platform
 
@@ -203,7 +204,7 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | CORE-03 | Send, stream, refusal and late Stop tests | Pilot verified one send. New streaming controls pending. |
 | CORE-04 | [Live output versus replay](../../tests/behavior/goose/replay.rs) | Pilot replay passed. Private replay unrun. |
 | CORE-05 | Goose permission routing, reply and interruption tests | Mock approvals exercised. Native interrupted approval replay passed at 1b7bb8a. |
-| CORE-06 | Attachments, picker conversion and refused sends | Simulator keyboard with files passed at c64c557. Native picker matrix pending. |
+| CORE-06 | Attachments, picker conversion and refused sends | Simulator keyboard with files passed at c64c557. Picker cancel, choose and remove passed at 2777262. |
 | CORE-07 | Reordered model, effort and mode selection tests | Full installed settings matrix open. |
 | CORE-08 | Legacy settings, account isolation, cache and journal restarts | Signed upgrade unrun. |
 | GOOSE-01 | Phase 2A recipe action and scan warning cases | Installed navigation pending. |
@@ -212,14 +213,14 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | GOOSE-04 | Phase 2A extension configuration and retries | Installed navigation pending. |
 | CODE-01 | Workspace claims, repository selection, confirmed deletion | Synthetic retry, rapid create, switching and both menus passed at a34d313. Only phone offers list deletion. |
 | CODE-02 | Session lookup, cache restart and retired streams | Installed sleep and restart coverage open. |
-| CODE-03 | Exact prompt parts, split events, permission replies and Stop | Keyboard sends passed at c64c557. Later changes need installed verification. |
+| CODE-03 | Exact prompt parts, split events, permission replies and Stop | All 24 independent Code sends passed at 2777262. Combined send after Goose remains open. |
 | CODE-04 | Diff retries, mark fingerprints, refresh and manager changes | Installed review checks open. |
 | CODE-05 | Mock eligibility, cancellation, refusal and positive merge evidence | Destructive cases remain mock-only. |
-| IOS-01 | Mounted navigation | Pilot Back and swipe passed. All seven destinations passed. Short swipe check failed. |
-| IOS-02 | Browser keyboard and Send hit tests | 24/24 Simulator cases at c64c557. 16 text-only sends passed at 1b7bb8a. All eight file trials failed before Send. |
-| IOS-03 | Jump, Output and transcript follow tests | SE Large lost follow. Six other trials failed Jump after Stop. Repeat the forced-follow pair. |
+| IOS-01 | Mounted navigation | Pilot Back and swipe passed. All seven destinations passed. Short swipe, full swipe and Cancel passed at 2777262. |
+| IOS-02 | Browser keyboard and Send hit tests | All 24 independent keyboard sends passed at 2777262, including eight exact file payloads. |
+| IOS-03 | Jump, Output and transcript follow tests | Five initial follow failures, one anchor failure and two post-Stop failures at 2777262. Repeat the forced-follow pair. |
 | IOS-04 | Mock first refresh failure after pagination | Repagination and both successful pulls passed at 1b7bb8a. |
-| IOS-05 | Browser attachment picker cases | Disposable Files diagnostic passed. Clean matrix pending. Photos, Camera and denial unrun. |
+| IOS-05 | Browser attachment picker cases | Checked-in Files cancellation and selection passed on 17 Large light. Photos, Camera and denial unrun. |
 | IOS-06 | Mock interrupted approvals and relaunch | Home, resume, termination and replay passed on iPhone 17 Simulator. |
 | IOS-07 | Mock reconnect and stale response cases | Route loss and cellular switch unrun. |
 | IOS-08 | Browser themes, hit tests and text sizing | Expanded Thinking audit on hold. VoiceOver and Accessibility Inspector unrun. |
@@ -229,6 +230,6 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | CROSS-04 | Blank chat, independent drafts and delayed creation | Phase 2A installed draft checks passed. |
 | CROSS-05 | Interrupted requests, journal recovery and replay | Native restart matrix pending. |
 | CROSS-06 | Out-of-order selections, branches and history | Mounted evidence only. |
-| CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent text-only cases passed. File send pending. |
+| CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent text and file cases passed at 2777262, including unavailable peers. |
 
-[Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. See the [a34d313 diagnostics](platforms.md#phase-2b-native-suite-at-a34d313). Modified harness trials cannot establish a checked-in pass.
+[Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. See the [fourth Mac trial](platforms.md#phase-2b-native-suite-at-2777262). Modified harness trials cannot establish a checked-in pass.

@@ -1,6 +1,6 @@
 # Installed phone checks
 
-**Status** — The [1b7bb8a report](mac-verification-results.md#phase-2b-1b7bb8a-03) confirms the pilot passed and four independent methods failed. Repeat with the checked-in driver. Terminate idle peer installations before switching Simulators. Keep the [pilot and both observers](platforms.md#reproduce-the-trials) separate and unchanged.
+**Status** — The [2777262 report](mac-verification-results.md#phase-2b-2777262-04) confirms the pilot and seven independent methods passed on 17 Large light. The combined streaming method failed in all eight configurations. Repeat with the checked-in driver. Terminate idle peer installations before switching Simulators. Keep the [pilot and both observers](platforms.md#reproduce-the-trials) separate and unchanged.
 
 ## Simulator trials
 
