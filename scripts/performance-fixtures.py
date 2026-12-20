@@ -17,6 +17,7 @@ from pathlib import Path
 
 HOST = "127.0.0.1"
 IMAGES = runpy.run_path(str(Path(__file__).with_name("performance-images.py")))
+fixture_json = IMAGES["fixture_json"]
 
 
 @cache
@@ -56,7 +57,7 @@ def validate(manifest):
         raise ValueError("invalid fixture version, counts or digest")
 
 
-async def launch_mock(children, binary, port, overrides, profile=None):
+async def launch_mock(children, binary, port, overrides, profile=None, expected=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("MOCK_")}
     env.update(overrides)
     if profile is not None:
@@ -73,10 +74,10 @@ async def launch_mock(children, binary, port, overrides, profile=None):
     if profile is not None:
         receipt = await asyncio.wait_for(child.stdout.readline(), 2)
         try:
-            confirmed = json.loads(receipt)
+            confirmed = fixture_json(receipt)
         except ValueError as error:
             raise OSError("missing workload acknowledgement") from error
-        if confirmed != json.loads(profile.read_text()):
+        if not IMAGES["matches_fixture"](confirmed, expected):
             raise OSError("unexpected workload acknowledgement")
     bound = int(match[1])
     if port and port != bound:
@@ -163,7 +164,7 @@ class ProxyClient(asyncio.StreamReaderProtocol):
 
 class Controller:
     def __init__(self, manifest, bin_dir, ports=(3285, 4399, 4386)):
-        data = IMAGES["read_manifest"](manifest)
+        data = fixture_json(manifest.read_bytes())
         validate(data)
         self.profiles = data["scenarios"]
         self.bin_dir = bin_dir
@@ -218,9 +219,9 @@ class Controller:
         try:
             self.goose = await launch_mock(
                 self.children, self.bin_dir / "mock-goose-server", self.ports[0],
-                {"MOCK_PILOT_LOG": str(self.events)}, profile)
+                {"MOCK_PILOT_LOG": str(self.events)}, profile, params)
             self.code = await launch_mock(
-                self.children, self.bin_dir / "mock-opencode-server", self.ports[1], {}, profile)
+                self.children, self.bin_dir / "mock-opencode-server", self.ports[1], {}, profile, params)
             self.closed = False
             self.reset_observations()
             self.recovery = scenario == "recovery"
@@ -317,7 +318,7 @@ class Controller:
         return {"invocation": invocation, "action": action}
 
     def session_requests(self):
-        events = (json.loads(line) for line in self.events.read_text().splitlines())
+        events = (fixture_json(line) for line in self.events.read_text().splitlines())
         return [(event["method"], event.get("sessionId")) for event in events
                 if event["method"] in ("session/load", "session/prompt")]
 
@@ -355,7 +356,7 @@ class Controller:
             if not size or int(size[1]) > 4096 or not re.search(
                     rb"(?im)^Content-Type: *application/json(?:;[^\r]*)?\r$", head):
                 raise ValueError
-            body = json.loads(await asyncio.wait_for(reader.readexactly(int(size[1])), 3))
+            body = fixture_json(await asyncio.wait_for(reader.readexactly(int(size[1])), 3))
             async with self.lock:
                 if route == b"POST /reset HTTP/1.1":
                     result = await self.reset(**body)

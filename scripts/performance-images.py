@@ -65,12 +65,12 @@ def generate(output_dir: Path | None = None) -> dict:
 def _unique_object(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise ValueError("duplicate manifest key")
+        raise ValueError("duplicate fixture key")
     return obj
 
 
-def read_manifest(path: Path):
-    return json.loads(path.read_bytes(), object_pairs_hook=_unique_object)
+def fixture_json(data):
+    return json.loads(data, object_pairs_hook=_unique_object)
 
 
 def matches_fixture(actual, expected):
@@ -82,7 +82,7 @@ def verify(kind: str, directory: Path) -> dict:
     manifest = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
     expected = generate()
     try:
-        fixture = read_manifest(manifest)
+        fixture = fixture_json(manifest.read_bytes())
         version = fixture["version"]
         if type(version) is not int or version != 1 or not matches_fixture(fixture["attachments"], expected):
             raise ValueError

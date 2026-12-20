@@ -30,7 +30,10 @@ def check_listener(test, listener):
 async def request(port, path, data=None):
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
     try:
-        body = json.dumps(data).encode() if data is not None else b""
+        if isinstance(data, bytes):
+            body = data
+        else:
+            body = json.dumps(data).encode() if data is not None else b""
         auth = base64.b64encode(b"opencode:mock-code-secret").decode()
         writer.write((f"{'POST' if body else 'GET'} {path} HTTP/1.1\r\nHost: localhost\r\n"
                       f"Authorization: Basic {auth}\r\nContent-Type: application/json\r\n"
@@ -189,6 +192,20 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await request(self.port, "/transport",
                                        {"invocation": "first", "action": "close"}))[0], 400)
         self.assertEqual(await history(), restored)
+
+    async def test_ambiguous_reset_cannot_replace_an_active_invocation(self):
+        await self.reset("original")
+        body = b'{"version":1,"scenario":"even","scenario":"seeded","invocation":"other"}'
+        status, _ = await request(self.port, "/reset", body)
+        self.assertEqual(status, 400)
+        self.assertEqual(self.fixture.invocation, "original")
+
+    async def test_duplicate_event_key_cannot_hide_a_prompt(self):
+        await self.reset("observed")
+        self.fixture.events.write_text('{"method":"session/prompt","method":"session/list"}\n')
+        status, result = await request(self.port, "/counts", {"invocation": "observed"})
+        self.assertNotEqual(status, 200)
+        self.assertNotIn("prompts", result)
 
     async def test_replay_counts_belong_to_one_invocation(self):
         await self.reset("cold")
@@ -421,6 +438,45 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(b"200 OK", await asyncio.wait_for(reader.readline(), 2))
         self.assertEqual(pids, [child.pid for child in self.fixture.children])
         self.assertTrue(all(p.returncode is None for p in self.fixture.children))
+
+    async def test_each_mock_must_acknowledge_the_original_reset_exactly(self):
+        launch = asyncio.create_subprocess_exec
+        for binary in ("mock-goose-server", "mock-opencode-server"):
+            for fault in ("boolean", "float", "duplicate", "changed-profile"):
+                with self.subTest(binary=binary, fault=fault):
+                    async def altered(path, *args, **kwargs):
+                        if path.name != binary:
+                            return await launch(path, *args, **kwargs)
+                        profile = Path(kwargs["env"]["MOCK_WORKLOAD"])
+                        if fault == "changed-profile":
+                            data = json.loads(profile.read_bytes())
+                            data["scenario"] = "even"
+                            profile.write_text(json.dumps(data))
+                        child = await launch(path, *args, **kwargs)
+                        if fault != "changed-profile":
+                            original = child.stdout.readline
+
+                            async def read():
+                                line = await original()
+                                if not line.startswith(b"{"):
+                                    return line
+                                data = json.loads(line)
+                                if fault == "duplicate":
+                                    return b'{"version":2,' + line[1:]
+                                data["version"] = True if fault == "boolean" else 1.0
+                                return json.dumps(data).encode()
+
+                            child.stdout.readline = read
+                        return child
+
+                    invocation = f"{binary}-{fault}"
+                    with patch.object(asyncio, "create_subprocess_exec", altered):
+                        status, _ = await request(self.port, "/reset",
+                                                  dict(version=1, scenario="seeded", invocation=invocation))
+                    self.assertEqual(status, 503)
+                    self.assertFalse(self.fixture.children)
+                    self.assertIsNone(self.fixture.invocation)
+                    self.assertNotIn(invocation, self.fixture.used)
 
     async def test_stale_binary_cannot_claim_readiness(self):
         with tempfile.TemporaryDirectory() as directory:

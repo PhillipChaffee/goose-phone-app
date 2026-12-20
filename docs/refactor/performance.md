@@ -59,7 +59,7 @@ Use the 4,096 × 3,072 PNG alone for decode measurements. In a separate empty tr
 
 ## Fixture definitions
 
-The v1 digest covers ordered UTF-8 payload bytes without extra separators. The generator in [performance-fixtures.py](../../scripts/performance-fixtures.py) checks the manifest at startup. Each mock acknowledges its invocation before readiness. Protocol tests verify the payload separately.
+The v1 digest covers ordered UTF-8 payload bytes without extra separators. The generator in [performance-fixtures.py](../../scripts/performance-fixtures.py) checks the manifest at startup. Before reporting readiness the controller compares both mock acknowledgements with the original reset request, including JSON types. A missing or mismatched acknowledgement stops both mocks. Duplicate keys invalidate control requests, acknowledgements and observer events, so an ambiguous event cannot count as zero prompts. Protocol tests verify the payload separately.
 
 - `seeded`, `recovery`, `answer-delay` and `load-delay` hash the seeded user text, tool title and last answer. The delay controls add 500 ms before the answer or before successful load acknowledgement, respectively.
 - `history-50`, `history-200` and `history-600` count each completed tool card once between user Markdown and a fenced answer.
