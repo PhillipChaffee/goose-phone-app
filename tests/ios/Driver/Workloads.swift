@@ -55,13 +55,33 @@ extension CoreMeasurements {
     }
 
     @MainActor
+    func calibrationScenario(allowing control: String) throws -> String {
+        let scenario = ProcessInfo.processInfo.environment["GOOSE_PERF_SCENARIO"] ?? "seeded"
+        guard scenario == "seeded" || scenario == control else { throw ResetError.invalidScenario }
+        return scenario
+    }
+
+    @MainActor
     func replayLoads(_ invocation: UUID) async throws -> Int {
+        let counts = try await requestCounts(invocation)
+        XCTAssertEqual(counts.prompts, 0)
+        return counts.loads
+    }
+
+    @MainActor
+    func checkStreamCounts(_ invocation: UUID, prompts: Int) async throws {
+        let counts = try await requestCounts(invocation)
+        XCTAssertEqual(counts.loads, 1)
+        XCTAssertEqual(counts.prompts, prompts)
+    }
+
+    @MainActor
+    private func requestCounts(_ invocation: UUID) async throws -> RequestCounts {
         let body = try JSONEncoder().encode(["invocation": invocation.uuidString])
         let response = try await post("counts", body: body)
         let counts = try JSONDecoder().decode(RequestCounts.self, from: response)
         XCTAssertEqual(counts.invocation, invocation.uuidString)
-        XCTAssertEqual(counts.prompts, 0)
-        return counts.loads
+        return counts
     }
 
     @MainActor
@@ -72,7 +92,10 @@ extension CoreMeasurements {
         let decoder = JSONDecoder()
         let manifest = try decoder.decode(WorkloadManifest.self, from: Data(contentsOf: resource))
         let expected = try XCTUnwrap(manifest.scenarios[scenario], "Unknown workload")
-        guard manifest.version == 1, expected.digest.utf8.count == 64,
+        guard manifest.version == 1,
+              expected.answer_delay_ms == (scenario == "answer-delay" ? 500 : 0),
+              expected.load_delay_ms == (scenario == "load-delay" ? 500 : 0),
+              expected.digest.utf8.count == 64,
               expected.digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { throw ResetError.invalidManifest }
 
@@ -98,7 +121,7 @@ extension CoreMeasurements {
 }
 
 private enum ResetError: Error {
-    case invalidManifest, controllerRejectedReset, unconfirmedWorkload
+    case invalidScenario, invalidManifest, controllerRejectedReset, unconfirmedWorkload
 }
 
 private struct ResetEvidence: Encodable {

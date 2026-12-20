@@ -82,54 +82,75 @@ def check_mocks(runner, build):
 def _unique_object(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise ValueError("duplicate replay JSON key")
+        raise ValueError("duplicate measurement JSON key")
     return obj
 
 
-def parse_replay_attachments(attachments, invocation, manifest):
-    """Validate one replay method's logical XCTest names and bytes, preserving seconds."""
+def _measurement_records(attachments, invocation, manifest, scenario, phases):
     if not isinstance(invocation, str) or str(UUID(invocation)) != invocation.lower():
-        raise ValueError("invalid replay invocation UUID")
+        raise ValueError("invalid measurement invocation UUID")
     scenarios = manifest.get("scenarios") if isinstance(manifest, dict) else None
-    workload = scenarios.get("seeded") if isinstance(scenarios, dict) else None
+    workload = scenarios.get(scenario) if isinstance(scenarios, dict) else None
     counts = {"items", "chunks", "interval_ms", "batch", "files", "changed_lines",
               "answer_delay_ms", "load_delay_ms", "bytes"}
     if (not isinstance(workload, dict) or workload.keys() != counts | {"digest"}
             or type(manifest.get("version")) is not int or manifest["version"] != 1
             or not isinstance(workload["digest"], str)
             or not re.fullmatch(r"[0-9a-f]{64}", workload["digest"])
+            or workload["load_delay_ms"] != (500 if scenario == "load-delay" else 0)
+            or workload["answer_delay_ms"] != (500 if scenario == "answer-delay" else 0)
             or any(type(workload[k]) is not int or workload[k] < 0 for k in counts)):
-        raise ValueError("invalid seeded replay manifest")
+        raise ValueError("invalid measurement manifest")
 
-    phases = ("server-load", "retained-reopen")
-    receipt = f"workload-seeded-{invocation}.json"
+    receipt = f"workload-{scenario}-{invocation}.json"
     pending = {receipt, *(f"{invocation}-{phase}-seconds.json" for phase in phases)}
     records = {}
     for name, data in attachments:
         if not isinstance(name, str) or name not in pending or not isinstance(data, bytes):
-            raise ValueError("unexpected, repeated or invalid replay attachment")
+            raise ValueError("unexpected, repeated or invalid measurement attachment")
         pending.remove(name)
         records[name] = json.loads(data, object_pairs_hook=_unique_object)
     if pending:
-        raise ValueError("missing replay attachment")
+        raise ValueError("missing measurement attachment")
 
-    request = dict(version=1, scenario="seeded", invocation=invocation)
+    request = dict(version=1, scenario=scenario, invocation=invocation)
     evidence = records[receipt]
     # Python equality alone accepts booleans and floats in integer fields.
     if (evidence != dict(request=request, workload=workload)
             or type(evidence["request"]["version"]) is not int
             or any(type(evidence["workload"][k]) is not int for k in counts)):
-        raise ValueError("replay receipt differs from requested workload")
+        raise ValueError("measurement receipt differs from requested workload")
 
     seconds = {}
-    for phase in phases:
+    for phase, fields in phases.items():
         events = records[f"{invocation}-{phase}-seconds.json"]
-        if (not isinstance(events, dict)
-                or events.keys() != {"question", "completed-tool", "answer", "ready"}
-                or not all(COMPARATOR["number"](value) for value in events.values())
-                or not events["question"] <= events["completed-tool"] <= events["answer"]):
-            raise ValueError(f"invalid replay observations for {phase}")
+        if (not isinstance(events, dict) or events.keys() != fields
+                or not all(COMPARATOR["number"](value) for value in events.values())):
+            raise ValueError(f"invalid measurements for {phase}")
         seconds[phase] = events
+    return seconds
+
+
+def parse_replay_attachments(attachments, invocation, manifest, *, scenario="seeded"):
+    if scenario not in ("seeded", "load-delay"):
+        raise ValueError("unexpected replay scenario")
+    fields = {"question", "completed-tool", "answer", "ready"}
+    seconds = _measurement_records(attachments, invocation, manifest, scenario,
+                                   {"server-load": fields, "retained-reopen": fields})
+    for events in seconds.values():
+        if not events["question"] <= events["completed-tool"] <= events["answer"]:
+            raise ValueError("invalid replay order")
+    return seconds
+
+
+def parse_stream_attachments(attachments, invocation, manifest, *, scenario="seeded"):
+    if scenario not in ("seeded", "answer-delay"):
+        raise ValueError("unexpected stream scenario")
+    phases = {"stream": {"local-echo", "first-answer", "completion"}, "stop": {"recovery"}}
+    seconds = _measurement_records(attachments, invocation, manifest, scenario, phases)
+    events = seconds["stream"]
+    if not events["local-echo"] <= events["first-answer"] <= events["completion"]:
+        raise ValueError("invalid stream order")
     return seconds
 
 

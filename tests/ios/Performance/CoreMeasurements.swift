@@ -35,7 +35,7 @@ final class CoreMeasurements: XCTestCase {
         for (index, launch) in launches.enumerated() {
             let (id, elapsed) = launch
             let kind = index == 0 ? "first-install" : "process-relaunch"
-            try attachLaunch(["settings": elapsed], name: "\(id)-launch-\(kind)-warmup-seconds.json")
+            try attachSeconds(["settings": elapsed], name: "\(id)-launch-\(kind)-warmup-seconds.json")
         }
 
         let save = phone.prepareGooseConnection()
@@ -61,7 +61,7 @@ final class CoreMeasurements: XCTestCase {
         XCTAssertEqual(phone.app.state, .runningForeground)
         XCTAssertTrue(phone.rowExists(seed))
         XCTAssertTrue(phone.rowExists("Tailscale certificate rotation"))
-        try attachLaunch(["settings": settings, "connect": connect, "resume": resume],
+        try attachSeconds(["settings": settings, "connect": connect, "resume": resume],
                          name: "\(invocation)-launch-\(launchKind)-seconds.json")
     }
 
@@ -88,7 +88,76 @@ final class CoreMeasurements: XCTestCase {
         return ready
     }
 
-    private func attachLaunch(_ seconds: [String: TimeInterval], name: String) throws {
+    @MainActor
+    func testStreamAndStop() async throws {
+        continueAfterFailure = false
+        let invocation = UUID()
+        let phone = Phone()
+        phone.app.terminate()
+        try await reset(try calibrationScenario(allowing: "answer-delay"), invocation: invocation)
+        phone.app.launch()
+        try phone.connectGoose()
+        phone.open("Seeded example chat")
+        phone.waitForReplayReadiness()
+        XCTAssertEqual(phone.replaySample()?.answerCopies, 1)
+        try await checkStreamCounts(invocation, prompts: 0)
+
+        let prompt = "notool"
+        let first = "Here's what I found:"
+        let ending = "else you'd like me to look at?"
+        XCTAssertEqual(phone.transcriptCount(prompt), 0)
+        XCTAssertEqual(phone.transcriptCount(first), 0)
+        XCTAssertEqual(phone.answerSuffixCount(ending), 0)
+        let send = phone.preparePrompt(prompt)
+        let clock = ProcessInfo.processInfo
+        var observed: [String: TimeInterval] = [:]
+        let start = clock.systemUptime
+        send.tap()
+        repeat {
+            // One accessibility snapshot can expose several events together.
+            if let sample = phone.chatSnapshot() {
+                let elapsed = clock.systemUptime - start
+                if observed["local-echo"] == nil && sample.labels.contains(prompt) {
+                    observed["local-echo"] = elapsed
+                }
+                if observed["first-answer"] == nil && sample.labels.contains(first) {
+                    observed["first-answer"] = elapsed
+                }
+                if sample.ready && sample.labels.contains(where: { $0.hasSuffix(ending) }) {
+                    observed["completion"] = elapsed
+                    break
+                }
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        } while clock.systemUptime - start < 15
+
+        try attachSeconds(observed, name: "\(invocation.uuidString)-stream-seconds.json")
+        let echo = try XCTUnwrap(observed["local-echo"])
+        let answer = try XCTUnwrap(observed["first-answer"])
+        let completion = try XCTUnwrap(observed["completion"])
+        XCTAssertLessThanOrEqual(echo, answer)
+        XCTAssertLessThanOrEqual(answer, completion)
+        XCTAssertEqual(phone.transcriptCount(prompt), 1)
+        XCTAssertEqual(phone.transcriptCount(first), 1)
+        XCTAssertEqual(phone.answerSuffixCount(ending), 1)
+        try await checkStreamCounts(invocation, prompts: 1)
+
+        let slow = "slow notool paragraphs"
+        let draft = "first\nsecond"
+        phone.send(slow)
+        phone.editMultiline(draft, action: "Stop")
+        phone.dismissKeyboard()
+        phone.checkFollowWhileStreaming()
+        let recovery = phone.measureStopRecovery()
+        try attachSeconds(["recovery": recovery], name: "\(invocation.uuidString)-stop-seconds.json")
+        XCTAssertEqual(phone.draft.value as? String, draft)
+        XCTAssertEqual(phone.transcriptCount(slow), 1)
+        XCTAssertEqual(phone.transcriptCount("Line 1"), 1)
+        XCTAssertEqual(phone.answerSuffixCount(ending), 1)
+        try await checkStreamCounts(invocation, prompts: 2)
+    }
+
+    private func attachSeconds(_ seconds: [String: TimeInterval], name: String) throws {
         let evidence = XCTAttachment(data: try JSONEncoder().encode(seconds),
                                      uniformTypeIdentifier: "public.json")
         evidence.name = name
@@ -103,7 +172,7 @@ final class CoreMeasurements: XCTestCase {
         let invocation = UUID()
         let phone = Phone()
         phone.app.terminate()
-        try await reset("seeded", invocation: invocation)
+        try await reset(try calibrationScenario(allowing: "load-delay"), invocation: invocation)
         phone.app.launch()
         try phone.connectGoose()
         phone.open("Tailscale certificate rotation")

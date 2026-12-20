@@ -120,6 +120,11 @@ final class Phone {
     }
 
     func replaySample() -> ReplaySample? {
+        guard let sample = chatSnapshot() else { return nil }
+        return ReplaySample(labels: sample.labels, ready: sample.ready)
+    }
+
+    func chatSnapshot() -> (labels: [String], ready: Bool)? {
         guard let snapshot = try? app.webViews.firstMatch.snapshot() else { return nil }
         var pending = [snapshot]
         var composer = false
@@ -146,7 +151,7 @@ final class Phone {
             pending.append(contentsOf: element.children.reversed())
         }
         guard composer, let labels else { return nil }
-        return ReplaySample(labels: labels, ready: enabled)
+        return (labels: labels, ready: enabled)
     }
 
     func waitForTurnEnd() {
@@ -591,11 +596,39 @@ extension Phone {
         XCTAssertGreaterThan(movement, 48, "Keyboard-up drag stayed inside the follow threshold")
     }
 
-    func refocusAndStop() {
+    func preparePrompt(_ prompt: String) -> XCUIElement {
+        enter(prompt, in: field("Message goose…"))
+        let send = button("Send")
+        reachable(send)
+        XCTAssertTrue(send.isEnabled)
+        return send
+    }
+
+    private func refocusForStop() -> XCUICoordinate {
         draft.tap()
         checkKeyboardBounds(stop)
         checkLatestLine()
-        stop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        return stop.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    }
+
+    func measureStopRecovery() -> TimeInterval {
+        let target = refocusForStop()
+        let send = button("Send")
+        XCTAssertFalse(send.exists)
+        let clock = ProcessInfo.processInfo
+        let start = clock.systemUptime
+        target.tap()
+        let recovered = send.wait(for: \.isEnabled, toEqual: true, timeout: timeout)
+            && send.wait(for: \.isHittable, toEqual: true, timeout: timeout)
+        let elapsed = clock.systemUptime - start
+        XCTAssertTrue(recovered, "Send unavailable after Stop")
+        XCTAssertFalse(stop.exists)
+        XCTAssertFalse(line(40).exists, "Stop missed the end of the stream")
+        return elapsed
+    }
+
+    func refocusAndStop() {
+        refocusForStop().tap()
         waitForTurnEnd()
         wait(line(1))
         XCTAssertFalse(line(40).exists, "Stop missed the end of the stream")

@@ -1,4 +1,4 @@
-"""Synthetic XCTest attachments for CoreMeasurements/testReplayAndWarmOpen."""
+"""Synthetic XCTest attachments for replay and stream calibration."""
 
 import json
 import runpy
@@ -41,6 +41,53 @@ class ReplayAttachments(unittest.TestCase):
     def test_seconds_allow_ties_and_independent_readiness(self):
         self.assertEqual(self.parse(reversed(self.records)),
                          {"server-load": self.load, "retained-reopen": self.reopen})
+
+    def test_load_delay_needs_a_matching_receipt_and_explicit_selection(self):
+        parse = measure["parse_replay_attachments"]
+        request = self.request | {"scenario": "load-delay"}
+        workload = self.manifest["scenarios"]["load-delay"]
+        delayed = [(f"workload-load-delay-{self.invocation}.json",
+                    encode(dict(request=request, workload=workload))), *self.records[1:]]
+        with self.assertRaises(ValueError):
+            self.parse(delayed)
+        self.assertEqual(parse(delayed, self.invocation, self.manifest, scenario="load-delay"),
+                         self.parse(self.records))
+        with self.assertRaises(ValueError):
+            parse(self.records, self.invocation, self.manifest, scenario="load-delay")
+        with self.assertRaises(ValueError):
+            parse(delayed, self.invocation, self.manifest, scenario="answer-delay")
+        self.manifest["scenarios"]["load-delay"]["load_delay_ms"] = 0
+        delayed[0] = delayed[0][0], encode(dict(request=request, workload=workload))
+        with self.assertRaises(ValueError):
+            parse(delayed, self.invocation, self.manifest, scenario="load-delay")
+
+    def test_stream_needs_answer_evidence_and_stop_recovery(self):
+        parse = measure["parse_stream_attachments"]
+        stream = {"local-echo": 0.2, "first-answer": 0.8, "completion": 1.7}
+        stop = {"recovery": 0.3}
+        records = [self.records[0], (f"{self.invocation}-stream-seconds.json", encode(stream)),
+                   (f"{self.invocation}-stop-seconds.json", encode(stop))]
+        self.assertEqual(parse(records, self.invocation, self.manifest),
+                         {"stream": stream, "stop": stop})
+        for invalid in (records[:-1], records + [records[1]], self.records):
+            with self.assertRaises(ValueError):
+                parse(invalid, self.invocation, self.manifest)
+        for index, value in [(1, {"local-echo": 0.2, "completion": 0.4}),
+                             (1, stream | {"first-answer": 0.1}),
+                             (1, stream | {"completion": 0.4}),
+                             (2, {"recovery": -1}), (2, {"recovery": True})]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                changed = records.copy()
+                changed[index] = changed[index][0], encode(value)
+                parse(changed, self.invocation, self.manifest)
+        request = self.request | {"scenario": "answer-delay"}
+        workload = self.manifest["scenarios"]["answer-delay"]
+        records[0] = (f"workload-answer-delay-{self.invocation}.json",
+                      encode(dict(request=request, workload=workload)))
+        with self.assertRaises(ValueError):
+            parse(records, self.invocation, self.manifest)
+        self.assertEqual(parse(records, self.invocation, self.manifest, scenario="answer-delay"),
+                         {"stream": stream, "stop": stop})
 
     def test_requires_one_of_each_attachment_for_this_invocation(self):
         for index, (name, data) in enumerate(self.records):
