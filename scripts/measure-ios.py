@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 
 COMPARATOR = runpy.run_path(str(Path(__file__).with_name("compare-performance.py")))
+FIXTURES = runpy.run_path(str(Path(__file__).with_name("performance-fixtures.py")))
 measurement_json = COMPARATOR["measurement_json"]
 BUNDLE_ID = "com.goosemobile.app"
 RUNS = (
@@ -194,6 +195,37 @@ def parse_recovery_attachments(attachments, invocation, manifest, *, mode):
         fields.add("first-retry")
     return _measurement_records(attachments, invocation, manifest, "recovery",
                                 {f"recovery-{mode}": fields})
+
+
+def parse_picker_attachments(attachments, invocation, manifest, *, mode):
+    """Each selection starts its own interval against the pinned v1 inputs."""
+    if mode == "image":
+        fields = {f"cycle-{i}" for i in range(1, 11)}
+    elif mode == "tray":
+        fields = {f"file-{i}" for i in range(1, 7)}
+    else:
+        raise ValueError("unexpected picker mode")
+
+    phase = f"picker-{mode}"
+    input_name = f"{invocation}-{phase}-input.json"
+    inputs = []
+    records = []
+    for name, data in attachments:
+        if name == input_name:
+            inputs.append(data)
+        else:
+            records.append((name, data))
+    if len(inputs) != 1 or not isinstance(inputs[0], bytes):
+        raise ValueError("expected one picker input attachment")
+    seconds = _measurement_records(records, invocation, manifest, "seeded", {phase: fields})
+
+    # Sorted JSON preserves array order and distinguishes 4096 from 4096.0.
+    pinned = FIXTURES["attachment_metadata"]()
+    if json.dumps(manifest.get("attachments"), sort_keys=True) != json.dumps(pinned, sort_keys=True):
+        raise ValueError("picker manifest differs from generated inputs")
+    if json.dumps(measurement_json(inputs[0]), sort_keys=True) != json.dumps(pinned[mode], sort_keys=True):
+        raise ValueError("picker input differs from manifest")
+    return seconds
 
 
 def required_intervals(manifest, expected):

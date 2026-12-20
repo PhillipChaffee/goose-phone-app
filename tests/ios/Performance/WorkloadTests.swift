@@ -2,6 +2,46 @@ import XCTest
 
 final class WorkloadTests: XCTestCase {
     #if targetEnvironment(simulator)
+    @MainActor
+    func testAttachments() async throws {
+        continueAfterFailure = false
+        let mode = ProcessInfo.processInfo.environment["GOOSE_PERF_PICKER"] ?? "image"
+        let invocation = UUID()
+        let phone = Phone()
+        phone.app.terminate()
+        try await reset("seeded", invocation: invocation)
+        let files = try pickerFiles(mode: mode, invocation: invocation)
+        phone.app.launch()
+        phone.checkBlankGooseSettings()
+        phone.connectSimulatorGoose()
+        phone.open("Seeded example chat")
+        phone.waitForReplayReadiness()
+        try await checkStreamCounts(invocation, prompts: 0)
+        phone.assertTray([])
+
+        var seconds: [String: TimeInterval] = [:]
+        if mode == "image" {
+            let name = try XCTUnwrap(files.first)
+            for cycle in 1...10 {
+                seconds["cycle-\(cycle)"] = try phone.measurePickerReturn(name: name, thumbnail: true)
+                phone.assertTray([name])
+                phone.removePickedFile(name)
+                phone.assertTray([])
+            }
+        } else {
+            for (index, name) in files.enumerated() {
+                seconds["file-\(index + 1)"] = try phone.measurePickerReturn(name: name, thumbnail: false)
+                phone.assertTray(Array(files.prefix(index + 1)))
+            }
+            for (index, name) in files.enumerated() {
+                phone.removePickedFile(name)
+                phone.assertTray(Array(files.dropFirst(index + 1)))
+            }
+        }
+        try await checkStreamCounts(invocation, prompts: 0)
+        try attachSeconds(seconds, name: "\(invocation)-picker-\(mode)-seconds.json")
+    }
+
     private enum Mode: String {
         case resume, close, silent
     }

@@ -76,7 +76,7 @@ xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerforman
   -only-testing:GooseUITests/CoreMeasurements/testReplayAndWarmOpen
 ```
 
-Check that the functional scheme selects only the nine existing methods. Trial 09 verified the three CoreMeasurements methods. With WorkloadTests added, expect four Simulator performance methods including testRecovery. This new enumeration is pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
+Check that the functional scheme selects only the nine existing methods. Trial 09 verified the three CoreMeasurements methods. With WorkloadTests added, expect five Simulator performance methods including testRecovery and testAttachments. This new enumeration is pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
 
 The controller accepts `POST /counts` with the current invocation UUID and returns the invocation, total session loads and total prompts from that invocation's mock event log. Both readings for each interval are outside the measured tap and rendering work. Require one additional load on opening the seed, zero on reopening it, and zero prompts throughout. Preserve the receipt and both JSON interval attachments from the result bundle.
 
@@ -130,6 +130,33 @@ Require the requested mode in the timing attachment. The default is close. A mis
 Pass the receipt and timing attachment pairs to `parse_recovery_attachments(attachments, invocation, manifest, mode=mode)`. The independent durations are seconds. For loss, `first-retry` measures the controller interval from interruption to the first new proxy connection. It is absent on healthy resume. `ready` includes the restore request or foreground activation, polling and the first observed complete seeded transcript with enabled Send. `probe` starts at Send after typing and ends at the completed answer and enabled composer. Count readiness only if the probe and backend checks pass. A completed request alone does not establish the exact rendering time.
 
 For the stale recovery control use a disposable controller copy that omits only the post-restore load from the reported counts while still forwarding the response. Keep initial setup, the retry and the visible transcript intact. Require failure at the fresh replay check and no successful timing attachment. Restore stock and repeat from a fresh install. Never use these Simulator intervals for physical energy, wakeup or signed baseline claims.
+
+### Attachment calibration on the Simulator
+
+Native verification is pending. Start the loopback controller and use a fresh unseeded iOS 26.5 Simulator install per mode. Generate the [picker inputs](#picker-inputs) once. Place only large.png in one empty directory and only tray-1.txt through tray-6.txt in another. Verify each staged directory by path on the Mac before selecting its files. Keep it separate from the functional mobile-fixture.txt folder.
+
+```sh
+python3 scripts/performance-images.py --verify image "$IMAGE_DIR"
+python3 scripts/performance-images.py --verify tray "$TRAY_DIR"
+```
+
+Set the Files starting folder to the verified set on the disposable Simulator. Avoid Recents, hidden extras and duplicate names. Confirm the transferred bytes independently, using the verifier on the Simulator folder where available. XCTest can check names and controls but cannot read the selected bytes. Record any missing byte verification as a gap.
+
+Run once with `MODE=image` and once with `MODE=tray`. Require the selected mode in the exported filenames. The default is image.
+
+```sh
+TEST_RUNNER_GOOSE_PERF_PICKER="${MODE:?}" xcodebuild test \
+  -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance \
+  -destination "platform=iOS Simulator,id=${UDID:?}" -parallel-testing-enabled NO \
+  -only-testing:GooseUITests/WorkloadTests/testAttachments \
+  -resultBundlePath "$(mktemp -d)/Picker.xcresult"
+```
+
+The image run picks and removes the same file ten times. Require one named image and one Remove button, then an empty tray each time. The tray run adds the six files individually in numerical order and removes them from the front. Require exact order after each change, one session load and zero prompts. In a separate disposable image build suppress only the thumbnail in the picker result. Verify that the Remove control appears but the named image check fails. Restore the original build and repeat.
+
+Pass the seeded receipt, input JSON and timing JSON to `parse_picker_attachments(attachments, invocation, manifest, mode=mode)`. Keep every cycle or file separately. Input JSON identifies the intended fixture. Timing starts at observed disappearance of Cancel and ends at the first accessibility query finding the named image or text file's Remove button. The XCTest activity flags a hit on the first query. Treat those samples as unresolved for display onset. These intervals exclude browsing and can miss work during dismissal. They cannot establish image decode duration or actual paint time.
+
+Keep memory measurements separate. For a future approved device run, record the app and WebContent process footprints with Instruments before the first pick, through all ten cycles and at a consistent idle interval after the last removal. Preserve the peak, settled reading, idle interval and trace per process. Never substitute the XCTest runner's memory for app memory. No physical-device measurements have been collected.
 
 ### Offline attachment checks
 

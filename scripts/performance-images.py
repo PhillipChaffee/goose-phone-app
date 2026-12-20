@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Generate the v1 picker inputs and print their byte counts and SHA-256 digests."""
+"""Generate v1 picker inputs or verify one staged set and print its metadata."""
 
 import argparse
 import hashlib
 import json
+import os
+import stat
 import struct
 import zlib
 from pathlib import Path
@@ -60,7 +62,59 @@ def generate(output_dir: Path | None = None) -> dict:
     return {"image": image, "tray": tray}
 
 
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate manifest key")
+    return obj
+
+
+def verify(kind: str, directory: Path) -> dict:
+    manifest = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
+    expected = generate()
+    try:
+        fixture = json.loads(manifest.read_bytes(), object_pairs_hook=_unique_object)
+        version = fixture["version"]
+        if type(version) is not int or version != 1 or fixture["attachments"] != expected:
+            raise ValueError
+    except (OSError, KeyError, TypeError, ValueError):
+        raise ValueError("v1 manifest must match the picker generator") from None
+
+    payload = expected[kind]
+    records = [payload] if kind == "image" else payload["files"]
+    # Keep all reads anchored to the same directory even if staging changes.
+    root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if set(os.listdir(root)) != {record["name"] for record in records}:
+            raise ValueError(f"expected only the v1 {kind} file names")
+        for record in records:
+            name = record["name"]
+            info = os.stat(name, dir_fd=root, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError(f"{name} must be a regular file")
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
+            with os.fdopen(fd, "rb") as file:
+                data = file.read(record["bytes"] + 1)
+            if len(data) != record["bytes"] or hashlib.sha256(data).hexdigest() != record["digest"]:
+                raise ValueError(f"{name} differs from the v1 picker input")
+    finally:
+        os.close(root)
+    return {kind: payload}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output_dir", type=Path)
-    print(json.dumps(generate(parser.parse_args().output_dir), indent=2))
+    parser.add_argument("--verify", choices=("image", "tray"),
+                        help="check an existing directory without writing files")
+    parser.add_argument("directory", type=Path)
+    args = parser.parse_args()
+    if args.verify:
+        try:
+            metadata = verify(args.verify, args.directory)
+        except OSError:
+            parser.error("cannot read the staged picker directory or its files")
+        except ValueError as error:
+            parser.error(str(error))
+    else:
+        metadata = generate(args.directory)
+    print(json.dumps(metadata, indent=2))

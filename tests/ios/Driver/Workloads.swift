@@ -4,6 +4,24 @@ import XCTest
 private struct WorkloadManifest: Decodable {
     let version: Int
     let scenarios: [String: Workload]
+    let attachments: PickerInputs
+}
+
+private struct PickerInputs: Decodable {
+    struct File: Codable {
+        let name, digest: String
+        let bytes: Int
+        let width, height: Int?
+    }
+
+    struct Tray: Codable {
+        let files: [File]
+        let bytes: Int
+        let digest: String
+    }
+
+    let image: File
+    let tray: Tray
 }
 
 private struct Workload: Codable, Equatable {
@@ -43,7 +61,11 @@ extension WorkloadTests: WorkloadFixture {}
 
 extension WorkloadFixture {
     func attachSeconds(_ seconds: [String: TimeInterval], name: String) throws {
-        let evidence = XCTAttachment(data: try JSONEncoder().encode(seconds),
+        try attachJSON(seconds, name: name)
+    }
+
+    private func attachJSON<T: Encodable>(_ value: T, name: String) throws {
+        let evidence = XCTAttachment(data: try JSONEncoder().encode(value),
                                      uniformTypeIdentifier: "public.json")
         evidence.name = name
         evidence.lifetime = .keepAlways
@@ -115,13 +137,40 @@ extension WorkloadFixture {
         return counts
     }
 
+    private func workloadManifest() throws -> WorkloadManifest {
+        let resource = try XCTUnwrap(Bundle(for: Self.self)
+            .url(forResource: "v1", withExtension: "json"))
+        return try JSONDecoder().decode(WorkloadManifest.self, from: Data(contentsOf: resource))
+    }
+
+    func pickerFiles(mode: String, invocation: UUID) throws -> [String] {
+        let inputs = try workloadManifest().attachments
+        let name = "\(invocation)-picker-\(mode)-input.json"
+        switch mode {
+        case "image":
+            guard inputs.image.width == 4096, inputs.image.height == 3072,
+                  inputs.image.name == "large.png" else { throw FixtureError.invalidManifest }
+            try attachJSON(inputs.image, name: name)
+            return [inputs.image.name]
+        case "tray":
+            let files = inputs.tray.files
+            let names = files.map(\.name)
+            guard names == (1...6).map({ "tray-\($0).txt" }),
+                  inputs.tray.bytes == 7_999_999,
+                  files.reduce(0, { $0 + $1.bytes }) == inputs.tray.bytes
+            else { throw FixtureError.invalidManifest }
+            try attachJSON(inputs.tray, name: name)
+            return names
+        default:
+            throw FixtureError.invalidScenario
+        }
+    }
+
     @MainActor
     func reset(_ scenario: String, invocation: UUID) async throws {
         #if targetEnvironment(simulator)
-        let resource = try XCTUnwrap(Bundle(for: Self.self)
-            .url(forResource: "v1", withExtension: "json"))
+        let manifest = try workloadManifest()
         let decoder = JSONDecoder()
-        let manifest = try decoder.decode(WorkloadManifest.self, from: Data(contentsOf: resource))
         let expected = try XCTUnwrap(manifest.scenarios[scenario], "Unknown workload")
         guard manifest.version == 1,
               expected.answer_delay_ms == (scenario == "answer-delay" ? 500 : 0),
@@ -140,11 +189,7 @@ extension WorkloadFixture {
 
         // Keep only known synthetic fields, even if the controller adds diagnostics.
         let evidence = ResetEvidence(request: identity, workload: expected)
-        let attachment = XCTAttachment(data: try JSONEncoder().encode(evidence),
-                                       uniformTypeIdentifier: "public.json")
-        attachment.name = "workload-\(scenario)-\(invocation.uuidString).json"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        try attachJSON(evidence, name: "workload-\(scenario)-\(invocation.uuidString).json")
         #else
         throw XCTSkip("Workload reset requires the iOS Simulator loopback controller")
         #endif

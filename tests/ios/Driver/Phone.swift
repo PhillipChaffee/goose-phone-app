@@ -688,7 +688,7 @@ extension Phone {
         if keyboard.exists { dismissKeyboard() }
     }
 
-    func chooseFile(cancel: Bool) {
+    private func openFilesPicker() -> XCUIElement? {
         button("Attach an image or a file").tap()
         // The native menu and offscreen HTML input share a label. Live
         // indices can disappear between counting matches and reading frames.
@@ -714,10 +714,15 @@ extension Phone {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         } while Date() < deadline
         XCTAssertEqual(visible.count, 1, "Expected one visible Files menu item")
-        guard visible.count == 1, let offset = visible.first else { return }
+        guard visible.count == 1, let offset = visible.first else { return nil }
         app.coordinate(withNormalizedOffset: .zero).withOffset(offset).tap()
         let cancelButton = app.buttons["Cancel"]
         wait(cancelButton)
+        return cancelButton
+    }
+
+    func chooseFile(cancel: Bool) {
+        guard let cancelButton = openFilesPicker() else { return }
         if cancel {
             cancelButton.tap()
         } else {
@@ -739,6 +744,85 @@ extension Phone {
         let remove = button("Remove \(fileName)")
         remove.tap()
         XCTAssertTrue(remove.waitForNonExistence(timeout: timeout))
+    }
+
+    private func pickedImages(_ name: String) -> XCUIElementQuery {
+        web.images.matching(NSPredicate(format: "label == %@", name))
+    }
+
+    private func removeButtons(_ name: String) -> XCUIElementQuery {
+        web.buttons.matching(NSPredicate(format: "label == %@", "Remove \(name)"))
+    }
+
+    func assertTray(_ names: [String]) {
+        let chips = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove '"))
+        XCTAssertEqual(chips.allElementsBoundByIndex.map(\.label), names.map { "Remove \($0)" })
+    }
+
+    func measurePickerReturn(name: String, thumbnail: Bool) throws -> TimeInterval {
+        let images = pickedImages(name)
+        let remove = removeButtons(name)
+        XCTAssertEqual(images.count, 0)
+        XCTAssertEqual(remove.count, 0)
+        let target = thumbnail ? images.firstMatch : remove.firstMatch
+        let cancel = try XCTUnwrap(openFilesPicker())
+        // Files can hide the extension and append metadata after a comma.
+        let stem = (name as NSString).deletingPathExtension
+        let matches = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label IN %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+            [name, stem] as NSArray, name + ",", stem + ","
+        ))
+        wait(matches.firstMatch)
+        guard matches.count == 1 else { throw PickerError.ambiguousFile(name) }
+        reachable(matches.element)
+        matches.element.tap()
+
+        // A single selection can dismiss Files immediately. Waiting a full
+        // second for an optional Open button would swallow the thumbnail.
+        let clock = ProcessInfo.processInfo
+        let open = app.buttons["Open"]
+        let deadline = clock.systemUptime + timeout
+        var confirmed = false
+        while cancel.exists {
+            if clock.systemUptime >= deadline { throw PickerError.dismissalTimeout }
+            if !confirmed && open.exists && open.isHittable {
+                open.tap()
+                confirmed = true
+            } else {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+            }
+        }
+        let start = clock.systemUptime
+        let onFirstQuery = target.exists
+        var observed = onFirstQuery
+        while !observed {
+            if clock.systemUptime - start >= timeout {
+                throw PickerError.missingAttachment(name, thumbnail: thumbnail)
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+            observed = target.exists
+        }
+        let elapsed = clock.systemUptime - start
+        XCTContext.runActivity(named: "\(name) present on first return query: \(onFirstQuery)") { _ in
+            XCTAssertEqual(remove.count, 1)
+            XCTAssertEqual(images.count, thumbnail ? 1 : 0)
+        }
+        XCTAssertFalse(stop.exists)
+        return elapsed
+    }
+
+    private enum PickerError: Error {
+        case ambiguousFile(String)
+        case dismissalTimeout
+        case missingAttachment(String, thumbnail: Bool)
+    }
+
+    func removePickedFile(_ name: String) {
+        let remove = removeButtons(name)
+        XCTAssertEqual(remove.count, 1)
+        remove.element.tap()
+        XCTAssertTrue(remove.firstMatch.waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(pickedImages(name).firstMatch.waitForNonExistence(timeout: timeout))
     }
 
     func openVisibleChat(_ title: String) {

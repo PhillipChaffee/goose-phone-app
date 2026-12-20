@@ -74,3 +74,77 @@ class AttachmentFixtures(unittest.TestCase):
 
     def test_repeatable_across_directories(self):
         self.assertEqual(self.metadata, self.generate(self.output.with_name("copy")))
+
+    def stage(self, kind):
+        directory = self.output.with_name(kind)
+        directory.mkdir()
+        for path in self.output.glob("*.png" if kind == "image" else "*.txt"):
+            path.rename(directory / path.name)
+        return directory
+
+    def verify(self, kind, directory, script=SCRIPT):
+        return subprocess.run([sys.executable, script, "--verify", kind, directory],
+                              capture_output=True, text=True, timeout=10)
+
+    def assert_rejected(self, kind, directory, reason, script=SCRIPT):
+        result = self.verify(kind, directory, script)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertIn(reason, result.stderr)
+        self.assertNotIn(str(directory), result.stderr)
+
+    def test_verify_reports_only_the_staged_inputs_without_writing(self):
+        for kind in ("image", "tray"):
+            with self.subTest(kind=kind):
+                directory = self.stage(kind)
+                before = {p.name: p.stat().st_mtime_ns for p in directory.iterdir()}
+                result = self.verify(kind, directory)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), {kind: self.metadata[kind]})
+                self.assertEqual(before, {p.name: p.stat().st_mtime_ns for p in directory.iterdir()})
+
+    def test_verify_requires_exact_names_and_separate_directories(self):
+        self.assert_rejected("tray", self.output, "names")
+        tray = self.stage("tray")
+        (tray / "tray-1.txt").rename(tray / "TRAY-1.TXT")
+        self.assert_rejected("tray", tray, "names")
+        (tray / "tray-2.txt").unlink()
+        self.assert_rejected("tray", tray, "names")
+        missing = self.output.with_name("missing")
+        self.assert_rejected("image", missing, "directory")
+        self.assertFalse(missing.exists())
+
+    def test_verify_rejects_changed_bytes_even_at_the_expected_size(self):
+        for kind, name in (("image", "large.png"), ("tray", "tray-6.txt")):
+            with self.subTest(kind=kind):
+                directory = self.stage(kind)
+                path = directory / name
+                data = path.read_bytes()
+                altered = data[:-1] + bytes([data[-1] ^ 1])
+                path.write_bytes(altered)
+                self.assert_rejected(kind, directory, name)
+                self.assertEqual(path.read_bytes(), altered)
+
+    def test_verify_rejects_directory_and_file_symlinks(self):
+        image = self.stage("image")
+        alias = self.output.with_name("alias")
+        alias.symlink_to(image, target_is_directory=True)
+        self.assert_rejected("image", alias, "directory")
+        path = image / "large.png"
+        target = path.rename(self.output / path.name)
+        path.symlink_to(target)
+        self.assert_rejected("image", image, "regular file")
+
+    def test_verify_checks_generator_against_the_versioned_manifest(self):
+        tray = self.stage("tray")
+        script = self.output / "scripts" / SCRIPT.name
+        script.parent.mkdir()
+        script.write_bytes(SCRIPT.read_bytes())
+        manifest = self.output / "tests/fixtures/performance/v1.json"
+        manifest.parent.mkdir(parents=True)
+        valid = json.dumps({"version": 1, "attachments": self.metadata})
+        manifest.write_text('{"version": 2, ' + valid[1:])
+        self.assert_rejected("tray", tray, "manifest", script)
+        self.metadata["tray"]["digest"] = "0" * 64
+        manifest.write_text(json.dumps({"version": 1, "attachments": self.metadata}))
+        self.assert_rejected("tray", tray, "manifest", script)
