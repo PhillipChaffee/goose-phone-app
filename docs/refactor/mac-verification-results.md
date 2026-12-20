@@ -486,3 +486,50 @@ All measured post-Stop pans kept the keyboard and Done present with the textarea
 Investigate why XCTest sees a hittable Jump at refocus on SE Large even when the DOM reports zero opacity. On SE Accessibility XXXL check the drag start against the transcript hit area beside the rail and measure whether WebKit receives a pan. Keep the distance threshold and repeat both themes through the retained draft and Code send. Keep the two Thinking cases open for fractional hit testing.
 
 Signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux remain unrun. Leave iOS 27.2 UIScene compatibility to the owner.
+
+## phase-2b-639d2d4-07
+
+Tested `639d2d4a31bed8a2dcbfb3cd0afb67d0a019e40e` after verifying ancestry on origin/refactor/mobile. Completed 2026-12-20 06:14:53 UTC.
+
+**SE streaming failed, 3/4 first attempts passed. Replay calibration passed**, including the missing-answer control and clean restoration. The SE failure occurred after Done, before the first history drag. The instrumented repeat passed and is excluded from first attempts.
+
+### Environment and preparation
+
+- Detached worktree on Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Simulator SDK 27.2, iOS 26.5, Rust and Cargo 1.98.0, Dioxus CLI 0.7.10 and Python 3.13.3. Disposable headless SE (3rd generation) and 17 with software keyboards, tutorial dismissed and Done checked. Fresh unseeded installs, local synthetic traffic only.
+- Passed `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins` and `dx build --ios`. Unfulfilled lint expectations at src/nav.rs 265 and 401. Both schemes passed `xcodebuild build-for-testing` and `test-without-building -enumerate-tests -test-enumeration-style flat`. GooseUITests enabled the original nine methods only. GoosePerformance enabled only the replay method. XCTest, libXCTestSwiftSupport and XCUIAutomation linked for iOS 17 against deployment 16. AppIntents metadata extraction skipped.
+- Used `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme <scheme> -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO` with the single selectors below. Inspected xcresulttool summaries and attachments. No skips in executed methods. The initial disposable setup helper and later diagnostic driver builds each omitted the relative v1.json resource. Both failed before execution. Restoring the manifest layout in each scratch copy fixed the builds. No tracked harness or baseline changes.
+
+### SE first attempts
+
+Used GooseUITests with `-only-testing:GooseUITests/MobileTests/testKeyboardAndFollow`. Primed Files with the single 24-byte mobile-fixture.txt in On My iPhone. Each run had separate output, fresh full mocks and loopback observers on 3285 and 4399 forwarding to 3286 and 4400. The Goose event log and observer agreed on one load and two prompts in the same session per run. Code payload checks decoded the attachment and compared all bytes and the two-line caption.
+
+| Size | Theme | Result | Stop | Exact Code uploads |
+| --- | --- | --- | --- | --- |
+| Large | Light | Pass | Line 25 | 1 |
+| Large | Dark | Pass | Line 25 | 1 |
+| Accessibility XXXL | Light | Fail at Phone.swift:474 | Unreached | 0 |
+| Accessibility XXXL | Dark | Pass | Line 25 | 1 |
+
+- Reproduce with `notool history` followed directly by `slow notool paragraphs` from history. Edit the draft and tap Done. In Accessibility XXXL light, the latest paragraph did not settle inside the transcript. Exposed (x,y,w,h) was (0,136,375,311). Line 11 was (16,764,150,65) and Line 15 was (16,1144,158,65). Later checks were unreached. No extra Jump preceded Send.
+- All three passes verified a visible latest line, stable reading anchor through growth, first Jump, refocus without hittable Jump, cancellation before Line 40, keyboard-up displacement strictly over 48 pt, second Jump, retained draft and single file send. The keyboard-up pan ran from (187.5,135.3) to (187.5,344) at Large and (238.5,73.7) to (238.5,344) at Accessibility XXXL.
+- **Forced-follow control passed.** Matched Large light with a separate build bypassing only the away-from-bottom guard at src/viewport.rs:263. After the first drag from (276.25,92) to (276.25,222), Jump was missing at Phone.swift:11 as expected. One load, two prompts, no upload.
+
+### Separate Accessibility XXXL light diagnostic
+
+- The instrumented repeat passed with one load, two prompts and one exact upload. Line 11 was visible after Done. Line 10 held y=314 during growth, Jump exposed Line 20 and refocus exposed Line 25 at y=65–129. The 102 pt left rail left a transcript of (102,20,273,151). At refocus XCTest found no Jump accessibility element or frame. Its DOM rectangle was (315,127.1,44,44), opacity 0, visibility hidden, follow true.
+- Stop occurred at Line 26. The pan started on a paragraph at (238.5,73.5) and ended at (238.5,344), with 65 touch moves and no cancellation. Scroll top changed from 5916 to 5656 at scroll height 6067 and client height 151. Follow switched off. Line 26 moved from 75 to 335 pt relative to the viewport. Keyboard (0,451,375,216) and Done (308,354,46,38) stayed present, focus remained on the textarea and the pan caused no click. The second Jump exposed Line 26 at y=414–479 inside y=136–499.
+- No stalled pan reproduced. The first failure remains unexplained. Repeat Accessibility XXXL light with scroll and pin sampling around Send and Done before signing off.
+
+### Independent replay calibration
+
+Stopped ordinary mocks and checked port availability. On a fresh 17 Large light, ran `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json --bin-dir <debug-binaries>` and GoosePerformance with `-only-testing:GooseUITests/CoreMeasurements/testReplayAndWarmOpen`. Restarted the controller and installed cleanly for each run. Kept the same invocation across both intervals within each run. Verified reset receipts against the manifest and preserved receipts and available JSON intervals privately.
+
+| Run | Server load | Retained reopen | Independent session loads / prompts |
+| --- | --- | --- | --- |
+| Stock | Pass, 0.36655 s | Pass, 0.38153 s | 2 / 0 |
+| Missing seed_m1 | Expected failure, 0.37243 s to question and completed tool | Unreached | 2 / 0 |
+| Restored stock | Pass, 0.36501 s | Pass, 0.37059 s | 2 / 0 |
+
+Each run loaded the certificate chat once and added one seed load. Successful reopens added zero loads. Both positive runs observed question, completed tool, exactly one answer and enabled Send together in each interval. For the negative, rebuilt both mocks in a separate target after removing only the seed_m1 agent answer. The question, completed tool and ready state appeared before the missing answer failed the server-load order assertion at CoreMeasurements.swift:50. This validates the control. Tied accessibility observations do not establish render order or a signed timing baseline.
+
+Per scope, skipped full workspace, gallery, desktop, pilot and 36-trial matrix. Signed iPhone and signed measurements, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and pinned Linux remain unrun. Leave iOS 27.2 UIScene compatibility to the owner.
