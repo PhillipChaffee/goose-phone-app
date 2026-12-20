@@ -689,3 +689,33 @@ The first relay logged the cancellation method but did not retain its session or
 ### Remaining scope
 
 Keep the first Stop failure open for the implementation owner. No tracked code, harness, fixture, threshold or baseline edits. Skipped Phase 3 timings, signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux. Leave iOS 27.2 UIScene for separate owner review.
+
+## phase-2b-0b203fb-11
+
+Tested `0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a`. Completed 2026-12-20 09:10:20 UTC.
+
+**Focused Stop verification passed.** Both forwarded runs ended with a matching cancelled response and no Line 40. Suppressing just the matching cancellation reproduced the Stop assertion. Proceed to comprehensive sign-off. The 36/36 first-attempt requirement remains open.
+
+### Environment and commands
+
+Confirmed ancestry on origin/refactor/mobile and exact HEAD in a clean detached worktree. Reviewed AGENTS.md, CONTEXT.md, Phase 2B Task 8, results and device instructions. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Simulator SDK 27.2, Rust and Cargo 1.98.0, dx 0.7.10. Used a disposable iOS 26.5 iPhone 17, Accessibility XXXL light, software keyboard and a single 24-byte mobile-fixture.txt. Removed the onboarding and Files setup installation before testing.
+
+- Passed `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`, `cargo test --locked -p mock-goose-server --bin mock-goose-server turn::tests::` (3 passed, 80 filtered) and unseeded `dx build --ios`. Unit coverage included previous-turn cleanup, Stop between paragraphs and numbered chunk boundaries.
+- Ran `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -parallel-testing-enabled NO -only-testing:GooseUITests/MobileTests/testKeyboardAndFollow` with an explicit Simulator destination and separate result bundles. Fresh install and full mocks each time. Independent loopback relays forwarded Goose 3285 to 3286 and Code 4399 to 4400. Same binary, gestures, waits, assertions and 800 ms cadence throughout.
+- Diagnostics included unfulfilled lint expectations at src/nav.rs 265 and 401, XCTest, XCUIAutomation and libXCTestSwiftSupport built for 17 against deployment 16, and skipped AppIntents metadata.
+
+### Independent observations
+
+Each run had one execution, zero skips and one Goose connection. One load and both prompts shared the same session. Matched each successful load and both prompt responses by distinct JSON-RPC request IDs on that connection. The history prompt ended with `end_turn`. Exactly one `session/cancel` notification without an ID matched the second prompt in each run. Terminal responses below came from the upstream mock. Timings are seconds. Tap is XCTest elapsed time. Relay receive, completion of forwarding and terminal response use the second prompt at the relay as time zero.
+
+| Run | Stop tap | Cancel received | Forwarded | Response | Second stopReason | Last line before / lines after |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| First attempt, pass | 84.79 | 21.7147 | 21.7152 | 21.7160 | cancelled | 25 / 0 |
+| Suppressed, expected failure | 85.45 | 21.8993 | Suppressed | 33.7068 | end_turn | 25 / 15 |
+| Restored, pass | 85.29 | 21.8497 | 21.8501 | 21.8506 | cancelled | 25 / 0 |
+
+Both positives passed direct Send from history, Done, visible latest paragraph, growth with a stable reading anchor, both Jumps and keyboard-up movement over 48 pt. The exact two-line draft survived and the timed prompt appeared once. Each Code relay observed one matching file prompt with the exact two-line caption, filename and 24 bytes. On the 402×874 screen the Stop frame was (335,404,40,41), Jump (342,303,44,45), Code Send (335,238,40,41), Done top 486 and keyboard top 583. The movement threshold was asserted without logging exact displacement. No separate Web Inspector measurement.
+
+To reproduce the negative, suppress only the second Goose prompt’s matching ID-less cancellation at the relay. The recorded notification arrived 235 ms after Line 25 and was withheld. All other traffic continued. Lines 26 through 40 and the second end_turn arrived. Send returned within its 15-second wait. The first failure was Phone.swift line 637 at 98.46 s, Stop missed the end of the stream (exit 65). The second Jump and upload were unreached. Restoring forwarding passed immediately. No unexpected mismatch, setup failure or diagnostic retry. These observations do not establish the cause of trial 10.
+
+No full matrix, pilot, browser, gallery or Phase 3 rerun. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain unrun. Keep iOS 27.2 UIScene for owner review. No tracked implementation, harness or baseline changes.
