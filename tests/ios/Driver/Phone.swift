@@ -723,39 +723,75 @@ extension Phone {
 
     func measureCodeDiff() throws -> TimeInterval {
         let expected = (1...100).map { String(format: "fixture-%03d.txt", $0) }
+        // The summary contains the path, status, counts and Viewed control.
+        // A row has separate sign and code spans. WebKit can group these.
+        let diffSummary = #"^(fixture-[0-9]{3}\.txt)(?:[,\s]*added)?(?:[,\s]*\+20[,\s]*−0)?(?:[,\s]*Viewed)?$"#
+        let diffBoundary = #"^(?:\+ *)?(File 100 line (?:1|20))$"#
+        let summary = try NSRegularExpression(pattern: diffSummary)
+        let boundary = try NSRegularExpression(pattern: diffBoundary)
+        func capture(_ pattern: NSRegularExpression, in label: String) -> String? {
+            let range = NSRange(label.startIndex..., in: label)
+            guard let match = pattern.firstMatch(in: label, range: range),
+                  let value = Range(match.range(at: 1), in: label) else { return nil }
+            return String(label[value])
+        }
+
         let diff = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Diff'")).element
         reachable(diff)
+        var failure = "No Review snapshot"
         let clock = ProcessInfo.processInfo
         let start = clock.systemUptime
         diff.tap()
-        // Unreviewed files start expanded. A summary alone survives folding
-        // the target, and a prefix check for line 1 also matches line 10.
         repeat {
             if let snapshot = try? web.snapshot() {
                 var pending = [snapshot]
-                var labels: [String] = []
+                var totals: Set<String> = []
+                var progress: Set<String> = []
+                var names: [String] = []
+                var lines: [String] = []
+                var samples: [String] = []
                 while let element = pending.popLast() {
-                    if element.elementType == .staticText || element.elementType == .button {
-                        labels.append(element.label)
+                    let label = element.label
+                    if label.hasPrefix("fixture-"), let name = capture(summary, in: label) {
+                        names.append(name)
+                        if names.count == 1 || names.count == 100 {
+                            samples.append("\(element.elementType) \(label)")
+                        }
+                        // A named summary and its child path represent one file.
+                        continue
+                    }
+                    if label.contains("files ·") || label.contains("files reviewed")
+                        || label.contains("File 100 line") || label.hasPrefix("fixture-") {
+                        if samples.count < 30 {
+                            samples.append("\(element.elementType) \(label.prefix(100))")
+                        }
+                        // An unrecognized filename must not disappear from the count.
+                        if label.hasPrefix("fixture-") && element.children.isEmpty {
+                            names.append(String(label.prefix(100)))
+                        }
+                        for row in label.split(whereSeparator: { $0.isNewline }) {
+                            let text = String(row)
+                            if text.contains("files ·") { totals.insert(text) }
+                            if text.contains("files reviewed") { progress.insert(text) }
+                            if names.last == "fixture-100.txt", let line = capture(boundary, in: text) {
+                                lines.append(line)
+                            }
+                        }
                     }
                     pending.append(contentsOf: element.children.reversed())
                 }
-                let names = labels.filter { $0.hasPrefix("fixture-") }.map {
-                    String($0.prefix { !$0.isWhitespace })
-                }
-                if labels.contains("100 files · +2000 −0"),
-                   labels.contains("0 of 100 files reviewed"),
+                if totals == ["100 files · +2000 −0"],
+                   progress == ["0 of 100 files reviewed"],
                    names == expected,
-                   let target = labels.firstIndex(where: {
-                       $0 == "fixture-100.txt" || $0.hasPrefix("fixture-100.txt ")
-                   }),
-                   labels[target...].filter({ $0 == "File 100 line 1" || $0 == "File 100 line 20" })
-                       == ["File 100 line 1", "File 100 line 20"] {
+                   lines == ["File 100 line 1", "File 100 line 20"] {
                     return clock.systemUptime - start
                 }
+                failure = "totals=\(totals) progress=\(progress) boundaries=\(lines) "
+                    + "samples=\(samples) names(\(names.count))=\(names)"
             }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.025))
         } while clock.systemUptime - start < timeout
+        XCTFail("incompleteDiff \(failure)")
         throw CodeMeasurementError.incompleteDiff
     }
 
@@ -882,9 +918,10 @@ extension Phone {
         XCTAssertEqual(remove.count, 0)
         let target = thumbnail ? images.firstMatch : remove.firstMatch
         let cancel = try XCTUnwrap(openFilesPicker())
-        // Files can hide the extension and append metadata after a comma.
+        // Files repeats the cell label on child elements in grid and list
+        // views. Count rows only, allowing hidden extensions and metadata.
         let stem = (name as NSString).deletingPathExtension
-        let matches = app.descendants(matching: .any).matching(NSPredicate(
+        let matches = app.cells.matching(NSPredicate(
             format: "label IN %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
             [name, stem] as NSArray, name + ",", stem + ","
         ))
@@ -893,15 +930,15 @@ extension Phone {
         reachable(matches.element)
         matches.element.tap()
 
-        // A single selection can dismiss Files immediately. Waiting a full
-        // second for an optional Open button would swallow the thumbnail.
+        // Files can replace Cancel with Open or dismiss immediately. A
+        // fixed wait for confirmation would swallow the thumbnail interval.
         let clock = ProcessInfo.processInfo
         let open = app.buttons["Open"]
         let deadline = clock.systemUptime + timeout
         var confirmed = false
-        while cancel.exists {
+        while cancel.exists || open.exists {
             if clock.systemUptime >= deadline { throw PickerError.dismissalTimeout }
-            if !confirmed && open.exists && open.isHittable {
+            if !confirmed && open.exists && open.isEnabled && open.isHittable {
                 open.tap()
                 confirmed = true
             } else {

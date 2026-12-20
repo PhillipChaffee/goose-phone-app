@@ -9,12 +9,22 @@ import socket
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("fixtures", ROOT / "scripts/performance-fixtures.py")
 fixtures = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fixtures)
 MANIFEST = ROOT / "tests/fixtures/performance/v1.json"
+
+
+def check_listener(test, listener):
+    # A connection accepted by this socket proves the original owner survived.
+    listener.settimeout(1)
+    with socket.create_connection(listener.getsockname(), timeout=1) as client:
+        peer, address = listener.accept()
+        with peer:
+            test.assertEqual(address, client.getsockname())
 
 
 async def request(port, path, data=None):
@@ -115,7 +125,7 @@ class FunctionalTrialTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(OSError):
                 async with self.trial("busy", ports=(other.getsockname()[1], 0)):
                     self.fail("Goose was supposed to be unreachable")
-            self.assertEqual(other.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN), 1)
+            check_listener(self, other)
 
 
 class WorkloadTests(unittest.IsolatedAsyncioTestCase):
@@ -279,7 +289,7 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
             status, _ = await request(self.port, "/reset",
                                       dict(version=1, scenario="seeded", invocation="busy"))
             self.assertEqual(status, 503)
-            self.assertEqual(other.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN), 1)
+            check_listener(self, other)
             self.assertFalse(self.fixture.children)
 
     async def connect_silent_proxy(self):
@@ -316,14 +326,26 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(reader.read(1), 1), b"")
 
     async def test_silent_hides_refused_upstream_until_restore(self):
-        with socket.socket() as unavailable:
-            unavailable.bind((fixtures.HOST, 0))
-            self.fixture.goose = unavailable.getsockname()[1]
+        # A bound port without a listener need not refuse promptly. Only the
+        # upstream dial fails here, so the proxy still delivers real TCP EOF.
+        refused = asyncio.Event()
+        connect = asyncio.open_connection
+        self.fixture.goose = 0
+
+        async def dial(host, port):
+            if (host, port) == (fixtures.HOST, self.fixture.goose):
+                refused.set()
+                raise ConnectionRefusedError
+            return await connect(host, port)
+
+        with patch.object(asyncio, "open_connection", dial):
             reader, _ = await self.connect_silent_proxy()
+            await asyncio.wait_for(refused.wait(), 1)
             with self.assertRaises(asyncio.TimeoutError):
                 await asyncio.wait_for(reader.read(1), 0.1)
             await self.fixture.transport("loss", "restore")
             self.assertEqual(await asyncio.wait_for(reader.read(1), 1), b"")
+            self.assertFalse(self.fixture.connections)
 
     async def test_close_interrupts_silence(self):
         reader, _, upstream = await self.silent_connection()

@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import runpy
@@ -107,6 +108,7 @@ def exported_attachments(folder, case):
             or not isinstance(groups[0].get("attachments"), list)):
         raise ValueError("expected one attachment group for the selected method")
     pairs = []
+    receipt_times = {}
     paths = set()
     for entry in groups[0]["attachments"]:
         if not isinstance(entry, dict):
@@ -122,7 +124,20 @@ def exported_attachments(folder, case):
         path = folder / filename
         if path.is_symlink() or not path.is_file():
             raise ValueError("missing exported JSON")
+        # Xcode 27.2 decorates logical names. Preserve every occurrence for validation.
+        name = re.sub(r"_0_[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.json\Z",
+                      ".json", name)
+        if case == "CoreMeasurements/testLaunchAndConnect" and name.startswith("workload-"):
+            receipt_times[len(pairs)] = entry.get("timestamp")
         pairs.append((name, path.read_bytes()))
+    if len(receipt_times) > 1:
+        times = receipt_times.values()
+        if (any(type(t) not in (int, float) or not 0 < t < math.inf for t in times)
+                or len(set(times)) != len(receipt_times)):
+            raise ValueError("ambiguous launch receipt chronology")
+        ordered = [pairs[i] for i in sorted(receipt_times, key=receipt_times.get)]
+        for i, pair in zip(receipt_times, ordered):
+            pairs[i] = pair
     if not pairs:
         raise ValueError("missing measurement attachments")
     return pairs
@@ -175,32 +190,59 @@ def run(root, revision, udid, case, out, app):
     check_revision(root, revision)
     if completed < started:
         raise ValueError("inconsistent Simulator run times")
-    measurement = None
-    if status:
-        digest = bundle_hash(bundle)
-    else:
-        def read_result(path):
-            summary = read_verdict(path, case, udid)
-            pairs = export_pairs(path, case)
-            timings = MEASURE["simulator_timings"](case, pairs, MEASURE["measurement_json"](fixture), scenario)
-            return dict(summary=summary, measurement=timings)
-
-        digest, result = MEASURE["read_bundle"](bundle, read_result)
-        summary = result["summary"]
-        measurement = result["measurement"]
-        start, finish = summary.get("startTime"), summary.get("finishTime")
-        if (type(start) not in (int, float) or type(finish) not in (int, float)
-                or not started / 1e9 <= start <= finish <= completed / 1e9):
-            raise ValueError("XCTest times outside this capture")
     record = dict(run=run_id, source_sha=revision, scheme=SCHEME, case=case, requested_scenario=scenario,
                   destination="iOS Simulator", simulator_key=hashlib.sha256(UUID(udid).bytes).hexdigest(),
-                  fixture_digest=hashlib.sha256(fixture).hexdigest(), measurement=measurement,
+                  fixture_digest=hashlib.sha256(fixture).hexdigest(), measurement=None,
                   app_hash=before, bundle_id=MEASURE["BUNDLE_ID"], exit_code=status,
-                  started_ns=started, completed_ns=completed, bundle_digest=digest)
-    with (out / "run.json").open("x", encoding="utf-8") as target:
+                  started_ns=started, completed_ns=completed, bundle_digest=bundle_hash(bundle))
+    if not status:
+        # Preserve the command window even if xcresulttool rejects the bundle.
+        write_record(out / "capture.json", record)
+        record = extract_capture(bundle, record, udid, fixture)
+    write_record(out / "run.json", record)
+    return status
+
+
+def write_record(path, record):
+    with path.open("x", encoding="utf-8") as target:
         json.dump(record, target, indent=2, sort_keys=True)
         target.write("\n")
-    return status
+
+
+def extract_capture(bundle, record, udid, fixture):
+    case = record["case"]
+    summary = read_verdict(bundle, case, udid)
+    start, finish = summary.get("startTime"), summary.get("finishTime")
+    if (type(start) not in (int, float) or type(finish) not in (int, float)
+            or not record["started_ns"] / 1e9 <= start <= finish <= record["completed_ns"] / 1e9):
+        raise ValueError("XCTest times outside this capture")
+    pairs = export_pairs(bundle, case)
+    timings = MEASURE["simulator_timings"](case, pairs, MEASURE["measurement_json"](fixture),
+                                           record["requested_scenario"])
+    if bundle_hash(bundle) != record["bundle_digest"]:
+        raise ValueError("bundle changed while extracting results")
+    return record | {"measurement": timings}
+
+
+def recheck_capture(out, udid, fixture, expected_digest):
+    """Replay extraction only, using the independently retained capture checksum."""
+    path = out / "capture.json"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("missing original capture")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_digest:
+        raise ValueError("capture digest mismatch")
+    record = MEASURE["measurement_json"](data)
+    bundle = out / "result.xcresult"
+    if (not isinstance(record, dict) or type(record.get("exit_code")) is not int
+            or record["exit_code"] != 0 or record.get("measurement") is not None
+            or record.get("case") not in CASES or record.get("scheme") != SCHEME
+            or record.get("destination") != "iOS Simulator"
+            or record.get("simulator_key") != hashlib.sha256(UUID(udid).bytes).hexdigest()
+            or record.get("fixture_digest") != hashlib.sha256(fixture).hexdigest()
+            or record.get("bundle_digest") != bundle_hash(bundle)):
+        raise ValueError("incompatible Simulator capture")
+    return extract_capture(bundle, record, udid, fixture)
 
 
 def main():

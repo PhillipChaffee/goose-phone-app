@@ -92,6 +92,46 @@ class SimulatorRun(unittest.TestCase):
             self.capture()
         self.assertFalse(self.record.exists())
 
+    def test_recheck_retained_capture_after_extraction_error(self):
+        self.exports.side_effect = ValueError("private export path")
+        with self.assertRaisesRegex(ValueError, "private export"):
+            self.capture()
+        self.assertFalse(self.record.exists())
+        path = self.out / "capture.json"
+        raw = path.read_bytes()
+        self.assertNotIn(self.udid.encode(), raw)
+        self.assertNotIn(b"private", raw)
+        record = json.loads(raw)
+        self.assertEqual(record["bundle_digest"], runner["bundle_hash"](self.bundle))
+        self.assertIsNone(record["measurement"])
+        self.assertEqual(record["exit_code"], 0)
+        self.exports.side_effect = None
+
+        def recheck(udid=self.udid, fixture=self.fixture):
+            return runner["recheck_capture"](self.out, udid, fixture, hashlib.sha256(raw).hexdigest())
+
+        self.assertEqual(recheck()["measurement"]["invocation"], self.invocation)
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertFalse(self.record.exists())
+        with self.assertRaises(ValueError):
+            recheck(str(uuid4()))
+        with self.assertRaises(ValueError):
+            recheck(fixture=self.fixture + b" ")
+        path.write_bytes(raw + b" ")
+        with self.assertRaises(ValueError):
+            recheck()
+        path.write_bytes(raw)
+        self.verdict.side_effect = None
+        self.verdict.return_value = dict(startTime=1, finishTime=2)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            recheck()
+        self.verdict.reset_mock()
+        (self.bundle / "Info.plist").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            recheck()
+        self.verdict.assert_not_called()
+        self.xctest.assert_called_once()
+
     def test_bundle_cannot_change_during_export(self):
         def change(bundle, case):
             (bundle / "Info.plist").write_bytes(b"changed")
@@ -127,6 +167,12 @@ class SimulatorRun(unittest.TestCase):
     def test_failed_xctest_preserves_result_and_exit_code(self):
         self.exit_code = 65
         self.assertEqual(self.capture(), 65)
+        path = self.out / "capture.json"
+        self.assertFalse(path.exists())
+        raw = self.record.read_bytes()
+        path.write_bytes(raw)
+        with self.assertRaises(ValueError):
+            runner["recheck_capture"](self.out, self.udid, self.fixture, hashlib.sha256(raw).hexdigest())
         self.verdict.assert_not_called()
         self.exports.assert_not_called()
         record = json.loads(self.record.read_text())

@@ -41,6 +41,54 @@ class SimulatorExport(unittest.TestCase):
         self.group["attachments"].append(self.record | dict(exportedFileName="def.json"))
         self.assertCountEqual(self.read([self.group]), [(self.name, self.raw), (self.name, other)])
 
+    def test_recovery_accepts_xcode_suffix_without_losing_duplicate_evidence(self):
+        case = "WorkloadTests/testRecovery"
+        manifest = json.loads((ROOT / "tests/fixtures/performance/v1.json").read_bytes())
+        invocation = str(uuid4()).upper()
+        request = dict(version=1, invocation=invocation, scenario="recovery")
+        receipt = dict(request=request, workload=manifest["scenarios"]["recovery"])
+        entries = []
+        for stem, payload in (
+            (f"{invocation}-recovery-close-seconds", {"first-retry": 1, "ready": 2, "probe": 3}),
+            (f"workload-recovery-{invocation}", receipt),
+        ):
+            filename = f"{len(entries)}.json"
+            (self.folder / filename).write_text(json.dumps(payload))
+            entries.append(dict(exportedFileName=filename, suggestedHumanReadableName=f"{stem}_0_{uuid4()}.json"))
+
+        def parse():
+            self.manifest.write_text(json.dumps([dict(testIdentifier=f"{case}()", attachments=entries)]))
+            pairs = runner["exported_attachments"](self.folder, case)
+            return runner["MEASURE"]["simulator_timings"](case, pairs, manifest, "close")
+
+        self.assertEqual(parse()["invocation"], invocation)
+        (self.folder / "copy.json").write_text(json.dumps(receipt))
+        entries.append(dict(exportedFileName="copy.json", suggestedHumanReadableName=f"{stem}.json"))
+        with self.assertRaises(ValueError):
+            parse()
+        entries.pop()
+        for suffix in ("_0_invalid", "_0_" + "a" * 36, f"_0_{uuid4()}_extra"):
+            entries[-1]["suggestedHumanReadableName"] = f"{stem}{suffix}.json"
+            with self.assertRaises(ValueError):
+                parse()
+
+    def test_launch_receipts_require_distinct_timestamps_instead_of_array_order(self):
+        case = "CoreMeasurements/testLaunchAndConnect"
+        first, last = [f"workload-seeded-{uuid4()}.json" for _ in range(2)]
+        (self.folder / "def.json").write_bytes(self.raw)
+        entries = [dict(exportedFileName="abc.json", suggestedHumanReadableName=last, timestamp=2),
+                   dict(exportedFileName="def.json", suggestedHumanReadableName=first, timestamp=1)]
+
+        def read():
+            self.manifest.write_text(json.dumps([dict(testIdentifier=f"{case}()", attachments=entries)]))
+            return runner["exported_attachments"](self.folder, case)
+
+        self.assertEqual([name for name, _ in read()], [first, last])
+        for invalid in (None, True, 2, -1, "unknown"):
+            entries[1]["timestamp"] = invalid
+            with self.assertRaises(ValueError):
+                read()
+
     def test_requires_exactly_one_group_for_selected_method(self):
         wrong = self.group | dict(testIdentifier="WorkloadTests/testRecovery()")
         for groups in ([], [wrong], [self.group, wrong], [self.group, self.group]):

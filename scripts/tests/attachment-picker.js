@@ -101,7 +101,62 @@ test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, as
     assert.deepEqual(thumbnail, [192, 144]);
   }
   await assert.rejects(checkImage(true), { code: 'ERR_ASSERTION', message: 'missing large image thumbnail' });
-  await checkImage(false);
+  for (let cycle = 0; cycle < 10; cycle++) await checkImage(false);
+});
+
+test('each image pick releases its source and canvases even on failure', async t => {
+  const page = await mountedPicker(t);
+  const results = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    const png = await new Promise(resolve => canvas.toBlob(resolve));
+    const source = new File([png], 'source.png', { type: 'image/png' });
+    const broken = new File(['invalid'], source.name, { type: source.type });
+    const images = [], canvases = [], created = [], revoked = [];
+    const NativeImage = Image;
+    window.Image = class extends NativeImage {
+      constructor() {
+        super();
+        images.push(this);
+      }
+    };
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+    URL.createObjectURL = file => {
+      const url = create(file);
+      created.push(url);
+      return url;
+    };
+    URL.revokeObjectURL = url => {
+      revoked.push(url);
+      revoke(url);
+    };
+    const context = HTMLCanvasElement.prototype.getContext;
+    let failRender = false;
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      canvases.push(this);
+      return failRender ? null : context.apply(this, args);
+    };
+    const results = [];
+    for (const step of ['decode', 'render', 'success']) {
+      failRender = step === 'render';
+      const { files, rejected } = await window.pick([step === 'decode' ? broken : source]);
+      results.push({
+        files: files.length,
+        failures: rejected.map(r => r.reason),
+        released: images.length === results.length + 1 &&
+          images.every(img => !img.hasAttribute('src') && !img.onload && !img.onerror) &&
+          created.length === images.length && revoked.length === created.length &&
+          created.every((url, i) => revoked[i] === url) &&
+          canvases.every(c => !c.width && !c.height),
+        renders: canvases.length,
+      });
+    }
+    return results;
+  });
+  assert.deepEqual(results, [
+    { files: 0, failures: ['unreadable'], released: true, renders: 0 },
+    { files: 0, failures: ['unreadable'], released: true, renders: 1 },
+    { files: 1, failures: [], released: true, renders: 3 },
+  ]);
 });
 
 test('the v1 near-limit tray retains every text file in order', { timeout: 30000 }, async t => {

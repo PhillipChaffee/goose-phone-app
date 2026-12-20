@@ -261,38 +261,48 @@ const PICK_FILES: &str = r#"
   // Decoding is the step that can hang on a file the browser cannot make
   // sense of, so it is the step with a deadline. Falling out of it as a
   // failure is what turns a stall into a message.
-  const decode = (file) => new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    const finish = (value) => { clearTimeout(timer); resolve(value ? { img, url } : null); };
-    const timer = setTimeout(() => { URL.revokeObjectURL(url); resolve(null); }, 15000);
-    img.onload = () => finish(true);
-    img.onerror = () => { URL.revokeObjectURL(url); finish(false); };
-    img.src = url;
-  });
+  const decode = async (img, url) => {
+    let timer;
+    try {
+      return await new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), 15000);
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+        img.src = url;
+      });
+    } finally {
+      clearTimeout(timer);
+      img.onload = img.onerror = null;
+    }
+  };
 
   const render = (img, edge, quality) => {
+    let canvas;
     try {
       const scale = Math.min(1, edge / Math.max(img.width, img.height));
       const w = Math.max(1, Math.round(img.width * scale));
       const h = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement('canvas');
+      canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
       canvas.getContext('2d').drawImage(img, 0, 0, w, h);
       return canvas.toDataURL('image/jpeg', quality).split(',')[1] || null;
     } catch (err) {
       return null;
+    } finally {
+      // Subsequent picks can need another backing store before GC runs.
+      if (canvas) canvas.width = canvas.height = 0;
     }
   };
 
   const readImage = async (file) => {
-    const decoded = await decode(file);
-    if (!decoded) return { rejected: { name: file.name, reason: 'unreadable' } };
+    const img = new Image();
+    const url = URL.createObjectURL(file);
     try {
-      let data = render(decoded.img, EDGE, QUALITY);
+      if (!await decode(img, url)) return { rejected: { name: file.name, reason: 'unreadable' } };
+      let data = render(img, EDGE, QUALITY);
       if (data && bytesOf(data) > MAX_BYTES) {
-        data = render(decoded.img, RETRY_EDGE, RETRY_QUALITY);
+        data = render(img, RETRY_EDGE, RETRY_QUALITY);
       }
       if (!data) return { rejected: { name: file.name, reason: 'unreadable' } };
       if (bytesOf(data) > MAX_BYTES) {
@@ -303,11 +313,12 @@ const PICK_FILES: &str = r#"
           name: file.name,
           mime: 'image/jpeg',
           data,
-          thumb: render(decoded.img, THUMB_EDGE, RETRY_QUALITY) || '',
+          thumb: render(img, THUMB_EDGE, RETRY_QUALITY) || '',
         },
       };
     } finally {
-      URL.revokeObjectURL(decoded.url);
+      img.removeAttribute('src');
+      URL.revokeObjectURL(url);
     }
   };
 
