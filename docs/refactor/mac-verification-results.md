@@ -795,3 +795,60 @@ All eight completed journeys passed direct Send from history without an extra Ju
 ### Remaining scope
 
 Schedule another uninterrupted first-attempt run on an awake Mac connected to power. Keep the original timeouts and the 36/36 requirement. No tracked implementation, test, fixture, threshold or baseline edits. Preserved v1.json and kept raw evidence local. No Phase 3 measurements. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain unrun. Leave iOS 27.2 UIScene for separate owner review.
+
+## phase-2b-0b203fb-13
+
+**PASS for the installed Phase 2B gate.** Completed 2026-12-20 22:06:48 UTC. The separate pilot and 36/36 independent first attempts passed. Zero candidate failures, retries, skips, blocked cases or setup failures. One additional negative control failed as expected.
+
+**Power exception.** The Mac switched from AC to battery in the closing seconds of case 18 (iPhone 17 Accessibility XXXL dark, testCodeWithoutGoose). Paused before case 19 and shut down the disposable Simulators. With explicit user approval, resumed on battery with a fresh sleep assertion and rechecked both fixtures. No recorded sleep interruption. No attempt was repeated. The run used two windows.
+
+Tested `0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a` on a clean detached worktree after confirming ancestry and reading the request at `828d44f`, the trial 12 report, project guide, vocabulary, results, platforms, device procedure and visual reference.
+
+### Environment and setup
+
+- Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), iOS 26.5 (23F77) on disposable iPhone 17 and SE third generation Simulators, Rust 1.98.0 and dx 0.7.10. Checked power source, open lid and a temporary `caffeinate -i -w` assertion with `pmset -g batt`, `ioreg` and `pmset -g assertions` before the pilot and each case. No persistent changes.
+- Built the checked-in target first with `xcodebuild build-for-testing -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination 'generic/platform=iOS Simulator'`. Built both mock binaries and the ios_sessions example with `cargo build --locked`. Passed `python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separate`. Built the unseeded candidate with `dx build --ios`. Confirmed HEAD and clean tracked files. See [trial 12](#phase-2b-0b203fb-12) for same-commit build, discovery, Rust, browser and visual coverage.
+- Headless devices, no host pasteboard bridge. Both setup runs passed software keyboard, Done and Files access with only the 24-byte mobile-fixture.txt. Removed setup installations. For each independent test used a clean install, fresh loopback fixtures, idle peer terminated and `xcodebuild test` with the above project and scheme, one explicit Simulator, `-parallel-testing-enabled NO`, one `-only-testing:GooseUITests/<class>/<method>` and a unique result bundle. Preserved original timeouts and intentional restarts. Checked xcresulttool summaries, attachments and relay records.
+
+### Pilot and standalone first attempts
+
+- Ran GooseTests/testConnectSendReplayAndSwipe separately first with Code blank. **1/1 passed, zero skips.** Both Back to Chats taps succeeded. The ios_sessions before and after checks passed. The event snapshot before the final observer showed 12 lists, three loads, one prompt and one deletion.
+- **4/4 passed** on iPhone 17 Large light. MobileTests/testDrawerAndRefresh made seven list requests. Page two survived the injected -32603 and subsequent pulls renewed page one. All seven destinations opened. The short drag kept actions hidden. The full swipe revealed the certificate row actions. Delete then Cancel, opening the seeded row and Back preserved both rows with no deletion.
+- testPickerCancellation kept the two-line draft through cancel, selection and removal. One load and no prompt. testResumeDuringApproval retained one pending request on resume, then replayed the prompt once with the loss notice after restart. Two loads, one prompt, one permission request, zero replies through Dismiss.
+- IndependentBackendTests/testGooseWithUnreachableCode completed one load and one prompt with a single transcript copy.
+
+### Keyboard and streaming first attempts
+
+Each cell covers MobileTests/testKeyboardAndFollow and IndependentBackendTests/testCodeWithoutGoose, testCodeWithFileWithoutGoose and testCodeWithUnreachableGoose.
+
+| iOS 26.5 | Light | Dark |
+| --- | ---: | ---: |
+| SE third generation Large | 4/4 | 4/4 |
+| SE third generation Accessibility XXXL | 4/4 | 4/4 |
+| iPhone 17 Large | 4/4 | 4/4 |
+| iPhone 17 Accessibility XXXL | 4/4 | 4/4 |
+
+All eight combined cases sent directly from history without an extra Jump. Each passed the latest paragraph check after Done, held the reader anchor during growth, used both Jumps, stopped before Line 40 and kept the two-line draft. With the keyboard up, displacement exceeded 48 points without unintended activation. The final Code upload succeeded.
+
+The Code relay recorded one history read and one prompt per case across all 32 checks. Captions matched `file notool\nsecond` or `text notool\nsecond` with a literal line break. All 16 uploads decoded to the exact 24 bytes of `Mobile keyboard fixture!` in mobile-fixture.txt. Text-only sends had no file. The eight unreachable-Goose journeys each sent one reject reply. Other Code cases sent none. Native frame checks put the action above Done and the keyboard.
+
+### Stop observations
+
+Normal forwarding throughout. For each row one connection and session carried a load and both prompts. The first prompt ended normally. One ID-less session/cancel matched the second prompt's session. The upstream cancelled response matched its JSON-RPC ID. The 800 ms cadence was unchanged. Tap uses XCTest elapsed seconds. Receive, forward and response use seconds after the relay received prompt two. The last columns give the last line before cancellation and the number of later chunks.
+
+| Device, text size and theme | Tap | Receive | Forward | Response | Last line | Later chunks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 17 Accessibility XXXL dark | 84.62 | 21.6333 | 21.6338 | 21.6343 | 24 | 0 |
+| 17 Accessibility XXXL light | 85.18 | 21.8339 | 21.8342 | 21.8349 | 25 | 0 |
+| 17 Large dark | 66.41 | 21.9500 | 21.9505 | 21.9523 | 25 | 0 |
+| 17 Large light | 65.36 | 21.7335 | 21.7342 | 21.7351 | 25 | 0 |
+| SE Accessibility XXXL dark | 91.80 | 22.0180 | 22.0193 | 22.0203 | 25 | 0 |
+| SE Accessibility XXXL light | 91.66 | 21.6835 | 21.6841 | 21.6849 | 25 | 0 |
+| SE Large dark | 65.90 | 21.8493 | 21.8495 | 21.8499 | 25 | 0 |
+| SE Large light | 65.37 | 21.7326 | 21.7331 | 21.7340 | 25 | 0 |
+
+### Control and remaining scope
+
+The separate SE Accessibility XXXL light forced-follow control reproduced the expected failure. In a disposable copy bypass only the away-from-bottom return in src/viewport.rs at line 269. Run testKeyboardAndFollow and pan from (276.25,146) to (276.25,276) in (0,136,375,363) after the Line 10 check. Phone.swift line 11 reported missing “Jump to the latest”. The stream reached Line 40. The unchanged positive passed. No suppressed-cancel diagnostic was repeated. No candidate follow failures required the trial 09 probe.
+
+Proceed with the installed Phase 2B gate under the approved battery exception. Signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux remain unrun. Leave iOS 27.2 UIScene for separate owner review. No Phase 3 measurements or baseline changes.
