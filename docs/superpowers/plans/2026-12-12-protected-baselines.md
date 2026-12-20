@@ -363,6 +363,8 @@ git commit -m "calibrate installed Goose performance journeys"
 
 ### Task 6: Implement workload measurements and comparison
 
+The independent synthetic controls passed at `73cc2a8` and `0a3501d`. The first unfiltered median incorrectly returned 55.5 ms instead of 110 ms. The initial collector accepted stale evidence. See the [capture and comparison checks](../../refactor/performance.md). Complete the remaining work after Task 5 calibration. The injected runner does not install an app on a device, parse native attachments or produce reference samples.
+
 **Coverage** · PERF-04 · PERF-05 · PERF-06
 
 **Files:**
@@ -375,7 +377,7 @@ git commit -m "calibrate installed Goose performance journeys"
 - Produces: `compare(reference: list[dict], candidate: list[dict]) -> dict` in compare-performance.py. CLI `python3 scripts/compare-performance.py "$REFERENCE" "$CANDIDATE"` accepts paths to sanitized JSONL. For a compatible metric emit `reference_median`, `candidate_median`, `absolute_change` (candidate minus reference), `percent_change`, `failures` and `status`. Use `incomparable` for different units, fixture, device, OS, route or measurement conditions. `WorkloadTests.testAttachments()`, `testRecovery()`, `testCode()`.
 - Produces: In `scripts/measure-ios.py`, `collect(revision: str, app: Path, device: str, out: Path) -> Path`. CLI `--revision SHA --app APP --device UDID --out DIR` creates a fresh directory with `samples.jsonl`, `functional.xcresult`, `performance-1.xcresult`, `performance-2.xcresult` and sidecar metadata per bundle. Exit nonzero on incorrect identity, incomplete execution or functional failure. Retain failed rows for diagnosis.
 
-- [ ] **Step 1: Write `test_failure_is_never_a_fast_sample`**
+- [x] **Step 1: Write `test_failure_is_never_a_fast_sample`**
 
 Compare 100 and 120 ms against a 1 ms wrong-chat failure and valid 110 ms. Change the fixture hash on a separate copy. Require failures outside the median.
 
@@ -391,7 +393,7 @@ for changed in (build_mode, cache, cadence, method, thermal, route, os_change):
     self.assertEqual(compare(reference, changed)["status"], "incomparable")
 ```
 
-- [ ] **Step 2: Write `test_capture_rejects_stale_results`**
+- [x] **Step 2: Write `test_capture_rejects_stale_results`**
 
 Use temporary Git repositories, a fake installer and synthetic Xcode summaries. Reject a dirty checkout, mismatched build record, previous run’s bundle, wrong scheme, partial iteration set and unexpected device. Start with a collector that accepts pre-existing artifacts.
 
@@ -401,7 +403,7 @@ for trial in (dirty, wrong_build, old_bundle, wrong_scheme, partial_set, wrong_d
         trial.collect()
 ```
 
-- [ ] **Step 3: Check the starting behavior**
+- [x] **Step 3: Check the starting behavior**
 
 Run `python3 -m unittest discover -s scripts/tests -p test_compare_performance.py`
 
