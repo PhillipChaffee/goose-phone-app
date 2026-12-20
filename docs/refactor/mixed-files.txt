@@ -6,7 +6,6 @@ src/shell/desktop/sidebar.rs
 src/state.rs
 src/viewport.rs
 src/views/chat.rs
-src/views/chrome.rs
 src/views/code.rs
 src/views/extensions.rs
 src/views/recipes.rs
