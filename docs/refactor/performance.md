@@ -76,7 +76,7 @@ xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerforman
   -only-testing:GooseUITests/CoreMeasurements/testReplayAndWarmOpen
 ```
 
-Check that the functional scheme selects only the nine existing methods. Trial 09 verified the three CoreMeasurements methods. With WorkloadTests added, expect five Simulator performance methods including testRecovery and testAttachments. This new enumeration is pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
+Check that the functional scheme selects only the nine existing methods. Trial 09 verified the three CoreMeasurements methods. With WorkloadTests added, expect six Simulator performance methods including testRecovery, testAttachments and testCode. This new enumeration is pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
 
 The controller accepts `POST /counts` with the current invocation UUID and returns the invocation, total session loads and total prompts from that invocation's mock event log. Both readings for each interval are outside the measured tap and rendering work. Require one additional load on opening the seed, zero on reopening it, and zero prompts throughout. Preserve the receipt and both JSON interval attachments from the result bundle.
 
@@ -157,6 +157,30 @@ The image run picks and removes the same file ten times. Require one named image
 Pass the seeded receipt, input JSON and timing JSON to `parse_picker_attachments(attachments, invocation, manifest, mode=mode)`. Keep every cycle or file separately. Input JSON identifies the intended fixture. Timing starts at observed disappearance of Cancel and ends at the first accessibility query finding the named image or text file's Remove button. The XCTest activity flags a hit on the first query. Treat those samples as unresolved for display onset. These intervals exclude browsing and can miss work during dismissal. They cannot establish image decode duration or actual paint time.
 
 Keep memory measurements separate. For a future approved device run, record the app and WebContent process footprints with Instruments before the first pick, through all ten cycles and at a consistent idle interval after the last removal. Preserve the peak, settled reading, idle interval and trace per process. Never substitute the XCTest runner's memory for app memory. No physical-device measurements have been collected.
+
+### Code calibration
+
+Use the loopback controller with both mocks built from the same revision as the driver. Start with a fresh unseeded iOS 26.5 Simulator install. The controller resets the servers only. An existing app cache would invalidate the cold measurement.
+
+```sh
+xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance \
+  -destination "platform=iOS Simulator,id=${UDID:?}" -parallel-testing-enabled NO \
+  -only-testing:GooseUITests/WorkloadTests/testCode \
+  -resultBundlePath "$(mktemp -d)/Code.xcresult"
+```
+
+Pass the original code-diff receipt and code-seconds JSON attachment pairs to `parse_code_attachments(attachments, invocation, manifest)`. Check the native verdict and compare accessibility observations with visible rendering. Times are monotonic seconds with four separate origins.
+
+| Start | Observations |
+| --- | --- |
+| First sidebar chat tap | Seed answer and enabled Send, recorded as cold-content and cold-ready |
+| Send slow notool | One prompt echo, first answer prefix and complete answer with enabled Send |
+| Second sidebar chat tap | Read-only cached turn, fresh marker and enabled Send, recorded as cached, fresh and ready |
+| Diff tap | All 100 ordered filenames, +2000 −0, zero reviewed, and exact first and last added lines under fixture-100.txt |
+
+Only the second history read for this code-diff session waits two seconds and adds “History refreshed.” The completed streamed turn must survive reconciliation. The manifest digest covers patch contents. The injected wait is for distinguishing cache and server observations. Keep these timings separate from normal service latency. Missing the cached state fails calibration even if the refreshed result looks correct.
+
+In a disposable mock build change only the last filename to fixture-101.txt while retaining the totals and patch lines. Require failure at the diff check after history and stream pass. Restore the original binaries and rerun on a fresh install. Native checks remain pending.
 
 ### Offline attachment checks
 

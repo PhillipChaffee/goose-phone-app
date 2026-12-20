@@ -43,8 +43,7 @@ fn invalid_workloads_fail_before_the_listening_banner() -> TestResult {
     Ok(())
 }
 
-#[tokio::test]
-async fn workload_matches_manifest_after_reset() -> TestResult {
+fn start_diff() -> Result<(std::process::Child, CodeClient), Box<dyn std::error::Error>> {
     let (mut command, path) =
         mock(&json!({"version":1,"scenario":"code-diff","invocation":"first"}))?;
     let mut child = command
@@ -52,7 +51,7 @@ async fn workload_matches_manifest_after_reset() -> TestResult {
         .stdout(Stdio::piped())
         .spawn()?;
     let mut banner = String::new();
-    BufReader::new(child.stdout.take().ok_or("missing stdout")?).read_line(&mut banner)?;
+    BufReader::new(child.stdout.as_mut().ok_or("missing stdout")?).read_line(&mut banner)?;
     fs::remove_file(path)?;
     let base = banner
         .split_whitespace()
@@ -62,6 +61,84 @@ async fn workload_matches_manifest_after_reset() -> TestResult {
         base_url: base.to_owned(),
         password: "test-pass".to_owned(),
     })?;
+    Ok((child, client))
+}
+
+#[tokio::test]
+async fn only_the_second_review_history_read_waits_and_adds_a_message() -> TestResult {
+    use std::time::{Duration, Instant};
+    use tokio::time::timeout;
+
+    let (mut child, client) = start_diff()?;
+    let chats = client.chats().await?;
+    let chat = chats
+        .iter()
+        .find(|chat| chat.title.contains("search box"))
+        .ok_or("missing review chat")?;
+    let sessions = client.sessions(&chat.id).await?;
+    let session = &sessions.first().ok_or("missing session")?.id;
+    let history = || client.messages(&chat.id, session);
+    let quick = Duration::from_secs(1);
+    let first = timeout(quick, history()).await??;
+    assert_eq!(first.len(), 2);
+    let mut events = client.events(&chat.id);
+    client
+        .prompt_async(
+            &chat.id,
+            session,
+            &[opencode_client::PromptPart::Text {
+                text: "slow notool".to_owned(),
+            }],
+            None,
+            None,
+            None,
+        )
+        .await?;
+
+    let mut answer = None;
+    loop {
+        let event = timeout(quick, events.recv())
+            .await?
+            .ok_or("stream closed")?;
+        match event {
+            opencode_client::CodeEvent::PartUpdated { part, .. } if part.kind == "text" => {
+                answer = part.text;
+            }
+            opencode_client::CodeEvent::SessionIdle { .. } => break,
+            _ => {}
+        }
+    }
+    drop(events);
+    let answer = answer.ok_or("no streamed reply")?;
+
+    let start = Instant::now();
+    let second = history();
+    tokio::pin!(second);
+    assert!(timeout(Duration::from_millis(100), &mut second)
+        .await
+        .is_err());
+    timeout(quick, client.chats()).await??;
+    let refreshed = second.await?;
+    assert!(start.elapsed() >= Duration::from_secs(2));
+    let later = timeout(quick, history()).await??;
+    assert!(child.wait()?.success());
+    for messages in [&refreshed, &later] {
+        assert_eq!(messages.len(), first.len() + 3);
+        let reply = &messages[first.len() + 1];
+        assert_eq!(reply.info.role, "assistant");
+        assert_eq!(reply.parts.len(), 2);
+        assert_eq!(reply.parts[1].text.as_ref(), Some(&answer));
+        let (last, previous) = messages.split_last().ok_or("no messages")?;
+        assert_eq!(last.info.role, "assistant");
+        assert!(previous.iter().all(|entry| entry.info.id != last.info.id));
+        assert_eq!(last.parts[0].text.as_deref(), Some("History refreshed."));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn workload_matches_manifest_after_reset() -> TestResult {
+    let (mut child, client) = start_diff()?;
     let chats = client.chats().await?;
     let chat = chats
         .iter()

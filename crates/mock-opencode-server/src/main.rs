@@ -172,16 +172,12 @@ async fn serve(sock: TcpStream, state: Shared) -> io::Result<()> {
                 .or_else(|| routes::chat_server(&mut s, &method, &path, &parsed))
         };
 
-        match reply {
-            Some(Reply::Json(code, value)) => {
-                let text = value.to_string();
-                let head = format!(
-                    "HTTP/1.1 {code} {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
-                    reason(code),
-                    text.len()
-                );
-                write.write_all(head.as_bytes()).await?;
-                write.write_all(text.as_bytes()).await?;
+        let (code, value) = match reply {
+            Some(Reply::Json(code, value)) => (code, value),
+            Some(Reply::DelayedHistory(value)) => {
+                // Keep other requests and SSE moving while the cache is visible.
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                (200, value)
             }
             Some(Reply::Events(chat_id)) => {
                 // The stream outlives the request and owns the connection from
@@ -191,8 +187,17 @@ async fn serve(sock: TcpStream, state: Shared) -> io::Result<()> {
             None => {
                 let head = b"HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}";
                 write.write_all(head).await?;
+                continue;
             }
-        }
+        };
+        let text = value.to_string();
+        let head = format!(
+            "HTTP/1.1 {code} {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+            reason(code),
+            text.len()
+        );
+        write.write_all(head.as_bytes()).await?;
+        write.write_all(text.as_bytes()).await?;
     }
 }
 
@@ -217,19 +222,7 @@ async fn pump_events(
 
     let mut since_beat = 0u64;
     loop {
-        // Take one step, if the chat has any queued.
-        let step = {
-            let mut s = state.lock().await;
-            let queue = s.pending.get_mut(&chat_id);
-            queue.and_then(|q| {
-                if q.is_empty() {
-                    None
-                } else {
-                    Some(q.remove(0))
-                }
-            })
-        };
-
+        let step = state.lock().await.next_step(&chat_id);
         match step {
             Some(Step::Beat(ms)) => {
                 tokio::time::sleep(std::time::Duration::from_millis(ms)).await;

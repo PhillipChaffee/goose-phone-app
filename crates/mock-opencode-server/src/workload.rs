@@ -6,8 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::state::Chat;
-use crate::state::FileDiff;
+use crate::state::{now_ms, text_part, Chat, FileDiff, Message, Session, Step};
 
 pub(crate) fn read(path: &Path) -> Result<Value, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("MOCK_WORKLOAD: {error}"))?;
@@ -47,6 +46,7 @@ pub(crate) fn seed_diff(reviewed: &mut Chat) {
     const FILES: u32 = 100;
     const LINES: u32 = 20;
 
+    reviewed.session.diff_history_reads = Some(0);
     reviewed.diff = (1..=FILES).map(|number| {
         let file = format!("fixture-{number:03}.txt");
         let mut patch = format!(
@@ -71,4 +71,48 @@ pub(crate) fn seed_diff(reviewed: &mut Chat) {
     pull.changed_files = stat.files;
     pull.additions = stat.additions;
     pull.deletions = stat.deletions;
+}
+
+/// The second open must replace cached history with a visibly different transcript.
+pub(crate) fn refresh_history(session: &mut Session) -> bool {
+    let Some(reads) = &mut session.diff_history_reads else {
+        return false;
+    };
+    *reads = reads.saturating_add(1);
+    if *reads != 2 {
+        return false;
+    }
+    session.messages.push(Message {
+        id: "msg_refresh".to_owned(),
+        role: "assistant".to_owned(),
+        created_ms: now_ms(),
+        parts: vec![text_part("prt_refresh", "History refreshed.")],
+    });
+    true
+}
+
+/// Preserve the reply across reopen. Each SSE update carries the entire part.
+pub(crate) fn record_step(session: &mut Session, step: &Step) {
+    if session.diff_history_reads.is_none() {
+        return;
+    }
+    match step {
+        Step::Message { id, role } => session.messages.push(Message {
+            id: id.clone(),
+            role: role.clone(),
+            created_ms: now_ms(),
+            parts: Vec::new(),
+        }),
+        Step::Part { message, part } => {
+            let Some(reply) = session.messages.iter_mut().rev().find(|m| m.id == *message) else {
+                return;
+            };
+            if let Some(previous) = reply.parts.iter_mut().find(|p| p.id == part.id) {
+                previous.clone_from(part);
+            } else {
+                reply.parts.push(part.clone());
+            }
+        }
+        Step::Ask(_) | Step::Idle | Step::Beat(_) => {}
+    }
 }

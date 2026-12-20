@@ -197,6 +197,25 @@ def parse_recovery_attachments(attachments, invocation, manifest, *, mode):
                                 {f"recovery-{mode}": fields})
 
 
+def parse_code_attachments(attachments, invocation, manifest):
+    """Cold open, reopen, send and diff durations each have their own start."""
+    fields = {"cold-content", "cold-ready", "cached", "fresh", "ready",
+              "echo", "first-answer", "complete", "diff"}
+    seconds = _measurement_records(attachments, invocation, manifest, "code-diff", {"code": fields})
+    workload = manifest["scenarios"]["code-diff"]
+    if workload["files"] != 100 or workload["changed_lines"] != 2000:
+        raise ValueError("unexpected Code diff size")
+
+    events = seconds["code"]
+    if events["cold-content"] > events["cold-ready"]:
+        raise ValueError("invalid Code cold open order")
+    if not events["cached"] < events["fresh"] <= events["ready"]:
+        raise ValueError("invalid Code reopen order")
+    if not events["echo"] <= events["first-answer"] <= events["complete"]:
+        raise ValueError("invalid Code send order")
+    return seconds
+
+
 def parse_picker_attachments(attachments, invocation, manifest, *, mode):
     """Each selection starts its own interval against the pinned v1 inputs."""
     if mode == "image":

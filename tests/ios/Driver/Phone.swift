@@ -124,15 +124,18 @@ final class Phone {
         return ReplaySample(labels: sample.labels, ready: sample.ready)
     }
 
-    func chatSnapshot() -> (labels: [String], ready: Bool)? {
+    func chatSnapshot(
+        placeholder: String = "Message goose…", requireSend: Bool = false
+    ) -> (labels: [String], ready: Bool)? {
         guard let snapshot = try? app.webViews.firstMatch.snapshot() else { return nil }
         var pending = [snapshot]
         var composer = false
-        var enabled = false
+        var enabled: Bool?
         var labels: [String]?
         while let element = pending.popLast() {
-            if element.placeholderValue == "Message goose…" { composer = true }
+            if element.placeholderValue == placeholder { composer = true }
             if element.elementType == .button && element.label == "Send" {
+                if requireSend && enabled != nil { return nil }
                 enabled = element.isEnabled
             }
             if element.elementType == .other && element.label == "main" {
@@ -150,8 +153,8 @@ final class Phone {
             }
             pending.append(contentsOf: element.children.reversed())
         }
-        guard composer, let labels else { return nil }
-        return (labels: labels, ready: enabled)
+        guard composer, let labels, !requireSend || enabled != nil else { return nil }
+        return (labels: labels, ready: enabled ?? false)
     }
 
     func waitForTurnEnd() {
@@ -641,6 +644,119 @@ extension Phone {
         checkLatestLine()
         if keyboard.exists { dismissKeyboard() }
         reachable(button("Send"))
+    }
+
+    enum CodeTurn {
+        static let prompt = "slow notool"
+        static let ending = "Running the suite now to see what else reads that function."
+    }
+
+    func codeHistoryRow() -> XCUIElement {
+        let row = text("Give the sidebar a search box")
+        reveal(row)
+        return row
+    }
+
+    func returnToCodeList() {
+        let composer = field("Message the code agent…")
+        wait(composer)
+        // The Code chat's unnamed Back button precedes New session and Overflow.
+        let back = banner.buttons.firstMatch
+        reachable(back)
+        back.tap()
+        XCTAssertTrue(composer.waitForNonExistence(timeout: timeout))
+        wait(text("Give the sidebar a search box"))
+    }
+
+    func codeSnapshot() -> (labels: [String], ready: Bool)? {
+        chatSnapshot(placeholder: "Message the code agent…", requireSend: true)
+    }
+
+    private enum CodeMeasurementError: Error {
+        case staleTranscript, duplicateMessage, missingEcho, streamTimeout, incompleteDiff
+    }
+
+    func measureCodeStream() async throws -> [String: TimeInterval] {
+        let prompt = CodeTurn.prompt
+        let first = "Working through it."
+        let ending = CodeTurn.ending
+        let initial = try XCTUnwrap(codeSnapshot())
+        guard initial.ready, initial.labels.contains("Give the sidebar a search box."),
+              !initial.labels.contains(prompt),
+              !initial.labels.contains(where: { $0.hasPrefix(first) || $0.hasSuffix(ending) })
+        else { throw CodeMeasurementError.staleTranscript }
+
+        enter(prompt, in: field("Message the code agent…"))
+        let send = button("Send")
+        reachable(send)
+        XCTAssertTrue(send.isEnabled)
+        let clock = ProcessInfo.processInfo
+        var seconds: [String: TimeInterval] = [:]
+        let start = clock.systemUptime
+        send.tap()
+        repeat {
+            // The answer grows in place. Keep ties when one snapshot first
+            // exposes multiple milestones, including the entire answer.
+            if let sample = chatSnapshot(placeholder: "Message the code agent…") {
+                let elapsed = clock.systemUptime - start
+                let echoes = sample.labels.filter { $0 == prompt }.count
+                let answers = sample.labels.filter { $0.hasPrefix(first) }.count
+                let endings = sample.labels.filter { $0.hasSuffix(ending) }.count
+                guard echoes <= 1, answers <= 1, endings <= 1 else {
+                    throw CodeMeasurementError.duplicateMessage
+                }
+                if echoes == 1 && seconds["echo"] == nil { seconds["echo"] = elapsed }
+                if answers == 1 && seconds["first-answer"] == nil {
+                    guard echoes == 1 else { throw CodeMeasurementError.missingEcho }
+                    seconds["first-answer"] = elapsed
+                }
+                if sample.ready && echoes == 1 && answers == 1 && endings == 1 {
+                    seconds["complete"] = elapsed
+                    if keyboard.exists { dismissKeyboard() }
+                    return seconds
+                }
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        } while clock.systemUptime - start < timeout
+        throw CodeMeasurementError.streamTimeout
+    }
+
+    func measureCodeDiff() throws -> TimeInterval {
+        let expected = (1...100).map { String(format: "fixture-%03d.txt", $0) }
+        let diff = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Diff'")).element
+        reachable(diff)
+        let clock = ProcessInfo.processInfo
+        let start = clock.systemUptime
+        diff.tap()
+        // Unreviewed files start expanded. A summary alone survives folding
+        // the target, and a prefix check for line 1 also matches line 10.
+        repeat {
+            if let snapshot = try? web.snapshot() {
+                var pending = [snapshot]
+                var labels: [String] = []
+                while let element = pending.popLast() {
+                    if element.elementType == .staticText || element.elementType == .button {
+                        labels.append(element.label)
+                    }
+                    pending.append(contentsOf: element.children.reversed())
+                }
+                let names = labels.filter { $0.hasPrefix("fixture-") }.map {
+                    String($0.prefix { !$0.isWhitespace })
+                }
+                if labels.contains("100 files · +2000 −0"),
+                   labels.contains("0 of 100 files reviewed"),
+                   names == expected,
+                   let target = labels.firstIndex(where: {
+                       $0 == "fixture-100.txt" || $0.hasPrefix("fixture-100.txt ")
+                   }),
+                   labels[target...].filter({ $0 == "File 100 line 1" || $0 == "File 100 line 20" })
+                       == ["File 100 line 1", "File 100 line 20"] {
+                    return clock.systemUptime - start
+                }
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.025))
+        } while clock.systemUptime - start < timeout
+        throw CodeMeasurementError.incompleteDiff
     }
 
     func checkCodeKeyboard(withFile: Bool, withActions: Bool = true) {

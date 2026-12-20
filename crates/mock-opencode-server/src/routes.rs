@@ -17,6 +17,7 @@ use crate::wire;
 /// A response the transport should send.
 pub(crate) enum Reply {
     Json(u16, Value),
+    DelayedHistory(Value),
     /// The SSE stream. `main.rs` owns it, because it is the one reply that
     /// outlives the request.
     Events(String),
@@ -212,15 +213,19 @@ pub(crate) fn chat_server(
             Reply::Json(200, wire::session(c, &c.session))
         }
 
-        ("GET", ["session", _sid, "message"]) => {
-            let c = state.chat(&chat_id)?;
-            let msgs = c
-                .session
+        ("GET", ["session", session_id, "message"]) => {
+            let session = &mut state.chat_mut(&chat_id)?.session;
+            let refresh = session.id == *session_id && crate::workload::refresh_history(session);
+            let msgs = session
                 .messages
                 .iter()
-                .map(|m| wire::message(&c.session.id, m))
+                .map(|m| wire::message(&session.id, m))
                 .collect::<Vec<_>>();
-            Reply::Json(200, json!(msgs))
+            if refresh {
+                Reply::DelayedHistory(Value::Array(msgs))
+            } else {
+                Reply::Json(200, Value::Array(msgs))
+            }
         }
 
         // The turn's output arrives on the SSE stream; this only has to be 2xx.

@@ -3,6 +3,78 @@ import XCTest
 final class WorkloadTests: XCTestCase {
     #if targetEnvironment(simulator)
     @MainActor
+    func testCode() async throws {
+        continueAfterFailure = false
+        let invocation = UUID()
+        let phone = Phone()
+        phone.app.terminate()
+        try await reset("code-diff", invocation: invocation)
+        phone.app.launch()
+        phone.checkBlankGooseSettings()
+        phone.connectCode(fromConnectedGoose: false)
+
+        var seconds = try await measureHistory(phone, reopen: false)
+        let stream = try await phone.measureCodeStream()
+        phone.returnToCodeList()
+        let reopened = try await measureHistory(phone, reopen: true)
+        seconds.merge(stream) { _, new in new }
+        seconds.merge(reopened) { _, new in new }
+        seconds["diff"] = try phone.measureCodeDiff()
+        try attachSeconds(seconds, name: "\(invocation)-code-seconds.json")
+    }
+
+    @MainActor
+    private func measureHistory(_ phone: Phone, reopen: Bool) async throws -> [String: TimeInterval] {
+        let row = phone.codeHistoryRow()
+        var seconds: [String: TimeInterval] = [:]
+        let clock = ProcessInfo.processInfo
+        let start = clock.systemUptime
+        row.tap()
+        repeat {
+            if let sample = phone.codeSnapshot() {
+                let elapsed = clock.systemUptime - start
+                let labels = sample.labels
+                let fresh = labels.filter { $0 == "History refreshed." }.count
+                let seed = labels.filter { $0.hasSuffix("longer than two characters.") }.count
+                let echoes = labels.filter { $0 == Phone.CodeTurn.prompt }.count
+                let answers = labels.filter { $0.hasSuffix(Phone.CodeTurn.ending) }.count
+                XCTAssertLessThanOrEqual(seed, 1)
+                XCTAssertLessThanOrEqual(fresh, 1)
+                if !reopen {
+                    XCTAssertEqual(fresh + echoes + answers, 0)
+                    if seed == 1 {
+                        if seconds["cold-content"] == nil { seconds["cold-content"] = elapsed }
+                        if sample.ready {
+                            seconds["cold-ready"] = elapsed
+                            return seconds
+                        }
+                    }
+                } else if fresh == 0 {
+                    XCTAssertFalse(sample.ready, "Cached history became writable before refresh")
+                    if seed == 1 && echoes == 1 && answers == 1 && seconds["cached"] == nil {
+                        seconds["cached"] = elapsed
+                    }
+                } else {
+                    let cached = try XCTUnwrap(seconds["cached"], "Missed read-only cached history")
+                    XCTAssertLessThan(cached, elapsed)
+                    XCTAssertEqual(seed, 1)
+                    XCTAssertEqual(echoes, 1)
+                    XCTAssertEqual(answers, 1)
+                    if seconds["fresh"] == nil { seconds["fresh"] = elapsed }
+                    if sample.ready {
+                        seconds["ready"] = elapsed
+                        return seconds
+                    }
+                }
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        } while clock.systemUptime - start < 20
+        throw CodeHistoryError.incompleteHistory
+    }
+
+    private enum CodeHistoryError: Error { case incompleteHistory }
+
+    @MainActor
     func testAttachments() async throws {
         continueAfterFailure = false
         let mode = ProcessInfo.processInfo.environment["GOOSE_PERF_PICKER"] ?? "image"

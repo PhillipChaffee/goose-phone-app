@@ -43,7 +43,7 @@ class SharedSchemes(unittest.TestCase):
         self.assertIn("CoreMeasurements", classes)
         self.assertIn("WorkloadTests", classes)
         workloads = (IOS / "Performance/WorkloadTests.swift").read_text()
-        for method in ("testRecovery", "testAttachments"):
+        for method in ("testRecovery", "testAttachments", "testCode"):
             self.assertRegex(workloads, rf"(?m)^\s*func\s+{method}\(\)")
         for scheme, selection, forbidden in (
             ("GooseUITests", "SkippedTests", "SelectedTests"),

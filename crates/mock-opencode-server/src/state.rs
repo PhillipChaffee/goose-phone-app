@@ -97,6 +97,8 @@ pub(crate) struct Session {
     pub(crate) updated_ms: i64,
     /// Chronological. Each is one message and its parts.
     pub(crate) messages: Vec<Message>,
+    /// Only the code-diff review session simulates a change between opens.
+    pub(crate) diff_history_reads: Option<u8>,
 }
 
 #[derive(Clone)]
@@ -262,6 +264,15 @@ pub(crate) enum Step {
 }
 
 impl State {
+    pub(crate) fn next_step(&mut self, chat_id: &str) -> Option<Step> {
+        let queue = self.pending.get_mut(chat_id).filter(|q| !q.is_empty())?;
+        let step = queue.remove(0);
+        if let Some(chat) = self.chat_mut(chat_id) {
+            crate::workload::record_step(&mut chat.session, &step);
+        }
+        Some(step)
+    }
+
     pub(crate) fn from_env(code_diff: bool) -> Self {
         let password =
             std::env::var("MOCK_CODE_PASSWORD").unwrap_or_else(|_| "mock-code-secret".to_owned());
@@ -765,6 +776,7 @@ fn session(id: &str, title: &str, t: f64, messages: Vec<Message>) -> Session {
         created_ms: ms(t - 3.0 * 3600.0),
         updated_ms: ms(t),
         messages,
+        diff_history_reads: None,
     }
 }
 
@@ -777,7 +789,7 @@ fn user_message(id: &str, at: f64, text: &str) -> Message {
     }
 }
 
-fn text_part(id: &str, text: &str) -> Part {
+pub(crate) fn text_part(id: &str, text: &str) -> Part {
     Part {
         id: id.to_owned(),
         kind: "text".to_owned(),
@@ -870,6 +882,7 @@ pub(crate) fn new_chat(repo: &str, task: &str, base: &str, model: Option<&str>) 
             created_ms: now_ms(),
             updated_ms: now_ms(),
             messages: Vec::new(),
+            diff_history_reads: None,
         },
         asks: Vec::new(),
         diff: Vec::new(),
