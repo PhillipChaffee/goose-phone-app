@@ -46,7 +46,11 @@ def check_verdict(summary, tests, case, udid):
     configs = summary.get("devicesAndConfigurations")
     if not isinstance(configs, list) or len(configs) != 1 or not isinstance(configs[0], dict):
         raise ValueError("expected one Simulator configuration")
-    device = configs[0].get("device")
+    config = configs[0]
+    for field, expected in counts.items():
+        if field in config and (type(config[field]) is not int or config[field] != expected):
+            raise ValueError(f"Simulator configuration disagrees with summary on {field}")
+    device = config.get("device")
     if (not isinstance(device, dict) or not isinstance(device.get("deviceId"), str)
             or device["deviceId"].lower() != udid.lower()):
         raise ValueError("wrong Simulator in test summary")

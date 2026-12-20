@@ -46,6 +46,17 @@ class SimulatorVerdict(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.check()
 
+    def test_reported_configuration_counts_must_agree_with_summary(self):
+        for field in ("totalTestCount", "passedTests", "failedTests", "skippedTests",
+                      "expectedFailures"):
+            count = self.summary[field]
+            with patch.dict(self.device, {field: count}):
+                self.assertIsNone(self.check())
+            for value in (1 - count, bool(count), float(count), None):
+                with self.subTest(field=field, value=value), patch.dict(self.device, {field: value}):
+                    with self.assertRaises(ValueError):
+                        self.check()
+
     def test_summary_and_method_must_both_pass(self):
         for source, report in (("summary", self.summary), ("method", self.method)):
             for status in ("Failed", "Skipped", "Expected Failure", "Unknown", True, None):
