@@ -1,4 +1,3 @@
-crates/mock-goose-server/src/features/recipes.rs
 crates/mock-goose-server/src/features/scheduler.rs
 crates/mock-goose-server/src/features/skills.rs
 crates/opencode-client/src/lib.rs
