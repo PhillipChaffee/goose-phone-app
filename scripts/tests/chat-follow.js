@@ -178,11 +178,14 @@ for (const theme of ['light', 'dark']) {
 
 const sync = source.match(/const SYNC: &str = r"([\s\S]*?)";/)[1];
 
-for (const [reading, before, after] of [
+for (const [reading, before, after, afterResize = false] of [
   ['following', false, false],
   ['reading history before Done', true, false],
   ['reading history after Done', false, 100],
   ['starting a short drag after Done', false, 15],
+  ['following with a paragraph after resize', false, 0, true],
+  ['reading back 15px with a paragraph after resize', false, 15, true],
+  ['reading back 100px with a paragraph after resize', false, 100, true],
 ]) {
   test('SE at maximum text reflows from the side rail while ' + reading, async t => {
     const browser = await launchBrowser();
@@ -198,7 +201,7 @@ for (const [reading, before, after] of [
     });
     await page.addScriptTag({ content: sync });
     await watchTranscript(page, chat);
-    const result = await chat.evaluate(async (el, { before, after, pin }) => {
+    const result = await chat.evaluate(async (el, { before, after, afterResize, pin }) => {
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       await frame();
       new Function(pin)();
@@ -212,7 +215,23 @@ for (const [reading, before, after] of [
       delete window.visualViewport.height;
       window.visualViewport.dispatchEvent(new Event('resize'));
       await frame();
-      // Commit the wider layout before the next streamed paragraph, ahead of scroll delivery.
+      // The app's observer runs first. A second observer lets a paragraph arrive
+      // after resize settles but before the browser delivers the clamp's scroll.
+      let gapAtScroll;
+      const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
+      if (afterResize) {
+        window.addEventListener('scroll', event => {
+          if (event.target === el) gapAtScroll ??= distance();
+        }, true);
+        await new Promise(resolve => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(el);
+        });
+      }
+      const settledGap = distance();
       const clamped = el.scrollTop;
       if (after) el.scrollTop -= after;
       const md = el.querySelector('.md');
@@ -220,15 +239,19 @@ for (const [reading, before, after] of [
       new Function(pin)();
       await frame();
       await frame();
-      return { width, pinned, clamped, newWidth: el.clientWidth, top: el.scrollTop,
-        gap: el.scrollHeight - el.clientHeight - el.scrollTop, follow: window.__atBottom,
+      return { width, pinned, clamped, settledGap, gapAtScroll, newWidth: el.clientWidth, top: el.scrollTop,
+        gap: distance(), follow: window.__atBottom,
         jump: document.body.classList.contains('away-from-bottom') };
-    }, { before, after, pin });
+    }, { before, after, afterResize, pin });
     assert.equal(result.width, 273);
     assert.equal(result.newWidth, 375);
     assert.ok(result.clamped < result.pinned, JSON.stringify(result));
+    if (afterResize) {
+      assert.ok(Math.abs(result.settledGap) <= 1, JSON.stringify(result));
+      assert.ok(result.gapAtScroll - after > 48, JSON.stringify(result));
+    }
     if (!before && !after) assert.ok(Math.abs(result.gap) <= 1, JSON.stringify(result));
-    else assert.equal(result.top, before ? 100 : result.clamped - after);
+    else assert.equal(result.top, before ? 100 : result.clamped - after, JSON.stringify(result));
     assert.equal(result.follow, !before && !after);
     assert.equal(result.jump, Boolean(before || after));
   });

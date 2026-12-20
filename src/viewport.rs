@@ -200,7 +200,8 @@ const TRANSCRIPT_BOTTOM: &str = r"
     const last = pinned.get(el);
     const movedUp = last && el.scrollTop < last.top && !clampedByLayout(el, last);
     if (window.__atBottom === false || movedUp) return settle(el);
-    window.__tbPin(el);
+    const sameReflow = last?.afterReflow && last.top === el.scrollTop && last.height === el.clientHeight;
+    window.__tbPin(el, sameReflow);
     const position = pinned.get(el);
     requestAnimationFrame(() => {
       if (el === window.__transcript && window.__atBottom && pinned.get(el) === position
