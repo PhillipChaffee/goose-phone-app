@@ -432,6 +432,11 @@ def read_bundle(bundle, read_summary):
     return digest, summary
 
 
+def require_success(operation, code):
+    if type(code) is not int or code != 0:
+        raise ValueError(f"{operation} requires a successful exit code")
+
+
 def verify_capture(out, build, device, fixture, expected, read_summary):
     """Recheck retained results against independently supplied build and case evidence."""
     check_expected(expected)
@@ -456,6 +461,8 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
                         iterations=iterations, bundle_digest=digest)
         if not isinstance(record, dict) or any(record.get(k) != v for k, v in identity.items()):
             raise ValueError("capture does not match the requested build or scheme")
+        require_success("install", record.get("install_exit_code"))
+        require_success(scheme, record.get("exit_code"))
         if any(type(record.get(field)) is not int for field in
                ("iterations", "installed_ns", "started_ns", "completed_ns")):
             raise ValueError("invalid capture metadata")
@@ -550,7 +557,8 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
     if not device.strip() or out.exists() or out.is_symlink():
         raise ValueError("missing destination or reused output directory")
     out.mkdir(parents=True, mode=0o700)
-    runner.install(app, device)
+    install_exit = runner.install(app, device)
+    require_success("install", install_exit)
     installed_ns = time.time_ns()
     used = set()
     for scheme, label, iterations in RUNS:
@@ -566,7 +574,7 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
             raise ValueError("reused run")
         used.add(run)
         start = time.time_ns()
-        runner.run(scheme, device, bundle, str(run), iterations)
+        exit_code = runner.run(scheme, device, bundle, str(run), iterations)
         end = time.time_ns()
         digest, summary = read_bundle(bundle, runner.read_summary)
         started = summary.get("started_ns")
@@ -588,7 +596,11 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
                                       bundle_digest=digest)
                     target.write(json.dumps(diagnostic, sort_keys=True) + "\n")
             raise
+        # A failed command can still leave a complete, passing-looking bundle.
+        # Check after case validation so genuine failure diagnostics survive.
+        require_success(scheme, exit_code)
         record = dict(build, run=str(run), scheme=scheme, device=device,
+                      install_exit_code=install_exit, exit_code=exit_code,
                       installed_ns=installed_ns, started_ns=started, completed_ns=end,
                       expected=expected[scheme],
                       bundle_digest=digest, iterations=iterations)

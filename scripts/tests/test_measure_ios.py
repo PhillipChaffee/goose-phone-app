@@ -40,6 +40,8 @@ def digest(path):
 
 class FakeRunner:
     def __init__(self):
+        self.install_exit = 0
+        self.scheme_exits = {}
         self.installs = []
         self.checks = []
         self.runs = []
@@ -51,6 +53,7 @@ class FakeRunner:
     def install(self, app, device):
         self.installs.append((app, device))
         self.binary_hash = digest(app / "goose-mobile")
+        return self.install_exit
 
     def installed_hash(self, device):
         self.checks.append((device, len(self.runs)))
@@ -77,6 +80,7 @@ class FakeRunner:
         self.mutate(result)
         bundle.mkdir()
         (bundle / "summary.json").write_text(json.dumps(result))
+        return self.scheme_exits.get(bundle.stem, 0)
 
     def read_summary(self, bundle):
         return json.loads((bundle / "summary.json").read_text())
@@ -434,6 +438,36 @@ class CaptureTests(unittest.TestCase):
                     self.collect()
                 self.assertEqual(len(self.runner.runs), 1)
 
+    def test_failed_install_cannot_reuse_an_identical_installed_binary(self):
+        self.runner.install_exit = 1
+        with self.assertRaisesRegex(ValueError, "install"):
+            self.collect()
+        self.assertEqual(self.runner.binary_hash, self.build["app_hash"])
+        self.assertFalse(self.runner.runs)
+
+    def test_runner_failure_overrides_passing_bundle(self):
+        for index, (_, label, _) in enumerate(measure_ios.RUNS):
+            with self.subTest(label=label):
+                self.out = self.root.parent / label
+                self.runner = FakeRunner()
+                self.runner.scheme_exits[label] = 65
+                with self.assertRaisesRegex(ValueError, "exit"):
+                    self.collect()
+                self.assertEqual(len(self.runner.runs), index + 1)
+                self.assertTrue((self.out / f"{label}.xcresult").is_dir())
+                self.assertFalse((self.out / f"{label}.json").exists())
+
+    def test_retained_success_requires_explicit_zero_exit_codes(self):
+        self.collect()
+        path = self.out / "performance-2.json"
+        original = json.loads(path.read_text())
+        for field in ("install_exit_code", "exit_code"):
+            for value in (65, False, 0.0, None):
+                with self.subTest(field=field, value=value):
+                    path.write_text(json.dumps(original | {field: value}))
+                    with self.assertRaises(ValueError):
+                        self.verify_capture()
+
     def test_failed_functional_case_blocks_performance(self):
         self.runner.mutate = lambda result: result["cases"][0].update(status="failed")
         with self.assertRaises(ValueError):
@@ -449,6 +483,7 @@ class CaptureTests(unittest.TestCase):
                 measured.pop("intervals")
 
         self.runner.mutate = fail
+        self.runner.scheme_exits["performance-1"] = 65
         with self.assertRaises(ValueError):
             self.collect()
         self.assertEqual(len(self.runner.runs), 2)
