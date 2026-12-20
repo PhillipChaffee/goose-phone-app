@@ -11,5 +11,4 @@ src/views/extensions.rs
 src/views/recipes.rs
 src/views/scheduler.rs
 src/views/sessions.rs
-src/views/settings.rs
 src/views/skills.rs
