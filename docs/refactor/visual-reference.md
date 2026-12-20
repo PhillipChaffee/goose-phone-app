@@ -432,3 +432,5 @@ Linux reproduced 1,168 findings using two synthetic additions to a disposable ga
 At `c49540b` the desktop toast also reserves space below the home dock. The reconstructed list, full-pane form and chat passed all 36 focused configurations, including 9/9 hits with navigation closed. No gallery or threshold changed. Repeat on the actual failed-create DOM before closing the finding.
 
 [Mac trial 05](mac-verification-results.md#phase-2b-f0fbbd4-05) cleared the desktop creation notices in the fresh captures. All 70 original and 82 fresh keys passed. The 131-key expanded audit repeated eight Thinking findings across two runs, with six of nine hits before scrolling, nine afterward and 24/24 successful touchscreen taps. Keep both samples and the original threshold pending resolution.
+
+[Trial 06](mac-verification-results.md#phase-2b-0c79ca3-06) passed 80 browser cases, 15,552 composer measurements, all 70 original keys and 81 fresh keys. The 139-key expanded audit failed twice only on the eight known Thinking samples. All 24 taps opened Thinking, with 9/9 hits after scrolling. This matches the documented follow-up.

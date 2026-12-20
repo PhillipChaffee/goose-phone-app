@@ -448,11 +448,11 @@ git commit -m "require confirmation before showing a successful merge"
 
 ### Task 8: Exercise native controls and independent services
 
-[Second Mac trial](../../refactor/platforms.md#phase-2b-native-suite-at-a34d313) blocked all nine methods at build time. Keep Steps 2 and 5 open. At sign-off build for testing first, then run the pilot and all eight methods independently. Compare a clean streaming pass with a forced-follow failure on the same configuration. Verify page two after retry and rerun the standalone selector added in `87a8388`.
+[Second Mac trial](../../refactor/platforms.md#phase-2b-native-suite-at-a34d313) blocked all nine methods at build time. Step 5 remains open. At sign-off build for testing first, then run the pilot and all eight methods independently. Compare a clean streaming pass with a forced-follow failure on the same configuration. Verify page two after retry and rerun the standalone selector added in `87a8388`.
 
 [IOS-02 installed rerun](../../refactor/platforms.md#phase-2b-installed-keyboard-rerun-at-c64c557) passed 24/24 keyboard sends. Preserve this case in the repeatable suite. Track [Thinking near the action row](../../refactor/visual-reference.md#thinking-at-the-transcript-boundary) separately.
 
-[Trial 05](../../refactor/mac-verification-results.md#phase-2b-f0fbbd4-05) passed 28 of 36 first attempts. Only the combined streaming method failed across all eight configurations. Keep trial 06 intact. For subsequent debugging follow the [focused workflow](2026-12-12-goose-mobile-refactor.md#mac-checks-and-parallel-work). Start with the failing configuration and Step 2. Check Send from history, keyboard dismissal, the reading anchor, Jump, Stop and the final Code upload. Use the additional device size if it reproduces a distinct failure.
+[Trial 05](../../refactor/mac-verification-results.md#phase-2b-f0fbbd4-05) passed 28 of 36 first attempts. Only the combined streaming method failed across all eight configurations. Trial 06 narrowed failures to SE Large refocus and SE Accessibility XXXL post-Stop drag in both themes. For subsequent debugging follow the [focused workflow](2026-12-12-goose-mobile-refactor.md#mac-checks-and-parallel-work). Start with the failing configuration and Step 2. Check Send from history, keyboard dismissal, the reading anchor, Jump, Stop and the final Code upload. Use the additional device size if it reproduces a distinct failure.
 
 **Coverage** · IOS-01 · IOS-02 · IOS-03 · IOS-04 · IOS-05 · IOS-06 · IOS-07 · IOS-08 · CROSS-07
 
@@ -478,7 +478,9 @@ XCTAssertFalse(followedWhileReading)
 XCTAssertTrue(latestVisibleAfterJump)
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
+
+[Trial 06](../../refactor/mac-verification-results.md#phase-2b-0c79ca3-06) passed the clean 17 Large light case and caught forced follow at the first drag.
 
 Run `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:GooseUITests/MobileTests/testKeyboardAndFollow`
 
