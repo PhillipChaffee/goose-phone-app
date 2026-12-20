@@ -362,3 +362,65 @@ These are separate from the counted trials. The diagnostic ports forwarded only 
 Check the history-to-draft scroll transition and bottom gap after keyboard dismissal. Distinguish a side header from an overlapping header and capture stable accessibility frames before asserting hittability. Check the real failed-create composer and narrow sidebar before visual sign-off. Repeat the tracked matrix after fixes.
 
 Unrun by scope were signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux. Photos, Camera, privacy denials, cellular and stale routes remain open. Leave iOS 27.2 UIScene compatibility for owner review. No production, signing, tracked harness, gallery or baseline changes.
+
+## phase-2b-f0fbbd4-05
+
+Tested `f0fbbd42e23e5109a875bfc07025cc0cc2a38df0`. Verification completed 2026-12-20 03:33:55 UTC.
+
+**Verdict — fail.** The clean pilot passed. Of 36 independent first attempts, 28 passed, eight failed and none skipped. Seven of eight methods passed on iPhone 17 Large light. The combined streaming method failed on every configuration. Desktop creation notices passed. The expanded audit still flags the retained Thinking samples.
+
+### Build, environment and pilot
+
+- Confirmed ancestry before testing in a detached worktree. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Simulator SDK 27.2, iOS 26.5 on disposable iPhone 17 and SE (3rd generation). Rust/Cargo 1.98.0, Dioxus CLI 0.7.10, Node 22.23.3, Playwright 1.62.1, Chromium 151.0.7922.34. Synthetic loopback traffic and isolated app storage.
+- Built the unchanged target first with `xcodebuild build-for-testing -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO` using separate DerivedData. Passed. Enumeration found all nine tests. XCTest, libXCTestSwiftSupport and XCUIAutomation linked for 17.0 against deployment 16.0. AppIntents metadata generation skipped.
+- `cargo test --locked --workspace` passed 1,713 including 252 behavior cases, zero ignored, matching both expected counts. Warnings included smoke output collisions and future incompatibility in block 0.1.6. Passed `python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separate`, `cargo check --locked -p goose-acp-client --examples`, `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`, build and two tests of the ios_sessions example, `cargo check --locked -p goose-mobile --target aarch64-apple-ios`, `dx build --ios` and `dx build --desktop --profile fast`. Unfulfilled lint expectations at src/nav.rs 265 and 401. Desktop reached Settings with private storage.
+- Primed the software keyboard and Files with only mobile-fixture.txt (24 bytes), removed setup apps, then ran the unchanged Goose pilot first on a clean 17 with Code blank. One pass, zero skips, two Back to Chats taps. Both ios_sessions checks and independent event log passed with 12 lists, three loads, one prompt and one deletion.
+- Ran `xcodebuild test` with the same project, scheme and destination options and a single `-only-testing:GooseUITests/<class>/<method>` per trial. Inspected xcresulttool summaries and attachments. Fresh installs and mock processes, idle test peers terminated, unused services unbound. Independent observers forwarded loopback 3285 and 4399 to 3286 and 4400 and checked events and payloads.
+
+### Standalone iPhone 17 Large light checks
+
+- Drawer passed. The paginated list returned the injected −32603, recovered and loaded page two again. Visited Code, Recipes, Skills, Scheduler, Extensions, Settings and Chats. On the certificate row the 14 pt drag left both Rename and Delete clipped at the trailing edge. Full swipe, Delete, Cancel, opening the seeded chat and Back preserved that row. One load and no prompt or deletion.
+- Picker passed. Cancel and selection followed by removal preserved the two-line draft with no transcript copy, one load and no send. Approval interruption passed with one prompt, two loads, one permission request and zero answers across background, activation and forced reconnect. The original prompt appeared once.
+- With Code unreachable, Goose sent one prompt and loaded once, with one transcript occurrence.
+
+### First attempts on iOS 26.5
+
+Reproduce with MobileTests/testKeyboardAndFollow. Send `notool history`, wait for completion, send `slow notool paragraphs` directly from history, edit a multiline draft and tap Done. Check follow during growth, drag away, verify a stable reader anchor, Jump, refocus, Stop, drag and Jump with keyboard up. Failure locations below refer to Driver/Phone.swift. Y intervals are exposed snapshot bounds in points.
+
+| Device | Size | Theme | Combined method, first failure |
+| --- | --- | --- | --- |
+| 17 | Large | Light | :440 after two Jumps and Stop at 25. Line 25 at y=737–760 missed 124–737. |
+| 17 | Large | Dark | :440 after Done. Line 14 at y=959–982 missed 124–685. |
+| SE | Large | Light | :440 after Done. Line 14 at y=1075–1098 missed 82–512. |
+| SE | Large | Dark | :451 on refocus after first Jump. Line 24 settled but Jump remained hittable. Stop at y=282–322 cleared Done at 354 and keyboard at 451. |
+| 17 | Accessibility XXXL | Light | :440 after Done. Line 15 at y=2158–2223 missed 178–620. |
+| 17 | Accessibility XXXL | Dark | :440 after Done. Line 15 at y=2158–2223 missed 178–620. |
+| SE | Accessibility XXXL | Light | :30 after Stop at 25. Jump stayed unavailable after both keyboard-up drags. |
+| SE | Accessibility XXXL | Dark | :30 after Stop at 25. Same missing Jump. In both themes Stop occupied y=272–313 above Done at 354. |
+
+Each combined attempt recorded one load and two prompts in the same Goose session. Three reached cancellation before Line 40. All eight stopped before checking the retained draft and sending the subsequent Code file, with zero combined Code sends. The 17 Large light keyboard-up Jump at (342,315) measured 44×45 pt and cleared Done at y=486.
+
+All 24 independent Code keyboard trials passed, one of each method per configuration. CodeWithoutGoose and CodeWithUnreachableGoose each sent eight exact two-line text prompts. CodeWithFileWithoutGoose sent eight exact two-line captions, each with one byte-for-byte match to the 24-byte fixture through the unique visible Files menu target. Each trial recorded one message load and one prompt_async, one matching transcript entry and one reply. Only unreachable-Goose trials posted permission responses, exactly eight rejections. All captured controls cleared Done and the keyboard. Across the 36 trials Goose recorded 18 prompts, 13 loads, one permission request and no permission answers. No counted trial needed a setup retry.
+
+### Controls and instrumented reproductions
+
+All diagnostics used separate scratch copies. No extra Jump before the second Send. The full forced-follow build bypassed the away-from-bottom guard in src/viewport.rs and failed on 17 Large light waiting for Jump after the first history drag. For a matched shorter control, stopped the same driver after checkFollowWhileStreaming and logged settled snapshots. The first normal attempt already missed Line 14 (y=959, exposed y=124–685). The forced build reached Line 11 but lost Jump on drag. A separate clean repeat passed, keeping Line 8 at y=649 as the latest advanced 15→17 and settling Line 20 after Jump. This discriminates forced follow at the reading stage only.
+
+The diagnostic app sampled DOM events and geometry, with separate test ports and snapshot logging. Triples below are scrollTop / scrollHeight / clientHeight in CSS pixels. Times are relative to the indicated click.
+
+- **17 Large light.** At Send, focus left the textarea at 412/780/368. By +48 ms visualViewport grew from 402×471 to 402×874 and scrolling settled at 130/867/737. With the keyboard up the effective bottom inset was 0 while the environment inset stayed 34. Done restored 34 and briefly left a 34 px gap at 429/1200/737. Growth caught up. Line 11 was visible, Line 8 held at y=649 during growth, Jump exposed Line 20 and refocus showed Line 25 at y=304 within y=124–368. Stop at Line 26 changed 1480/1848/368 to 1047/1818/737 by +48 ms. After refocus and drag the keyboard-up Jump blurred the textarea, moved from 1330/1818/316 to 1450/1818/368 at +15 ms, resized at +32 ms and returned to 1047/1818/737 by +48 ms. Follow stayed true with a 34 px gap for 16 seconds. Line 26 began at y=737, outside y=124–737.
+- **SE Large light.** Send from history at 0/741/236 briefly set follow true, then false by +17 ms at 501/828/236. The viewport expanded from 375×339 to 375×667 with both insets zero. At +49 ms the gap was 78 at 264/854/512. Refocusing and Done left scrollTop at 264 while content grew to 1979. Line 14 at y=1075 missed y=82–512. No Stop or Jump reached. The 17 Accessibility XXXL light trace also lost follow after Send, from zero gap at +19 ms to 336 at +43 ms (1830/2786/620). Line 15 reached y=2356 outside y=178–620.
+- **SE Accessibility XXXL light.** Send at 844/3207/151 recovered to 2399/2898/499 by +41 ms. Done exposed Line 11. Line 10 stayed at y=314 during growth and Jump exposed Line 20. On refocus the left 102 pt was a side rail, leaving x=102–375 and y=20–171. Line 25 at y=65–129 fit. Stop at Line 26 changed 5946/6097/151 to 4929/5428/499 within 48 ms, gap zero. After refocus two short drags left 5881/6067/151 with follow still true. Jump never became hittable.
+
+### Browser and gallery
+
+- Passed 75/75 with zero skips via `node --test` on scripts/tests/{attachment-picker,chat-code-block,chat-recovery,chat-timestamp,code-jump,mobile-actions,session-settings,chat-follow,desktop-code-toast}.js. Passed `node docs/measure-scroll-bottom.js both`, `node docs/measure-composer.js` (15,552 rows) and the original `node docs/audit.js both`.
+- Recaptured both shells with disposable capture helpers. The desktop Code list sent a four-row draft with Sonnet 4.5 selected. A loopback proxy refused the first creation with 503 before forwarding. The uncertainty notice retained the draft in .home-dock .input. One retry forwarded one creation with the chosen model and produced one asynchronous prompt and the preparing-workspace notice.
+- Replayed the focused suite against fresh desktop-code-list-toast-compose and desktop-code-chat-toast DOM and a separate synthetic notice on fresh desktop-code-new. All three passed at 480×560, 704×760, 972×800 and 1440×860 with sidebar/inspector closed/open, closed/closed and open/open. No input overlap, clipping, status or titlebar conflict, partial scrim or sidebar obstruction. Closed-sidebar hit tests passed 9/9 for toast and input, plus Jump on chat only. At 480×560 closed/open the list and chat inputs ended at y=455 and 459 respectively, both notices starting at 520.
+- Exported with `scripts/capture-gallery.py` and repeated the unchanged audit twice per dataset. Outputs matched byte for byte within each pair. All 70 original keys freshly captured and the 82-key fresh set both passed. The expanded 131 keys (90 phone, 41 desktop) failed twice with eight findings confined to the two retained Thinking samples, 360×800 at 16 px in both themes and text variants. The action row intercepted three of nine fractional probes per case. After scrolling and after Jump all nine hit. Separately, touchscreen taps opened Thinking 24/24 with zero unrelated actions and eight successful Jump checks. No threshold, ledger, reference or baseline edits.
+
+### Remaining gaps and follow-up
+
+Prioritize the follow transition when sending from history, then reconcile the final scroll position with safe-area restoration after keyboard dismissal. On SE check whether the post-Stop gesture crosses the follow threshold and why Jump can remain hittable over a visible latest line. Repeat the full combined method through the draft and Code assertions after fixes. Retain both Thinking samples for hit-testing review.
+
+Signed iPhone, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned Linux remain unrun. Leave the iOS 27.2 UIScene decision to the owner.
