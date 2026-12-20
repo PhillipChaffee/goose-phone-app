@@ -1,6 +1,102 @@
 import XCTest
 
 final class CoreMeasurements: XCTestCase {
+    #if targetEnvironment(simulator)
+    @MainActor
+    func testLaunchAndConnect() throws {
+        continueAfterFailure = false
+        let phone = Phone()
+        let options = XCTMeasureOptions()
+        options.iterationCount = 1
+        options.invocationOptions = [.manuallyStart, .manuallyStop]
+        var launches: [(UUID, TimeInterval)] = []
+        let clock = ProcessInfo.processInfo
+
+        // XCTest can discard an initial pass. Keep Settings untouched across
+        // passes so only the retained launch saves configuration.
+        measure(metrics: [XCTApplicationLaunchMetric(), XCTClockMetric()], options: options) {
+            phone.app.terminate()
+            XCTAssertTrue(phone.app.wait(for: .notRunning, timeout: 10))
+            let invocation = UUID()
+            guard self.resetForLaunch(invocation) else { return }
+            self.startMeasuring()
+            let start = clock.systemUptime
+            phone.app.launch()
+            let ready = phone.waitForUsableSettings()
+            let elapsed = clock.systemUptime - start
+            self.stopMeasuring()
+            XCTAssertTrue(ready, "Goose server field unavailable after launch")
+            phone.checkBlankGooseSettings()
+            launches.append((invocation, elapsed))
+        }
+
+        let (invocation, settings) = try XCTUnwrap(launches.popLast())
+        let launchKind = launches.isEmpty ? "first-install" : "process-relaunch"
+        for (index, launch) in launches.enumerated() {
+            let (id, elapsed) = launch
+            let kind = index == 0 ? "first-install" : "process-relaunch"
+            try attachLaunch(["settings": elapsed], name: "\(id)-launch-\(kind)-warmup-seconds.json")
+        }
+
+        let save = phone.prepareGooseConnection()
+        let seed = "Seeded example chat"
+        let row = phone.text(seed)
+        XCTAssertFalse(row.exists)
+        let connectStart = clock.systemUptime
+        save.tap()
+        let populated = row.wait(for: \.isHittable, toEqual: true, timeout: 15)
+        let connect = clock.systemUptime - connectStart
+        XCTAssertTrue(populated, "Seeded chat unavailable after Save & Connect")
+        XCTAssertTrue(phone.rowExists(seed))
+        XCTAssertTrue(phone.rowExists("Tailscale certificate rotation"))
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(phone.app.wait(for: .runningBackground, timeout: 10)
+                      || phone.app.state == .runningBackgroundSuspended)
+        let resumeStart = clock.systemUptime
+        phone.app.activate()
+        let resumed = row.wait(for: \.isHittable, toEqual: true, timeout: 15)
+        let resume = clock.systemUptime - resumeStart
+        XCTAssertTrue(resumed, "Seeded chat unavailable on resume")
+        XCTAssertEqual(phone.app.state, .runningForeground)
+        XCTAssertTrue(phone.rowExists(seed))
+        XCTAssertTrue(phone.rowExists("Tailscale certificate rotation"))
+        try attachLaunch(["settings": settings, "connect": connect, "resume": resume],
+                         name: "\(invocation)-launch-\(launchKind)-seconds.json")
+    }
+
+    // measure is synchronous. XCTest's waiter services the run loop while
+    // the shared driver validates the receipt for this pass.
+    @MainActor
+    private func resetForLaunch(_ invocation: UUID) -> Bool {
+        let finished = XCTestExpectation(description: "Seeded launch reset")
+        var ready = false
+        let task = Task { @MainActor in
+            defer { finished.fulfill() }
+            do {
+                try await self.reset("seeded", invocation: invocation)
+                ready = true
+            } catch {
+                XCTFail("Seeded launch reset failed: \(error)")
+            }
+        }
+        guard XCTWaiter.wait(for: [finished], timeout: 35) == .completed else {
+            task.cancel()
+            XCTFail("Timed out waiting for seeded launch reset")
+            return false
+        }
+        return ready
+    }
+
+    private func attachLaunch(_ seconds: [String: TimeInterval], name: String) throws {
+        let evidence = XCTAttachment(data: try JSONEncoder().encode(seconds),
+                                     uniformTypeIdentifier: "public.json")
+        evidence.name = name
+        evidence.lifetime = .keepAlways
+        add(evidence)
+    }
+    #endif
+
     @MainActor
     func testReplayAndWarmOpen() async throws {
         continueAfterFailure = false

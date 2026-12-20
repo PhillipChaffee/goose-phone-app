@@ -302,6 +302,30 @@ extension Phone {
         wait(text("Give the sidebar a search box"))
     }
 
+    func waitForUsableSettings() -> Bool {
+        let url = field("https://goose-box.tailnet-name.ts.net")
+        return url.wait(for: \.isHittable, toEqual: true, timeout: timeout) && url.isEnabled
+    }
+
+    func checkBlankGooseSettings() {
+        for placeholder in ["https://goose-box.tailnet-name.ts.net",
+                            "GOOSE_SERVER__SECRET_KEY value", "/home/you/projects"] {
+            let input = field(placeholder)
+            wait(input)
+            let value = input.value as? String
+            XCTAssertTrue(value == nil || value == "" || value == placeholder,
+                          "Launch calibration requires a fresh unseeded install")
+        }
+    }
+
+    func prepareGooseConnection() -> XCUIElement {
+        enterGooseSettings()
+        let save = button("Save & Connect")
+        reveal(save)
+        XCTAssertTrue(save.isEnabled)
+        return save
+    }
+
     private func enterGooseSettings() {
         wait(web)
         for (placeholder, value) in [
