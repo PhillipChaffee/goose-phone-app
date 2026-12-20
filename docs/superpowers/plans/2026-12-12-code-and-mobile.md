@@ -448,9 +448,11 @@ git commit -m "require confirmation before showing a successful merge"
 
 ### Task 8: Exercise native controls and independent services
 
-[Second Mac trial](../../refactor/platforms.md#phase-2b-native-suite-at-a34d313) blocked all nine methods at build time. Keep Steps 2 and 5 open. Build for testing first, then run the pilot and all eight methods independently. Compare a clean streaming pass with a forced-follow failure on the same configuration. Verify page two after retry and rerun the standalone selector added in `87a8388`.
+[Second Mac trial](../../refactor/platforms.md#phase-2b-native-suite-at-a34d313) blocked all nine methods at build time. Keep Steps 2 and 5 open. At sign-off build for testing first, then run the pilot and all eight methods independently. Compare a clean streaming pass with a forced-follow failure on the same configuration. Verify page two after retry and rerun the standalone selector added in `87a8388`.
 
 [IOS-02 installed rerun](../../refactor/platforms.md#phase-2b-installed-keyboard-rerun-at-c64c557) passed 24/24 keyboard sends. Preserve this case in the repeatable suite. Track [Thinking near the action row](../../refactor/visual-reference.md#thinking-at-the-transcript-boundary) separately.
+
+[Trial 05](../../refactor/mac-verification-results.md#phase-2b-f0fbbd4-05) passed 28 of 36 first attempts. Only the combined streaming method failed across all eight configurations. Keep trial 06 intact. For subsequent debugging follow the [focused workflow](2026-12-12-goose-mobile-refactor.md#mac-checks-and-parallel-work). Start with the failing configuration and Step 2. Check Send from history, keyboard dismissal, the reading anchor, Jump, Stop and the final Code upload. Use the additional device size if it reproduces a distinct failure.
 
 **Coverage** · IOS-01 · IOS-02 · IOS-03 · IOS-04 · IOS-05 · IOS-06 · IOS-07 · IOS-08 · CROSS-07
 
@@ -478,7 +480,7 @@ XCTAssertTrue(latestVisibleAfterJump)
 
 - [ ] **Step 2: Check the starting behavior**
 
-Run `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:GooseUITests/MobileTests`
+Run `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:GooseUITests/MobileTests/testKeyboardAndFollow`
 
 Expected — An empty target, wrong shell or inaccessible action is a gap. In a disposable fixture force auto-follow while reading and require failure.
 
@@ -492,14 +494,14 @@ In device.md give the setup, action, observable outcome and result per IOS ID. R
 
 - [ ] **Step 5: Verify the result**
 
-Run
+Set `CASE`, a fresh `RUN_DIR`, the clean installation and matching mocks per [device.md](../../refactor/device.md). Run one method at a time.
 
 ```bash
-xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:GooseUITests/MobileTests
+xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO "-only-testing:GooseUITests/${CASE:?}" -resultBundlePath "${RUN_DIR:?}/Phone.xcresult"
 python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separate
 ```
 
-Expected — All four XCUITests and independent backend checks pass. Report the device-only cases individually.
+At sign-off run the clean pilot with both observers separately, then select each of the eight methods independently with fresh fixtures as described in [device.md](../../refactor/device.md). Count the four single runs plus the combined streaming and three Code keyboard methods on two sizes, two themes and two text sizes. Require 36/36 first attempts, zero skips and passing independent backend checks on the same revision. Report the device-only cases individually.
 
 - [x] **Step 6: Commit the reviewed change**
 
@@ -607,6 +609,6 @@ git commit -m "record no-prompt mock compatibility against pinned local Goose"
 
 ## Exit
 
-See [platform evidence for all 32 journeys](../../refactor/results.md#functional-coverage-by-platform). The installed suite, expanded audit and [private checks](../../refactor/live.md) remain open. Do not freeze the baseline.
+See [platform evidence for all 32 journeys](../../refactor/results.md#functional-coverage-by-platform). The installed suite, final visual comparison and [private checks](../../refactor/live.md) remain open. Do not freeze the baseline.
 
 Run `cargo test --locked --workspace` and the functional iOS scheme. Record all 32 functional IDs and three live IDs with their platform and evidence. Hold affected changes with unresolved wrong-target, unconfirmed write or lost-decision behavior.

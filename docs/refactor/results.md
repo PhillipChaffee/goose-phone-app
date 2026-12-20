@@ -6,7 +6,7 @@
 
 **Exit assessment.** The workspace, ACP, Goose and cross-feature tests passed. The trust, ownership, sending, replay and approval checks have no outstanding behavioral failure from Phase 2A. The Code test module is registered. Continue local [Phase 2B](../superpowers/plans/2026-12-12-code-and-mobile.md) work. The [keyboard obstruction](visual-reference.md#code-keyboard-case-for-ios-02) passed the installed Simulator rerun under IOS-02. The signed iPhone, LIVE-01, LIVE-02, LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned visual comparison remain unrun. The iOS 27.2 UIScene issue stays separate for owner review. Do not freeze the baseline.
 
-**Phase 2B in progress.** [Mac report phase-2b-c64c557-01](mac-verification-results.md#phase-2b-c64c557-01) tested `c64c557002c96286d46e7b24189f51009cd8f93a`. All 24 installed keyboard sends passed. Visual sign-off is on hold for eight [Thinking observations](visual-reference.md#thinking-at-the-transcript-boundary). Task 8 remains open for the native suite and physical-device matrix.
+**Phase 2B in progress.** [Trial 05](mac-verification-results.md#phase-2b-f0fbbd4-05) passed 28/36 first attempts with zero skips. The combined streaming method failed on all eight configurations. Trial 06 targets `0c79ca300b592c7f1a5a22fb8dfbd30114b0f5ad`. The eight [Thinking observations](visual-reference.md#thinking-at-the-transcript-boundary) are an owner-approved nonblocking follow-up. Keep Task 8 open until the full sign-off run. Independent Phase 3 fixture work can continue while native verification is pending.
 
 ### Phase 2B integrated Code behavior at 7d3e8a5
 
