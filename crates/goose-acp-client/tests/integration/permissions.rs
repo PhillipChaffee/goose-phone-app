@@ -1,5 +1,78 @@
 use super::*;
 
+/// Ask the client for tool permission and wait for its answer. A client that
+/// goes away without answering counts as allowing, as in the `Stream` case.
+pub(super) async fn ask_permission(tx: &mut WsTx, rx: &mut WsRx, session_id: &str) -> bool {
+    send(
+        tx,
+        json!({
+            "jsonrpc": "2.0", "id": "perm-1",
+            "method": "session/request_permission",
+            "params": {
+                "sessionId": session_id,
+                "toolCall": {"toolCallId": "tc1", "title": "shell: ls"},
+                "options": [
+                    {"optionId": "allow_once", "name": "allow_once", "kind": "allow_once"},
+                    {"optionId": "reject_once", "name": "reject_once", "kind": "reject_once"}
+                ]
+            }
+        }),
+    )
+    .await;
+    while let Some(Ok(Message::Text(t))) = rx.next().await {
+        let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
+        if v.get("id").and_then(Value::as_str) == Some("perm-1") {
+            return v
+                .pointer("/result/outcome/optionId")
+                .and_then(Value::as_str)
+                == Some("allow_once");
+        }
+    }
+    true
+}
+
+#[tokio::test]
+async fn permission_request_is_surfaced_and_answered() {
+    let addr = spawn_ws_stub(PromptBehavior::AskPermission).await;
+    let (client, mut events, _) = AcpClient::connect(&config(addr, SECRET)).await.unwrap();
+    let session = client.session_new("/home/demo").await.unwrap();
+
+    let c = client.clone();
+    let sid = session.session_id.clone();
+    let turn =
+        tokio::spawn(async move { c.prompt(&sid, &[ContentBlock::text("run a tool")]).await });
+
+    let mut answered = false;
+    let mut tool_status = None;
+    while let Ok(Some(event)) = tokio::time::timeout(Duration::from_secs(5), events.recv()).await {
+        match event {
+            AcpEvent::Permission(req) => {
+                assert_eq!(req.options.len(), 2);
+                assert_eq!(req.options[0].option_id, "allow_once");
+                client.respond_permission(req.request_id, Some("allow_once".into()));
+                answered = true;
+            }
+            AcpEvent::Update {
+                update: SessionUpdate::ToolCallUpdate(t),
+                ..
+            } => {
+                tool_status = t.status;
+                break;
+            }
+            _ => {}
+        }
+    }
+
+    assert!(answered, "no permission request was surfaced");
+    assert_eq!(
+        tool_status.as_deref(),
+        Some("completed"),
+        "allowing should let the tool run"
+    );
+    assert_eq!(turn.await.unwrap().unwrap(), "end_turn");
+    client.close();
+}
+
 async fn read_frame(rx: &mut WsRx) -> Value {
     let msg = tokio::time::timeout(Duration::from_secs(3), rx.next())
         .await
