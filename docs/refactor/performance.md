@@ -210,7 +210,16 @@ python3 -B scripts/run-simulator-measurement.py \
 
 The wrapper checks the installed executable against the supplied build, then checks the install and Git revision again after Xcode exits. It accepts only an explicit Simulator UUID. Keep the entire output local. The run.json file records the hashed Simulator identifier, method, source revision, executable and result digests, run UUID, command start and end times and exit code. The timestamps include Xcode build overhead. Use the XCTest attachments for individual intervals.
 
-A nonzero exit remains a failure even when a bundle is retained. An identity mismatch or missing bundle invalidates the run. Inspect result.xcresult independently for the exact method, outcome, skips, controls and invocation receipts. A zero exit alone cannot establish those facts or prove which source produced the supplied app. This procedure still needs Mac calibration and cannot establish a signed reference.
+A nonzero exit remains a failure even when a bundle is retained. On a zero exit the wrapper reads both xcresulttool views and rechecks the bundle digest. It requires one pass for the requested method and Simulator within the command window, with no skips, failures or repetitions. A rejected result leaves the bundle for diagnosis. Use a new output directory for any rerun.
+
+The parser has only been exercised with synthetic reports. During Mac calibration check the device ID, epoch timestamps, counts, bundle type and method identifier against the pinned Xcode output. Inspect both views locally if the wrapper rejects a known result.
+
+```sh
+xcrun xcresulttool get test-results summary --path "$OUT/result.xcresult"
+xcrun xcresulttool get test-results tests --path "$OUT/result.xcresult"
+```
+
+Verify invocation receipts, negative controls and visible behavior independently. The wrapper cannot establish which source produced the supplied app or provide a signed reference.
 
 ### Convert exported Simulator attachments
 

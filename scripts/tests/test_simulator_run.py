@@ -31,7 +31,10 @@ class SimulatorRun(unittest.TestCase):
         self.app_hash = Mock(return_value=APP_HASH)
         self.built_hash = Mock(return_value=APP_HASH)
         self.xctest = Mock(side_effect=self.write_result)
+        self.verdict = Mock(side_effect=lambda *_: dict(startTime=self.started_ns / 1e9,
+                                                        finishTime=self.completed_ns / 1e9))
         mocks = patch.dict(run.__globals__, check_revision=self.revision,
+                           read_verdict=self.verdict,
                            installed_app_hash=self.built_hash,
                            simulator_app_hash=self.app_hash, run_xctest=self.xctest)
         mocks.start()
@@ -68,9 +71,34 @@ class SimulatorRun(unittest.TestCase):
         self.assertLessEqual(record["started_ns"], self.started_ns)
         self.assertGreaterEqual(record["completed_ns"], self.completed_ns)
 
+    def test_success_requires_the_requested_method_and_destination(self):
+        self.verdict.side_effect = ValueError("unexpected test")
+        with self.assertRaisesRegex(ValueError, "unexpected test"):
+            self.capture()
+        self.verdict.assert_called_once_with(self.bundle, CASE, self.udid)
+
+    def test_stale_or_malformed_test_times_cannot_confirm_a_pass(self):
+        self.verdict.side_effect = None
+        for index, report in enumerate(({}, dict(startTime=1, finishTime=2),
+                                        dict(startTime=2, finishTime=1),
+                                        dict(startTime=True, finishTime=None))):
+            self.out = self.out.parent / str(index)
+            self.verdict.return_value = report
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                self.capture()
+
+    def test_result_must_remain_unchanged_during_verification(self):
+        def change(bundle, case, udid):
+            (bundle / "Info.plist").write_bytes(b"changed")
+            return {}
+        self.verdict.side_effect = change
+        with self.assertRaises(ValueError):
+            self.capture()
+
     def test_failed_xctest_preserves_result_and_exit_code(self):
         self.exit_code = 65
         self.assertEqual(self.capture(), 65)
+        self.verdict.assert_not_called()
         record = json.loads(self.record.read_text())
         self.assertEqual(record["exit_code"], 65)
         self.assertEqual(record["bundle_digest"], runner["bundle_hash"](self.bundle))

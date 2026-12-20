@@ -36,6 +36,61 @@ def run_xctest(root, udid, case, bundle):
     ], cwd=root).returncode
 
 
+def check_verdict(summary, tests, case, udid):
+    counts = dict(totalTestCount=1, passedTests=1, failedTests=0, skippedTests=0, expectedFailures=0)
+    if (not isinstance(summary, dict) or summary.get("result") != "Passed"
+            or any(type(summary.get(k)) is not int or summary[k] != v for k, v in counts.items())):
+        raise ValueError("expected one passing test without skips or failures")
+    configs = summary.get("devicesAndConfigurations")
+    if not isinstance(configs, list) or len(configs) != 1 or not isinstance(configs[0], dict):
+        raise ValueError("expected one Simulator configuration")
+    device = configs[0].get("device")
+    if (not isinstance(device, dict) or not isinstance(device.get("deviceId"), str)
+            or device["deviceId"].lower() != udid.lower()):
+        raise ValueError("wrong Simulator in test summary")
+
+    if not isinstance(tests, dict):
+        raise ValueError("missing XCTest details")
+    if "devices" in tests:
+        devices = tests["devices"]
+        if (not isinstance(devices, list) or len(devices) != 1 or not isinstance(devices[0], dict)
+                or str(devices[0].get("deviceId")).lower() != udid.lower()):
+            raise ValueError("wrong Simulator in XCTest details")
+
+    def methods(nodes, target=None):
+        if not isinstance(nodes, list):
+            raise ValueError("invalid XCTest tree")
+        for node in nodes:
+            if not isinstance(node, dict) or not isinstance(node.get("nodeType"), str):
+                raise ValueError("invalid XCTest node")
+            kind = node["nodeType"]
+            if kind == "Failure Message" or node.get("result", "Passed") != "Passed":
+                raise ValueError("unexpected non-passing XCTest node")
+            if kind in ("Repetition", "Test Case Run", "Retry"):
+                raise ValueError("unexpected repeated XCTest execution")
+            if kind == "Test Case":
+                yield target, node.get("nodeIdentifier"), node.get("result")
+            parent = node.get("name") if kind in ("Unit test bundle", "UI test bundle") else target
+            yield from methods(node.get("children", []), parent)
+
+    if list(methods(tests.get("testNodes"))) != [
+        ("GooseUITests", f"{case}()", "Passed")
+    ]:
+        raise ValueError("expected one pass for the selected GooseUITests method")
+
+
+def read_verdict(bundle, case, udid):
+    def view(name):
+        data = subprocess.check_output([
+            "xcrun", "xcresulttool", "get", "test-results", name, "--path", str(bundle)
+        ])
+        return MEASURE["measurement_json"](data)
+
+    summary = view("summary")
+    check_verdict(summary, view("tests"), case, udid)
+    return summary
+
+
 def run(root, revision, udid, case, out, app):
     if case not in CASES or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("expected a performance method and full source revision")
@@ -56,10 +111,18 @@ def run(root, revision, udid, case, out, app):
     check_revision(root, revision)
     if completed < started:
         raise ValueError("inconsistent Simulator run times")
+    if status:
+        digest = bundle_hash(bundle)
+    else:
+        digest, summary = MEASURE["read_bundle"](bundle, lambda path: read_verdict(path, case, udid))
+        start, finish = summary.get("startTime"), summary.get("finishTime")
+        if (type(start) not in (int, float) or type(finish) not in (int, float)
+                or not started / 1e9 <= start <= finish <= completed / 1e9):
+            raise ValueError("XCTest times outside this capture")
     record = dict(run=run_id, source_sha=revision, scheme=SCHEME, case=case,
                   destination="iOS Simulator", simulator_key=hashlib.sha256(UUID(udid).bytes).hexdigest(),
                   app_hash=before, bundle_id=MEASURE["BUNDLE_ID"], exit_code=status,
-                  started_ns=started, completed_ns=completed, bundle_digest=bundle_hash(bundle))
+                  started_ns=started, completed_ns=completed, bundle_digest=digest)
     with (out / "run.json").open("x", encoding="utf-8") as target:
         json.dump(record, target, indent=2, sort_keys=True)
         target.write("\n")
