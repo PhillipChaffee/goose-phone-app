@@ -57,7 +57,7 @@ def index(rows):
         raise ValueError("empty input")
     groups = defaultdict(dict)
     runs, invocations, slots = {}, {}, {}
-    failed = {}
+    failed = set()
     for row in rows:
         validate(row)
         run, invocation = UUID(row["run"]), UUID(row["invocation"])
@@ -70,7 +70,7 @@ def index(rows):
         if slots.setdefault(context, invocation) != invocation:
             raise ValueError("different invocations for the same measurement slot")
         if not row["pass"]:
-            failed[invocation] = row["failure"]
+            failed.add(invocation)
         group = groups[key(row)]
         if slot in group:
             raise ValueError("repeated interval")
@@ -84,9 +84,8 @@ def index(rows):
         if by_scenario.setdefault((case, scenario), group.keys()) != group.keys():
             raise ValueError("missing metric within invocation")
         for slot, row in group.items():
-            failure = failed.get(UUID(row["invocation"]))
-            if failure and row["pass"]:
-                group[slot] = row | {"pass": False, "failure": failure}
+            if row["pass"] and UUID(row["invocation"]) in failed:
+                group[slot] = row | {"pass": False, "failure": "failed-invocation"}
     return groups, set(runs.values()) | invocations.keys()
 
 
@@ -102,9 +101,12 @@ def summary(rows):
     values = [value for group in sets.values() for value in group]
     if not values:
         raise ValueError("no successful measured intervals")
+    units = {row["unit"] for row in rows}
+    counts = dict(count=len(values), failures=failures, timeouts=timeouts)
+    if len(units) != 1:
+        return dict(unit=None, median=None, range=None, variation=None, **counts)
     medians = [median(group) for group in sets.values()]
-    return dict(median=median(values), range=[min(values), max(values)], count=len(values),
-                failures=failures, timeouts=timeouts,
+    return dict(median=median(values), range=[min(values), max(values)], unit=units.pop(), **counts,
                 variation=max(medians) - min(medians) if len(medians) >= 2 else None)
 
 
@@ -116,7 +118,8 @@ def compare_group(left, right, spec):
     if spec and spec["unit"] != rows[0]["unit"] and "unit" not in mismatches:
         mismatches.append("unit")
     before, after = summary(left.values()), summary(right.values())
-    report = {field: rows[0][field] for field in (*IDENTITY, "unit")}
+    report = {field: rows[0][field] for field in IDENTITY}
+    report["unit"] = before["unit"] if before["unit"] == after["unit"] else None
     for side, stats in (("reference", before), ("candidate", after)):
         report.update({f"{side}_{name}": value for name, value in stats.items()})
     report.update(failures=before["failures"] + after["failures"],

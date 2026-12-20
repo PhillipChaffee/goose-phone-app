@@ -64,6 +64,26 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(report["percent_change"], -20)
         self.assertEqual(report["status"], "unclassified")
 
+    def test_different_units_are_reported_separately(self):
+        report = compare(samples(100), samples(1, unit="s"))
+        self.assertEqual(report["status"], "incomparable")
+        self.assertIsNone(report["unit"])
+        self.assertEqual(report["reference_unit"], "ms")
+        self.assertEqual(report["candidate_unit"], "s")
+        self.assertEqual(report["candidate_median"], 1)
+        self.assertIsNone(report["absolute_change"])
+
+    def test_mixed_units_within_one_build_have_no_pooled_timings(self):
+        candidate = samples(100, 1)
+        candidate[1]["unit"] = "s"
+        report = compare(samples(100, 100), candidate)
+        self.assertEqual(report["status"], "incomparable")
+        self.assertIsNone(report["candidate_unit"])
+        for field in ("median", "range", "variation"):
+            self.assertIsNone(report["candidate_" + field])
+        self.assertEqual(report["candidate_count"], 2)
+        self.assertEqual(report["reference_median"], 100)
+
     def test_zero_reference_has_no_percent_change(self):
         report = compare(samples(0), samples(5))
         self.assertIsNone(report["percent_change"])
@@ -178,6 +198,20 @@ class ComparisonTests(unittest.TestCase):
         ready = next(row for row in report["groups"] if row["metric"] == "ready")
         self.assertEqual(ready["candidate_count"], 1)
         self.assertEqual(ready["candidate_median"], 110)
+
+    def test_timeout_counts_stay_with_the_timed_out_interval_in_any_order(self):
+        reference, candidate = samples(100, 120), samples(1, 110)
+        for rows in (reference, candidate):
+            rows.extend([row | dict(metric=metric) for metric in ("answer", "tool")
+                         for row in rows[:2]])
+        candidate[2] = failed(candidate[2], "timeout")
+        candidate[4] = failed(candidate[4], "wrong-chat")
+        report = compare(reference, candidate)
+        self.assertEqual(report, compare(reference, candidate[::-1]))
+        for group in report["groups"]:
+            self.assertEqual(group["candidate_failures"], 1)
+            self.assertEqual(group["candidate_timeouts"], int(group["metric"] == "answer"))
+            self.assertEqual(group["candidate_median"], 110)
 
     def test_cli_rejects_overlap_and_does_not_disclose_trace_or_routes(self):
         import json
