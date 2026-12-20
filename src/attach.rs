@@ -258,16 +258,35 @@ const PICK_FILES: &str = r#"
 
   const bytesOf = (data) => Math.floor(data.replace(/=+$/, '').length * 3 / 4);
 
-  // Decoding is the step that can hang on a file the browser cannot make
-  // sense of, so it is the step with a deadline. Falling out of it as a
-  // failure is what turns a stall into a message.
-  const decode = async (img, url) => {
-    let timer;
+  // A file URL can fail while WebKit fetches the selected bytes. Try an
+  // explicit read once under the same deadline. Never buffer a large
+  // original just because it might fit after resizing.
+  const decode = async (img, url, file) => {
+    let timer, reader;
+    let reading = false;
     try {
       return await new Promise((resolve) => {
-        timer = setTimeout(() => resolve('decode-timeout'), 15000);
+        timer = setTimeout(() => resolve(reading ? 'read-timeout' : 'decode-timeout'), 15000);
         img.onload = () => resolve(null);
-        img.onerror = () => resolve('decode');
+        img.onerror = () => {
+          if (reader || file.size > MAX_BYTES) return resolve('decode');
+          try {
+            reader = new FileReader();
+            reading = true;
+            reader.onerror = reader.onabort = () => resolve('file-read');
+            reader.onload = () => {
+              reading = false;
+              try {
+                img.src = reader.result;
+              } catch {
+                resolve('decode');
+              }
+            };
+            reader.readAsDataURL(file);
+          } catch {
+            resolve('file-read');
+          }
+        };
         img.src = url;
       });
     } catch {
@@ -275,6 +294,10 @@ const PICK_FILES: &str = r#"
     } finally {
       clearTimeout(timer);
       img.onload = img.onerror = null;
+      if (reader) {
+        reader.onload = reader.onerror = reader.onabort = null;
+        if (reading) reader.abort();
+      }
     }
   };
 
@@ -313,7 +336,7 @@ const PICK_FILES: &str = r#"
       return unreadable('file-access');
     }
     try {
-      const failure = await decode(img, url);
+      const failure = await decode(img, url, file);
       if (failure) return unreadable(failure);
       let rendered = render(img, EDGE, QUALITY);
       if (rendered.data && bytesOf(rendered.data) > MAX_BYTES) {
@@ -608,6 +631,8 @@ struct PickedFile {
 #[serde(rename_all = "kebab-case")]
 enum ImageFailure {
     FileAccess,
+    FileRead,
+    ReadTimeout,
     Decode,
     DecodeTimeout,
     Context,

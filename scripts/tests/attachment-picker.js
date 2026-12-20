@@ -104,6 +104,55 @@ test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, as
   for (let cycle = 0; cycle < 10; cycle++) await checkImage(false);
 });
 
+test('a failed file URL on pick eight can still decode the selected bytes', { timeout: 30000 }, async t => {
+  const page = await fixturePicker(t, [attachments.image]);
+  const result = await page.evaluate(async () => {
+    const create = URL.createObjectURL;
+    const read = FileReader.prototype.readAsDataURL;
+    let picks = 0, reads = 0;
+    URL.createObjectURL = file => create(++picks === 8 ? new Blob(['invalid']) : file);
+    FileReader.prototype.readAsDataURL = function (file) {
+      reads++;
+      return read.call(this, file);
+    };
+    const sizes = [];
+    for (let i = 0; i < 10; i++) {
+      const { files, rejected } = await window.pick(document.querySelector('#fixtures').files);
+      if (rejected.length) return { rejected, picks, reads };
+      sizes.push([files[0].data.length, files[0].thumb.length]);
+    }
+    return { picks, reads, sizes };
+  });
+  assert.equal(result.picks, 10);
+  assert.equal(result.reads, 1);
+  assert.ok(result.sizes.every(([data, thumb]) => data && thumb));
+  assert.deepEqual(result.sizes[7], result.sizes[0]);
+});
+
+test('image read errors and timeouts remain distinct and bounded', async t => {
+  const page = await mountedPicker(t);
+  const stages = await page.evaluate(async () => {
+    const file = new File(['broken'], 'image.png', { type: 'image/png' });
+    const pick = async input => (await window.pick([input])).rejected[0].stage;
+    let reads = 0;
+    FileReader.prototype.readAsDataURL = () => { reads++; throw new Error('private'); };
+    const failed = await pick(file);
+    const large = await pick(new File([new Uint8Array(4000001)], file.name, { type: file.type }));
+    let expire, aborted = false;
+    const schedule = window.setTimeout;
+    window.setTimeout = (fn, ms) => {
+      if (ms === 15000) expire = fn;
+      return schedule(fn, ms);
+    };
+    FileReader.prototype.readAsDataURL = () => { reads++; expire(); };
+    FileReader.prototype.abort = () => { aborted = true; };
+    return { failed, large, timeout: await pick(file), aborted, reads };
+  });
+  assert.deepEqual(stages, {
+    failed: 'file-read', large: 'decode', timeout: 'read-timeout', aborted: true, reads: 2,
+  });
+});
+
 test('unreadable images identify the failing operation without exception text', async t => {
   const page = await mountedPicker(t);
   const failures = await page.evaluate(async () => {

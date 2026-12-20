@@ -260,6 +260,8 @@ fn a_message_that_would_be_too_heavy_altogether_is_refused_by_name() {
 fn image_failure_stage_is_bounded_and_kept_out_of_the_toast() {
     for (stage, label) in [
         ("file-access", "FileAccess"),
+        ("file-read", "FileRead"),
+        ("read-timeout", "ReadTimeout"),
         ("decode", "Decode"),
         ("decode-timeout", "DecodeTimeout"),
         ("context", "Context"),

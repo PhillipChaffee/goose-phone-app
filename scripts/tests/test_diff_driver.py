@@ -40,14 +40,29 @@ class DiffDriver(unittest.TestCase):
         interval = method.split("let start = clock.systemUptime", 1)[1]
         self.assertTrue(interval.lstrip().startswith("diff.tap()"))
         self.assertEqual(interval.count(".tap()"), 1)
-        self.assertEqual(interval.count("web.snapshot()"), 1)
-        _, acquisition, snapshot = interval.partition("let snapshot = try web.snapshot()")
+        self.assertEqual(interval.count(".snapshot()"), 1)
+        _, acquisition, snapshot = interval.partition("let snapshot = try app.snapshot()")
         self.assertTrue(acquisition)
         self.assertIn('let expected = (1...100).map { String(format: "fixture-%03d.txt", $0) }', method)
         for check in ('totals == ["100 files · +2000 −0"]', 'progress == ["0 of 100 files reviewed"]',
                       'names == expected', 'names.last == "fixture-100.txt"',
                       'lines == ["File 100 line 1", "File 100 line 20"]'):
             self.assertIn(check, snapshot.split("return clock.systemUptime - start", 1)[0])
+
+    def test_review_title_selects_one_nearest_web_view_and_excludes_other_views(self):
+        method = PHONE.split("func measureCodeDiff()", 1)[1].split("func checkCodeKeyboard", 1)[0]
+        interval = method.split("diff.tap()", 1)[1]
+        self.assertNotIn("firstMatch", interval)
+        self.assertIn("let reviews = reviewWebViews(in: snapshot)", interval)
+        self.assertIn("guard reviews.count == 1", interval)
+        self.assertIn("reviews[0].children.reversed()", interval)
+        self.assertLess(interval.index("if element.elementType == .webView { continue }"),
+                        interval.index("let label = element.label"))
+        selection = PHONE.split("func reviewWebViews(", 1)[1].split("func measureCodeDiff()", 1)[0]
+        self.assertIn("element.elementType == .webView ? element : owner", selection)
+        self.assertIn('element.label == "Review"', selection)
+        self.assertIn("reviews.append(webView)", selection)
+        self.assertIn("visit(child, owner: webView", selection)
 
     def test_snapshot_timeout_reports_the_last_error_without_raw_element_details(self):
         method = PHONE.split("func measureCodeDiff()", 1)[1].split("func checkCodeKeyboard", 1)[0]
@@ -63,6 +78,7 @@ class DiffDriver(unittest.TestCase):
             ("Failed to get snapshot: connection interrupted", "connection interrupted"),
             ("No matches found for WebView containing private", "No matches found"),
             ("Snapshot failed: ambiguous match for private", "ambiguous match"),
+            ("Multiple matching elements found for private", "Multiple matching elements"),
         ):
             self.assertEqual(reason.search(message).group(1), expected)
         self.assertIsNone(reason.search("Label: private"))

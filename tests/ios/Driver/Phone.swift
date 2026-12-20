@@ -721,6 +721,24 @@ extension Phone {
         throw CodeMeasurementError.streamTimeout
     }
 
+    // WKWebView can expose several nested web views. Assign each Review
+    // heading to its closest web view so wrappers cannot duplicate a match.
+    private func reviewWebViews(in snapshot: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+        var reviews: [XCUIElementSnapshot] = []
+        func visit(_ element: XCUIElementSnapshot, owner: XCUIElementSnapshot?, inTitle: Bool) {
+            let webView = element.elementType == .webView ? element : owner
+            let title = element.elementType != .webView && element.label == "Review"
+            if title && !inTitle, let webView {
+                reviews.append(webView)
+            }
+            for child in element.children {
+                visit(child, owner: webView, inTitle: title)
+            }
+        }
+        visit(snapshot, owner: nil, inTitle: false)
+        return reviews
+    }
+
     func measureCodeDiff() throws -> TimeInterval {
         let expected = (1...100).map { String(format: "fixture-%03d.txt", $0) }
         // The summary contains the path, status, counts and Viewed control.
@@ -745,14 +763,21 @@ extension Phone {
         diff.tap()
         repeat {
             do {
-                let snapshot = try web.snapshot()
-                var pending = [snapshot]
+                let snapshot = try app.snapshot()
+                let reviews = reviewWebViews(in: snapshot)
+                guard reviews.count == 1 else {
+                    failure = "Review headings in web views=\(reviews.count)"
+                    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.025))
+                    continue
+                }
+                var pending = Array(reviews[0].children.reversed())
                 var totals: Set<String> = []
                 var progress: Set<String> = []
                 var names: [String] = []
                 var lines: [String] = []
                 var samples: [String] = []
                 while let element = pending.popLast() {
+                    if element.elementType == .webView { continue }
                     let label = element.label
                     if label.hasPrefix("fixture-"), let name = capture(summary, in: label) {
                         names.append(name)
@@ -797,7 +822,7 @@ extension Phone {
         } while clock.systemUptime - start < timeout
         if let error = lastSnapshotError {
             // XCTest descriptions can include the entire accessibility hierarchy.
-            let snapshotReason = #"(?i)\b(timed out|timeout|no matches found|ambiguous match|multiple matches found|stale element|invalid element|not running|connection interrupted|connection invalidated|not hittable)\b"#
+            let snapshotReason = #"(?i)\b(timed out|timeout|no matches found|ambiguous match|multiple matches found|multiple matching elements|stale element|invalid element|not running|connection interrupted|connection invalidated|not hittable)\b"#
             let message = error.localizedFailureReason ?? error.localizedDescription
             let reason = message.range(of: snapshotReason, options: .regularExpression)
                 .map { String(message[$0]) } ?? "unclassified"
