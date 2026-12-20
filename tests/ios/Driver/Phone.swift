@@ -377,43 +377,94 @@ extension Phone {
         XCTAssertTrue(line(next).waitForExistence(timeout: 3), "Missing streaming line \(next)")
     }
 
-    private func checkLatestLine() {
-        // The new label can precede pin_script's animation frame. The mock
-        // gives each line its own paragraph so its bounds exclude history.
-        let deadline = Date().addingTimeInterval(3)
-        var samples: [String] = []
-        repeat {
-            let viewport = main.frame
-            let number = lines.count
-            let latest = line(number)
-            let frame = latest.frame
-            let jumpVisible = jump.exists && jump.isHittable
-            if !frame.isEmpty && frame.maxY > viewport.minY
-                && frame.maxY <= viewport.maxY + 1 && !jumpVisible
-                && latest.isHittable && lines.count == number {
-                return
-            }
-            samples.append("Line \(number) \(frame), main \(viewport), Jump hittable \(jumpVisible)")
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
-        } while Date() < deadline
-        XCTFail("Latest line did not settle inside the transcript.\n" + samples.joined(separator: "\n"))
+    private struct Transcript {
+        let viewport: CGRect
+        let frames: [Int: CGRect]
+
+        var latest: Int { frames.keys.max() ?? 0 }
+        var readable: Int? {
+            frames.compactMap { viewport.contains($0.value) ? $0.key : nil }.max()
+        }
     }
 
-    // The floating header covers the top of main. Keep both ends of the
-    // drag inside the exposed transcript, even with the keyboard up. A
-    // flick can coast past all the numbered paragraphs into older history.
+    // Reading a live WKWebView label's activation point while the paragraph
+    // is being replaced can abort XCTest. Measure all lines in one snapshot
+    // and reserve hit tests for the controls the reader actually taps.
+    private func transcriptSnapshot() -> Transcript? {
+        guard let snapshot = try? main.snapshot(), let header = try? banner.snapshot() else { return nil }
+        var viewport = snapshot.frame.intersection(app.frame)
+        // In the compact keyboard layout the banner sits beside main.
+        if viewport.intersects(header.frame) {
+            viewport = viewport.intersection(CGRect(
+                x: viewport.minX, y: header.frame.maxY, width: viewport.width, height: viewport.height
+            ))
+        }
+        guard !viewport.isEmpty, !viewport.isInfinite else { return nil }
+        var pending = snapshot.children
+        var frames: [Int: CGRect] = [:]
+        while let item = pending.popLast() {
+            pending.append(contentsOf: item.children)
+            guard item.elementType == .staticText, item.label.hasPrefix("Line "),
+                  let number = Int(item.label.dropFirst(5)) else { continue }
+            frames[number] = item.frame
+        }
+        return Transcript(viewport: viewport, frames: frames)
+    }
+
+    // Empty frames with infinite origins can survive a single layout pass.
+    // Compare only the requested lines so another append cannot prevent a
+    // stable read of the same paragraph while follow is suspended.
+    private func settledTranscript(_ description: String, selecting: (Transcript) -> [Int]?) -> Transcript? {
+        let deadline = Date().addingTimeInterval(3)
+        var previous: Transcript?
+        var samples: [String] = []
+        repeat {
+            if let current = transcriptSnapshot() {
+                let latest = current.latest
+                samples.append("Line \(latest) \(current.frames[latest] ?? .null), exposed \(current.viewport)")
+                if let numbers = selecting(current), let prior = previous,
+                   current.viewport == prior.viewport, selecting(prior) == numbers,
+                   numbers.allSatisfy({ number in
+                       guard let frame = current.frames[number] else { return false }
+                       return !frame.isEmpty && !frame.isInfinite && frame.minY.isFinite
+                           && frame.minX.isFinite && frame == prior.frames[number]
+                   }) {
+                    return current
+                }
+                previous = current
+            } else {
+                previous = nil
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        } while Date() < deadline
+        XCTFail("Could not settle \(description).\n" + samples.joined(separator: "\n"))
+        return nil
+    }
+
+    private func checkLatestLine() {
+        // A new label can precede the animation frame that pins its bottom.
+        guard let current = settledTranscript("latest line inside the transcript", selecting: { sample in
+            guard let frame = sample.frames[sample.latest],
+                  sample.viewport.insetBy(dx: 0, dy: -1).contains(frame) else { return nil }
+            return [sample.latest]
+        }) else { return }
+        XCTAssertFalse(jump.exists && jump.isHittable, "Jump visible at Line \(current.latest)")
+    }
+
     private func dragIntoHistory() {
-        let viewport = main.frame.intersection(app.frame)
-        let top = banner.frame.maxY
-        let startY = max(viewport.minY, top) + 6
-        let distance = min(110, viewport.maxY - 6 - startY)
-        guard distance > 0 else {
-            XCTFail("No exposed transcript in \(viewport) below header at \(top)")
+        guard let sample = settledTranscript("drag area", selecting: { _ in [] }) else { return }
+        let viewport = sample.viewport.insetBy(dx: 10, dy: 10)
+        // Exceed the 48-point follow threshold without coasting past the
+        // numbered paragraphs. Stay clear of both the text and the edge.
+        guard viewport.height >= 80 else {
+            XCTFail("Too little exposed transcript for read-back in \(sample.viewport)")
             return
         }
-        let origin = main.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-        let start = origin.withOffset(CGVector(dx: 0, dy: startY - main.frame.minY))
-        let end = start.withOffset(CGVector(dx: 0, dy: distance))
+        let screen = app.frame
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: viewport.minX + 0.75 * viewport.width - screen.minX, dy: viewport.minY - screen.minY
+        ))
+        let end = start.withOffset(CGVector(dx: 0, dy: min(130, viewport.height)))
         start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 
@@ -423,24 +474,21 @@ extension Phone {
         checkLatestLine()
         dragIntoHistory()
         reachable(jump)
-        let viewport = main.frame.intersection(app.frame)
-        let top = banner.frame.maxY
-        // Resolve the same numbered paragraph on both sides of the append.
-        guard let number = stride(from: lines.count, through: 1, by: -1).first(where: {
-            let candidate = line($0)
-            let frame = candidate.frame
-            return !frame.isEmpty && viewport.contains(frame) && frame.minY >= top && candidate.isHittable
-        }) else {
-            XCTFail("No readable numbered line in \(viewport) below header at \(top)")
-            return
-        }
-        let anchor = line(number)
-        let oldPosition = anchor.frame.minY
-        let firstPosition = line(1).frame.minY
+        guard let before = settledTranscript("visible reader anchor", selecting: { sample in
+            sample.readable.map { [1, $0] }
+        }), let number = before.readable else { return }
         waitForGrowth()
-        XCTAssertEqual(line(1).frame.minY, firstPosition, accuracy: 2)
-        XCTAssertEqual(anchor.frame.minY, oldPosition, accuracy: 2, "Line \(number) moved during growth")
-        XCTAssertTrue(anchor.isHittable, "Line \(number) left the visible transcript")
+        guard let after = settledTranscript("Line 1 and Line \(number)", selecting: { _ in [1, number] })
+        else { return }
+        for key in [1, number] {
+            guard let old = before.frames[key], let new = after.frames[key] else {
+                XCTFail("Missing Line \(key) during growth")
+                return
+            }
+            XCTAssertEqual(new.minY, old.minY, accuracy: 2,
+                           "Line \(key) moved during growth")
+        }
+        XCTAssertTrue(after.viewport.contains(after.frames[number] ?? .null), "Line \(number) left the visible transcript")
         XCTAssertTrue(jump.isHittable, "Follow resumed while reading history")
         jumpToLatest()
         waitForGrowth()
@@ -467,6 +515,11 @@ extension Phone {
         if !keyboard.exists { draft.tap() }
         wait(keyboard)
         dragIntoHistory()
+        // A short keyboard-up drag may stop inside the follow threshold.
+        // Only repeat after Stop, never during the forced-follow control.
+        if !jump.wait(for: \.isHittable, toEqual: true, timeout: 1) {
+            dragIntoHistory()
+        }
         checkKeyboardBounds(jump)
         jumpToLatest()
         checkLatestLine()
