@@ -179,6 +179,23 @@ class ComparisonTests(unittest.TestCase):
         candidate += samples(50, 50, set_number=2)
         self.assertEqual(compare(reference, candidate)["status"], "unclassified")
 
+    def test_fractional_resolution_includes_exact_boundary_only(self):
+        reference = samples(1.0) + samples(1.0, set_number=2)
+        for value, status in ((1.1, "within_variation"), (1.1000000000000003, "regressed"),
+                              (0.9, "within_variation"), (0.8999999999999999, "improved")):
+            with self.subTest(value=value):
+                candidate = samples(value) + samples(value, set_number=2)
+                result = compare(reference, candidate, metrics=[METRIC | dict(resolution=0.1)])
+                self.assertEqual(result["status"], status)
+
+    def test_fractional_reference_spread_and_even_median(self):
+        reference = samples(0.7) + samples(0.8, set_number=2)
+        candidate = samples(0.9) + samples(1.0, set_number=2)
+        result = compare(reference, candidate, metrics=[METRIC | dict(resolution=0.1)])
+        self.assertEqual(result["reference_variation"], 0.1)
+        self.assertEqual(result["absolute_change"], 0.2)
+        self.assertEqual(result["status"], "within_variation")
+
     def test_direction_applies_beyond_set_variation_plus_resolution(self):
         reference = samples(100, 100) + samples(104, 104, set_number=2)
         for direction, value, status in (
@@ -201,6 +218,16 @@ class ComparisonTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             compare(incomplete(), incomplete(), metrics=[METRIC, METRIC | dict(metric="cached")])
+
+    def test_warmup_flag_cannot_create_a_second_invocation_for_one_iteration(self):
+        reference, candidate = samples(100), samples(90)
+        for rows in (reference, candidate):
+            rows.append(rows[0] | dict(invocation=str(uuid4()), warmup=True, value=999))
+        with self.assertRaisesRegex(ValueError, "same measurement slot"):
+            compare(reference, candidate)
+        for rows in (reference, candidate):
+            rows[-1]["iteration"] = 0
+        self.assertEqual(compare(reference, candidate)["absolute_change"], -10)
 
     def test_metrics_in_one_slot_must_match_the_invocation(self):
         def split():

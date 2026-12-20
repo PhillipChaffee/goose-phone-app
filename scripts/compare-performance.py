@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from collections import defaultdict
+from fractions import Fraction
 from pathlib import Path
 from statistics import median
 from uuid import UUID
@@ -77,8 +78,8 @@ def index(rows):
         slot = row["set"], row["warmup"], row["iteration"]
         if runs.setdefault(slot[0], run) != run:
             raise ValueError("multiple runs in one set")
-        context = (slot, row["case"], row["scenario"])
-        identity = context, tuple(row[field] for field in INVOCATION_CONDITIONS)
+        context = (row["set"], row["iteration"], row["case"], row["scenario"])
+        identity = context, row["warmup"], tuple(row[field] for field in INVOCATION_CONDITIONS)
         if invocations.setdefault(invocation, identity) != identity:
             raise ValueError("inconsistent invocation identity")
         if slots.setdefault(context, invocation) != invocation:
@@ -124,8 +125,11 @@ def summary(rows):
     counts = dict(count=len(values), failures=failures, timeouts=timeouts)
     if mixed:
         return dict(unit=unit, median=None, range=None, variation=None, **counts)
-    medians = [median(group) for group in sets.values()]
-    return dict(median=median(values), range=[min(values), max(values)], unit=unit, **counts,
+    # Keep decimal readings exact through even medians and boundary comparisons.
+    exact = [[Fraction(str(value)) for value in group] for group in sets.values()]
+    medians = [median(group) for group in exact]
+    return dict(median=median(value for group in exact for value in group),
+                range=[min(values), max(values)], unit=unit, **counts,
                 variation=max(medians) - min(medians) if len(medians) >= 2 else None)
 
 
@@ -140,7 +144,8 @@ def compare_group(left, right, spec):
     report = {field: rows[0][field] for field in IDENTITY}
     report["unit"] = before["unit"] if before["unit"] == after["unit"] else None
     for side, stats in (("reference", before), ("candidate", after)):
-        report.update({f"{side}_{name}": value for name, value in stats.items()})
+        report.update({f"{side}_{name}": float(value) if isinstance(value, Fraction) else value
+                       for name, value in stats.items()})
     report.update(failures=before["failures"] + after["failures"],
                   timeouts=before["timeouts"] + after["timeouts"])
     if mismatches:
@@ -150,14 +155,14 @@ def compare_group(left, right, spec):
     percent = 100.0 * (delta / before["median"]) if before["median"] else None
     status = "unclassified"
     if spec and before["variation"] is not None:
-        threshold = before["variation"] + spec["resolution"]
+        threshold = before["variation"] + Fraction(str(spec["resolution"]))
         if abs(delta) <= threshold:
             status = "within_variation"
         elif (delta > 0) == (spec["direction"] == "higher"):
             status = "improved"
         else:
             status = "regressed"
-    return report | dict(status=status, absolute_change=delta, percent_change=percent)
+    return report | dict(status=status, absolute_change=float(delta), percent_change=percent)
 
 
 def metric_index(metrics):
