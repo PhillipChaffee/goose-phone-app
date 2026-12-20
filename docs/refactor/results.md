@@ -186,6 +186,8 @@ LLVM version: 22.1.8
 | Phase 2B Task 8 | IOS-01–06 | Scroll to controls and measure the latest streaming paragraph | Workspace, exact inventory, Clippy, fmt and placement | `a8ebb72` plus drawer follow-up here | Linux | **Passed on Linux**. Numbered fixture failed against original mock, then passed alongside unchanged slow output. 1,713/1,713 including 252 behavior. | [Native matrix](device.md) | Eight methods matched the project and matrix by inspection. Xcode build, pilot, follow control and installed trials remain open. |
 | Phase 3 Task 2 | TEST-03 | Separate ACP error, probe and TLS tests | Per child run ACP tests, placement with and without stale allowance, inventory comparison, workspace, formatting and strict Clippy | `28f61df`, `bd3ef51`, `b0f7f37` | Linux | **Passed**. Each run executed all 1,713 identities once, including 252 behavior tests. All 16 affected cases kept their paths, including the nested TLS roots module. | [Mixed files](mixed-files.txt) | Five relative references resolve to unchanged DER fixtures. 51 mixed files remain. |
 | Phase 3 Task 2 | TEST-03 | Separate Extensions, Providers, Recipes, Scheduler and Skills tests | Per child run ACP tests, stale allowance rejection, placement, inventory comparison, workspace, formatting and strict Clippy | `3f337a9`, `f0b7ece`, `37a8197`, `b0b39bb`, `cb3dce9` | Linux | **Passed**. All five runs matched 1,713 cases exactly, including 252 behavior tests. All 62 affected tests retained their names. | [Mixed files](mixed-files.txt) | Three JSON fixtures unchanged. 46 mixed files remain. |
+| Phase 3 Task 2 | TEST-03 | ACP client, session, types and library | Package, placement, inventory, workspace, formatting and strict Clippy per move | `51ba0fd`, `86de1c3`, `85bf61d`, `655779b`, `d29ee18`, `9cba50c`, `6d64f65` | Linux | **Passed**. Each full run matched 1,713 identities including 252 behavior. Last workspace run restarted after an environment interruption. Strict ACP rustdoc passed. | [Example](../../crates/goose-acp-client/tests/fixtures/client_example.md) | The library allowance remained through the unit move and failed after the doctest moved. Same line 9 identity. 40 mixed files remain. |
+| Phase 2B Task 8 | IOS-01–06, CROSS-07 | Checked-in pilot and 36 independent trials | [Mac report](mac-verification-results.md#phase-2b-1b7bb8a-03) | `1b7bb8a` | Xcode 27.2, iOS 26.5 | **Failed**. Pilot passed with both observers. Independent cases split 18 passed and 18 failed, zero skipped. All 1,713 Rust and 62 browser tests passed. | [Native details](platforms.md#phase-2b-native-suite-at-1b7bb8a) | Repeat Files, short swipe, streaming and desktop notices. |
 
 ## Functional coverage by platform
 
@@ -194,10 +196,10 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | ID | Linux evidence | Installed evidence or remaining check |
 | --- | --- | --- |
 | CORE-01 | Settings, ACP trust and [pinned Goose](mock-compatibility.md) | Simulator pilot passed. Private authentication unrun. |
-| CORE-02 | Session list, cursor, search, rename and delete tests | Pilot opens a seeded session and cancels deletion. Native refresh pending. |
+| CORE-02 | Session list, cursor, search, rename and delete tests | Pilot opens a seeded session and cancels deletion. Refresh and repagination passed at 1b7bb8a. |
 | CORE-03 | Send, stream, refusal and late Stop tests | Pilot verified one send. New streaming controls pending. |
 | CORE-04 | [Live output versus replay](../../tests/behavior/goose/replay.rs) | Pilot replay passed. Private replay unrun. |
-| CORE-05 | Goose permission routing, reply and interruption tests | Mock approvals exercised. Native restart case pending. |
+| CORE-05 | Goose permission routing, reply and interruption tests | Mock approvals exercised. Native interrupted approval replay passed at 1b7bb8a. |
 | CORE-06 | Attachments, picker conversion and refused sends | Simulator keyboard with files passed at c64c557. Native picker matrix pending. |
 | CORE-07 | Reordered model, effort and mode selection tests | Full installed settings matrix open. |
 | CORE-08 | Legacy settings, account isolation, cache and journal restarts | Signed upgrade unrun. |
@@ -210,12 +212,12 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | CODE-03 | Exact prompt parts, split events, permission replies and Stop | Keyboard sends passed at c64c557. Later changes need installed verification. |
 | CODE-04 | Diff retries, mark fingerprints, refresh and manager changes | Installed review checks open. |
 | CODE-05 | Mock eligibility, cancellation, refusal and positive merge evidence | Destructive cases remain mock-only. |
-| IOS-01 | Mounted navigation | Pilot Back and swipe passed. All drawer destinations pending. |
-| IOS-02 | Browser keyboard and Send hit tests | 24/24 Simulator cases at c64c557. New suite pending. |
-| IOS-03 | Jump, Output and transcript follow tests | Full diagnostic failed 8/8. Rerun alongside forced-follow control. |
-| IOS-04 | Mock first refresh failure after pagination | Diagnostic lost page two on repagination. Repeat through two successful pulls. |
+| IOS-01 | Mounted navigation | Pilot Back and swipe passed. All seven destinations passed. Short swipe check failed. |
+| IOS-02 | Browser keyboard and Send hit tests | 24/24 Simulator cases at c64c557. 16 text-only sends passed at 1b7bb8a. All eight file trials failed before Send. |
+| IOS-03 | Jump, Output and transcript follow tests | SE Large lost follow. Six other trials failed Jump after Stop. Repeat the forced-follow pair. |
+| IOS-04 | Mock first refresh failure after pagination | Repagination and both successful pulls passed at 1b7bb8a. |
 | IOS-05 | Browser attachment picker cases | Disposable Files diagnostic passed. Clean matrix pending. Photos, Camera and denial unrun. |
-| IOS-06 | Mock interrupted approvals and relaunch | Installed background and force-quit matrix pending. |
+| IOS-06 | Mock interrupted approvals and relaunch | Home, resume, termination and replay passed on iPhone 17 Simulator. |
 | IOS-07 | Mock reconnect and stale response cases | Route loss and cellular switch unrun. |
 | IOS-08 | Browser themes, hit tests and text sizing | Expanded Thinking audit on hold. VoiceOver and Accessibility Inspector unrun. |
 | CROSS-01 | Delayed first prompt, per-chat history and late abort | Installed switching with pending turns open. |
@@ -224,6 +226,6 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | CROSS-04 | Blank chat, independent drafts and delayed creation | Phase 2A installed draft checks passed. |
 | CROSS-05 | Interrupted requests, journal recovery and replay | Native restart matrix pending. |
 | CROSS-06 | Out-of-order selections, branches and history | Mounted evidence only. |
-| CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent installed cases pending. |
+| CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent text-only cases passed. File send pending. |
 
 [Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. See the [a34d313 diagnostics](platforms.md#phase-2b-native-suite-at-a34d313). Modified harness trials cannot establish a checked-in pass.

@@ -1,10 +1,6 @@
 # Installed phone checks
 
-**Status** — All cases below await a clean run. The [a34d313 report](mac-verification-results.md#phase-2b-a34d313-02) records an XCTest build failure and diagnostic results only. The [Mac report for c64c557](mac-verification-results.md#phase-2b-c64c557-01)
-records a separate pilot pass and 24 Code keyboard sends on iPhone 17 and SE
-Simulators. It also reports partial overlap on Thinking in browser captures.
-Those observations do not validate this suite. Keep the [pilot and its two
-observers](platforms.md#reproduce-the-trials) separate and unchanged.
+**Status** — The [1b7bb8a report](mac-verification-results.md#phase-2b-1b7bb8a-03) confirms the pilot passed and four independent methods failed. Repeat with the checked-in driver. Terminate idle peer installations before switching Simulators. Keep the [pilot and both observers](platforms.md#reproduce-the-trials) separate and unchanged.
 
 ## Simulator trials
 
@@ -71,7 +67,7 @@ Done. In a disposable build force follow during read-back and require the
 streaming test to fail when a subsequent chunk moves the reader or hides Jump.
 Discard that build before counting a clean run.
 
-The timed Goose prompt is exactly `slow notool paragraphs`. Expect 40 numbered paragraphs at 800 ms intervals unless stopped. Check that WebKit exposes separate static texts starting at Line 1. During read-back verify that Line 1 stays fixed while the next line arrives. After Jump verify that the newest line settles inside the transcript and Stop prevents Line 40. If accessibility groups the lines, record the actual labels and bounds before diagnosing the app. The original `slow notool` fixture still produces one continuous paragraph.
+The timed Goose prompt is exactly `slow notool paragraphs`. Expect 40 numbered paragraphs at 800 ms intervals unless stopped. Check that WebKit exposes separate static texts starting at Line 1. During read-back verify that Line 1 and a visible numbered paragraph stay fixed while the next line arrives. After Jump verify that the newest line settles inside the transcript and Stop prevents Line 40. If accessibility groups the lines, record the actual labels and bounds before diagnosing the app. The original `slow notool` fixture still produces one continuous paragraph.
 
 Count `session/prompt` per session and check the restart has another
 `session/load`. For Code, compare request counts and exact attachment bytes

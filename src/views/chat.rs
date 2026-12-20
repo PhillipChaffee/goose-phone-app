@@ -497,7 +497,7 @@ fn is_mode_chip(option: &ConfigOption) -> bool {
 /// that label, and both pass through [`choice_label`]. Where the current
 /// value is in the options, the label must not be read raw: goose 1.46.0
 /// sends its mode options with `name` EQUAL to `value` — measured, and
-/// written down at `crates/goose-acp-client/src/types/config.rs:158` — so a
+/// written down at `crates/goose-acp-client/src/types/config/tests.rs:55` — so a
 /// chip carrying the found choice's `name` as-is reads `auto` beside a
 /// picker row reading "Auto"; only the fake's modes carry names of their
 /// own, which is why nothing here could see it. Where the current value is
@@ -2961,7 +2961,7 @@ mod tests {
     /// The fixture above is the fake's shape, where every mode carries a
     /// label of its own, and that is exactly why nothing here could see
     /// either fault. Real goose 1.46.0 names its mode options after their
-    /// values (`crates/goose-acp-client/src/types/config.rs:158`), and it
+    /// values (`crates/goose-acp-client/src/types/config/tests.rs:55`), and it
     /// reports values its own list does not enumerate.
     #[test]
     fn the_mode_chip_speaks_the_apps_words_whatever_the_wire_sent() {
