@@ -133,5 +133,50 @@
       "digest": "2f2ad41dd785e29c6f4f7c339630405629cab5148fa27a33361233bf9bec783d",
       "bytes": 30940
     }
+  },
+  "attachments": {
+    "image": {
+      "name": "large.png",
+      "bytes": 3149108,
+      "digest": "47ef7137d4a02fa10c52fbeb77c2a30416c9c1e5de427856d1391f8b6dc04297",
+      "width": 4096,
+      "height": 3072
+    },
+    "tray": {
+      "files": [
+        {
+          "name": "tray-1.txt",
+          "bytes": 3999999,
+          "digest": "2a6907c833f8eb0c52498c465c82edc321a53027980565a7e4ab3354b81e354d"
+        },
+        {
+          "name": "tray-2.txt",
+          "bytes": 800000,
+          "digest": "6598aa6739696ba77dbac63c4ce258e783c45148fc3128bfd6384d09db2d6e4e"
+        },
+        {
+          "name": "tray-3.txt",
+          "bytes": 800000,
+          "digest": "d3842f55e7b60a8f66768c58afa3b03dfde6b065ae109e463b759ffdd31b9df9"
+        },
+        {
+          "name": "tray-4.txt",
+          "bytes": 800000,
+          "digest": "6dbad8e49cb4dd1c390aa2c71cb7daac320e8eb9f99819abad966dae05079272"
+        },
+        {
+          "name": "tray-5.txt",
+          "bytes": 800000,
+          "digest": "5f0a7aa3747142d5d5570c1f8e15dc4f1a7611467746642bf59c571c45b275c8"
+        },
+        {
+          "name": "tray-6.txt",
+          "bytes": 800000,
+          "digest": "3fa3384f90365bf014ecaf20565724e9c7b1cc875d85743a5f4908e7460e0f17"
+        }
+      ],
+      "bytes": 7999999,
+      "digest": "ae8d5cead8b1490b1c817216812eb63d33ba2d0151d3f7b45dfff62f42d5b657"
+    }
   }
 }

@@ -7,10 +7,19 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import tempfile
+from copy import deepcopy
+from functools import cache
 from pathlib import Path
 
 HOST = "127.0.0.1"
+
+
+@cache
+def attachment_metadata():
+    generator = runpy.run_path(str(Path(__file__).with_name("performance-images.py")))
+    return generator["generate"]()
 
 
 def scenarios():
@@ -37,7 +46,7 @@ def scenarios():
     add("burst", stream, chunks=40, interval_ms=400, batch=10)
     add("slow", slow, chunks=40, interval_ms=400, batch=1)
     add("code-diff", patch, files=100, changed_lines=2000)
-    return {"version": 1, "scenarios": result}
+    return {"version": 1, "scenarios": result, "attachments": deepcopy(attachment_metadata())}
 
 
 def validate(manifest):

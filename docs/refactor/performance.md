@@ -25,6 +25,12 @@ curl -fsS --json "{\"invocation\":\"$id\",\"action\":\"restore\"}" http://127.0.
 
 Recovery uses the proxy throughout. `silent` stalls forwarding in both directions. `close` drops connections. `restore` resumes forwarding to the same Goose process. Neither operation restarts the service. Reset before switching scenarios. The unauthenticated controller is only for local synthetic traffic.
 
+## Picker inputs
+
+Set `PICKER_DIR=$(mktemp -d)` and run `python3 scripts/performance-images.py "$PICKER_DIR"`. The generator writes each file exclusively. Compare its JSON with `attachments` in [v1.json](../../tests/fixtures/performance/v1.json) using `python3 -B -m unittest discover -s scripts/tests -p test_performance_images.py`. The controller checks that metadata at startup. The manifest digest binds these inputs to capture records.
+
+Use the 4,096 × 3,072 PNG alone for decode measurements. In a separate empty tray add the six text files in numerical order. Their combined SHA-256 covers concatenated bytes in that order. At 7,999,999 bytes the tray is one byte below the total limit. Its largest file is one byte below the per-file limit. These checks establish reproducible inputs only. Native picker, thumbnail and memory measurements remain unrun.
+
 ## Fixture definitions
 
 The v1 digest covers ordered UTF-8 payload bytes without extra separators. The generator in [performance-fixtures.py](../../scripts/performance-fixtures.py) checks the manifest at startup. Each mock acknowledges its invocation before readiness. Protocol tests verify the payload separately.

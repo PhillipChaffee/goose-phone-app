@@ -33,6 +33,22 @@ async def request(port, path, data=None):
         await writer.wait_closed()
 
 
+class AttachmentManifestTests(unittest.TestCase):
+    def test_mutation_cannot_change_the_validation_reference(self):
+        manifest = fixtures.scenarios()
+        manifest["attachments"]["image"]["digest"] = "0" * 64
+        with self.assertRaises(ValueError):
+            fixtures.validate(manifest)
+
+    def test_reject_changed_image_or_tray(self):
+        for key in ("image", "tray"):
+            with self.subTest(key=key):
+                manifest = json.loads(MANIFEST.read_text())
+                manifest["attachments"][key]["digest"] = "0" * 64
+                with self.assertRaises(ValueError):
+                    fixtures.validate(manifest)
+
+
 class WorkloadTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.fixture = fixtures.Controller(MANIFEST, ROOT / "target/debug", ports=(0, 0, 0))
