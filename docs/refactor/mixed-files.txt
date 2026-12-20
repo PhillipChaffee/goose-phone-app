@@ -1,4 +1,3 @@
-crates/goose-acp-client/src/client.rs
 crates/goose-acp-client/src/lib.rs
 crates/goose-acp-client/src/types/config.rs
 crates/goose-acp-client/src/types/mod.rs
