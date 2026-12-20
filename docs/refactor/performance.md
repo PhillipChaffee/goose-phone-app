@@ -197,6 +197,23 @@ For launch, use `parse_launch_attachments(attachments, invocations, manifest)` w
 
 For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the seeded receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Use `parse_stream_attachments` with the same arguments for stream and Stop seconds. Both parsers default to seeded. Pass `scenario="answer-delay"` for delayed streaming and `scenario="load-delay"` for delayed replay. Native extraction and calibration remain open.
 
+### Convert exported Simulator attachments
+
+For each successful method, call `simulator_case(row, attachments, invocation, manifest, used_callbacks)` in [measure-ios.py](../../scripts/measure-ios.py). Supply only the case, scenario, iteration, warmup flag and status from the independent test result. Use the original attachment name and byte pairs, including duplicates. Share a set of callback UUIDs across all bundles, separate from the set used by `check_cases`. A failed or skipped test must still fail the run. Retain its diagnostics separately.
+
+| Case | Scenario | Invocation |
+| --- | --- | --- |
+| CoreMeasurements/testLaunchAndConnect | first-install or process-relaunch | Ordered reset UUIDs including discarded callbacks |
+| CoreMeasurements/testReplayAndWarmOpen | seeded | One reset UUID |
+| CoreMeasurements/testStreamAndStop | seeded | One reset UUID |
+| WorkloadTests/testRecovery | close, silent or resume | One reset UUID |
+| WorkloadTests/testAttachments | image or tray | One reset UUID |
+| WorkloadTests/testCode | code-diff | One reset UUID |
+
+The resulting case uses the retained invocation and seconds (`s`) named by phase and event, such as `server-load.ready` and `retained-reopen.ready`. Only a complete invocation can supply iteration zero. A discarded launch callback carries Settings alone. Keep injected delay controls in the dedicated parsers.
+
+Run `python3 -B -m unittest discover -s scripts/tests -p test_ios_intervals.py` and repeat with `test_simulator_case.py`. These checks use synthetic exports. Native extraction, timing resolution and registration of calibrated metrics in v1 remain open. The injected runner still supplies synthetic summaries.
+
 ## Compare sanitized intervals
 
 The comparator can be checked independently of iOS using synthetic records.

@@ -247,6 +247,49 @@ def parse_picker_attachments(attachments, invocation, manifest, *, mode):
     return seconds
 
 
+def simulator_intervals(case, scenario, attachments, invocation, manifest):
+    """Decode ordinary Simulator timings, keeping calibration controls separate."""
+    FIXTURES["validate"](manifest)
+    args = attachments, invocation, manifest
+    if case == "CoreMeasurements/testLaunchAndConnect":
+        phases = parse_launch_attachments(*args)
+        if f"launch-{scenario}" not in phases:
+            raise ValueError("retained launch differs from requested scenario")
+    elif case == "CoreMeasurements/testStreamAndStop" and scenario == "seeded":
+        phases = parse_stream_attachments(*args)
+    elif case == "CoreMeasurements/testReplayAndWarmOpen" and scenario == "seeded":
+        phases = parse_replay_attachments(*args)
+    elif case == "WorkloadTests/testRecovery":
+        phases = parse_recovery_attachments(*args, mode=scenario)
+    elif case == "WorkloadTests/testAttachments":
+        phases = parse_picker_attachments(*args, mode=scenario)
+    elif case == "WorkloadTests/testCode" and scenario == "code-diff":
+        phases = parse_code_attachments(*args)
+    else:
+        raise ValueError("unknown Simulator method or scenario")
+    return [
+        dict(metric=f"{phase}.{field}", unit="s", value=value)
+        for phase, events in phases.items()
+        for field, value in sorted(events.items())
+    ]
+
+
+def simulator_case(row, attachments, invocation, manifest, used_callbacks):
+    """Construct a case from exported evidence. Share used_callbacks across bundles."""
+    if (not isinstance(row, dict)
+            or row.keys() != {"case", "scenario", "iteration", "warmup", "status"}
+            or row["status"] != "passed" or type(row["iteration"]) is not int
+            or row["iteration"] < 0 or row["warmup"] is not (row["iteration"] == 0)):
+        raise ValueError("invalid Simulator result")
+    intervals = simulator_intervals(row["case"], row["scenario"], attachments, invocation, manifest)
+    callbacks = [invocation] if isinstance(invocation, str) else invocation
+    ids = set(map(UUID, callbacks))
+    if ids & used_callbacks:
+        raise ValueError("reused Simulator callback")
+    used_callbacks.update(ids)
+    return dict(row, invocation=callbacks[-1], intervals=intervals)
+
+
 def required_intervals(manifest, expected):
     if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
         raise ValueError("manifest requires a metrics array")
