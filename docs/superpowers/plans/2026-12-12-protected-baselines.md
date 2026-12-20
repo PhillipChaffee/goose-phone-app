@@ -117,7 +117,7 @@ git commit -m "check test placement from Rust module context"
 
 ### Task 2: Migrate one private module per commit
 
-First iteration complete at `43397cb`. All 20 parser identities and the entire 1,712-case inventory matched. Layout rejected the stale entry and passed after removal. Continue this checklist per remaining child. Keep the freeze open.
+First iteration complete at `43397cb`. All 20 parser identities and the entire 1,712-case inventory matched. Layout rejected the stale entry and passed after removal. Completed the queue through `88960fb`. All 55 paths left the allowance list. See the [results](../../refactor/results.md#checks) for per-batch evidence. Keep the freeze open.
 
 **Coverage** · TEST-03
 
@@ -130,7 +130,7 @@ First iteration complete at `43397cb`. All 20 parser identities and the entire 1
 - Consumes: `python3 scripts/test-inventory.py`, the queue above, production-source coverage fixtures and the existing private modules.
 - Produces: First pair `src/diff.rs` → `src/diff/tests.rs`. Repeat per child. Use tab-separated `old_package, old_kind, old_target, old_name, new_package, new_kind, new_target, new_name, reason` in `docs/refactor/test-moves.tsv`. Use a blank side for explicit additions or retirements in the historical log. Never apply those rows to justify a mechanical move. Keep identity-preserving extractions out of the rename map. Record each batch in order with its own change reference in the reason field.
 
-- [ ] **Step 1: Run `diff_module_keeps_its_twenty_cases`**
+- [x] **Step 1: Run `diff_module_keeps_its_twenty_cases`**
 
 For each pair export SOURCE and CHILD (first `SOURCE=src/diff.rs` and `CHILD=src/diff/tests.rs`), then save the current inventory before moving. Run the following checks for the first pair.
 
@@ -139,21 +139,21 @@ python3 scripts/test-inventory.py > "$RUN_DIR/before.tsv"
 cargo test --locked -p goose-mobile --bin goose-mobile diff::tests::
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile diff::tests::`
 
 Expected — All 20 parser tests pass before touching the first file. Run the originating package tests for later pairs.
 
-- [ ] **Step 3: Extract one child**
+- [x] **Step 3: Extract one child**
 
 Keep `#[cfg(test)] mod tests;`, attributes, module names, `use super::*`, assertion text and fixture bytes. Move shared helpers first. Preserve sibling access. Rebase `include_str!`, `include_bytes!` and `#[path]` against the real source. Recheck the scanner’s sorted inputs. Ensure the standalone `src/state/tests/refusal.rs` child continues to resolve when the parent becomes tests/mod.rs. Keep the ACP doctest discoverable by including its example from `crates/goose-acp-client/tests/fixtures/client_example.md` if moved.
 
-- [ ] **Step 4: Update the migration ledger**
+- [x] **Step 4: Update the migration ledger**
 
 Rerun the syntax checker. Keep the source listed while any inline tests remain. Remove only a fully migrated path. Verify the first sibling extraction passes with its entry present and a stale entry fails after the last. A pure extraction must preserve all four discovery columns. Reserve intentional renames and large-suite mappings for Task 3.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -165,7 +165,7 @@ cargo run --locked --manifest-path tools/test-layout/Cargo.toml -- --root . --al
 
 Expected — No changed test names or target counts on a pure move. A temporary change to a scanned production heading still fails. Run the remaining-file check from Task 1 after each move. Keep the first 20 diff names identical.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- "$SOURCE" "$CHILD" docs/refactor/mixed-files.txt docs/refactor/test-moves.tsv
@@ -186,7 +186,7 @@ git commit -m "move one private test module without changing coverage"
 - Produces: One integration target with private child modules. A validated one-to-one name mapping for every split or approved rename, with behavior case IDs in the reason.
 - Produces: `check_moves(before: list[tuple], after: list[tuple], mapping: list[tuple]) -> None` in check-test-moves.py. CLI arguments are two four-column inventory paths and the current batch’s nine-column translations. Reject stale, ambiguous, many-to-one, added and retired mappings. Compare translated rows as multisets, including kind and target.
 
-Inventory preparation at `d1ef8c8` and `a515c5d` passed all 13 Python checks. The count-only control missed a replaced case. The inventory producer also missed an empty integration helper until the new check. Capture fresh inventories and exercise the integration target for each actual split. No mechanical migrations or baseline freeze are recorded here.
+Inventory preparation at `d1ef8c8` and `a515c5d` passed all 13 Python checks. The count-only control missed a replaced case. The inventory producer also missed an empty integration helper until the new check. Capture fresh inventories and exercise the integration target for each actual split. The [move ledger](../../refactor/test-moves.tsv) records the subsequent splits through `2fb82b9` and the 27 verified renames in `7c68cd2`. All 1,713 cases still run. For Task 8 exclude only the artificial DEAD-01 case `goose-mobile / bin / goose-mobile / views::code::tests::new_session::the_new_screen_opens_with_the_task_the_home_screen_carried` from the protected set. Keep running it until the cleanup task. The freeze is still pending.
 
 - [x] **Step 1: Write `test_equal_counts_can_hide_missing_cases`**
 
@@ -202,21 +202,21 @@ for rows in ([a, a], [b], [a, b, c], [a, c]):
         check_moves([a, b], rows, [])
 ```
 
-- [ ] **Step 2: Verify the control and capture the source inventory**
+- [x] **Step 2: Verify the control and capture the source inventory**
 
 Run `python3 -m unittest discover -s scripts/tests -p test_check_test_moves.py`. Expected — A count-only check misses the same-count replacement. Implement the comparison with `collections.Counter` over full rows. Rerun to green. Before each split save `python3 scripts/test-inventory.py > "$RUN_DIR/before.tsv"` and write only the current translations to `"$RUN_DIR/moves.tsv"`. Verify `cargo test --locked -p goose-acp-client --test integration` passes as one target.
 
-- [ ] **Step 3: Split scenario modules**
+- [x] **Step 3: Split scenario modules**
 
 Keep handshake and independent frame validation in transport, prompt and cancellation scripts in prompts, request and response cases in permissions. Use explicit `mod` wiring. Keep true common helpers in `tests/common/mod.rs`. Check payloads and frame order after splitting.
 
-- [ ] **Step 4: Complete pre-freeze renames**
+- [x] **Step 4: Complete pre-freeze renames**
 
 Review the 26 `says_so` names individually. For example use `missing_session_marks_diff_loaded_and_empty` where that is the actual assertion. Record approved target changes as well as names. Retain `the_client_can_read_what_the_mock_writes` if no target rename is approved. Also create `src/code/tests/mod.rs`, `src/shell/desktop/home/tests/mod.rs` and `crates/opencode-client/src/tests/mod.rs` for oversized private suites. Keep source file coverage tests separate. Explicitly exclude the artificial DEAD-01 unit case from the protected set.
 
 Recount every proposed protected Rust file, including new suites and fixture support, using the [pinned effective-line definition](../../review-findings.md#adopting-full-lint) before locking names. The OpenCode route suite started at 947 effective lines. If it exceeds 1,000, retain routes.rs as the single integration target and split into `crates/opencode-client/tests/routes/{history,events,permissions,prompts}.rs` by behavior. Repeat per oversized file until all are within the limit. Recheck new workload tests at Task 7.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run after each approved split.
 
@@ -231,7 +231,7 @@ On a clean comparison append the batch translations to the historical log once. 
 
 Expected — The comparison and workspace pass, no unexplained additions or losses, no mixed production files. No protected client split remains for the lint phase.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 For an OpenCode split stage `git add -- crates/opencode-client/tests/routes.rs crates/opencode-client/tests/routes docs/refactor/test-moves.tsv` in that batch. Use only paths changed by the current split.
 
