@@ -15,9 +15,11 @@ const sheets = [
 
 for (const [state, message, input] of [
   ['desktop-code-new', 'Creation uncertain. Refresh the session list before trying again.', '.compose-field'],
+  ['desktop-code-list', 'Creation uncertain. Check the session list before starting another session.', '.home-dock .input'],
   ['desktop-code-chat', 'Preparing workspace for goose-phone-app…', '.input'],
 ]) {
-  test(`${state} notice clears the traffic lights, input and Jump`, async t => {
+  const chat = state === 'desktop-code-chat';
+  test(`${state} notice clears the traffic lights, sidebar and input${chat ? ' and Jump' : ''}`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage();
@@ -26,7 +28,23 @@ for (const [state, message, input] of [
     await page.addStyleTag({ content: AT_REST_CSS });
     await page.addStyleTag({ content: FONT_CSS });
     await showNotice(page, message);
-    if (state === 'desktop-code-chat') {
+    if (state === 'desktop-code-list') {
+      // Desktop creates in place. Match home.rs after a failed create and
+      // successful list refresh, when the draft keeps the dock expanded.
+      await page.locator('.home-dock .home-compose').evaluate(composer => {
+        composer.dataset.open = 'true';
+        const field = composer.querySelector('.input');
+        field.rows = 4;
+        field.value = 'Rotate the certificate';
+        composer.querySelector('.home-chip.mono')?.remove();
+        composer.querySelector('.home-chips').insertAdjacentHTML('beforeend', `
+          <button class="home-chip picker" title="Model" aria-label="Model">Sonnet</button>
+          <button class="home-chip picker" title="Mode" aria-label="Mode">Build</button>
+          <button class="home-chip picker attach" data-attach="code" data-conversation="new"
+            title="Attach an image or a file" aria-label="Attach an image or a file">+</button>`);
+      });
+    }
+    if (chat) {
       await page.evaluate(() => {
         // A newly created workspace has no diff or pull requests.
         document.querySelector('.action-row')?.remove();
@@ -39,7 +57,7 @@ for (const [state, message, input] of [
     for (const [width, height] of [[480, 560], [704, 760], [972, 800], [1440, 860]]) {
       await page.setViewportSize({ width, height });
       for (const [nav, insp] of [['closed', 'open'], ['closed', 'closed'], ['open', 'open']]) {
-        const overlaps = await page.evaluate(({ nav, insp, input }) => {
+        const overlaps = await page.evaluate(({ nav, insp, input, chat }) => {
           Object.assign(document.querySelector('.shell').dataset, { nav, insp });
           const rect = selector => document.querySelector(selector).getBoundingClientRect();
           const overlaps = (a, b) => a.left < b.right && a.right > b.left
@@ -56,15 +74,16 @@ for (const [state, message, input] of [
           }
           if (!toast.width || !toast.height || toast.bottom > innerHeight) issues.push('notice clipped');
           if (overlaps(toast, rect(input))) issues.push(input);
-          if (input === '.input' && overlaps(toast, rect('.scroll-bottom'))) issues.push('Jump');
+          if (chat && overlaps(toast, rect('.scroll-bottom'))) issues.push('Jump');
           return issues;
-        }, { nav, insp, input });
+        }, { nav, insp, input, chat });
         if (overlaps.length) failures.push({ width, nav, insp, overlaps });
-        if (width === 480 && nav === 'closed' && insp === 'open') {
+        if (nav === 'closed') {
           const targets = ['.toast', input];
-          if (state === 'desktop-code-chat') targets.push('.scroll-bottom');
+          if (chat) targets.push('.scroll-bottom');
           for (const target of targets) {
-            assert.equal(await hitCount(page.locator(target)), 9, target);
+            const hits = await hitCount(page.locator(target));
+            if (hits !== 9) failures.push({ width, nav, insp, target, hits });
           }
         }
       }

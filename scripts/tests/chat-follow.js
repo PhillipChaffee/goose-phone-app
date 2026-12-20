@@ -4,8 +4,13 @@ const { readFileSync } = require('node:fs');
 const { launchBrowser, mountPhone, watchTranscript } = require('./phone-fixture');
 
 const source = readFileSync(require.resolve('../../src/viewport.rs'), 'utf8');
-const pin = source.split('fn pin_script')[1].split('format!(')[1].split('"')[1]
-  .replace(/\\\n\s*/g, '').replaceAll('{{', '{').replaceAll('}}', '}').replaceAll('{id}', 'chat-scroll');
+function script(name) {
+  return source.split(`fn ${name}_script`)[1].split('format!(')[1].split('"')[1]
+    .replace(/\\\n\s*/g, '').replaceAll('{{', '{').replaceAll('}}', '}').replaceAll('{id}', 'chat-scroll');
+}
+
+const pin = script('pin');
+const jump = script('jump');
 
 for (const timing of ['during frame', 'after frame']) for (const readBack of [false, true]) {
   test(`keyboard resize ${timing} with pending pin scroll preserves ${readBack ? 'read-back' : 'follow'}`, async t => {
@@ -37,6 +42,50 @@ for (const timing of ['during frame', 'after frame']) for (const readBack of [fa
     }, { pin, readBack, timing });
     assert.ok(result.pinned > 100);
     if (readBack) assert.equal(result.top, result.pinned - 100);
+    else assert.ok(Math.abs(result.gap) <= 1, JSON.stringify(result));
+    assert.equal(result.jump, readBack);
+  });
+}
+
+for (const [gap, readBack, delayed = false] of [[34, false], [78, false], [588, false], [78, true], [34, false, true], [34, true, true]]) {
+  test(`${readBack ? 'Read-back holds' : 'Jump follows'} through keyboard dismissal and ${gap}px of late layout${delayed ? " after resize" : ""}`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await mountPhone(page, 'chat', { width: 402, height: 874 });
+    const chat = page.locator('#chat-scroll');
+    await chat.evaluate(el => {
+      document.documentElement.style.setProperty('--vv-height', '471px');
+      el.insertAdjacentHTML('beforeend', '<p>History</p>'.repeat(60));
+    });
+    await watchTranscript(page, chat);
+    await chat.evaluate(el => { el.scrollTop -= 500; });
+    await page.waitForFunction(() => window.__atBottom === false);
+    const result = await chat.evaluate(async (el, { jump, gap, readBack, delayed }) => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      new Function(jump)();
+      await frame();
+      const before = el.scrollTop;
+      document.documentElement.style.removeProperty('--vv-height');
+      const clamped = el.scrollTop;
+      // Commit the intermediate offset observed in WebKit across the two layouts.
+      el.scrollTop = clamped - 1;
+      el.scrollTop = clamped - (readBack ? 100 : 0);
+      if (delayed) await frame();
+      const chunk = document.createElement('div');
+      chunk.style.cssText = `height:${gap}px;flex:none`;
+      el.append(chunk);
+      const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
+      const initialGap = distance();
+      await frame();
+      await frame();
+      await frame();
+      return { before, clamped, initialGap, top: el.scrollTop, gap: distance(), jump: document.body.classList.contains('away-from-bottom') };
+    }, { jump, gap, readBack, delayed });
+    assert.ok(result.clamped < result.before);
+    if (readBack) assert.ok(result.initialGap >= gap + 100, JSON.stringify(result));
+    else assert.equal(result.initialGap, gap, JSON.stringify(result));
+    if (readBack) assert.equal(result.top, result.clamped - 100);
     else assert.ok(Math.abs(result.gap) <= 1, JSON.stringify(result));
     assert.equal(result.jump, readBack);
   });
