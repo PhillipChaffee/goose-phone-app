@@ -1,5 +1,4 @@
 src/code.rs
-src/icons.rs
 src/shell/desktop/home.rs
 src/shell/desktop/inspector.rs
 src/shell/desktop/mod.rs
