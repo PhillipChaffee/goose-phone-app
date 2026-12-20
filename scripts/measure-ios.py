@@ -131,6 +131,34 @@ def _measurement_records(attachments, invocation, manifest, scenario, phases):
     return seconds
 
 
+def parse_launch_attachments(attachments, invocations, manifest):
+    """Validate every callback in reset order and return only the retained launch."""
+    if (not isinstance(invocations, (list, tuple)) or not invocations
+            or any(not isinstance(item, str) for item in invocations)
+            or len({item.lower() for item in invocations}) != len(invocations)):
+        raise ValueError("expected distinct launch invocations in callback order")
+
+    pending = {}
+    for name, data in attachments:
+        if not isinstance(name, str) or name in pending:
+            raise ValueError("invalid or repeated launch attachment")
+        pending[name] = data
+
+    # XCTest can discard the first install and retain a process relaunch.
+    for index, invocation in enumerate(invocations):
+        phase = "launch-first-install" if index == 0 else "launch-process-relaunch"
+        fields = {"settings", "connect", "resume"}
+        if index < len(invocations) - 1:
+            phase += "-warmup"
+            fields = {"settings"}
+        names = (f"workload-seeded-{invocation}.json", f"{invocation}-{phase}-seconds.json")
+        pair = [(name, pending.pop(name)) for name in names if name in pending]
+        seconds = _measurement_records(pair, invocation, manifest, "seeded", {phase: fields})
+    if pending:
+        raise ValueError("unexpected launch attachment")
+    return seconds
+
+
 def parse_replay_attachments(attachments, invocation, manifest, *, scenario="seeded"):
     if scenario not in ("seeded", "load-delay"):
         raise ValueError("unexpected replay scenario")
