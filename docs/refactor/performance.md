@@ -269,6 +269,12 @@ The collector reads the metrics array from the same fixture bytes whose digest i
 
 Each sidecar records the release bundle ID, build mode, signing mode, Xcode and Rust versions alongside the source revision, binary hash, mock revision and fixture digest. Recheck all nine fields against the independent build record. Duplicate JSON keys invalidate build records, fixture manifests and sidecars. The three sidecars are local evidence. They include the destination identifier and must stay out of published data. Native result parsing, app reset between iterations, actual interval extraction and sanitization still require the calibrated XCTest runner. No measured baseline exists.
 
+### Failed capture diagnostics
+
+When the injected runner returns a matching bundle with a failed, timed-out or skipped case, `collect` writes a local `<label>.failures.jsonl` and raises an error. Each line identifies one affected invocation, its case, scenario, iteration, warm-up status, expected metrics and units, scheme, run, source revision and bundle digest. A failed case with the explicit reason `timeout` counts once as a timeout. Raw messages, device identifiers and partial timings stay in the local bundle. An interrupted set can report the failures observed before interruption. Missing cases are never synthesized.
+
+The failed set gets no passing sidecar. A functional failure blocks the first performance set. A failure in either set blocks reference export. Contradictory passes carrying a failure, untrusted bundle identities and malformed case inventories fail validation. These diagnostic files are separate from comparator input.
+
 ## Local comparison export
 
 The offline `export_samples` function in `scripts/measure-ios.py` checks the functional bundle and both performance sets through `verify_capture` before creating `samples.jsonl` beside the bundles in the capture directory. It uses the verified bundle digest as a trace reference, hashes the destination identifier and takes fixture size and digest from the same bytes. The exported sets keep iteration zero as a warm-up and retain the run and invocation UUIDs. A failed capture stays local for diagnosis and cannot become a passing reference.

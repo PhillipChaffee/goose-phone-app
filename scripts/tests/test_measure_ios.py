@@ -398,6 +398,76 @@ class CaptureTests(unittest.TestCase):
             self.collect()
         self.assertEqual(len(self.runner.runs), 1)
 
+    def test_failed_cases_keep_local_diagnostics_without_passing_sidecar(self):
+        def fail(summary):
+            if summary["scheme"] == PERFORMANCE:
+                warmup, measured = summary["cases"][:2]
+                warmup.update(status="failed", failure="/private/detail")
+                measured.update(status="timeout")
+                measured.pop("intervals")
+
+        self.runner.mutate = fail
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(len(self.runner.runs), 2)
+        self.assertFalse((self.out / "performance-1.json").exists())
+        self.assertFalse((self.out / "samples.jsonl").exists())
+        path = self.out / "performance-1.failures.jsonl"
+        self.assertTrue(path.is_file())
+        data = path.read_text()
+        self.assertNotIn(DEVICE, data)
+        self.assertNotIn("/private/detail", data)
+        rows = [json.loads(line) for line in data.splitlines()]
+        self.assertEqual([(r["status"], r["iteration"], r["warmup"]) for r in rows],
+                         [("failed", 0, True), ("timeout", 1, False)])
+        bundle = self.out / "performance-1.xcresult"
+        original = self.runner.read_summary(bundle)
+        for row, case in zip(rows, original["cases"]):
+            self.assertEqual(row["invocation"], case["invocation"])
+            self.assertEqual(row["run"], original["run"])
+            self.assertEqual(row["bundle_digest"], measure_ios.bundle_hash(bundle))
+            self.assertEqual(row["source_sha"], self.revision)
+            self.assertEqual(row["scenario"], case["scenario"])
+            self.assertEqual(row["case"], case["case"])
+            self.assertEqual(row["scheme"], PERFORMANCE)
+            self.assertEqual(row["metrics"], {"first-text": "ms", "ready": "ms"})
+
+    def test_interrupted_second_set_retains_timeout_and_skip_but_blocks_export(self):
+        def interrupt(summary):
+            if len(self.runner.runs) == 3:
+                summary["cases"] = summary["cases"][:2]
+                first, second = summary["cases"]
+                first.update(status="failed", failure="timeout", intervals=[])
+                second.update(status="skipped", intervals=[])
+
+        self.runner.mutate = interrupt
+        with self.assertRaises(measure_ios.FailedCases):
+            self.collect()
+        self.assertTrue((self.out / "performance-1.json").is_file())
+        self.assertFalse((self.out / "performance-2.json").exists())
+        diagnostic = self.out / "performance-2.failures.jsonl"
+        rows = [json.loads(line) for line in diagnostic.read_text().splitlines()]
+        self.assertEqual([row["status"] for row in rows], ["timeout", "skipped"])
+        with self.assertRaisesRegex(ValueError, "missing capture record"):
+            self.export({})
+        self.assertFalse((self.out / "samples.jsonl").exists())
+
+    def test_pass_with_failure_cannot_become_a_reference(self):
+        self.runner.mutate = lambda result: result["cases"][0].update(failure="timeout")
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(len(self.runner.runs), 1)
+
+    def test_failed_case_with_reused_id_has_no_diagnostic_record(self):
+        def duplicate(summary):
+            rows = summary["cases"]
+            rows[0].update(status="failed", invocation=rows[1]["invocation"])
+
+        self.runner.mutate = duplicate
+        with self.assertRaisesRegex(ValueError, "repeated invocation"):
+            self.collect()
+        self.assertFalse((self.out / "functional.failures.jsonl").exists())
+
     def test_capture_requires_every_iteration_and_warmup_exactly_once(self):
         for name, mutate in {
             "partial": lambda rows: rows.pop(),

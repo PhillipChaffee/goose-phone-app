@@ -365,15 +365,22 @@ def check_intervals(intervals, required):
         raise ValueError("incomplete interval set")
 
 
+class FailedCases(ValueError):
+    def __init__(self, rows):
+        super().__init__("unsuccessful case")
+        self.rows = rows
+
+
 def check_cases(cases, expected, iterations, used, required=None):
     scenarios = required if required is not None else {(case, None) for case in expected}
     first = 0 if required is not None else 1
     pending = {(key, i) for key in scenarios for i in range(first, iterations + 1)}
     if not isinstance(cases, list) or not pending:
         raise ValueError("missing case inventory")
+    failures = []
     for row in cases:
-        if not isinstance(row, dict) or row.get("status") != "passed":
-            raise ValueError("unsuccessful case")
+        if not isinstance(row, dict) or row.get("status") not in ("passed", "failed", "timeout", "skipped"):
+            raise ValueError("unknown case outcome")
         case, iteration = row.get("case"), row.get("iteration")
         scenario = row.get("scenario") if required is not None else None
         key = case, scenario
@@ -382,14 +389,26 @@ def check_cases(cases, expected, iterations, used, required=None):
                 or (key, iteration) not in pending or row.get("warmup") is not (iteration == 0)):
             raise ValueError("unexpected or repeated measurement")
         pending.remove((key, iteration))
-        if required is not None:
-            check_intervals(row.get("intervals"), required[key])
+        if row["status"] == "passed":
+            if row.get("failure") is not None:
+                raise ValueError("passing case reported a failure")
+            if required is not None:
+                check_intervals(row.get("intervals"), required[key])
         if not isinstance(row.get("invocation"), str):
             raise ValueError("missing invocation UUID")
         invocation = UUID(row["invocation"])
         if invocation in used:
             raise ValueError("repeated invocation")
         used.add(invocation)
+        status = row["status"]
+        if status != "passed":
+            if status == "failed" and row.get("failure") == "timeout":
+                status = "timeout"
+            failures.append(dict(case=case, scenario=scenario, iteration=iteration,
+                                 invocation=str(invocation), warmup=row["warmup"], status=status,
+                                 metrics=required[key] if required is not None else {}))
+    if failures:
+        raise FailedCases(failures)
     if pending:
         raise ValueError("incomplete measurement set")
 
@@ -536,8 +555,16 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
         if runner.installed_hash(device) != build["app_hash"]:
             raise ValueError("runner replaced the measured application")
         check_revision(root, revision)
-        check_cases(summary.get("cases"), expected[scheme], iterations, used,
-                    required if scheme == "GoosePerformance" else None)
+        try:
+            check_cases(summary.get("cases"), expected[scheme], iterations, used,
+                        required if scheme == "GoosePerformance" else None)
+        except FailedCases as error:
+            with (out / f"{label}.failures.jsonl").open("x", encoding="utf-8") as target:
+                for row in error.rows:
+                    diagnostic = dict(row, run=str(run), scheme=scheme, source_sha=revision,
+                                      bundle_digest=digest)
+                    target.write(json.dumps(diagnostic, sort_keys=True) + "\n")
+            raise
         record = dict(build, run=str(run), scheme=scheme, device=device,
                       installed_ns=installed_ns, started_ns=started, completed_ns=end,
                       expected=expected[scheme],
