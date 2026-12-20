@@ -145,6 +145,48 @@ class CaptureTests(unittest.TestCase):
             observations, device_model="iPhone16,1", os_version="18.4", symbols="release-symbols",
         )
 
+    def test_verify_retained_samples_against_digest_and_capture(self):
+        observations = self.observations()
+        path = self.export(observations)
+        original = path.read_bytes()
+        checksum = digest(path)
+
+        def verify(expected_digest=checksum):
+            return measure_ios.verify_samples(
+                self.out, self.build, DEVICE, self.fixture, EXPECTED, self.runner.read_summary,
+                observations, device_model="iPhone16,1", os_version="18.4", symbols="release-symbols",
+                expected_digest=expected_digest,
+            )
+
+        self.assertEqual(verify(), path)
+        for invalid in (None, "bad", "0" * 64):
+            with self.assertRaises(ValueError):
+                verify(invalid)
+        lines = original.splitlines(keepends=True)
+        row = json.loads(lines[0])
+        row["value"] += 1
+        for altered in (lines[1:], lines[::-1], [json.dumps(row).encode() + b"\n"] + lines[1:],
+                        [b'{"pass":true,' + lines[0][1:]] + lines[1:]):
+            path.write_bytes(b"".join(altered))
+            with self.assertRaises(ValueError):
+                verify(digest(path))
+            self.assertEqual(path.read_bytes(), b"".join(altered))
+        path.write_bytes(original)
+        observation = next(iter(observations.values()))
+        observation["thermal"] = "serious"
+        with self.assertRaises(ValueError):
+            verify()
+        observation["thermal"] = "nominal"
+        backup = path.rename(self.out / "backup")
+        path.symlink_to(backup)
+        with self.assertRaises(ValueError):
+            verify()
+        path.unlink()
+        backup.rename(path)
+        (self.out / "functional.xcresult" / "extra").write_text("changed")
+        with self.assertRaises(ValueError):
+            verify()
+
     def test_export_keeps_sets_warmups_and_invocation_identity(self):
         def set_values(summary):
             if summary["scheme"] == PERFORMANCE:

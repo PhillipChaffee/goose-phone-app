@@ -479,9 +479,8 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
     return len(data), sets
 
 
-def export_samples(out, build, device, fixture, expected, read_summary, observations, *,
+def _sample_bytes(out, build, device, fixture, expected, read_summary, observations, *,
                    device_model, os_version, symbols):
-    """Export complete verified sets for local comparison using per-invocation observations."""
     fixture_bytes, sets = verify_capture(out, build, device, fixture, expected, read_summary)
     if not isinstance(observations, dict):
         raise ValueError("expected observations keyed by invocation")
@@ -510,10 +509,34 @@ def export_samples(out, build, device, fixture, expected, read_summary, observat
     if remaining:
         raise ValueError("unexpected invocation observations")
     COMPARATOR["index"](samples)
+    return b"".join((json.dumps(row, allow_nan=False, sort_keys=True) + "\n").encode()
+                    for row in samples)
+
+
+def export_samples(out, build, device, fixture, expected, read_summary, observations, *,
+                   device_model, os_version, symbols):
+    """Export complete verified sets for local comparison using per-invocation observations."""
+    data = _sample_bytes(out, build, device, fixture, expected, read_summary, observations,
+                         device_model=device_model, os_version=os_version, symbols=symbols)
     path = out / "samples.jsonl"
-    with path.open("x", encoding="utf-8") as target:
-        for sample in samples:
-            target.write(json.dumps(sample, allow_nan=False, sort_keys=True) + "\n")
+    with path.open("xb") as target:
+        target.write(data)
+    return path
+
+
+def verify_samples(out, build, device, fixture, expected, read_summary, observations, *,
+                   device_model, os_version, symbols, expected_digest):
+    """Check the retained export against a trusted SHA-256 and fresh bundle reads."""
+    path = out / "samples.jsonl"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("missing or linked samples")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected_digest:
+        raise ValueError("sample digest mismatch")
+    rebuilt = _sample_bytes(out, build, device, fixture, expected, read_summary, observations,
+                            device_model=device_model, os_version=os_version, symbols=symbols)
+    if data != rebuilt:
+        raise ValueError("samples differ from verified capture")
     return path
 
 
