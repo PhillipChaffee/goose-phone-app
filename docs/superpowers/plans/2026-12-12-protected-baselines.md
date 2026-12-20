@@ -254,7 +254,7 @@ git commit -m "split ACP integration cases before freezing test identities"
 - Produces: `python3 scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json` binds a local controller on 4385 and manages only its own children on 3285 and 4399. Use the scenario names `seeded`, `history-50`, `history-200`, `history-600`, `even`, `burst`, `slow`, `answer-delay`, `load-delay`, `recovery` and `code-diff`. `POST /reset` takes `{version, scenario, invocation}`, starts fresh children and returns the same fields plus fixture digest, counts and readiness. `POST /transport` selects `close`, `silent` or `restore` for that invocation only. Restrict control to isolated, synthetic runs through loopback or an authenticated private route. Never expose controls in production services.
 - Produces: The controller defaults to binaries in `target/debug` and accepts `--bin-dir target/release` for optimized runs. Both mock binaries accept opt-in `MOCK_WORKLOAD` pointing to a validated per-run JSON file. `workload::read(path: &std::path::Path) -> Result<serde_json::Value, String>` rejects unknown versions and cases before binding. With the variable unset preserve all existing fixtures and CLI behavior.
 
-- [ ] **Step 1: Write `workload_matches_manifest_after_reset` in each integration target**
+- [x] **Step 1: Write `workload_matches_manifest_after_reset` in each integration target**
 
 Define v1 data in the manifest. Include the untouched seeded pilot, 50, 200 and 600 visible items cycling user Markdown, a completed tool card and a fenced answer, plus a Code patch with 100 named files of 20 changed lines each. Specify exact ordered payloads or a deterministic generator with expected SHA-256 digests. Hash ordered content bytes independently of cadence. Count tool updates folded into one card once. Pin two 40-chunk schedules over the same answer, one chunk every 40 ms or groups of ten every 400 ms. Keep the original slow prompt at 40 × 400 ms.
 
@@ -266,15 +266,15 @@ assert_eq!((even_chunks, burst_chunks), (40, 40));
 
 In the Code target assert `assert_eq!((files, changed_lines), (100, 2_000));`. Read real protocol traffic. Independently compare byte lengths, hashes, order and arrival patterns with the manifest.
 
-- [ ] **Step 2: Confirm the default mocks cannot supply the new cases**
+- [x] **Step 2: Confirm the default mocks cannot supply the new cases**
 
 Run `cargo test --locked -p mock-goose-server --test workload` and `cargo test --locked -p mock-opencode-server --test workload` separately against the current binaries. Expected — The synthetic counts differ. Missing processes or connection errors are setup failures.
 
-- [ ] **Step 3: Implement the workload switches**
+- [x] **Step 3: Implement the workload switches**
 
 Declare the workload modules, seed both stores from validated data and apply the delivery schedule in turn.rs. Add separate variants `answer-delay` and `load-delay`. Delay only the first answer by 500 ms or only the successful session/load reply by 500 ms after emitting replay notifications in main.rs. Never delay both. Maintain the normal ready, untouched and slow variants.
 
-- [ ] **Step 4: Write `test_reset_isolates_each_invocation`**
+- [x] **Step 4: Write `test_reset_isolates_each_invocation`**
 
 Exercise the controller on loopback with two invocations of the same scenario after a send. Include a bad version, stale control ID and a busy port. An unrelated listener must survive.
 
@@ -287,11 +287,11 @@ self.assertTrue(bad_version_rejected and stale_control_rejected and unrelated_li
 
 Run `python3 -m unittest discover -s scripts/tests -p test_performance_fixtures.py` before implementing reset. Expected — Reusing the mutated fixture fails.
 
-- [ ] **Step 5: Implement reset and transport controls**
+- [x] **Step 5: Implement reset and transport controls**
 
 In the controller implement `reset(version: int, scenario: str, invocation: str) -> dict`. Terminate only owned mocks, validate hashes and spawn the selected profiles from prebuilt binaries. Report ready after probing both listeners. Implement transport control with a per-invocation local proxy on 4386 forwarding to 3285. Close the stream for explicit loss, hold the socket open without forwarding in either direction for silent loss, and restore forwarding to the same server for reconnect. Use this route throughout recovery cases. Keep control independent from the stalled connection.
 
-- [ ] **Step 6: Verify the result**
+- [x] **Step 6: Verify the result**
 
 ```bash
 cargo build --locked -p mock-goose-server -p mock-opencode-server
@@ -302,12 +302,14 @@ python3 -m unittest discover -s scripts/tests -p test_performance_fixtures.py
 
 Expected — Repeatable resets, correct decoded counts and byte digests, separate delay signals, distinct transport outcomes, and unchanged default mocks. Reset state before rerunning the [no-prompt compatibility check](2026-12-12-code-and-mobile.md#task-10-compare-the-mock-with-pinned-local-goose).
 
-- [ ] **Step 7: Commit the verified producer**
+- [x] **Step 7: Commit the verified producer**
 
 ```bash
 git add -- tests/fixtures/performance/v1.json scripts/performance-fixtures.py scripts/tests/test_performance_fixtures.py crates/mock-goose-server/src/{workload,main,state,turn}.rs crates/mock-opencode-server/src/{workload,main,state}.rs crates/{mock-goose-server,mock-opencode-server}/tests/workload.rs
 git commit -m "provide resettable Goose and Code measurement fixtures"
 ```
+
+Verified in `16f9dbd` with the [loopback controller procedure](../../refactor/performance.md). The case count is now 1,722. No signed baseline was collected.
 
 ### Task 5: Calibrate launch, replay and streaming on iOS
 
