@@ -1,4 +1,3 @@
-src/shell/desktop/mod.rs
 src/state.rs
 src/views/chat.rs
 src/views/code.rs
