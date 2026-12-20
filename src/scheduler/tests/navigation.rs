@@ -117,7 +117,7 @@ fn watching_a_run_moves_to_the_tab_that_draws_the_transcript() {
 /// there is no socket — the row stays exactly as it was — so a mutation
 /// that returned quietly would be indistinguishable from one that worked.
 #[test]
-fn every_mutation_says_so_when_there_is_no_connection() {
+fn offline_schedule_mutations_prompt_reconnect_and_leave_runs_idle() {
     const OFFLINE: &str = "Not connected — reconnect in Settings";
     let mut h = Harness::offline();
 

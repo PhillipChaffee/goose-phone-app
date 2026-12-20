@@ -7,7 +7,7 @@ use super::*;
 /// server disappears while its detail is up. Saying so beats a blank page,
 /// and the bar still needs a word in it.
 #[test]
-fn a_detail_whose_extension_vanished_says_so_rather_than_blanking() {
+fn removed_extension_shows_generic_detail_title_and_configuration_notice() {
     fn seed(ctx: &AppCtx) {
         connect(ctx);
         let mut showing = ctx.extensions.open;

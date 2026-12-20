@@ -602,7 +602,7 @@ async fn waking_a_chat_the_manager_does_not_know_is_a_404() {
 /// is gone". It rides the query string, so dropping it fails silently: the
 /// delete still succeeds and the workspace it was meant to discard survives.
 #[tokio::test]
-async fn purging_a_chat_says_so_in_the_query_string() {
+async fn delete_chat_adds_purge_query_only_when_requested() {
     let (client, log) = stub(Mode::Contract).await;
     client.delete_chat(CHAT, true).await.unwrap();
     client.delete_chat(CHAT, false).await.unwrap();

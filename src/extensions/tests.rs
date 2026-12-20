@@ -370,7 +370,7 @@ fn a_list_that_fails_with_nothing_behind_it_stays_on_screen() {
 /// `-32601` is goose's own "this feature is absent", and it must read as
 /// unsupported rather than as an error with a Retry that cannot work.
 #[test]
-fn a_server_without_the_extensions_plane_says_so_rather_than_failing() {
+fn missing_extension_support_marks_list_unsupported_without_inline_error() {
     let (mut h, _server) = Harness::connected(no_extensions_at_all);
     h.drive(|ctx| async move { refresh(&ctx).await });
     h.with(|ctx| {

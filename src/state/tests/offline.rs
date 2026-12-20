@@ -253,7 +253,7 @@ fn reopening_a_chat_mid_replay_restarts_it_and_keeps_the_photos() {
 /// reached only after the scheduler gets a turn — which is exactly the
 /// half of the function a test that never drains would miss.
 #[test]
-fn opening_a_chat_offline_stops_the_spinner_and_says_so() {
+fn opening_chat_offline_stops_loading_and_prompts_reconnect() {
     let mut app = App::mount();
     app.run(|ctx| open_session(ctx, session("s2", Some("Nightly standup"))));
     assert!(app.run(|ctx| ctx.chat.peek().loading()));

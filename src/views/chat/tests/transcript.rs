@@ -196,7 +196,7 @@ fn a_tool_card_gets_a_glyph_for_what_it_did() {
 /// copying its neighbour would give the mockups' shell row the backend's
 /// enum name and nothing would say so.
 #[test]
-fn a_tool_kind_has_a_word_only_when_the_word_says_something() {
+fn only_desktop_labels_known_tool_kinds_with_words() {
     let desk = |kind| tool_kind_word(Shell::Desktop, kind);
     assert_eq!(desk("execute"), Some("shell"));
     assert_eq!(desk("read"), Some("read"));

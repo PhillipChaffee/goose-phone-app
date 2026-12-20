@@ -71,7 +71,7 @@ fn the_recent_rows_are_the_three_newest() {
 /// disagreeing about what it is would be worse than either being wrong.
 /// Of the three states it is the only one that is about the READER.
 #[test]
-fn a_blocked_conversation_says_so_even_while_it_is_running() {
+fn pending_permission_marks_running_chat_as_waiting() {
     let rows = crate::testkit::with_ctx(
         |ctx| {
             let mut sessions = ctx.sessions;

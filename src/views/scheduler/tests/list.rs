@@ -119,7 +119,7 @@ fn a_failed_fetch_shows_the_servers_own_words() {
 /// Without it the first frame of every visit claims the server has
 /// nothing scheduled.
 #[test]
-fn a_fetch_in_flight_says_so_instead_of_claiming_emptiness() {
+fn loading_schedules_shows_progress_and_marks_scroller_refreshing() {
     let html = render_seeded(
         |ctx| {
             go_online(ctx);

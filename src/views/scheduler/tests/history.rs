@@ -86,7 +86,7 @@ fn a_failed_history_fetch_is_reported_rather_than_shown_as_no_runs() {
 /// this frame says "asking" rather than "none". Losing the loading arm
 /// puts "No runs yet" on screen for the length of every fetch.
 #[test]
-fn a_history_still_loading_says_so() {
+fn loading_run_history_shows_progress_and_hides_no_runs_message() {
     let html = render_seeded(
         |ctx| {
             go_online(ctx);

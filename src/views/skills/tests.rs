@@ -161,7 +161,7 @@ fn a_list_still_loading_does_not_claim_the_server_is_empty() {
 /// A failure that leaves nothing readable behind it stays on screen: there
 /// is no list under it to go back to looking at.
 #[test]
-fn a_failed_fetch_says_so_instead_of_showing_an_empty_library() {
+fn failed_skill_fetch_shows_inline_error_and_hides_empty_state() {
     fn seed(ctx: &AppCtx) {
         connect(ctx);
         let mut list = ctx.skills.list;
@@ -703,7 +703,7 @@ fn a_writable_skill_shows_where_it_lives() {
 /// shipped with goose, and saying either would be a lie about what the
 /// server would accept.
 #[test]
-fn a_read_only_skill_says_so() {
+fn read_only_skill_shows_read_only_as_first_detail_fact() {
     let rows = detail_facts(&entry(SourceType::Skill, Some(false), &[]));
     assert_eq!(rows[0].value, "Read-only");
 }

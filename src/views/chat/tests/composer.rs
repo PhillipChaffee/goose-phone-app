@@ -193,7 +193,7 @@ fn mode_choices_keep_the_agents_descriptions() {
 /// Above ten thousand it is a hundred tokens, and it is spent on the one
 /// row in the app that has no width to spare.
 #[test]
-fn a_token_count_carries_a_decimal_only_while_it_says_something() {
+fn token_counts_use_decimals_for_single_digit_thousands_and_millions() {
     assert_eq!(format_tokens(0), "0");
     assert_eq!(format_tokens(842), "842");
     assert_eq!(format_tokens(1_200), "1.2k");
@@ -218,7 +218,7 @@ fn effort_option(values: &[&str]) -> ConfigOption {
 /// into a session whose transcript is half-loaded lands in the middle of
 /// it.
 #[test]
-fn a_chat_still_fetching_its_history_says_so_and_refuses_to_send() {
+fn loading_replay_shows_history_message_and_disables_send() {
     let html = render_seeded(
         |ctx| {
             let mut chat = ctx.chat;

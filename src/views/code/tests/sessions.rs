@@ -291,7 +291,7 @@ fn a_connecting_code_tab_claims_nothing_yet() {
 /// has been read. Rendering it while the first fetch is in flight makes
 /// every cold open flash it before the rows arrive.
 #[test]
-fn an_empty_code_list_says_so_only_once_it_has_been_read() {
+fn empty_code_chat_list_shows_start_prompt_only_after_loading() {
     let settled = render_seeded(connect, || rsx! { CodeSessionsView {} });
     assert!(
         settled.contains("No code sessions yet \u{2014} start one against a repo."),

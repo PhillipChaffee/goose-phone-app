@@ -75,7 +75,7 @@ fn a_replay_that_answers_after_the_reader_moved_on_writes_nothing() {
 /// has to be said out loud, and what this device knows about the photos in
 /// it has to be kept for the replay that will bring them back.
 #[test]
-fn a_reload_the_server_refuses_says_so_and_keeps_the_photos_for_the_replay() {
+fn refused_session_reload_reports_error_and_preserves_replay_attachments() {
     fn refuses(method: &str, params: &Value) -> Reply {
         if method == "session/load" {
             return rpc_error(-32602, "unknown session id");

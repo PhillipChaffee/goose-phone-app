@@ -492,7 +492,7 @@ fn absent_checks_and_unreadable_checks_are_told_apart() {
 /// one of their own. Without them an open pull request that cannot be
 /// merged reads exactly like one that can, minus the button.
 #[test]
-fn a_pull_that_only_conflicts_still_says_so() {
+fn passing_checks_distinguish_pull_conflicts_from_pending_mergeability() {
     assert_eq!(
         mergeability_label(&pull(PullState::Open, false, Some(false), Checks::Passing)),
         Some(("dot err", "conflicts"))
@@ -1143,7 +1143,7 @@ fn diff_refresh_interrupted_before_a_new_request_keeps_last_good_files() {
 /// a chip on screen for the whole life of the chat pointing at a review of
 /// nothing.
 #[test]
-fn a_chat_with_no_session_has_answered_the_diff_question_rather_than_ducked_it() {
+fn missing_session_marks_diff_loaded_and_empty() {
     use dioxus::prelude::*;
 
     crate::testkit::with_ctx(

@@ -437,7 +437,7 @@ fn a_connected_chat_home_runs_its_mount_fetch() {
 /// dock. A `home-board` on the chat half would put `overflow-y: auto` round
 /// a greeting.
 #[test]
-fn the_chat_home_is_one_column_and_says_so() {
+fn chat_home_renders_composer_without_code_layout_classes() {
     let html = crate::testkit::render(|| rsx! { Home { plane: Plane::Chat } });
     for class in ["home-code", "home-board", "home-dock"] {
         assert!(

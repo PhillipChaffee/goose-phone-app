@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn delete_is_destructive_and_says_so() {
+fn mobile_delete_action_uses_delete_label_trash_icon_and_danger_class() {
     let face = RowFace::DELETE;
     assert_eq!(face.label, "Delete");
     assert_eq!(face.icon, "trash");

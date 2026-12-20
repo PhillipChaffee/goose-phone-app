@@ -80,7 +80,7 @@ fn merging_asks_first_and_names_where_it_lands() {
 /// the merge cannot happen, and saying so is the difference between a
 /// merge that failed and a tap that did nothing.
 #[test]
-fn confirming_a_merge_with_no_code_plane_says_so() {
+fn disconnected_code_merge_reports_connection_error_and_closes_confirmation() {
     let _alone = alone();
     let mut screen = Pressable::mount(seed_pulls, pulls_probe);
 

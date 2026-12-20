@@ -200,7 +200,7 @@ fn a_relative_working_directory_is_sent_as_no_project_at_all() {
 /// says the rest is missing — a toast, because there is something readable
 /// underneath it.
 #[test]
-fn one_half_failing_shows_the_other_half_and_says_so() {
+fn partial_skill_load_keeps_available_skills_and_warns_by_toast() {
     let (mut h, _server) = Harness::connected(half_a_list);
     h.act(ensure_loaded);
 

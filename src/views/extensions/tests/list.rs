@@ -59,7 +59,7 @@ fn disconnected_says_where_to_connect_and_cannot_open_the_add_sheet() {
 /// The connected-and-genuinely-empty arm, which is the only one entitled to
 /// that sentence.
 #[test]
-fn a_connected_server_with_nothing_configured_says_so() {
+fn connected_empty_extension_list_shows_empty_message_and_allows_add() {
     let html = render_seeded(connect, list_view);
     assert!(
         html.contains("No extensions configured yet."),

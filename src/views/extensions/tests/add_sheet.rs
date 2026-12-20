@@ -143,7 +143,7 @@ fn a_sheet_remounted_on_a_picked_service_still_has_its_fields() {
 /// storing the same secret twice is harmless, but a second `add` while the
 /// first is verifying is how the allowlist check races itself.
 #[test]
-fn an_add_in_flight_says_so_and_cannot_be_pressed_again() {
+fn adding_extension_shows_connecting_and_disables_connect() {
     fn seed(ctx: &AppCtx) {
         connect(ctx);
         let mut sheet = ctx.extensions.sheet;

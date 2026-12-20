@@ -98,7 +98,7 @@ fn an_empty_composer_sends_nothing() {
 /// long after the handler returns, so the draft is cleared on the way
 /// out — and only when there was a way out.
 #[test]
-fn a_send_with_no_code_plane_says_so_and_keeps_the_draft() {
+fn disconnected_code_send_reports_connection_error_and_keeps_draft() {
     let _alone = alone();
     let mut screen = Pressable::mount(open_chat, chat_probe);
 

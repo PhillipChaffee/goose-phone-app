@@ -29,7 +29,7 @@ fn saving_a_cadence_says_what_it_is_now_and_re_reads_the_list() {
 /// A write that failed must not be followed by a re-list dressed up as a
 /// success, and the sentence has to name what did not happen.
 #[test]
-fn a_cadence_that_would_not_save_says_so_and_re_reads_nothing() {
+fn failed_cadence_update_shows_error_toast_and_skips_refresh() {
     fn refuses_update(method: &str, params: &Value) -> Reply {
         if short(method) == "update" {
             return rpc_error(-32002, "no such schedule");
@@ -124,7 +124,7 @@ fn deleting_the_open_job_takes_the_screen_back_to_the_list() {
 }
 
 #[test]
-fn a_delete_that_failed_says_so_and_leaves_the_detail_alone() {
+fn failed_schedule_delete_shows_error_toast_and_keeps_detail_open() {
     fn refuses_delete(method: &str, params: &Value) -> Reply {
         if short(method) == "delete" {
             return rpc_error(-32002, "no such schedule");
