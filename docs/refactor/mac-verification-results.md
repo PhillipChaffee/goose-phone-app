@@ -909,3 +909,49 @@ Each invocation was distinct and its receipt matched the controller profile and 
 - `cargo test --locked -p <mock> --test workload` passed 7 Goose and 3 Code tests. Python unittest discovery under scripts/tests passed test_performance_images.py (9), test_ios_intervals.py (6) and test_simulator_case.py (4).
 - `python3 -B -m unittest discover -s scripts/tests -p test_performance_fixtures.py` had 17 passes and three errors on both attempts. The two busy-port tests hit macOS errno 42 reading SO_ACCEPTCONN at lines 118 and 282. The refused-upstream silent test timed out waiting for EOF one second after restore at line 326. Check listener preservation portably and investigate the restore path separately from installed silent recovery.
 - Resolve the driver and export issues and repeat on stock before accepting calibration. No signed performance, memory or energy conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain unrun. iOS 27.2 UIScene remains for separate owner review.
+
+## phase-3-70d0f1a-02
+
+**Hold Phase 3 calibration.** Tested `70d0f1adc63014716da8c7a6784d872d47617f01`. Completed 2026-12-20 23:09:54 UTC. All four retained recovery parses and three focused fixture tests passed. Three fresh stock invocations, one native pass, two native failures, zero skips or retries. None yielded an accepted measurement. The tray wrapper rejected a changed bundle after successful extraction. Image failed again on cycle eight. Code showed Review but never obtained a Review snapshot.
+
+### Environment and procedure
+
+Read the handoff at `739c8b0`, prior report, AGENTS.md, CONTEXT.md and performance procedure. Verified ancestry and clean detached HEAD. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10, Python 3.13.3. A new disposable iPhone 17 matched the previous iOS 26.5 (23F77), Large light configuration. Headless, software keyboard, temporary idle sleep assertion on battery. Setup confirmed keyboard dismissal and Files access.
+
+Built once with `cargo build --locked -p mock-goose-server -p mock-opencode-server` and `dx build --ios`. Reused the unchanged binaries and one unseeded bundle copied outside Git. Used fresh installations, loopback processes, invocations and outputs. Ran `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json` with the matching binary directory. Polled /counts independently and retained the event records. Used `python3 -B scripts/run-simulator-measurement.py` with exact revision, app, Simulator, case and output arguments. Selected WorkloadTests/testAttachments with TEST_RUNNER_GOOSE_PERF_PICKER set to tray then image and WorkloadTests/testCode without an override. Compared Simulator recordings, activities, both xcresulttool test-results views and exported attachments. No tracked modifications.
+
+### Recovery parser diagnostics passed 4/4
+
+Reused original bundles, controller observations, exports and fixture from `f9b68479f0a7c4d6e2267765c7c02fc3a6efb1d7`. No new recovery runs or reconstructed capture records. Ran the new read_verdict and check_verdict on original evidence. Compared exported_attachments with export_pairs as multisets of name and byte pairs, preserving multiplicity. Each had one native pass, zero skips, a matching receipt and one recovery timing file with the requested mode. The exporter suffix was removed correctly. The timestamp field was a JSON number decoded as a Python float in epoch seconds. Receipts preceded timings by timestamp despite newest-first array order.
+
+MEASURE simulator_timings matched all distinct original invocations, fixture contents and recorded durations. Retry durations matched the independent controller milliseconds divided by 1,000. All original session sequences matched. These are old-run diagnostics only.
+
+| Mode | Final proxy attempts | Loads | Prompts | Retry (s) | Ready (s) | Probe (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Resume | 1 | 1 | 1 | n/a | 0.1133 | 2.7996 |
+| Close | 3 | 2 | 1 | 0.0052 | 2.1325 | 2.8057 |
+| Restored close | 3 | 2 | 1 | 0.0042 | 2.0907 | 2.8143 |
+| Silent | 2 | 2 | 1 | 88.2092 | 0.1608 | 2.8369 |
+
+All three requested cases passed under `python3 -B -m unittest` in scripts.tests.test_performance_fixtures. Ran FunctionalTrialTests.test_busy_absent_peer_invalidates_trial_without_stopping_it, WorkloadTests.test_busy_port_keeps_unrelated_listener and WorkloadTests.test_silent_hides_refused_upstream_until_restore.
+
+### Picker observations
+
+Verified original inputs in the actual Simulator Files location before selection via `python3 scripts/performance-images.py --verify <mode> <directory>`. Staged just the six tray files (7,999,999 bytes) or large.png alone (4096 × 3072). Reverified image bytes after failure. Both modes had one load and zero prompts. Open replaced Cancel after selection. The driver tapped Open and waited for both to disappear. Video showed Files dismiss and the composer return.
+
+- **Tray passed natively.** Six ordered additions and six front removals. Files 1, 2, 4, 5 and 6 were present on the first query, leaving onset unresolved. File 3 took a subsequent query. Parsed diagnostic intervals in order were 0.0523, 0.0210, 0.0699, 0.0243, 0.0237 and 0.0265 seconds. These are accessibility observations after dismissal, not paint measurements.
+- **Image failed natively.** Select and remove large.png repeatedly on the same fresh install. Seven complete cycles with named images and removals. Cycle 5 needed a later query, the other six hit immediately. On the eighth Open, Files dismissed and video showed “Not attached: large.png could not be read”. Phone.swift:953 raised missingAttachment for the named thumbnail. Cycles 9–10 were never reached. Instrument decode, canvas rendering and file read failures separately. Skipped the conditional thumbnail control and restoration because stock failed.
+
+### Code failed natively
+
+Open the sidebar search chat, send slow notool, return, reopen and tap Diff. Cold content, stream echo and completion, keyboard dismissal, read-only cached turn before the delayed refresh, “History refreshed.” and enabled composer all preceded Diff. The controller's Goose loads and prompts stayed zero as expected for Code. Those counters do not measure Code traffic.
+
+Diff was tapped at XCTest 41.67 seconds. Video showed Review, 100 files, +2000 −0, zero reviewed, fixture-001.txt expanded and the next header. There were 26 WebView lookups after the tap. Phone.swift:794 reported **incompleteDiff No Review snapshot**. No successful snapshot reached the type and name collector, so there were no sampled element types or parsed names to report. All 100 ordered filenames and both exact final-file boundaries remain unverified in the installed view. Capture the thrown web.snapshot() error currently discarded by try? before adjusting matching. Skipped the wrong-name control and restoration because stock failed.
+
+### Wrapper evidence and next step
+
+One method per bundle. Summary, tests, device, method identifier, invocation, receipt and scenario agreed. Image and Code exited 65 with failed run records and null measurements. Those were native failures. Tray exited 2 with “bundle changed while extracting results”. Its three JSON attachments passed direct parsing with the expected input, receipt and seconds. Retained capture.json and a separately verified SHA-256. recheck_capture rejected the changed bundle as incompatible.
+
+Only database.sqlite3 had a modification time after the tray command window. It appeared about 0.22 seconds after command completion. On a disposable copy excluding only that late file, the full wrapper hash matched the original capture digest. Running `xcrun xcresulttool get test-results summary` on that copy created database.sqlite3 and changed the hash. Reading both views and exporting again on an already indexed copy left the contents stable. Preserve the original bundle and digest, perform extraction on a separate verified copy and recheck the untouched source. Do not accept this capture as a successful measurement.
+
+Repeat the affected cases after fixes. No signed performance, energy or memory conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain outstanding. Keep iOS 27.2 UIScene for separate owner review.
