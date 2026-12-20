@@ -739,11 +739,13 @@ extension Phone {
         let diff = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Diff'")).element
         reachable(diff)
         var failure = "No Review snapshot"
+        var lastSnapshotError: NSError?
         let clock = ProcessInfo.processInfo
         let start = clock.systemUptime
         diff.tap()
         repeat {
-            if let snapshot = try? web.snapshot() {
+            do {
+                let snapshot = try web.snapshot()
                 var pending = [snapshot]
                 var totals: Set<String> = []
                 var progress: Set<String> = []
@@ -788,9 +790,19 @@ extension Phone {
                 }
                 failure = "totals=\(totals) progress=\(progress) boundaries=\(lines) "
                     + "samples=\(samples) names(\(names.count))=\(names)"
+            } catch {
+                lastSnapshotError = error as NSError
             }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.025))
         } while clock.systemUptime - start < timeout
+        if let error = lastSnapshotError {
+            // XCTest descriptions can include the entire accessibility hierarchy.
+            let snapshotReason = #"(?i)\b(timed out|timeout|no matches found|ambiguous match|multiple matches found|stale element|invalid element|not running|connection interrupted|connection invalidated|not hittable)\b"#
+            let message = error.localizedFailureReason ?? error.localizedDescription
+            let reason = message.range(of: snapshotReason, options: .regularExpression)
+                .map { String(message[$0]) } ?? "unclassified"
+            failure += " lastSnapshotError domain=\(error.domain) code=\(error.code) reason=\(reason)"
+        }
         XCTFail("incompleteDiff \(failure)")
         throw CodeMeasurementError.incompleteDiff
     }

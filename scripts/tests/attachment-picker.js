@@ -104,6 +104,37 @@ test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, as
   for (let cycle = 0; cycle < 10; cycle++) await checkImage(false);
 });
 
+test('unreadable images identify the failing operation without exception text', async t => {
+  const page = await mountedPicker(t);
+  const failures = await page.evaluate(async () => {
+    const png = await new Promise(resolve => document.createElement('canvas').toBlob(resolve));
+    const file = new File([png], 'image.png', { type: 'image/png' });
+    const fail = () => { throw new Error('private path'); };
+    const rejected = [];
+    async function exercise(object, key, replacement) {
+      const original = object[key];
+      object[key] = replacement;
+      rejected.push((await window.pick([file])).rejected);
+      object[key] = original;
+    }
+    await exercise(URL, 'createObjectURL', fail);
+    rejected.push((await window.pick([new File(['invalid'], file.name, { type: file.type })])).rejected);
+    const schedule = window.setTimeout;
+    await exercise(window, 'setTimeout', (callback, ms) => {
+      if (ms === 15000) return queueMicrotask(callback);
+      return schedule(callback, ms);
+    });
+    const canvas = HTMLCanvasElement.prototype;
+    await exercise(canvas, 'getContext', () => null);
+    await exercise(CanvasRenderingContext2D.prototype, 'drawImage', fail);
+    await exercise(canvas, 'toDataURL', fail);
+    await exercise(canvas, 'toDataURL', () => 'data:,');
+    return rejected;
+  });
+  const stages = ['file-access', 'decode', 'decode-timeout', 'context', 'draw', 'encode', 'encode'];
+  assert.deepEqual(failures, stages.map(stage => [{ name: 'image.png', reason: 'unreadable', stage }]));
+});
+
 test('each image pick releases its source and canvases even on failure', async t => {
   const page = await mountedPicker(t);
   const results = await page.evaluate(async () => {

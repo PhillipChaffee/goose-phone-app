@@ -117,7 +117,7 @@ For delayed replay, compare the session load and acknowledgement with observed d
 
 ### Recovery calibration on the Simulator
 
-[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) passed all three recovery modes and a restored positive in XCTest. The wrapper rejected all four exports. Recheck the retained exports before considering a fresh run.
+[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) passed all three recovery modes and a restored positive in XCTest. The wrapper rejected all four exports. The [focused follow-up](mac-verification-results.md#phase-3-70d0f1a-02) parsed all four retained exports and confirmed controller timings. These remain diagnostics from the original runs.
 
 For a new calibration, use the loopback controller with a fresh unseeded iOS 26.5 Simulator install for each mode. Stop ordinary mocks first. Enumerate both schemes unfiltered. Run the command separately with `MODE=resume`, `MODE=close` and `MODE=silent`.
 
@@ -137,7 +137,7 @@ For the stale recovery control use a disposable controller copy that omits only 
 
 ### Attachment calibration on the Simulator
 
-[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) stopped at ambiguous Files labels in both modes. An exploratory driver completed the tray, but two image attempts failed on the eighth read. The revised driver and image cleanup still need installed verification.
+[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) stopped at ambiguous Files labels in both modes. An exploratory driver completed the tray, but two image attempts failed on the eighth read. The [focused follow-up](mac-verification-results.md#phase-3-70d0f1a-02) passed tray natively, but Xcode indexing invalidated the capture. Image failed again on selection eight after cleanup. The cause remains open.
 
 Start the loopback controller and use a fresh unseeded iOS 26.5 Simulator install per mode. Generate the [picker inputs](#picker-inputs) once. Place only large.png in one empty directory and only tray-1.txt through tray-6.txt in another. Verify each staged directory by path on the Mac before selecting its files. Keep it separate from the functional mobile-fixture.txt folder.
 
@@ -186,7 +186,7 @@ Pass the original code-diff receipt and code-seconds JSON attachment pairs to `p
 
 Only the second history read for this code-diff session waits two seconds and adds “History refreshed.” The completed streamed turn must survive reconciliation. The manifest digest covers patch contents. The injected wait is for distinguishing cache and server observations. Keep these timings separate from normal service latency. Missing the cached state fails calibration even if the refreshed result looks correct.
 
-In a disposable mock build change only the last filename to fixture-101.txt while retaining the totals and patch lines. Require failure at the diff check after history and stream pass. Restore the original binaries and rerun on a fresh install. [The first calibration](mac-verification-results.md#phase-3-f9b6847-01) reached Review but failed the same snapshot check on stock, the wrong filename and restored stock. The control can establish coverage only after stock passes. Inspect the separate totals, progress, ordered names and last-file lines in the revised driver's timeout diagnostics.
+In a disposable mock build change only the last filename to fixture-101.txt while retaining the totals and patch lines. Require failure at the diff check after history and stream pass. Restore the original binaries and rerun on a fresh install. [The first calibration](mac-verification-results.md#phase-3-f9b6847-01) reached Review but failed the same snapshot check on stock, the wrong filename and restored stock. The control can establish coverage only after stock passes. The [focused follow-up](mac-verification-results.md#phase-3-70d0f1a-02) obtained no Review snapshot after 26 WebView lookups. Inspect snapshot errors before changing the filename or line assertions.
 
 ### Offline attachment checks
 
@@ -216,18 +216,20 @@ python3 -B scripts/run-simulator-measurement.py \
 
 The wrapper checks the installed executable against the supplied build, then checks the install and Git revision again after Xcode exits. It accepts only an explicit Simulator UUID. Keep the entire output local. The run.json file records the hashed Simulator identifier, method, source revision, executable and result digests, run UUID, command start and end times and exit code. The timestamps include Xcode build overhead. For individual intervals use the measurement in run.json. It contains the retained invocation UUID, scenario and phase-qualified timings in seconds. The fixture digest identifies the exact v1 bytes. A failed Xcode command retains the requested scenario and records a null measurement when a result bundle is available.
 
-A nonzero exit remains a failure even when a bundle is retained. On a zero exit the wrapper reads both xcresulttool views and rechecks the bundle digest. It requires one pass for the requested method and Simulator within the command window, with no skips, failures or repetitions. Any test counts reported by the sole device configuration must agree with the summary as exact integers. A rejected result leaves the bundle for diagnosis. Use a new output directory for any rerun.
+A nonzero exit remains a failure even when a bundle is retained. On a zero exit the wrapper verifies a temporary copy against the full capture digest and reads both xcresulttool views and attachments from that copy. Xcode 27.2 can create database.sqlite3 on the first query. Only a new regular index in the temporary copy is moved aside before rechecking both hashes. An existing index remains part of the digest. Any change to the retained bundle invalidates the result. It requires one pass for the requested method and Simulator within the command window, with no skips, failures or repetitions. Any test counts reported by the sole device configuration must agree with the summary as exact integers. A rejected result leaves the bundle for diagnosis. Use a new output directory for any rerun.
 
 The wrapper exports attachments into a temporary directory and validates the JSON for the selected method before rechecking the bundle digest. It preserves duplicate logical names so the parsers can reject them. Compare the requested picker, recovery or delay mode to the retained scenario. A successful launch retains only the last callback after checking every warm-up.
 
 [Xcode 27.2 calibration](mac-verification-results.md#phase-3-f9b6847-01) confirmed the device ID, epoch timestamps, counts and method identifiers. The exporter appends `_0_<uuid>` before the JSON extension and can list newer attachments first. The reader strips only that exact suffix. For multiple launch receipts it requires distinct positive numeric manifest timestamps to determine callback order. This launch convention still needs native confirmation. Never infer order from the manifest array alone.
 
-On a zero Xcode exit the wrapper writes local `capture.json` before extraction with null measurement. Keep its SHA-256 separately. It is diagnostic evidence only. After a parser fix, use `recheck_capture(out, udid, fixture, expected_digest)` from the wrapper with the original output directory, Simulator UUID, fixture bytes and retained capture checksum. This reads the two views and attachments again, checks the original time window and bundle digest, and returns a result in memory without rebuilding, running XCTest or replacing the first result. Retain the original rejection alongside any later analysis. Earlier bundles lacking this file can support parser diagnostics only. Inspect the views and export locally with the following commands.
+On a zero Xcode exit the wrapper writes local `capture.json` before extraction with null measurement. Keep its SHA-256 separately. It is diagnostic evidence only. After a parser fix, use `recheck_capture(out, udid, fixture, expected_digest)` from the wrapper with the original output directory, Simulator UUID, fixture bytes and retained capture checksum. This reads the two views and attachments again, checks the original time window and bundle digest, and returns a result in memory without rebuilding, running XCTest or replacing the first result. Retain the original rejection alongside any later analysis. Earlier bundles lacking this file can support parser diagnostics only. For manual diagnosis use a disposable copy. Querying the retained bundle directly can alter it.
 
 ```sh
-xcrun xcresulttool get test-results summary --path "$OUT/result.xcresult"
-xcrun xcresulttool get test-results tests --path "$OUT/result.xcresult"
-xcrun xcresulttool export attachments --path "$OUT/result.xcresult" --output-path "$(mktemp -d)/attachments"
+scratch=$(mktemp -d) || exit 1
+cp -R "$OUT/result.xcresult" "$scratch/result.xcresult" || exit 1
+xcrun xcresulttool get test-results summary --path "$scratch/result.xcresult"
+xcrun xcresulttool get test-results tests --path "$scratch/result.xcresult"
+xcrun xcresulttool export attachments --path "$scratch/result.xcresult" --output-path "$scratch/attachments"
 ```
 
 Verify invocation receipts, negative controls and visible behavior independently. The wrapper cannot establish which source produced the supplied app or provide a signed reference.

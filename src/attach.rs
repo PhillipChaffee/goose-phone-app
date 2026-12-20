@@ -265,11 +265,13 @@ const PICK_FILES: &str = r#"
     let timer;
     try {
       return await new Promise((resolve) => {
-        timer = setTimeout(() => resolve(false), 15000);
-        img.onload = () => resolve(true);
-        img.onerror = () => resolve(false);
+        timer = setTimeout(() => resolve('decode-timeout'), 15000);
+        img.onload = () => resolve(null);
+        img.onerror = () => resolve('decode');
         img.src = url;
       });
+    } catch {
+      return 'decode';
     } finally {
       clearTimeout(timer);
       img.onload = img.onerror = null;
@@ -278,6 +280,7 @@ const PICK_FILES: &str = r#"
 
   const render = (img, edge, quality) => {
     let canvas;
+    let stage = 'context';
     try {
       const scale = Math.min(1, edge / Math.max(img.width, img.height));
       const w = Math.max(1, Math.round(img.width * scale));
@@ -285,10 +288,15 @@ const PICK_FILES: &str = r#"
       canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      return canvas.toDataURL('image/jpeg', quality).split(',')[1] || null;
-    } catch (err) {
-      return null;
+      const context = canvas.getContext('2d');
+      if (!context) return { stage };
+      stage = 'draw';
+      context.drawImage(img, 0, 0, w, h);
+      stage = 'encode';
+      const data = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+      return data ? { data } : { stage };
+    } catch {
+      return { stage };
     } finally {
       // Subsequent picks can need another backing store before GC runs.
       if (canvas) canvas.width = canvas.height = 0;
@@ -296,15 +304,23 @@ const PICK_FILES: &str = r#"
   };
 
   const readImage = async (file) => {
+    const unreadable = stage => ({ rejected: { name: file.name, reason: 'unreadable', stage } });
     const img = new Image();
-    const url = URL.createObjectURL(file);
+    let url;
     try {
-      if (!await decode(img, url)) return { rejected: { name: file.name, reason: 'unreadable' } };
-      let data = render(img, EDGE, QUALITY);
-      if (data && bytesOf(data) > MAX_BYTES) {
-        data = render(img, RETRY_EDGE, RETRY_QUALITY);
+      url = URL.createObjectURL(file);
+    } catch {
+      return unreadable('file-access');
+    }
+    try {
+      const failure = await decode(img, url);
+      if (failure) return unreadable(failure);
+      let rendered = render(img, EDGE, QUALITY);
+      if (rendered.data && bytesOf(rendered.data) > MAX_BYTES) {
+        rendered = render(img, RETRY_EDGE, RETRY_QUALITY);
       }
-      if (!data) return { rejected: { name: file.name, reason: 'unreadable' } };
+      if (rendered.stage) return unreadable(rendered.stage);
+      const { data } = rendered;
       if (bytesOf(data) > MAX_BYTES) {
         return { rejected: { name: file.name, reason: 'too-big', bytes: bytesOf(data) } };
       }
@@ -313,7 +329,7 @@ const PICK_FILES: &str = r#"
           name: file.name,
           mime: 'image/jpeg',
           data,
-          thumb: render(img, THUMB_EDGE, RETRY_QUALITY) || '',
+          thumb: render(img, THUMB_EDGE, RETRY_QUALITY).data || '',
         },
       };
     } finally {
@@ -587,9 +603,24 @@ struct PickedFile {
     text: Option<String>,
 }
 
+/// Only fixed stage names may enter logs, even with an unexpected picker payload.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum ImageFailure {
+    FileAccess,
+    Decode,
+    DecodeTimeout,
+    Context,
+    Draw,
+    Encode,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct PickedRejection {
+    stage: Option<ImageFailure>,
     name: String,
     reason: String,
     bytes: u64,
@@ -787,7 +818,12 @@ fn refusal(rejection: &PickedRejection) -> String {
             };
             format!("{name} is {what} — only images, text files and PDFs can be attached")
         }
-        "unreadable" => format!("{name} could not be read"),
+        "unreadable" => {
+            if let (true, Some(stage)) = (cfg!(debug_assertions), &rejection.stage) {
+                warn!("Attachment image failed at {stage:?}");
+            }
+            format!("{name} could not be read")
+        }
         "too-many" => too_many(name),
         "too-heavy" => too_heavy(name),
         other => format!("{name} — {other}"),

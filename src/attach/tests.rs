@@ -257,6 +257,24 @@ fn a_message_that_would_be_too_heavy_altogether_is_refused_by_name() {
 }
 
 #[test]
+fn image_failure_stage_is_bounded_and_kept_out_of_the_toast() {
+    for (stage, label) in [
+        ("file-access", "FileAccess"),
+        ("decode", "Decode"),
+        ("decode-timeout", "DecodeTimeout"),
+        ("context", "Context"),
+        ("draw", "Draw"),
+        ("encode", "Encode"),
+        ("private path", "Unknown"),
+    ] {
+        let raw = serde_json::json!({"name": "photo.png", "reason": "unreadable", "stage": stage});
+        let rejection: PickedRejection = serde_json::from_value(raw).unwrap();
+        assert_eq!(refusal(&rejection), "photo.png could not be read");
+        assert_eq!(format!("{:?}", rejection.stage.unwrap()), label);
+    }
+}
+
+#[test]
 fn every_refusal_reason_becomes_something_a_person_can_act_on() {
     let reject = |reason: &str, bytes: u64, mime: &str| {
         refusal(&PickedRejection {
@@ -264,6 +282,7 @@ fn every_refusal_reason_becomes_something_a_person_can_act_on() {
             reason: reason.to_owned(),
             bytes,
             mime: mime.to_owned(),
+            stage: None,
         })
     };
     assert_eq!(

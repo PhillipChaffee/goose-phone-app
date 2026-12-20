@@ -132,6 +132,53 @@ class SimulatorRun(unittest.TestCase):
         self.verdict.assert_not_called()
         self.xctest.assert_called_once()
 
+    def test_xcode_can_index_a_verified_copy_without_changing_original(self):
+        def index(bundle, case, udid):
+            (bundle / "database.sqlite3").write_bytes(b"new Xcode index")
+            return dict(startTime=self.started_ns / 1e9, finishTime=self.completed_ns / 1e9)
+
+        self.verdict.side_effect = index
+        self.assertEqual(self.capture(), 0)
+        copy = self.verdict.call_args.args[0]
+        self.assertNotEqual(copy, self.bundle)
+        self.assertEqual(copy.suffix, ".xcresult")
+        self.exports.assert_called_once_with(copy, CASE)
+        self.assertFalse(copy.exists())
+        self.assertFalse((self.bundle / "database.sqlite3").exists())
+        self.assertEqual(json.loads(self.record.read_bytes())["bundle_digest"],
+                         runner["bundle_hash"](self.bundle))
+        checksum = hashlib.sha256((self.out / "capture.json").read_bytes()).hexdigest()
+        runner["recheck_capture"](self.out, self.udid, self.fixture, checksum)
+        self.assertFalse((self.bundle / "database.sqlite3").exists())
+        self.xctest.assert_called_once()
+
+    def test_existing_database_remains_part_of_verified_copy(self):
+        def indexed(*args):
+            self.write_result(*args)
+            (self.bundle / "database.sqlite3").write_bytes(b"original")
+            return 0
+
+        def replace(bundle, case):
+            (bundle / "database.sqlite3").write_bytes(b"replacement")
+            return self.exports.return_value
+
+        self.xctest.side_effect = indexed
+        self.exports.side_effect = replace
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.assertEqual((self.bundle / "database.sqlite3").read_bytes(), b"original")
+        self.assertFalse(self.record.exists())
+
+    def test_index_appearing_in_source_during_export_invalidates_capture(self):
+        def change(bundle, case):
+            (self.bundle / "database.sqlite3").write_bytes(b"new index")
+            return self.exports.return_value
+
+        self.exports.side_effect = change
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.assertFalse(self.record.exists())
+
     def test_bundle_cannot_change_during_export(self):
         def change(bundle, case):
             (bundle / "Info.plist").write_bytes(b"changed")
@@ -144,7 +191,11 @@ class SimulatorRun(unittest.TestCase):
         self.verdict.side_effect = ValueError("unexpected test")
         with self.assertRaisesRegex(ValueError, "unexpected test"):
             self.capture()
-        self.verdict.assert_called_once_with(self.bundle, CASE, self.udid)
+        self.verdict.assert_called_once()
+        copy, case, udid = self.verdict.call_args.args
+        self.assertEqual((case, udid), (CASE, self.udid))
+        self.assertNotEqual(copy, self.bundle)
+        self.assertFalse(copy.exists())
 
     def test_stale_or_malformed_test_times_cannot_confirm_a_pass(self):
         self.verdict.side_effect = None

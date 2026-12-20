@@ -40,9 +40,29 @@ class DiffDriver(unittest.TestCase):
         interval = method.split("let start = clock.systemUptime", 1)[1]
         self.assertTrue(interval.lstrip().startswith("diff.tap()"))
         self.assertEqual(interval.count(".tap()"), 1)
-        snapshot = interval.split("if let snapshot = try? web.snapshot() {", 1)[1]
+        self.assertEqual(interval.count("web.snapshot()"), 1)
+        _, acquisition, snapshot = interval.partition("let snapshot = try web.snapshot()")
+        self.assertTrue(acquisition)
         self.assertIn('let expected = (1...100).map { String(format: "fixture-%03d.txt", $0) }', method)
         for check in ('totals == ["100 files · +2000 −0"]', 'progress == ["0 of 100 files reviewed"]',
                       'names == expected', 'names.last == "fixture-100.txt"',
                       'lines == ["File 100 line 1", "File 100 line 20"]'):
             self.assertIn(check, snapshot.split("return clock.systemUptime - start", 1)[0])
+
+    def test_snapshot_timeout_reports_the_last_error_without_raw_element_details(self):
+        method = PHONE.split("func measureCodeDiff()", 1)[1].split("func checkCodeKeyboard", 1)[0]
+        polling, report = method.split("} while clock.systemUptime - start < timeout")
+        self.assertIn("lastSnapshotError = error as NSError", polling)
+        self.assertIn(r"domain=\(error.domain) code=\(error.code) reason=\(reason)", report)
+        self.assertNotRegex(report, r'\\\((?:message|error(?:\.localized\w+)?)\)')
+        self.assertIn(r'XCTFail("incompleteDiff \(failure)")', report)
+        self.assertIn("throw CodeMeasurementError.incompleteDiff", report)
+        reason = pattern("snapshotReason")
+        for message, expected in (
+            ("Timed out fetching snapshot\nLabel: private", "Timed out"),
+            ("Failed to get snapshot: connection interrupted", "connection interrupted"),
+            ("No matches found for WebView containing private", "No matches found"),
+            ("Snapshot failed: ambiguous match for private", "ambiguous match"),
+        ):
+            self.assertEqual(reason.search(message).group(1), expected)
+        self.assertIsNone(reason.search("Label: private"))

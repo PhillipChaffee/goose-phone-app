@@ -8,6 +8,7 @@ import math
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import tempfile
 import time
@@ -210,6 +211,25 @@ def write_record(path, record):
 
 
 def extract_capture(bundle, record, udid, fixture):
+    # Xcode 27.2 can create database.sqlite3 on its first summary read.
+    # Never let the tool index the retained evidence.
+    digest = record["bundle_digest"]
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / "result.xcresult"
+        shutil.copytree(bundle, copy, symlinks=True)
+        if bundle_hash(copy) != digest:
+            raise ValueError("copied bundle does not match capture")
+        index = copy / "database.sqlite3"
+        indexed = index.exists()
+        timings = extract_timings(copy, record, udid, fixture)
+        if not indexed and index.is_file() and not index.is_symlink():
+            index.rename(Path(scratch) / index.name)
+        if bundle_hash(copy) != digest or bundle_hash(bundle) != digest:
+            raise ValueError("bundle changed while extracting results")
+    return record | {"measurement": timings}
+
+
+def extract_timings(bundle, record, udid, fixture):
     case = record["case"]
     summary = read_verdict(bundle, case, udid)
     start, finish = summary.get("startTime"), summary.get("finishTime")
@@ -217,11 +237,8 @@ def extract_capture(bundle, record, udid, fixture):
             or not record["started_ns"] / 1e9 <= start <= finish <= record["completed_ns"] / 1e9):
         raise ValueError("XCTest times outside this capture")
     pairs = export_pairs(bundle, case)
-    timings = MEASURE["simulator_timings"](case, pairs, MEASURE["measurement_json"](fixture),
-                                           record["requested_scenario"])
-    if bundle_hash(bundle) != record["bundle_digest"]:
-        raise ValueError("bundle changed while extracting results")
-    return record | {"measurement": timings}
+    return MEASURE["simulator_timings"](case, pairs, MEASURE["measurement_json"](fixture),
+                                        record["requested_scenario"])
 
 
 def recheck_capture(out, udid, fixture, expected_digest):
