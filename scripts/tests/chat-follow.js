@@ -90,3 +90,59 @@ for (const [gap, readBack, delayed = false] of [[34, false], [78, false], [588, 
     assert.equal(result.jump, readBack);
   });
 }
+
+for (const action of ['Jump', 'Send']) for (const readBack of [false, true]) {
+  const change = action === 'Jump' ? '34px safe inset restoration' : 'growth before the queued scroll';
+  test(`${action} from history preserves ${readBack ? 'read-back' : 'follow'} through ${change}`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await mountPhone(page, 'chat', action === 'Jump'
+      ? { width: 402, height: 874 } : { width: 375, height: 667 });
+    const chat = page.locator('#chat-scroll');
+    await chat.evaluate((el, action) => {
+      const style = document.documentElement.style;
+      style.setProperty('--vv-height', action === 'Jump' ? '471px' : '339px');
+      style.setProperty('--safe-bottom', '0px');
+      el.insertAdjacentHTML('beforeend', '<p>History</p>'.repeat(60) + '<div style="height:4px;flex:none"></div>');
+    }, action);
+    await watchTranscript(page, chat);
+    await chat.evaluate(el => { el.scrollTop = 0; });
+    await page.waitForFunction(() => window.__atBottom === false);
+    const result = await chat.evaluate(async (el, { action, jump, pin, readBack }) => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
+      // A successful Send uses the same scroll_to_bottom script as Jump.
+      new Function(jump)();
+      const pinned = el.scrollTop;
+      if (action === 'Jump') await frame();
+      const style = document.documentElement.style;
+      if (action === 'Jump') style.removeProperty('--vv-height');
+      // Model the SE's 4px clamp before the 87px net growth at Send.
+      else el.lastElementChild.style.height = '0px';
+      const clamped = el.scrollTop;
+      // Commit the intermediate offset before Chromium can undo the clamp.
+      el.scrollTop = clamped - 1;
+      el.scrollTop = clamped - (readBack ? 100 : 0);
+      if (action === 'Jump') style.setProperty('--safe-bottom', '34px');
+      else el.lastElementChild.style.height = '91px';
+      const initialGap = distance();
+      await frame();
+      await frame();
+      if (action === 'Send') {
+        el.insertAdjacentHTML('beforeend', '<p>Next chunk</p>');
+        new Function(pin)();
+      }
+      await frame();
+      await frame();
+      return { pinned, clamped, initialGap, top: el.scrollTop, gap: distance(),
+        follow: window.__atBottom, jump: document.body.classList.contains('away-from-bottom') };
+    }, { action, jump, pin, readBack });
+    assert.ok(result.clamped < result.pinned, JSON.stringify(result));
+    assert.equal(result.initialGap, (action === 'Jump' ? 34 : 91) + (readBack ? 100 : 0), JSON.stringify(result));
+    if (readBack) assert.equal(result.top, result.clamped - 100);
+    else assert.ok(Math.abs(result.gap) <= 1, JSON.stringify(result));
+    assert.equal(result.follow, !readBack);
+    assert.equal(result.jump, readBack);
+  });
+}
