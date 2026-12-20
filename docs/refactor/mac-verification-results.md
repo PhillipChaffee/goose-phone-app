@@ -533,3 +533,44 @@ Stopped ordinary mocks and checked port availability. On a fresh 17 Large light,
 Each run loaded the certificate chat once and added one seed load. Successful reopens added zero loads. Both positive runs observed question, completed tool, exactly one answer and enabled Send together in each interval. For the negative, rebuilt both mocks in a separate target after removing only the seed_m1 agent answer. The question, completed tool and ready state appeared before the missing answer failed the server-load order assertion at CoreMeasurements.swift:50. This validates the control. Tied accessibility observations do not establish render order or a signed timing baseline.
 
 Per scope, skipped full workspace, gallery, desktop, pilot and 36-trial matrix. Signed iPhone and signed measurements, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver and pinned Linux remain unrun. Leave iOS 27.2 UIScene compatibility to the owner.
+
+## phase-2b-3c370fe-08
+
+Tested `3c370fe987710a837fa7dbed0dfaa8bf95f3814a` after confirming ancestry on origin/refactor/mobile. Completed 2026-12-20 06:37:43 UTC.
+
+**Reproduced the intermittent loss of follow.** The unchanged first attempt passed. The first instrumented run failed after Done, before any history drag. The scroll listener turned follow off when Line 8 arrived between the resize callback and the scroll callback. The matched forced-follow control caught the intended fault.
+
+### Environment and method
+
+- Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Simulator SDK 27.2, Rust and Cargo 1.98.0, Dioxus CLI 0.7.10. One disposable headless iPhone SE (3rd generation), iOS 26.5, Accessibility XXXL, light throughout the measured runs. Primed the software keyboard, tutorial, Done and Files with one 24-byte mobile-fixture.txt. Fresh unseeded installs, full synthetic loopback mocks, independent observers and separate output paths.
+- Built both mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins` and each app with `dx build --ios`. All builds passed. Existing unfulfilled lint expectations at src/nav.rs 265 and 401, XCTest family libraries built for 17 against deployment 16, and AppIntents metadata extraction skipped.
+- Ran `xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -only-testing:GooseUITests/MobileTests/testKeyboardAndFollow`. Preserved v1.json, driver, assertions, waits and gestures. Checked xcresulttool summaries and attachments. Each attempt executed one method with zero skips. The independent relay and Goose event log agreed on one load and two prompts in the same session per attempt. Code requests were checked separately.
+
+### Outcomes
+
+- **Unchanged pass.** Sent `notool history` then `slow notool paragraphs` directly from history. The latest line stayed visible, the reader anchor held through growth, both Jumps worked and Stop canceled at Line 26. The keyboard-up pan from (238.5,73.7) to (238.5,344) passed the strict >48 pt displacement assertion. The draft survived. One Code send matched the two-line caption and all 24 file bytes.
+- **Instrumented failure, attempt 1.** After editing the draft and tapping Done, Phone.swift:474 could not settle the latest line. The exposed rectangle was (0,136,375,311). Line 11 occupied (16,764,150,65) and Line 14 reached (16,1049,159,65). No history drag, Stop or Code send. Stopped at this matching failure. Attempts 2 and 3 were unnecessary.
+- **Forced-follow control passed.** Bypassed only the away-from-bottom return at src/viewport.rs:263 in a separate build. The first history drag from (276.25,146) to (276.25,276) failed as expected at Phone.swift:11 because Jump was missing. No Code send.
+
+### First change in follow
+
+The disposable probe buffered event and layout samples in memory through the first latest-line check. Times below are milliseconds from the second Send. Triples are scrollTop / scrollHeight / clientHeight in CSS pixels. Pin pairs are top and client height.
+
+| Time | Event | Geometry | Follow and pin |
+| --- | --- | --- | --- |
+| 0 to 2 | Send from history, reset and pin | 844/3207/151 → 3056/3207/151 | False → true, pin (3056,151) |
+| 32 to 34 | Keyboard closes | 3386/3537/151 → 2399/2898/499 | True, no gap |
+| 7966 | Done blurs the draft at Line 7 | 4141/4292/151 | True, pin (4141,151) |
+| 8019 | Resize settles at the new bottom | 3154/3653/499 | True, still holding (4141,151) |
+| 8032 | Scroll starts with Line 8 present | 3154/3748/499 | True, previous pin unchanged, gap 95 |
+| 8033 | Scroll settlement completes | 3154/3748/447 | False, pin deleted, gap 147 |
+
+The textarea regained focus at +568 and received input at +4565. Only two textarea touches occurred after Send before loss, with no touch movement or pan. At +8015 visualViewport grew from 375×339 to 375×667 and both document scroll Y and viewport offset Y fell from 328 to zero. At +8019 Line 7 was (16,373.5,343,87). By +8032 Line 8 was (16,468.5,343,87). Focus remained on the body.
+
+In src/viewport.rs, the resize observer took the movedUp branch and settled at zero gap without refreshing the old pin. The old bottom was 4292, so clampedByLayout compared top 3154 to 3793, a difference of 639. At the subsequent scroll, the top differed from the stored 4141 as well. The listener deleted the pin and called settle at lines 181–182. The 95 px gap exceeded 48 and switched follow off. Reserving Jump space then reduced client height by 52. The next effect skipped pinning. Top remained 3154 through Line 25.
+
+**Passing comparison.** The unchanged run had no internal probe. In the passing instrumented retry from trial 07 on the same app and harness sources, Line 8 was already present before Done. Resize and scroll both saw 3249/3748/499, so the gap stayed zero. Line 9 then pinned at 3344/3843/499. This comparison supports an event-order dependency. Sampling itself can affect scheduling, so it does not establish frequency.
+
+**Follow-up.** Add a regression that inserts a paragraph after resize settles at the new bottom but before its scroll callback. Check that the new bottom is remembered across reflow and that deliberate reader movement still suspends follow. Retain the forced-follow control.
+
+No full suite, gallery, pilot, replay, signed-device, LIVE-01 through LIVE-03, Android, Accessibility Inspector, VoiceOver or pinned visual checks ran. Leave iOS 27.2 UIScene compatibility to the owner. No tracked code, harness or baseline edits.
