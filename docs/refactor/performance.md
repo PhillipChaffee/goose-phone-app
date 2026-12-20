@@ -208,15 +208,18 @@ python3 -B scripts/run-simulator-measurement.py \
   --simulator "${UDID:?}" --case WorkloadTests/testCode --out "$OUT"
 ```
 
-The wrapper checks the installed executable against the supplied build, then checks the install and Git revision again after Xcode exits. It accepts only an explicit Simulator UUID. Keep the entire output local. The run.json file records the hashed Simulator identifier, method, source revision, executable and result digests, run UUID, command start and end times and exit code. The timestamps include Xcode build overhead. Use the XCTest attachments for individual intervals.
+The wrapper checks the installed executable against the supplied build, then checks the install and Git revision again after Xcode exits. It accepts only an explicit Simulator UUID. Keep the entire output local. The run.json file records the hashed Simulator identifier, method, source revision, executable and result digests, run UUID, command start and end times and exit code. The timestamps include Xcode build overhead. For individual intervals use the measurement in run.json. It contains the retained invocation UUID, scenario and phase-qualified timings in seconds. The fixture digest identifies the exact v1 bytes. A failed Xcode command retains the requested scenario and records a null measurement when a result bundle is available.
 
 A nonzero exit remains a failure even when a bundle is retained. On a zero exit the wrapper reads both xcresulttool views and rechecks the bundle digest. It requires one pass for the requested method and Simulator within the command window, with no skips, failures or repetitions. A rejected result leaves the bundle for diagnosis. Use a new output directory for any rerun.
 
-The parser has only been exercised with synthetic reports. During Mac calibration check the device ID, epoch timestamps, counts, bundle type and method identifier against the pinned Xcode output. Inspect both views locally if the wrapper rejects a known result.
+The wrapper exports attachments into a temporary directory and validates the JSON for the selected method before rechecking the bundle digest. It preserves duplicate logical names so the parsers can reject them. Compare the requested picker, recovery or delay mode to the retained scenario. A successful launch retains only the last callback after checking every warm-up.
+
+The parser has only been exercised with synthetic reports. During Mac calibration check the device ID, epoch timestamps, counts, bundle type and method identifier against the pinned Xcode output. Check that manifest.json preserves the logical JSON names in suggestedHumanReadableName, identifies the selected method in testIdentifier and lists launch receipts in reset order. If the wrapper rejects a known result, inspect the two views and export locally.
 
 ```sh
 xcrun xcresulttool get test-results summary --path "$OUT/result.xcresult"
 xcrun xcresulttool get test-results tests --path "$OUT/result.xcresult"
+xcrun xcresulttool export attachments --path "$OUT/result.xcresult" --output-path "$(mktemp -d)/attachments"
 ```
 
 Verify invocation receipts, negative controls and visible behavior independently. The wrapper cannot establish which source produced the supplied app or provide a signed reference.

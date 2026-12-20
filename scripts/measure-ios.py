@@ -266,16 +266,47 @@ def parse_picker_attachments(attachments, invocation, manifest, *, mode):
 
 def simulator_intervals(case, scenario, attachments, invocation, manifest):
     """Decode ordinary Simulator timings, keeping calibration controls separate."""
+    if scenario in ("load-delay", "answer-delay"):
+        raise ValueError("unexpected Simulator calibration control")
+    return _simulator_intervals(case, scenario, attachments, invocation, manifest)
+
+
+def simulator_timings(case, attachments, manifest, scenario):
+    """Receipt order preserves XCTest's discarded callbacks before the retained launch."""
+    records = list(attachments)
+    callbacks = []
+    for name, _ in records:
+        if not isinstance(name, str):
+            raise ValueError("invalid Simulator attachment name")
+        receipt = re.fullmatch(r"workload-[a-z-]+-([0-9A-Fa-f-]{36})\.json", name)
+        if receipt:
+            callbacks.append(receipt[1])
+
+    if case == "CoreMeasurements/testLaunchAndConnect":
+        if scenario != "seeded":
+            raise ValueError("unexpected launch workload")
+        scenario = "first-install" if len(callbacks) == 1 else "process-relaunch"
+        invocation = callbacks
+    else:
+        if len(callbacks) != 1:
+            raise ValueError("expected one Simulator workload receipt")
+        invocation = callbacks[0]
+
+    intervals = _simulator_intervals(case, scenario, records, invocation, manifest)
+    return dict(invocation=callbacks[-1], scenario=scenario, intervals=intervals)
+
+
+def _simulator_intervals(case, scenario, attachments, invocation, manifest):
     FIXTURES["validate"](manifest)
     args = attachments, invocation, manifest
     if case == "CoreMeasurements/testLaunchAndConnect":
         phases = parse_launch_attachments(*args)
         if f"launch-{scenario}" not in phases:
             raise ValueError("retained launch differs from requested scenario")
-    elif case == "CoreMeasurements/testStreamAndStop" and scenario == "seeded":
-        phases = parse_stream_attachments(*args)
-    elif case == "CoreMeasurements/testReplayAndWarmOpen" and scenario == "seeded":
-        phases = parse_replay_attachments(*args)
+    elif case == "CoreMeasurements/testStreamAndStop":
+        phases = parse_stream_attachments(*args, scenario=scenario)
+    elif case == "CoreMeasurements/testReplayAndWarmOpen":
+        phases = parse_replay_attachments(*args, scenario=scenario)
     elif case == "WorkloadTests/testRecovery":
         phases = parse_recovery_attachments(*args, mode=scenario)
     elif case == "WorkloadTests/testAttachments":

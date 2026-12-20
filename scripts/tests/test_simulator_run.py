@@ -33,8 +33,18 @@ class SimulatorRun(unittest.TestCase):
         self.xctest = Mock(side_effect=self.write_result)
         self.verdict = Mock(side_effect=lambda *_: dict(startTime=self.started_ns / 1e9,
                                                         finishTime=self.completed_ns / 1e9))
+        self.invocation = str(uuid4()).upper()
+        self.fixture = (ROOT / "tests/fixtures/performance/v1.json").read_bytes()
+        request = dict(version=1, invocation=self.invocation, scenario="code-diff")
+        workload = json.loads(self.fixture)["scenarios"]["code-diff"]
+        events = {"cold-content": 1, "cold-ready": 1, "cached": 1, "fresh": 3,
+                  "ready": 3, "echo": 1, "first-answer": 2, "complete": 3, "diff": 1}
+        self.exports = Mock(return_value=[
+            (f"workload-code-diff-{self.invocation}.json", json.dumps(dict(request=request, workload=workload)).encode()),
+            (f"{self.invocation}-code-seconds.json", json.dumps(events).encode()),
+        ])
         mocks = patch.dict(run.__globals__, check_revision=self.revision,
-                           read_verdict=self.verdict,
+                           read_verdict=self.verdict, export_pairs=self.exports,
                            installed_app_hash=self.built_hash,
                            simulator_app_hash=self.app_hash, run_xctest=self.xctest)
         mocks.start()
@@ -71,6 +81,25 @@ class SimulatorRun(unittest.TestCase):
         self.assertLessEqual(record["started_ns"], self.started_ns)
         self.assertGreaterEqual(record["completed_ns"], self.completed_ns)
 
+        self.assertEqual(record["fixture_digest"], hashlib.sha256(self.fixture).hexdigest())
+        self.assertEqual(record["measurement"]["invocation"], self.invocation)
+        self.assertEqual(record["measurement"]["scenario"], "code-diff")
+        self.assertEqual(len(record["measurement"]["intervals"]), 9)
+
+    def test_missing_intervals_in_passing_bundle_fail(self):
+        self.exports.return_value.pop()
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.assertFalse(self.record.exists())
+
+    def test_bundle_cannot_change_during_export(self):
+        def change(bundle, case):
+            (bundle / "Info.plist").write_bytes(b"changed")
+            return self.exports.return_value
+        self.exports.side_effect = change
+        with self.assertRaises(ValueError):
+            self.capture()
+
     def test_success_requires_the_requested_method_and_destination(self):
         self.verdict.side_effect = ValueError("unexpected test")
         with self.assertRaisesRegex(ValueError, "unexpected test"):
@@ -99,8 +128,11 @@ class SimulatorRun(unittest.TestCase):
         self.exit_code = 65
         self.assertEqual(self.capture(), 65)
         self.verdict.assert_not_called()
+        self.exports.assert_not_called()
         record = json.loads(self.record.read_text())
         self.assertEqual(record["exit_code"], 65)
+        self.assertEqual(record["requested_scenario"], "code-diff")
+        self.assertIsNone(record["measurement"])
         self.assertEqual(record["bundle_digest"], runner["bundle_hash"](self.bundle))
 
     def test_existing_output_is_never_reused(self):

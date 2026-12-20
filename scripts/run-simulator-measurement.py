@@ -4,9 +4,11 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import runpy
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -91,18 +93,76 @@ def read_verdict(bundle, case, udid):
     return summary
 
 
+def exported_attachments(folder, case):
+    manifest = folder / "manifest.json"
+    if folder.is_symlink() or manifest.is_symlink() or not manifest.is_file():
+        raise ValueError("missing attachment manifest")
+    groups = MEASURE["measurement_json"](manifest.read_bytes())
+    if (not isinstance(groups, list) or len(groups) != 1 or not isinstance(groups[0], dict)
+            or groups[0].get("testIdentifier") != f"{case}()"
+            or not isinstance(groups[0].get("attachments"), list)):
+        raise ValueError("expected one attachment group for the selected method")
+    pairs = []
+    paths = set()
+    for entry in groups[0]["attachments"]:
+        if not isinstance(entry, dict):
+            raise ValueError("invalid attachment entry")
+        name = entry.get("suggestedHumanReadableName")
+        filename = entry.get("exportedFileName")
+        if (not isinstance(filename, str) or not filename or Path(filename).name != filename
+                or filename in paths or not isinstance(name, str)):
+            raise ValueError("invalid or reused export path")
+        paths.add(filename)
+        if not name.endswith(".json"):
+            continue
+        path = folder / filename
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("missing exported JSON")
+        pairs.append((name, path.read_bytes()))
+    if not pairs:
+        raise ValueError("missing measurement attachments")
+    return pairs
+
+
+def export_pairs(bundle, case):
+    with tempfile.TemporaryDirectory() as parent:
+        folder = Path(parent) / "attachments"
+        subprocess.run(["xcrun", "xcresulttool", "export", "attachments",
+                        "--path", str(bundle), "--output-path", str(folder)], check=True)
+        return exported_attachments(folder, case)
+
+
+def requested_scenario(case):
+    if case == "WorkloadTests/testCode":
+        return "code-diff"
+    if case == "CoreMeasurements/testLaunchAndConnect":
+        return "seeded"
+    key, modes = {
+        "WorkloadTests/testRecovery": ("RECOVERY", ("close", "silent", "resume")),
+        "WorkloadTests/testAttachments": ("PICKER", ("image", "tray")),
+        "CoreMeasurements/testStreamAndStop": ("SCENARIO", ("seeded", "answer-delay")),
+        "CoreMeasurements/testReplayAndWarmOpen": ("SCENARIO", ("seeded", "load-delay")),
+    }[case]
+    mode = os.environ.get(f"TEST_RUNNER_GOOSE_PERF_{key}", modes[0])
+    if mode not in modes:
+        raise ValueError("invalid mode for selected method")
+    return mode
+
+
 def run(root, revision, udid, case, out, app):
     if case not in CASES or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("expected a performance method and full source revision")
     if out.exists() or out.is_symlink():
         raise ValueError("output must be new")
     check_revision(root, revision)
+    scenario = requested_scenario(case)
     before = simulator_app_hash(udid)
     if before != installed_app_hash(app):
         raise ValueError("installed Simulator executable differs from the build")
     out.mkdir(mode=0o700)
     bundle = out.absolute() / "result.xcresult"
     run_id = str(uuid4())
+    fixture = (root / "tests/fixtures/performance/v1.json").read_bytes()
     started = time.time_ns()
     status = run_xctest(root, udid, case, bundle)
     completed = time.time_ns()
@@ -111,16 +171,26 @@ def run(root, revision, udid, case, out, app):
     check_revision(root, revision)
     if completed < started:
         raise ValueError("inconsistent Simulator run times")
+    measurement = None
     if status:
         digest = bundle_hash(bundle)
     else:
-        digest, summary = MEASURE["read_bundle"](bundle, lambda path: read_verdict(path, case, udid))
+        def read_result(path):
+            summary = read_verdict(path, case, udid)
+            pairs = export_pairs(path, case)
+            timings = MEASURE["simulator_timings"](case, pairs, MEASURE["measurement_json"](fixture), scenario)
+            return dict(summary=summary, measurement=timings)
+
+        digest, result = MEASURE["read_bundle"](bundle, read_result)
+        summary = result["summary"]
+        measurement = result["measurement"]
         start, finish = summary.get("startTime"), summary.get("finishTime")
         if (type(start) not in (int, float) or type(finish) not in (int, float)
                 or not started / 1e9 <= start <= finish <= completed / 1e9):
             raise ValueError("XCTest times outside this capture")
-    record = dict(run=run_id, source_sha=revision, scheme=SCHEME, case=case,
+    record = dict(run=run_id, source_sha=revision, scheme=SCHEME, case=case, requested_scenario=scenario,
                   destination="iOS Simulator", simulator_key=hashlib.sha256(UUID(udid).bytes).hexdigest(),
+                  fixture_digest=hashlib.sha256(fixture).hexdigest(), measurement=measurement,
                   app_hash=before, bundle_id=MEASURE["BUNDLE_ID"], exit_code=status,
                   started_ns=started, completed_ns=completed, bundle_digest=digest)
     with (out / "run.json").open("x", encoding="utf-8") as target:

@@ -1,3 +1,4 @@
+import os
 import re
 import runpy
 import subprocess
@@ -57,3 +58,38 @@ class SimulatorCommand(unittest.TestCase):
             get.side_effect = [b'{"result":"Failed","result":"Passed"}', b'{}']
             with self.assertRaises(ValueError):
                 read(bundle, case, udid)
+
+    def test_export_reads_a_fresh_directory_and_removes_it_afterwards(self):
+        bundle = Path("/tmp/output with spaces/result.xcresult")
+        case = "WorkloadTests/testCode"
+        export = self.script["export_pairs"]
+        def extract(command, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:-1], ["xcrun", "xcresulttool", "export", "attachments",
+                                            "--path", str(bundle), "--output-path"])
+            Path(command[-1]).mkdir()
+        with patch.object(subprocess, "run", side_effect=extract), patch.dict(export.__globals__) as scope:
+            reader = scope["exported_attachments"] = Mock(return_value=[("a.json", b"{}")])
+            self.assertEqual(export(bundle, case), reader.return_value)
+        folder, method = reader.call_args.args
+        self.assertEqual(method, case)
+        self.assertFalse(folder.exists())
+
+    def test_modes_follow_the_requested_method(self):
+        scenario = self.script["requested_scenario"]
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(scenario("WorkloadTests/testAttachments"), "image")
+            self.assertEqual(scenario("WorkloadTests/testRecovery"), "close")
+            self.assertEqual(scenario("CoreMeasurements/testStreamAndStop"), "seeded")
+            os.environ.update(TEST_RUNNER_GOOSE_PERF_SCENARIO="answer-delay",
+                              TEST_RUNNER_GOOSE_PERF_RECOVERY="silent", TEST_RUNNER_GOOSE_PERF_PICKER="tray")
+            self.assertEqual(scenario("WorkloadTests/testAttachments"), "tray")
+            self.assertEqual(scenario("WorkloadTests/testRecovery"), "silent")
+            self.assertEqual(scenario("CoreMeasurements/testStreamAndStop"), "answer-delay")
+            self.assertEqual(scenario("CoreMeasurements/testLaunchAndConnect"), "seeded")
+            self.assertEqual(scenario("WorkloadTests/testCode"), "code-diff")
+
+    def test_unrecognized_modes_cannot_enter_run_metadata(self):
+        with patch.dict(os.environ, TEST_RUNNER_GOOSE_PERF_RECOVERY="unknown"):
+            with self.assertRaises(ValueError):
+                self.script["requested_scenario"]("WorkloadTests/testRecovery")
