@@ -1,14 +1,15 @@
 # Phase 2B final candidate sign-off on Mac and iOS
 
-Request ID: phase-2b-0b203fb-12
+Request ID: phase-2b-0b203fb-13
 Commit: 0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a
 
-[Trial 11](mac-verification-results.md#phase-2b-0b203fb-11) passed the focused Stop check on this same SHA. This is a new request with a different ID. Read the latest handoff and trial 11 evidence on the branch before checking out the target, whose request file is historical. This is the comprehensive Phase 2B run. Verify ancestry on origin/refactor/mobile and use a clean detached worktree at the exact SHA above. Read AGENTS.md, CONTEXT.md, [results](results.md), [platforms](platforms.md), [device procedure](device.md) and [visual reference](visual-reference.md). Use disposable iOS 26.5 Simulators, unseeded installs and isolated loopback mocks. Preserve v1.json. No private traffic, signed devices, spending, production installs, tracked harness changes or baseline replacements.
+[Trial 12](mac-verification-results.md#phase-2b-0b203fb-12) missed the first-attempt gate during host sleep. All nine affected cases passed on focused retries after wake. Repeat the entire installed sign-off on the unchanged candidate. Read the latest request and report on the branch before checkout. The target contains an older request. Verify ancestry on origin/refactor/mobile and use a clean detached worktree at the exact SHA above. Read AGENTS.md, CONTEXT.md, [results](results.md), [platforms](platforms.md), [device procedure](device.md) and [visual reference](visual-reference.md). Use disposable iOS 26.5 Simulators, unseeded installs and isolated loopback mocks. Preserve v1.json. No private traffic, signed devices, spending, production installs, tracked harness changes or baseline replacements.
 
-## Build and discovery
+## Before the pilot
 
-- Build the checked-in UI target first. Enumerate both schemes unfiltered. Expect nine functional and six performance methods on Simulator. Report SDK diagnostics. Keep diagnostic copies separate from counted trials. Check scheme isolation only. Do not run Phase 3 measurements.
-- Run `cargo test --locked --workspace`, `python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separate`, ACP examples, both mock builds, iOS target check and iOS and development desktop builds. Launch desktop with isolated storage. Report warnings and count differences. Expect 1,726 Rust tests including 253 behavior cases based on trial 10 plus two Goose mock regressions and one Code workload regression. Verify the actual counts.
+Use an uninterrupted window on AC power with the lid open. Check power with `pmset -g batt`. Keep the host awake for the session using a temporary assertion such as `caffeinate -i -w "$$" &` in a dedicated shell for the run. Check `pmset -g assertions` before starting and exit that shell when done. Do not change persistent settings. If power or an awake session is unavailable, report the blocker before spending a first attempt. Record sleep interruptions separately and retain every first result.
+
+Confirm the installed build and checked-in UI target match this SHA. Build the checked-in UI target for testing first. Preserve all original timeouts. Run `python3 scripts/test-inventory.py one standalone_backends_keep_credentials_separate`. Reference trial 12 for the same-SHA build, discovery, Rust, browser and visual evidence. No need to repeat those completed checks. No Phase 3 measurements.
 
 ## Installed sign-off
 
@@ -17,10 +18,6 @@ Commit: 0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a
 3. Use the existing independent observers. The optional [fresh mock helper](device.md#fresh-mocks-for-one-method) can supply upstreams behind the relays. Preserve the established manual setup if needed. Check loads, prompts, exact caption and 24 fixture bytes, permission replies, cancellation and removal. Check drawer renewal, seven destinations, short and full swipes, correct row actions, cancel and Back.
 4. For all eight combined streaming cases keep the trial 11 relays forwarding normally. Match the load and both prompts to the connection and session, the single ID-less session/cancel to the second prompt and its upstream cancelled response by JSON-RPC ID. Record tap and relay times, the last line before cancellation and any chunks after. Keep the 800 ms cadence. Do not reuse trial 11 attempts or repeat its suppressed-cancel diagnostic.
 5. Preserve Send from history without an extra Jump. Verify latest paragraph after Done, reader anchor during growth, both Jumps, Stop before Line 40, draft retention, keyboard-up displacement over 48 points without accidental activation, then the exact Code upload. Pair one SE Accessibility XXXL light positive with a separate disposable forced-follow negative. On failure preserve the first failing step, labels, bounds and line numbers. For follow failures use the trial 09 probe separately to compare the reflow pin, incoming line, scroll, viewport, keyboard and safe area.
-
-## Visual and browser checks
-
-Run the nine CI browser suites (91 cases on Linux), scroll and composer measurements and original audit. Recapture both shells including all 70 original keys and the [two desktop notices](visual-reference.md#desktop-code-creation-notices). Use the same synthetic 503 before forwarding creation with the expanded four-row draft and model selected. Capture desktop-code-list-toast-compose with .home-dock .input, retry once and check preparing-workspace. Compare the input, toast, sidebar, scrim and titlebar across the 12 focused width and panel combinations. Check Jump on chat only. Repeat fresh and expanded audits twice with unchanged thresholds. Record raw findings and actual Thinking taps. Only the eight documented fractional Thinking observations are nonblocking when comparison confirms no worsening. New or worse findings, missed taps and functional failures block sign-off.
 
 ## Report
 
