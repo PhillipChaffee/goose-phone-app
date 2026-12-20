@@ -1,6 +1,6 @@
 //! The Scheduler's eight methods, as `tests/contract.rs` checks them.
 //!
-//! The literals below are the ones `src/goose/scheduler.rs`'s
+//! The literals below are the ones `src/goose/scheduler/tests.rs`'s
 //! `requests_use_goose_casing` and `kill_is_the_one_method_that_says_job_id`
 //! pin its private builders to. Keep the two in step: the unit test says the
 //! builder produces this, and the file above says goose accepts it.
