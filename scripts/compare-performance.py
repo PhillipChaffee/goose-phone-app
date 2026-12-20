@@ -1,0 +1,204 @@
+"""Compare sanitized iOS interval records from independent runs."""
+
+import argparse
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+from statistics import median
+from uuid import UUID
+
+
+IDENTITY = ("case", "scenario", "metric")
+BUILD = ("source_sha", "app_hash", "symbols")
+CONDITIONS = (
+    "unit", "build_mode", "scheme", "device_model", "device_key", "os", "xcode",
+    "rust", "mock_revision", "fixture_digest", "fixture_bytes", "cadence", "route",
+    "cache", "power", "thermal", "method",
+)
+
+
+def key(row):
+    return tuple(row[name] for name in IDENTITY)
+
+
+def number(value):
+    return type(value) in (float, int) and 0 <= value <= sys.float_info.max
+
+
+def validate(row):
+    required = (*IDENTITY, *BUILD, *CONDITIONS, "run", "invocation", "set", "iteration",
+                "warmup", "pass", "failure", "value", "trace")
+    if not isinstance(row, dict) or set(required).difference(row):
+        raise ValueError("incomplete interval")
+    for name in (*IDENTITY, *BUILD, *CONDITIONS, "run", "invocation", "trace"):
+        if name != "fixture_bytes" and not (isinstance(row[name], str) and row[name].strip()):
+            raise ValueError(f"invalid {name}")
+    for name, size in (("source_sha", 40), ("mock_revision", 40), ("app_hash", 64),
+                       ("fixture_digest", 64)):
+        if not re.fullmatch(rf"[a-f0-9]{{{size}}}", row[name]):
+            raise ValueError(f"invalid {name}")
+    for name in ("set", "iteration", "fixture_bytes"):
+        if type(row[name]) is not int or row[name] < 0:
+            raise ValueError(f"invalid {name}")
+    if type(row["pass"]) is not bool or type(row["warmup"]) is not bool:
+        raise ValueError("pass and warmup must be booleans")
+    if row["pass"]:
+        if row["failure"] is not None or not number(row["value"]):
+            raise ValueError("invalid successful interval")
+    elif not (isinstance(row["failure"], str) and row["failure"].strip()
+              and (row["value"] is None or number(row["value"]))):
+        raise ValueError("invalid failed interval")
+
+
+def index(rows):
+    if not rows:
+        raise ValueError("empty input")
+    groups = defaultdict(dict)
+    runs, invocations, slots = {}, {}, {}
+    failed = {}
+    for row in rows:
+        validate(row)
+        run, invocation = UUID(row["run"]), UUID(row["invocation"])
+        slot = row["set"], row["warmup"], row["iteration"]
+        if runs.setdefault(slot[0], run) != run:
+            raise ValueError("multiple runs in one set")
+        context = (slot, row["case"], row["scenario"])
+        if invocations.setdefault(invocation, context) != context:
+            raise ValueError("reused invocation")
+        if slots.setdefault(context, invocation) != invocation:
+            raise ValueError("different invocations for the same measurement slot")
+        if not row["pass"]:
+            failed[invocation] = row["failure"]
+        group = groups[key(row)]
+        if slot in group:
+            raise ValueError("repeated interval")
+        group[slot] = row
+    if len(set(runs.values())) != len(runs) or set(runs.values()) & invocations.keys():
+        raise ValueError("overlapping run identities")
+    if len({tuple(row[field] for field in BUILD) for row in rows}) != 1:
+        raise ValueError("mixed build identities")
+    by_scenario = {}
+    for (case, scenario, _), group in groups.items():
+        if by_scenario.setdefault((case, scenario), group.keys()) != group.keys():
+            raise ValueError("missing metric within invocation")
+        for slot, row in group.items():
+            failure = failed.get(UUID(row["invocation"]))
+            if failure and row["pass"]:
+                group[slot] = row | {"pass": False, "failure": failure}
+    return groups, set(runs.values()) | invocations.keys()
+
+
+def summary(rows):
+    sets = defaultdict(list)
+    failures = timeouts = 0
+    for row in rows:
+        if not row["pass"]:
+            failures += 1
+            timeouts += row["failure"] == "timeout"
+        elif not row["warmup"]:
+            sets[row["set"]].append(row["value"])
+    values = [value for group in sets.values() for value in group]
+    if not values:
+        raise ValueError("no successful measured intervals")
+    medians = [median(group) for group in sets.values()]
+    return dict(median=median(values), range=[min(values), max(values)], count=len(values),
+                failures=failures, timeouts=timeouts,
+                variation=max(medians) - min(medians) if len(medians) >= 2 else None)
+
+
+def compare_group(left, right, spec):
+    if left.keys() != right.keys():
+        raise ValueError("missing interval or different iteration sets")
+    rows = [*left.values(), *right.values()]
+    mismatches = [field for field in CONDITIONS if len({row[field] for row in rows}) != 1]
+    if spec and spec["unit"] != rows[0]["unit"] and "unit" not in mismatches:
+        mismatches.append("unit")
+    before, after = summary(left.values()), summary(right.values())
+    report = {field: rows[0][field] for field in (*IDENTITY, "unit")}
+    for side, stats in (("reference", before), ("candidate", after)):
+        report.update({f"{side}_{name}": value for name, value in stats.items()})
+    report.update(failures=before["failures"] + after["failures"],
+                  timeouts=before["timeouts"] + after["timeouts"])
+    if mismatches:
+        return report | dict(status="incomparable", mismatches=mismatches,
+                             absolute_change=None, percent_change=None)
+    delta = after["median"] - before["median"]
+    percent = 100.0 * (delta / before["median"]) if before["median"] else None
+    status = "unclassified"
+    if spec and before["variation"] is not None:
+        threshold = before["variation"] + spec["resolution"]
+        if abs(delta) <= threshold:
+            status = "within_variation"
+        elif (delta > 0) == (spec["direction"] == "higher"):
+            status = "improved"
+        else:
+            status = "regressed"
+    return report | dict(status=status, absolute_change=delta, percent_change=percent)
+
+
+def metric_index(metrics):
+    specs = {}
+    for metric in metrics:
+        if not isinstance(metric, dict) or any(
+            not isinstance(metric.get(field), str) or not metric[field].strip()
+            for field in (*IDENTITY, "unit")
+        ):
+            raise ValueError("incomplete metric definition")
+        if metric.get("direction") not in ("lower", "higher") or not number(metric.get("resolution")):
+            raise ValueError("invalid direction or resolution")
+        if key(metric) in specs:
+            raise ValueError("duplicate metric definition")
+        specs[key(metric)] = metric
+    return specs
+
+
+def compare(reference, candidate, *, control=False, metrics=None):
+    left, left_ids = index(reference)
+    right, right_ids = index(candidate)
+    if control and reference != candidate:
+        raise ValueError("control requires identical inputs")
+    if not control and left_ids & right_ids:
+        raise ValueError("overlapping runs or invocations")
+    specs = metric_index(metrics) if metrics is not None else {}
+    if left.keys() != right.keys() or (metrics is not None and specs.keys() != left.keys()):
+        raise ValueError("missing or unexpected interval group")
+    groups = [compare_group(left[k], right[k], specs.get(k)) for k in sorted(left)]
+    report = {"groups": groups}
+    for side, rows in (("reference", reference), ("candidate", candidate)):
+        report[side] = {field: rows[0][field] for field in ("source_sha", "app_hash")}
+    if len(groups) == 1:
+        report.update(groups[0])
+    return report
+
+
+def read_samples(path):
+    with path.open(encoding="utf-8") as source:
+        return [json.loads(line) for line in source]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--control", action="store_true")
+    parser.add_argument("--manifest", type=Path)
+    args = parser.parse_args()
+    metrics = None
+    default = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
+    manifest = json.loads((args.manifest or default).read_text(encoding="utf-8"))
+    if args.manifest or "metrics" in manifest:
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
+            raise ValueError("manifest requires a metrics array")
+        metrics = manifest["metrics"]
+    report = compare(read_samples(args.reference), read_samples(args.candidate),
+                     control=args.control, metrics=metrics)
+    print(json.dumps(report, allow_nan=False, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

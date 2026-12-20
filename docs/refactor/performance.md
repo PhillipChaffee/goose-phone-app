@@ -51,3 +51,19 @@ Check that the functional scheme still selects only the nine existing methods an
 The controller accepts `POST /counts` with the current invocation UUID and returns the invocation, total session loads and total prompts from that invocation's mock event log. Both readings for each interval are outside the measured tap and rendering work. Require one additional load on opening the seed, zero on reopening it, and zero prompts throughout. Preserve the receipt and both JSON interval attachments from the result bundle.
 
 In a separate disposable build remove only the agent answer with message ID `seed_m1` from the Goose seed conversation, retaining the title, snippet, question and completed tool. Build both mocks in a separate target directory. Restart the controller pointing `--bin-dir` to those binaries. The same method must fail for missing answer evidence after the question appears. A setup or connection error does not count. Restore stock binaries and repeat from a clean install. Never replace the checked-in baseline with a diagnostic run.
+
+## Compare sanitized intervals
+
+The comparator can be checked independently of iOS using synthetic records.
+
+```sh
+python3 -m unittest discover -s scripts/tests -p test_compare_performance.py
+python3 scripts/compare-performance.py --manifest "$METRICS" "$REFERENCE" "$CANDIDATE"
+python3 scripts/compare-performance.py --manifest "$METRICS" --control "$REFERENCE" "$REFERENCE"
+```
+
+Each input is JSONL with one row per interval. See [the synthetic rows](../../scripts/tests/test_compare_performance.py) for field names. Use one run UUID per set and one invocation UUID per case, scenario and iteration within a set. Every interval in that invocation shares its UUID. Preserve warm-ups and failures in the input. Record a missing timing as a failed row with a null value and a reason. Use `timeout` for a timeout. Do not publish local paths, hardware identifiers or private routes.
+
+A metrics manifest contains a `metrics` array. Each entry declares `case`, `scenario`, `metric`, `unit`, `direction` (`lower` or `higher`) and numeric `resolution` in that unit. The two-path command will use the v1 fixture manifest's metrics once calibrated. Until then, omitting `--manifest` only compares the groups present in the inputs. It cannot detect a group absent from both files and cannot classify changes. Do not use that preliminary mode for baseline acceptance.
+
+The comparator checks matching iteration slots and rejects overlapping IDs except for an identical control. An incorrect outcome invalidates every interval for that invocation. Failure counts are per metric and should not be added across metrics. Successful measured rows determine the median and range. A zero reference median has no percentage change. Incompatible conditions suppress deltas. For synthetic classification the advisory band is the spread of reference set medians plus the metric resolution. Without repeated reference sets or a metric definition the result remains unclassified. The collector must separately enforce the prescribed warm-ups and two sets of ten. No timing summary overrides a functional failure.

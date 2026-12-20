@@ -1,0 +1,211 @@
+import importlib.util
+import unittest
+from pathlib import Path
+from uuid import uuid4
+
+SCRIPT = Path(__file__).resolve().parents[1] / "compare-performance.py"
+SPEC = importlib.util.spec_from_file_location("performance", SCRIPT)
+performance = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(performance)
+compare = performance.compare
+
+INTERVAL = dict(case="testSwitch", scenario="seeded", metric="ready", unit="ms")
+METRIC = INTERVAL | dict(direction="lower", resolution=1)
+
+
+def samples(*values, set_number=1, **conditions):
+    run = str(uuid4())
+    return [
+        INTERVAL | dict(
+            run=run, invocation=str(uuid4()), set=set_number, iteration=index,
+            warmup=False, source_sha="a" * 40, app_hash="b" * 64,
+            build_mode="release", scheme="GoosePerformance", symbols="app.dSYM",
+            device_model="iPhone16,1", device_key="phone-a", os="18.4",
+            xcode="16.3", rust="1.90", mock_revision="c" * 40,
+            fixture_digest="d" * 64, fixture_bytes=128, cadence="steady",
+            route="direct", cache="cold", power="battery", thermal="nominal",
+            method="XCTest", value=value, failure=None, trace="result.xcresult",
+        ) | {"pass": True} | conditions
+        for index, value in enumerate(values, start=1)
+    ]
+
+
+def failed(row, reason):
+    return row | {"pass": False, "failure": reason}
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_failure_is_never_a_fast_sample(self):
+        reference = samples(100, 120)
+        candidate = samples(1, 110)
+        candidate[0] = failed(candidate[0], "wrong-chat")
+        report = compare(reference, candidate)
+        self.assertEqual(report["reference_median"], 110)
+        self.assertEqual(report["candidate_median"], 110)
+        self.assertEqual(report["reference_range"], [100, 120])
+        self.assertEqual(report["candidate_range"], [110, 110])
+        self.assertEqual(report["reference_count"], 2)
+        self.assertEqual(report["candidate_count"], 1)
+        self.assertEqual(report["failures"], 1)
+        self.assertEqual(report["timeouts"], 0)
+
+    def test_warmups_and_timeouts_do_not_shift_changes(self):
+        reference = samples(500, 100, 100, 100)
+        candidate = samples(2, 70, 90, 10000, source_sha="e" * 40,
+                            app_hash="f" * 64, symbols="candidate.dSYM")
+        reference[0]["warmup"] = candidate[0]["warmup"] = True
+        candidate[-1] = failed(candidate[-1], "timeout")
+        report = compare(reference, candidate)
+        self.assertEqual(report["candidate_range"], [70, 90])
+        self.assertEqual(report["reference_range"], [100, 100])
+        self.assertEqual(report["timeouts"], 1)
+        self.assertEqual(report["failures"], 1)
+        self.assertEqual(report["absolute_change"], -20)
+        self.assertEqual(report["percent_change"], -20)
+        self.assertEqual(report["status"], "unclassified")
+
+    def test_zero_reference_has_no_percent_change(self):
+        report = compare(samples(0), samples(5))
+        self.assertIsNone(report["percent_change"])
+        self.assertEqual(report["absolute_change"], 5)
+
+    def test_changed_measurement_conditions_are_incomparable(self):
+        changes = dict(unit="s", fixture_digest="f" * 64, fixture_bytes=129,
+                       device_model="iPhone17,1", device_key="phone-b", os="18.5",
+                       route="relay", cache="warm", cadence="burst", method="manual",
+                       thermal="serious", power="charging", build_mode="debug",
+                       xcode="16.4", rust="1.91", mock_revision="e" * 40)
+        for field, value in changes.items():
+            with self.subTest(field=field):
+                report = compare(samples(100), samples(80, **{field: value}))
+                self.assertEqual(report["status"], "incomparable")
+
+    def test_rejects_missing_invalid_and_reused_samples(self):
+        reference = samples(100, 120)
+        first, second = samples(90, 95)
+        incomplete = first.copy()
+        del incomplete["value"]
+        invalid = {
+            "empty": [],
+            "missing interval": [incomplete, second],
+            "all failed": [failed(first, "wrong-chat"), failed(second, "timeout")],
+            "only warmups": samples(1, 2, warmup=True),
+            "duplicate invocation": [first, second | dict(invocation=first["invocation"])],
+            "reused run": samples(1, 2, run=reference[0]["run"]),
+            "overlapping invocation": [first | dict(invocation=reference[0]["invocation"]), second],
+            "overlapping sets": [first, second, first | dict(set=2, run=str(uuid4()))],
+            "split run": [first, second | dict(run=str(uuid4()))],
+            "malformed trace": samples(1, 2, trace={}),
+            "invalid run": samples(1, 2, run="bad"),
+            "invalid invocation": samples(1, 2, invocation="bad"),
+            "nonfinite": [first, second | dict(value=float("nan"))],
+            "string pass": [first, second | {"pass": "false"}],
+        }
+        for name, candidate in invalid.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                compare(reference, candidate)
+
+    def test_control_only_allows_identical_samples_to_overlap(self):
+        reference = samples(100, 120)
+        with self.assertRaises(ValueError):
+            compare(reference, reference)
+        report = compare(reference, [row.copy() for row in reference], control=True)
+        self.assertEqual(report["absolute_change"], 0)
+        with self.assertRaises(ValueError):
+            compare(reference, [reference[0], reference[1] | dict(value=1)], control=True)
+
+    def test_intervals_in_one_invocation_are_separate_required_groups(self):
+        metrics = [METRIC, METRIC | dict(metric="cached")]
+        reference = samples(100, 120)
+        candidate = samples(80, 100)
+        for rows in (reference, candidate):
+            rows.extend([row | dict(metric="cached", value=10) for row in rows])
+        report = compare(reference, candidate, metrics=metrics)
+        self.assertEqual(sorted(group["candidate_median"] for group in report["groups"]), [10, 90])
+        with self.assertRaises(ValueError):
+            compare(reference[:2], candidate[:2], metrics=metrics)
+        with self.assertRaises(ValueError):
+            compare(reference, candidate[:2], metrics=metrics)
+        with self.assertRaises(ValueError):
+            compare(reference, candidate[:2] + [failed(row, "timeout") for row in candidate[2:]],
+                    metrics=metrics)
+
+    def test_classification_needs_direction_and_repeated_reference(self):
+        reference = samples(100, 100)
+        candidate = samples(50, 50)
+        self.assertEqual(compare(reference, candidate, metrics=[METRIC])["status"], "unclassified")
+        reference += samples(104, 104, set_number=2)
+        candidate += samples(50, 50, set_number=2)
+        self.assertEqual(compare(reference, candidate)["status"], "unclassified")
+
+    def test_direction_applies_beyond_set_variation_plus_resolution(self):
+        reference = samples(100, 100) + samples(104, 104, set_number=2)
+        for direction, value, status in (
+            ("lower", 97, "within_variation"),
+            ("higher", 107, "within_variation"),
+            ("lower", 96, "improved"),
+            ("higher", 96, "regressed"),
+            ("lower", 108, "regressed"),
+            ("higher", 108, "improved"),
+        ):
+            with self.subTest(direction=direction, value=value):
+                candidate = samples(value, value) + samples(value, value, set_number=2)
+                result = compare(reference, candidate, metrics=[METRIC | dict(direction=direction)])
+                self.assertEqual(result["status"], status)
+
+    def test_missing_interval_in_both_inputs_is_not_a_complete_pair(self):
+        def incomplete():
+            rows = samples(100, 120)
+            return rows + [rows[0] | dict(metric="cached", value=10)]
+
+        with self.assertRaises(ValueError):
+            compare(incomplete(), incomplete(), metrics=[METRIC, METRIC | dict(metric="cached")])
+
+    def test_metrics_in_one_slot_must_match_the_invocation(self):
+        def split():
+            rows = samples(100)
+            return rows + [rows[0] | dict(metric="cached", value=10, invocation=str(uuid4()))]
+
+        with self.assertRaises(ValueError):
+            compare(split(), split())
+
+    def test_failed_invocation_cannot_improve_an_earlier_interval(self):
+        reference, candidate = samples(100, 120), samples(1, 110)
+        for rows in (reference, candidate):
+            rows.extend([row | dict(metric="answer") for row in rows])
+        candidate[2] = failed(candidate[2], "wrong-chat")
+        report = compare(reference, candidate)
+        ready = next(row for row in report["groups"] if row["metric"] == "ready")
+        self.assertEqual(ready["candidate_count"], 1)
+        self.assertEqual(ready["candidate_median"], 110)
+
+    def test_cli_rejects_overlap_and_does_not_disclose_trace_or_routes(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.jsonl"
+            path.write_text(json.dumps(samples(20, trace="local-path", route="fixture-route")[0]) + "\n")
+            command = [sys.executable, str(SCRIPT), str(path), str(path)]
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            output = subprocess.check_output(command + ["--control"], text=True)
+            self.assertEqual(json.loads(output)["absolute_change"], 0)
+            self.assertNotIn("local-path", output)
+            self.assertNotIn("fixture-route", output)
+
+    def test_cli_checks_groups_missing_on_both_sides_against_manifest(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.jsonl"
+            path.write_text(json.dumps(samples(20)[0]) + "\n")
+            manifest = Path(folder) / "metrics.json"
+            command = [sys.executable, str(SCRIPT), "--manifest", str(manifest),
+                       "--control", str(path), str(path)]
+            manifest.write_text(json.dumps({"metrics": [METRIC, METRIC | dict(metric="cached")]}))
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            manifest.write_text(json.dumps({"metrics": [METRIC]}))
+            self.assertEqual(json.loads(subprocess.check_output(command))["absolute_change"], 0)
