@@ -36,9 +36,23 @@ private final class LoopbackOnly: NSObject, URLSessionTaskDelegate {
     }
 }
 
-extension CoreMeasurements {
+protocol WorkloadFixture where Self: XCTestCase {}
+
+extension CoreMeasurements: WorkloadFixture {}
+extension WorkloadTests: WorkloadFixture {}
+
+extension WorkloadFixture {
+    func attachSeconds(_ seconds: [String: TimeInterval], name: String) throws {
+        let evidence = XCTAttachment(data: try JSONEncoder().encode(seconds),
+                                     uniformTypeIdentifier: "public.json")
+        evidence.name = name
+        evidence.lifetime = .keepAlways
+        add(evidence)
+    }
+
     @MainActor
     private func post(_ path: String, body: Data) async throws -> Data {
+        #if targetEnvironment(simulator)
         let url = try XCTUnwrap(URL(string: "http://127.0.0.1:4385/\(path)"))
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.httpMethod = "POST"
@@ -49,45 +63,62 @@ extension CoreMeasurements {
         let (data, response) = try await session.data(for: request, delegate: LoopbackOnly())
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               response.mimeType == "application/json"
-        else { throw ResetError.controllerRejectedReset }
+        else { throw FixtureError.controllerRejectedRequest }
 
         return data
+        #else
+        throw XCTSkip("The loopback controller requires the iOS Simulator")
+        #endif
     }
 
     @MainActor
     func calibrationScenario(allowing control: String) throws -> String {
         let scenario = ProcessInfo.processInfo.environment["GOOSE_PERF_SCENARIO"] ?? "seeded"
-        guard scenario == "seeded" || scenario == control else { throw ResetError.invalidScenario }
+        guard scenario == "seeded" || scenario == control else { throw FixtureError.invalidScenario }
         return scenario
     }
 
     @MainActor
     func replayLoads(_ invocation: UUID) async throws -> Int {
-        let counts = try await requestCounts(invocation)
+        let counts = try await requestCounts(RequestCounts.self, invocation: invocation)
         XCTAssertEqual(counts.prompts, 0)
         return counts.loads
     }
 
     @MainActor
     func checkStreamCounts(_ invocation: UUID, prompts: Int) async throws {
-        let counts = try await requestCounts(invocation)
+        let counts = try await requestCounts(RequestCounts.self, invocation: invocation)
         XCTAssertEqual(counts.loads, 1)
         XCTAssertEqual(counts.prompts, prompts)
     }
 
     @MainActor
-    private func requestCounts(_ invocation: UUID) async throws -> RequestCounts {
+    func transport(_ action: String, invocation: UUID) async throws {
+        guard ["close", "silent", "restore"].contains(action) else { throw FixtureError.invalidAction }
+        let request = ["invocation": invocation.uuidString, "action": action]
+        let data = try await post("transport", body: JSONEncoder().encode(request))
+        guard try JSONDecoder().decode([String: String].self, from: data) == request
+        else { throw FixtureError.unconfirmedTransport }
+    }
+
+    @MainActor
+    func recoveryCounts(_ invocation: UUID) async throws -> RecoveryCounts {
+        try await requestCounts(RecoveryCounts.self, invocation: invocation)
+    }
+
+    @MainActor
+    private func requestCounts<T: CountsReceipt>(_ type: T.Type, invocation: UUID) async throws -> T {
         let body = try JSONEncoder().encode(["invocation": invocation.uuidString])
         let response = try await post("counts", body: body)
-        let counts = try JSONDecoder().decode(RequestCounts.self, from: response)
-        XCTAssertEqual(counts.invocation, invocation.uuidString)
+        let counts = try JSONDecoder().decode(type, from: response)
+        guard counts.invocation == invocation.uuidString else { throw FixtureError.staleCounts }
         return counts
     }
 
     @MainActor
     func reset(_ scenario: String, invocation: UUID) async throws {
         #if targetEnvironment(simulator)
-        let resource = try XCTUnwrap(Bundle(for: CoreMeasurements.self)
+        let resource = try XCTUnwrap(Bundle(for: Self.self)
             .url(forResource: "v1", withExtension: "json"))
         let decoder = JSONDecoder()
         let manifest = try decoder.decode(WorkloadManifest.self, from: Data(contentsOf: resource))
@@ -97,7 +128,7 @@ extension CoreMeasurements {
               expected.load_delay_ms == (scenario == "load-delay" ? 500 : 0),
               expected.digest.utf8.count == 64,
               expected.digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
-        else { throw ResetError.invalidManifest }
+        else { throw FixtureError.invalidManifest }
 
         let identity = ResetRequest(version: manifest.version, scenario: scenario,
                                     invocation: invocation.uuidString)
@@ -105,7 +136,7 @@ extension CoreMeasurements {
         guard try decoder.decode(ResetRequest.self, from: data) == identity,
               try decoder.decode(ResetReceipt.self, from: data).ready,
               try decoder.decode(Workload.self, from: data) == expected
-        else { throw ResetError.unconfirmedWorkload }
+        else { throw FixtureError.unconfirmedWorkload }
 
         // Keep only known synthetic fields, even if the controller adds diagnostics.
         let evidence = ResetEvidence(request: identity, workload: expected)
@@ -120,8 +151,9 @@ extension CoreMeasurements {
     }
 }
 
-private enum ResetError: Error {
-    case invalidScenario, invalidManifest, controllerRejectedReset, unconfirmedWorkload
+private enum FixtureError: Error {
+    case invalidAction, unconfirmedTransport, staleCounts, invalidCounts
+    case invalidScenario, invalidManifest, controllerRejectedRequest, unconfirmedWorkload
 }
 
 private struct ResetEvidence: Encodable {
@@ -129,7 +161,38 @@ private struct ResetEvidence: Encodable {
     let workload: Workload
 }
 
-private struct RequestCounts: Decodable {
+private protocol CountsReceipt: Decodable {
+    var invocation: String { get }
+}
+
+private struct RequestCounts: CountsReceipt {
     let invocation: String
     let loads, prompts: Int
+}
+
+struct RecoveryCounts: CountsReceipt {
+    let invocation: String
+    let loads, prompts, proxyAttempts: Int
+    let firstRetryMS: Double?
+    let recoveryRequestsMatch: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case invocation, loads, prompts
+        case proxyAttempts = "proxy_attempts"
+        case firstRetryMS = "first_retry_ms"
+        case recoveryRequestsMatch = "recovery_requests_match"
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        invocation = try fields.decode(String.self, forKey: .invocation)
+        loads = try fields.decode(Int.self, forKey: .loads)
+        prompts = try fields.decode(Int.self, forKey: .prompts)
+        proxyAttempts = try fields.decode(Int.self, forKey: .proxyAttempts)
+        // A null reading means no retry yet. An absent field is a broken receipt.
+        firstRetryMS = try fields.decode(Double?.self, forKey: .firstRetryMS)
+        recoveryRequestsMatch = try fields.decode(Bool.self, forKey: .recoveryRequestsMatch)
+        guard loads >= 0, prompts >= 0, proxyAttempts >= 0, (firstRetryMS ?? 0) >= 0
+        else { throw FixtureError.invalidCounts }
+    }
 }

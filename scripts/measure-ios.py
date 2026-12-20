@@ -185,6 +185,17 @@ def parse_stream_attachments(attachments, invocation, manifest, *, scenario="see
     return seconds
 
 
+def parse_recovery_attachments(attachments, invocation, manifest, *, mode):
+    """Retry, readiness and probe durations have independent start times."""
+    if mode not in ("close", "silent", "resume"):
+        raise ValueError("unexpected recovery mode")
+    fields = {"ready", "probe"}
+    if mode != "resume":
+        fields.add("first-retry")
+    return _measurement_records(attachments, invocation, manifest, "recovery",
+                                {f"recovery-{mode}": fields})
+
+
 def required_intervals(manifest, expected):
     if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
         raise ValueError("manifest requires a metrics array")

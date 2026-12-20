@@ -175,6 +175,21 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await counts("cold"))[0], 400)
         self.assertEqual(await counts("next"), (200, dict(empty, invocation="next")))
 
+    async def test_healthy_resume_probe_must_reach_the_original_chat(self):
+        await self.reset("resume", scenario="recovery")
+        load = {"method": "session/load", "sessionId": "original"}
+        probe = {"method": "session/prompt", "sessionId": "original"}
+        for events, expected in [
+            ([load, probe], True), ([load, load, probe], True),
+            ([load, probe | {"sessionId": "other"}], False),
+            ([load, load | {"sessionId": "other"}, probe], False),
+            ([load, probe, probe], False), ([load], False),
+        ]:
+            with self.subTest(events=events):
+                self.fixture.events.write_text("".join(json.dumps(event) + "\n" for event in events))
+                counts = self.fixture.counts("resume")
+                self.assertIs(counts["recovery_requests_match"], expected)
+
     async def test_recovery_requires_a_fresh_reload_and_probe_in_the_original_chat(self):
         await self.reset("probe", scenario="recovery")
         load = {"method": "session/load", "sessionId": "original"}

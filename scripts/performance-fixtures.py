@@ -322,14 +322,17 @@ class Controller:
                 if event["method"] in ("session/load", "session/prompt")]
 
     def recovery_requests_match(self, requests):
-        if (self.first_retry_ms is None or self.before_restore != self.before_loss
-                or not self.before_loss or len(self.before_loss) != 1):
+        if not requests:
             return False
-        method, session = self.before_loss[0]
+        method, session = requests[0]
         if method != "session/load" or not isinstance(session, str) or not session:
             return False
-        return requests == [("session/load", session), ("session/load", session),
-                            ("session/prompt", session)]
+        load = ("session/load", session)
+        probe = ("session/prompt", session)
+        if self.before_loss is None:
+            return requests in ([load, probe], [load, load, probe])
+        return (self.first_retry_ms is not None and self.before_loss == self.before_restore == [load]
+                and requests == [load, load, probe])
 
     def counts(self, invocation):
         if not self.invocation or invocation != self.invocation:

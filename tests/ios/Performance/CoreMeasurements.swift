@@ -157,13 +157,6 @@ final class CoreMeasurements: XCTestCase {
         try await checkStreamCounts(invocation, prompts: 2)
     }
 
-    private func attachSeconds(_ seconds: [String: TimeInterval], name: String) throws {
-        let evidence = XCTAttachment(data: try JSONEncoder().encode(seconds),
-                                     uniformTypeIdentifier: "public.json")
-        evidence.name = name
-        evidence.lifetime = .keepAlways
-        add(evidence)
-    }
     #endif
 
     @MainActor
@@ -205,11 +198,7 @@ final class CoreMeasurements: XCTestCase {
                 try await Task.sleep(nanoseconds: 25_000_000)
             } while ProcessInfo.processInfo.systemUptime - start < 15
 
-            let evidence = XCTAttachment(data: try JSONEncoder().encode(observed),
-                                         uniformTypeIdentifier: "public.json")
-            evidence.name = "\(invocation.uuidString)-\(phase)-seconds.json"
-            evidence.lifetime = .keepAlways
-            add(evidence)
+            try attachSeconds(observed, name: "\(invocation.uuidString)-\(phase)-seconds.json")
             let loads = try await replayLoads(invocation)
             XCTAssertEqual(loads - priorLoads, phase == "server-load" ? 1 : 0, phase)
             XCTAssertEqual(order, ["question", "completed-tool", "answer"], phase)

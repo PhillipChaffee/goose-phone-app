@@ -331,10 +331,10 @@ extension Phone {
         return save
     }
 
-    private func enterGooseSettings() {
+    private func enterGooseSettings(port: UInt16 = 3285) {
         wait(web)
         for (placeholder, value) in [
-            ("https://goose-box.tailnet-name.ts.net", "http://127.0.0.1:3285"),
+            ("https://goose-box.tailnet-name.ts.net", "http://127.0.0.1:\(port)"),
             ("GOOSE_SERVER__SECRET_KEY value", "mock-secret"),
             ("/home/you/projects", "/home/demo")
         ] {
@@ -343,8 +343,8 @@ extension Phone {
         }
     }
 
-    func connectSimulatorGoose() {
-        enterGooseSettings()
+    func connectSimulatorGoose(port: UInt16 = 3285) {
+        enterGooseSettings(port: port)
         saveSettings("Save & Connect")
         wait(field("Search messages"))
         wait(button("Load more"))

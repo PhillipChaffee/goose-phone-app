@@ -57,6 +57,7 @@
 				<string>A00000000000000000000012</string>
 				<string>A00000000000000000000016</string>
 				<string>A00000000000000000000017</string>
+				<string>A0000000000000000000001B</string>
 			</array>
 			<key>runOnlyForDeploymentPostprocessing</key>
 			<string>0</string>
@@ -96,6 +97,7 @@
 				<string>A00000000000000000000011</string>
 				<string>A00000000000000000000013</string>
 				<string>A00000000000000000000014</string>
+				<string>A0000000000000000000001A</string>
 				<string>A00000000000000000000015</string>
 				<string>A00000000000000000000007</string>
 			</array>
@@ -311,6 +313,24 @@
 			<string>PBXBuildFile</string>
 			<key>fileRef</key>
 			<string>A00000000000000000000014</string>
+		</dict>
+		<key>A0000000000000000000001A</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>Performance/WorkloadTests.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>A0000000000000000000001B</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>A0000000000000000000001A</string>
 		</dict>
 		<key>A00000000000000000000015</key>
 		<dict>

@@ -38,7 +38,7 @@ Use the first retry as an externally observed upper bound on detection. Allow ov
 ## Offline workload controls
 
 - Run `node --test scripts/tests/attachment-picker.js`. Suppressing the thumbnail fails the same check that accepts a decoded 192 × 144 preview of the pinned large image. The six text files retain their order and all 7,999,999 bytes.
-- Run `python3 -B -m unittest discover -s scripts/tests -p test_performance_fixtures.py -k recovery`. For explicit close or silence in the recovery workload, check `recovery_requests_match` on `/counts` after the fresh probe. Require one load before loss, a retry during loss, no additional load or prompt before restore, then one reload and one prompt for that same session. Stale totals, swapped sessions, a missing session and duplicate prompts fail. The controller returns no session IDs. A separate loopback ACP check passed through close, failed retry, restore, reload and prompt. Still check the visible answer separately. This loss check does not apply to healthy resume.
+- Run `python3 -B -m unittest discover -s scripts/tests -p test_performance_fixtures.py -k recovery`. For explicit close or silence in the recovery workload, check `recovery_requests_match` on `/counts` after the fresh probe. Require one load before loss, a retry during loss, no additional load or prompt before restore, then one reload and one prompt for that same session. Stale totals, swapped sessions, a missing session and duplicate prompts fail. The controller returns no session IDs. A separate loopback ACP check passed through close, failed retry, restore, reload and prompt. Still check the visible answer separately. For healthy resume the same field allows one initial load with an optional second load, followed by exactly one prompt in the original session.
 - Run `python3 scripts/test-inventory.py one large_diff_rejects_the_wrong_file`. With 100 mounted files and 2,000 additions, opening file 99 satisfied a filename-only check for file 100. Require the target name and its first and last added lines. The wrong file now fails that check and the intended file passes.
 
 These controls prepare the inputs for the installed workloads. Native measurements and negative controls remain open.
@@ -76,7 +76,7 @@ xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerforman
   -only-testing:GooseUITests/CoreMeasurements/testReplayAndWarmOpen
 ```
 
-Check that the functional scheme still selects only the nine existing methods and the performance scheme selects only the launch, replay and streaming methods on the Simulator. Trial 07 verified the replay-only revision. Launch and streaming discovery remain pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
+Check that the functional scheme selects only the nine existing methods. Trial 09 verified the three CoreMeasurements methods. With WorkloadTests added, expect four Simulator performance methods including testRecovery. This new enumeration is pending. The test connects to Goose, opens the certificate chat and returns to Chats. From the seeded row tap it records the first observed question, completed tool, full answer and enabled Send. It reopens the same chat without resetting either service. The sample times use monotonic seconds. Accessibility observations can tie and still require comparison with visible rendering.
 
 The controller accepts `POST /counts` with the current invocation UUID and returns the invocation, total session loads and total prompts from that invocation's mock event log. Both readings for each interval are outside the measured tap and rendering work. Require one additional load on opening the seed, zero on reopening it, and zero prompts throughout. Preserve the receipt and both JSON interval attachments from the result bundle.
 
@@ -112,6 +112,24 @@ Check the receipt for the requested scenario, fresh invocation and exact delay f
 For streaming, require one session load and prompt totals of zero, one and two. The first turn uses `notool`. Measure from Send through the exact user echo, the first assistant paragraph and the final answer suffix with Send enabled. Exclude thinking text. The second prompt uses `slow notool paragraphs` under the same scenario. Confirm the reading anchor holds, Jump restores follow and Stop recovers a usable Send with the two-line draft intact before Line 40. Keep the reset receipt and the stream and Stop attachments. For a disposable negative control change only the first assistant paragraph and require the missing first-answer check to fail even if the final suffix appears. Restore the stock mock.
 
 For delayed replay, compare the session load and acknowledgement with observed display on the same timeline. Report first text, completed answer and readiness separately. A tied snapshot or a server-side delay alone cannot establish rendering order. Keep hitches unmeasured unless an actual scrolling trace contains samples.
+
+### Recovery calibration on the Simulator
+
+This test is pending native verification. Use the loopback controller with a fresh unseeded iOS 26.5 Simulator install for each mode. Stop ordinary mocks first. Enumerate both schemes unfiltered. Run the command separately with `MODE=resume`, `MODE=close` and `MODE=silent`.
+
+```sh
+TEST_RUNNER_GOOSE_PERF_RECOVERY="${MODE:?}" xcodebuild test \
+  -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance \
+  -destination "platform=iOS Simulator,id=${UDID:?}" -parallel-testing-enabled NO \
+  -only-testing:GooseUITests/WorkloadTests/testRecovery \
+  -resultBundlePath "$(mktemp -d)/Recovery.xcresult"
+```
+
+Require the requested mode in the timing attachment. The default is close. A missing environment override must never substitute close for another mode. The test configures the proxy on 4386, opens the seeded chat and verifies its ordered replay. Resume uses Home and activation. For close and silent, wait for a new TCP attempt before restoring. Allow 120 seconds for the silent retry. Record the initial and final proxy attempts, loads and prompts from the XCTest activity. Keep a single fresh prompt and completed answer in the original session.
+
+Pass the receipt and timing attachment pairs to `parse_recovery_attachments(attachments, invocation, manifest, mode=mode)`. The independent durations are seconds. For loss, `first-retry` measures the controller interval from interruption to the first new proxy connection. It is absent on healthy resume. `ready` includes the restore request or foreground activation, polling and the first observed complete seeded transcript with enabled Send. `probe` starts at Send after typing and ends at the completed answer and enabled composer. Count readiness only if the probe and backend checks pass. A completed request alone does not establish the exact rendering time.
+
+For the stale recovery control use a disposable controller copy that omits only the post-restore load from the reported counts while still forwarding the response. Keep initial setup, the retry and the visible transcript intact. Require failure at the fresh replay check and no successful timing attachment. Restore stock and repeat from a fresh install. Never use these Simulator intervals for physical energy, wakeup or signed baseline claims.
 
 ### Offline attachment checks
 
