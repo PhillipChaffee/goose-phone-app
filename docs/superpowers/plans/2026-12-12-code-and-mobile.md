@@ -448,7 +448,7 @@ git commit -m "require confirmation before showing a successful merge"
 
 ### Task 8: Exercise native controls and independent services
 
-[Second Mac trial](../../refactor/platforms.md#phase-2b-native-suite-at-a34d313) blocked all nine methods at build time. Step 5 remains open. At sign-off build for testing first, then run the pilot and all eight methods independently. Compare a clean streaming pass with a forced-follow failure on the same configuration. Verify page two after retry and rerun the standalone selector added in `87a8388`.
+[Second Mac trial](../../refactor/platforms.md#phase-2b-native-suite-at-a34d313) blocked all nine methods at build time. The later [trial 13](../../refactor/mac-verification-results.md#phase-2b-0b203fb-13) passed Step 5 with the separate pilot, 36/36 first attempts, zero skips and the expected negative control failure. At sign-off build for testing first, then run the pilot and all eight methods independently. Compare a clean streaming pass with a forced-follow failure on the same configuration. Verify page two after retry and rerun the standalone selector added in `87a8388`.
 
 [IOS-02 installed rerun](../../refactor/platforms.md#phase-2b-installed-keyboard-rerun-at-c64c557) passed 24/24 keyboard sends. Preserve this case in the repeatable suite. Track [Thinking near the action row](../../refactor/visual-reference.md#thinking-at-the-transcript-boundary) separately.
 
@@ -494,7 +494,7 @@ Cover all seven drawer destinations, Back, cancelled swipes, pull success and fa
 
 In device.md give the setup, action, observable outcome and result per IOS ID. Repeat Photos, Camera, Files, denied permissions, network loss, Wi-Fi to cellular, stale connection, large accessibility text and VoiceOver on iPhone. Use small and large Simulators with both themes. Require draft recovery, reachable actions, correct replay and no duplicate send.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Set `CASE`, a fresh `RUN_DIR`, the clean installation and matching mocks per [device.md](../../refactor/device.md). Run one method at a time.
 
@@ -611,6 +611,6 @@ git commit -m "record no-prompt mock compatibility against pinned local Goose"
 
 ## Exit
 
-See [platform evidence for all 32 journeys](../../refactor/results.md#functional-coverage-by-platform). The installed suite, final visual comparison and [private checks](../../refactor/live.md) remain open. Do not freeze the baseline.
+See [platform evidence for all 32 journeys](../../refactor/results.md#functional-coverage-by-platform). The installed Simulator suite and [visual comparison](../../refactor/visual-reference.md#thinking-at-the-transcript-boundary) passed the approved Phase 2B criteria at `0b203fb`. Signed device, [private checks](../../refactor/live.md) and digest-pinned Linux comparison remain unrun. Do not freeze the baseline.
 
 Run `cargo test --locked --workspace` and the functional iOS scheme. Record all 32 functional IDs and three live IDs with their platform and evidence. Hold affected changes with unresolved wrong-target, unconfirmed write or lost-decision behavior.

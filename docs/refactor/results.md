@@ -4,13 +4,15 @@
 
 **Phase 2A behavioral checks passed.** [Mac report phase-2a-08e0d8c-03](mac-verification-results.md#phase-2a-08e0d8c-03) tested `08e0d8cbb8cb792b8c38942377ee1cd5ae1093ae`. The clean installed iOS 26.5 pilot passed on its first attempt with both observers and zero skips. The wrong-name control caught the fault. Both visual fixes passed on installed screens and fresh captures.
 
-**Exit assessment.** The workspace, ACP, Goose and cross-feature tests passed. The trust, ownership, sending, replay and approval checks have no outstanding behavioral failure from Phase 2A. The Code test module is registered. Continue local [Phase 2B](../superpowers/plans/2026-12-12-code-and-mobile.md) work. The [keyboard obstruction](visual-reference.md#code-keyboard-case-for-ios-02) passed the installed Simulator rerun under IOS-02. The signed iPhone, LIVE-01, LIVE-02, LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned visual comparison remain unrun. The iOS 27.2 UIScene issue stays separate for owner review. Do not freeze the baseline.
+**Exit assessment.** The workspace, ACP, Goose and cross-feature tests passed. The trust, ownership, sending, replay and approval checks have no outstanding behavioral failure from Phase 2A. The Code test module is registered. The [keyboard obstruction](visual-reference.md#code-keyboard-case-for-ios-02) passed the installed Simulator rerun under IOS-02. The signed iPhone, LIVE-01, LIVE-02, LIVE-03, Android, Accessibility Inspector, VoiceOver and digest-pinned visual comparison remain unrun. The iOS 27.2 UIScene issue stays separate for owner review. Do not freeze the baseline.
 
-**Phase 2B on hold.** [Trial 12](mac-verification-results.md#phase-2b-0b203fb-12) tested `0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a`. The separate pilot passed. The matrix passed 27/36 first attempts with zero skips. Nine consecutive Accessibility XXXL cases timed out during host sleep and wake cycles before sending. All nine passed separately after wake. These diagnostics do not count toward sign-off. All eight completed streams stopped after Line 25 with matching cancellation and no further chunks. The forced-follow control failed as expected. Builds, 1,726 Rust tests, 91 browser cases and both fresh audits passed. Expanded audits reproduced only the eight unchanged [Thinking findings](visual-reference.md#thinking-at-the-transcript-boundary) with 24/24 successful taps. Trial 13 requires a new pilot and uninterrupted 36/36 first attempts with zero skips on the same candidate. No app, fixture or timeout change is indicated by the interrupted setup gestures.
+**Phase 2B closed for automated behavior and Simulator coverage.** [Trial 13](mac-verification-results.md#phase-2b-0b203fb-13) passed the separate pilot and 36/36 first attempts at `0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a` with no skips, retries or setup failures. The operator paused between cases 18 and 19 for a power change. Both windows used fresh fixtures with no recorded sleep or repeated attempt. All eight Stop taps produced matched cancellations after Line 24 or 25 with no later chunks. The forced-follow control failed at the missing Jump as expected. [Trial 12](mac-verification-results.md#phase-2b-0b203fb-12) supplies the same revision’s builds, workspace tests, browser tests and visual comparison. Resume Phase 3 Simulator calibration. Keep signed and private checks unrun and the baseline unfrozen.
+
+**Trial 12 hold, superseded by trial 13.** [Trial 12](mac-verification-results.md#phase-2b-0b203fb-12) tested `0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a`. The separate pilot passed. The matrix passed 27/36 first attempts with zero skips. Nine consecutive Accessibility XXXL cases timed out during host sleep and wake cycles before sending. All nine passed separately after wake. These diagnostics do not count toward sign-off. All eight completed streams stopped after Line 25 with matching cancellation and no further chunks. The forced-follow control failed as expected. Builds, 1,726 Rust tests, 91 browser cases and both fresh audits passed. Expanded audits reproduced only the eight unchanged [Thinking findings](visual-reference.md#thinking-at-the-transcript-boundary) with 24/24 successful taps. The interrupted attempts were excluded from trial 13. No app, fixture or timeout change is indicated by the interrupted setup gestures.
 
 **Focused Stop verification.** [Trial 11](mac-verification-results.md#phase-2b-0b203fb-11) passed the focused Stop check at `0b203fb4f0f4fbabf6bc66aecf476b860bd9f08a`. On iPhone 17 Accessibility XXXL light, the first and restored attempts each stopped at Line 25 with a matching cancelled response, zero further chunks, both Jumps, preserved draft and exact Code upload. Dropping the matching cancellation produced all 40 lines and the expected assertion failure. No skips. This confirms the corrected behavior under test without establishing the original race.
 
-**Previous sign-off attempt.** [Trial 10](mac-verification-results.md#phase-2b-10fdbef-10) tested `10fdbefd07c66e86196bad998531eeb5e98e47ed`. The separate pilot passed with both observers. The installed suite passed 35/36 first attempts with zero skips. All 1,723 Rust tests and 91 browser cases passed. Both fresh audits passed. Expanded audits reproduced only the eight unchanged [Thinking observations](visual-reference.md#thinking-at-the-transcript-boundary), with 24/24 touchscreen taps successful. These remain nonblocking. Task 8 still requires the separate pilot and 36/36 with zero skips on the final candidate.
+**Previous sign-off attempt.** [Trial 10](mac-verification-results.md#phase-2b-10fdbef-10) tested `10fdbefd07c66e86196bad998531eeb5e98e47ed`. The separate pilot passed with both observers. The installed suite passed 35/36 first attempts with zero skips. All 1,723 Rust tests and 91 browser cases passed. Both fresh audits passed. Expanded audits reproduced only the eight unchanged [Thinking observations](visual-reference.md#thinking-at-the-transcript-boundary), with 24/24 touchscreen taps successful. These remain nonblocking. Task 8 required the separate pilot and 36/36 with zero skips on the final candidate.
 
 **Phase 2B Stop investigation.** The unchanged retry and instrumented diagnostic both passed at Line 25. Neither replaces the first failure. The original Mac evidence from `testKeyboardAndFollow` on iPhone 17, Accessibility XXXL light, showed one cancellation between paragraphs 24 and 25 in relay order, followed by all remaining paragraphs. The tap began at 84.73 s and XCTest checked Line 40 at 97.67 s. Relay order alone cannot establish the precise moment the server handled Stop.
 
@@ -237,16 +239,16 @@ LLVM version: 22.1.8
 
 ## Functional coverage by platform
 
-These are evidence references for the [32 journeys](../review-findings.md#functional-test-inventory). A Linux result covers the exercised mock or mounted behavior only. The [device matrix](device.md#device-matrix) tracks installed and hardware gaps separately.
+The current installed checks below use [trial 13](mac-verification-results.md#phase-2b-0b203fb-13) on iOS 26.5 unless otherwise noted. These are evidence references for the [32 journeys](../review-findings.md#functional-test-inventory). A Linux result covers the exercised mock or mounted behavior only. The [device matrix](device.md#device-matrix) tracks installed and hardware gaps separately.
 
 | ID | Linux evidence | Installed evidence or remaining check |
 | --- | --- | --- |
 | CORE-01 | Settings, ACP trust and [pinned Goose](mock-compatibility.md) | Simulator pilot passed. Private authentication unrun. |
-| CORE-02 | Session list, cursor, search, rename and delete tests | Pilot opens a seeded session and cancels deletion. Refresh and repagination passed at 1b7bb8a. |
-| CORE-03 | Send, stream, refusal and late Stop tests | Pilot verified one send. New streaming controls pending. |
+| CORE-02 | Session list, cursor, search, rename and delete tests | Pilot deleted one session. Drawer Cancel preserved both rows. Repagination and refresh passed. |
+| CORE-03 | Send, stream, refusal and late Stop tests | Pilot verified one send. Eight streaming cases passed and the forced-follow control caught the fault. |
 | CORE-04 | [Live output versus replay](../../tests/behavior/goose/replay.rs) | Pilot replay passed. Private replay unrun. |
-| CORE-05 | Goose permission routing, reply and interruption tests | Mock approvals exercised. Native interrupted approval replay passed at 1b7bb8a. |
-| CORE-06 | Attachments, picker conversion and refused sends | Simulator keyboard with files passed at c64c557. Picker cancel, choose and remove passed at 2777262. |
+| CORE-05 | Goose permission routing, reply and interruption tests | Mock approvals exercised. Resume and interrupted approval replay passed with zero replies. |
+| CORE-06 | Attachments, picker conversion and refused sends | All 16 uploads matched the fixture bytes. Picker cancel, choose and remove passed. |
 | CORE-07 | Reordered model, effort and mode selection tests | Full installed settings matrix open. |
 | CORE-08 | Legacy settings, account isolation, cache and journal restarts | Signed upgrade unrun. |
 | GOOSE-01 | Phase 2A recipe action and scan warning cases | Installed navigation pending. |
@@ -255,23 +257,23 @@ These are evidence references for the [32 journeys](../review-findings.md#functi
 | GOOSE-04 | Phase 2A extension configuration and retries | Installed navigation pending. |
 | CODE-01 | Workspace claims, repository selection, confirmed deletion | Synthetic retry, rapid create, switching and both menus passed at a34d313. Only phone offers list deletion. |
 | CODE-02 | Session lookup, cache restart and retired streams | Installed sleep and restart coverage open. |
-| CODE-03 | Exact prompt parts, split events, permission replies and Stop | All 24 independent Code sends passed at 2777262. Combined send after Goose remains open. |
+| CODE-03 | Exact prompt parts, split events, permission replies and Stop | All 24 independent and eight combined Code sends passed. |
 | CODE-04 | Diff retries, mark fingerprints, refresh and manager changes | Installed review checks open. |
 | CODE-05 | Mock eligibility, cancellation, refusal and positive merge evidence | Destructive cases remain mock-only. |
-| IOS-01 | Mounted navigation | Pilot Back and swipe passed. All seven destinations passed. Short swipe, full swipe and Cancel passed at 2777262. |
+| IOS-01 | Mounted navigation | Pilot Back and swipe passed. All seven destinations passed. Short swipe, full swipe and Cancel passed. |
 | IOS-02 | Browser keyboard and Send hit tests | All 24 independent keyboard sends passed at 2777262, including eight exact file payloads. |
-| IOS-03 | Jump, Output and transcript follow tests | Five initial follow failures, one anchor failure and two post-Stop failures at 2777262. Repeat the forced-follow pair. |
-| IOS-04 | Mock first refresh failure after pagination | Repagination and both successful pulls passed at 1b7bb8a. |
+| IOS-03 | Jump, Output and transcript follow tests | Eight reader anchors, both Jumps per case and all Stop checks passed. Forced follow failed as expected. |
+| IOS-04 | Mock first refresh failure after pagination | Repagination and both successful pulls passed. |
 | IOS-05 | Browser attachment picker cases | Checked-in Files cancellation and selection passed on 17 Large light. Photos, Camera and denial unrun. |
 | IOS-06 | Mock interrupted approvals and relaunch | Home, resume, termination and replay passed on iPhone 17 Simulator. |
 | IOS-07 | Mock reconnect and stale response cases | Route loss and cellular switch unrun. |
-| IOS-08 | Browser themes, hit tests and text sizing | Expanded Thinking audit on hold. VoiceOver and Accessibility Inspector unrun. |
+| IOS-08 | Browser themes, hit tests and text sizing | Eight unchanged [Thinking samples](visual-reference.md#thinking-at-the-transcript-boundary) remain nonblocking. VoiceOver and Accessibility Inspector unrun. |
 | CROSS-01 | Delayed first prompt, per-chat history and late abort | Installed switching with pending turns open. |
 | CROSS-02 | Same chat ID across replacement managers and accounts | Installed server change open. |
 | CROSS-03 | Background approvals, refusal and remote answers | Installed cross-chat approval open. |
 | CROSS-04 | Blank chat, independent drafts and delayed creation | Phase 2A installed draft checks passed. |
 | CROSS-05 | Interrupted requests, journal recovery and replay | Native restart matrix pending. |
 | CROSS-06 | Out-of-order selections, branches and history | Mounted evidence only. |
-| CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent text and file cases passed at 2777262, including unavailable peers. |
+| CROSS-07 | Five [backend combinations](../../tests/behavior/cross_feature/standalone.rs) | Independent text and file cases passed, including unavailable peers. |
 
-[Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. See the [fourth Mac trial](platforms.md#phase-2b-native-suite-at-2777262). Modified harness trials cannot establish a checked-in pass.
+[Private runs](live.md) remain separate. LIVE-01 authentication, LIVE-02 streaming and fresh replay, and LIVE-03 network recovery are all unrun. Modified harness trials cannot establish a checked-in pass.

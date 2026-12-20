@@ -314,3 +314,13 @@ Xcode enumerated nine functional cases and one performance case. The 17 Large li
 ## Phase 2B SE follow at d34da19
 
 [Trial 09](mac-verification-results.md#phase-2b-d34da19-09) passed the first clean attempt on SE Accessibility XXXL light and three instrumented repetitions. In the second probe, Line 8 arrived after the width change from 273 to 375 points and before scroll. Follow stayed active across the 95 point gap and the transcript advanced to show Line 8. Both Goose observers agreed on one load and two prompts per positive. Code received the exact caption and 24 bytes once per positive. Forced follow removed Jump during the deliberate pan and failed correctly. The full installed matrix, pilot, gallery and desktop were outside the request.
+
+## Phase 2B installed gate at 0b203fb, 2026-12-20
+
+**Passed on iOS 26.5 Simulator.** [Trial 13](mac-verification-results.md#phase-2b-0b203fb-13) passed the separate pilot with both observers and all 36 independent first attempts with zero retries or skips. The Mac switched to battery during case 18. After a pause, the user approved continuing on battery. The team renewed the sleep assertion and rechecked both fixtures before case 19. Neither window recorded sleep.
+
+Four standalone cases covered drawer and refresh, picker cancellation, approval recovery and Goose with unreachable Code. The other 32 covered iPhone 17 and SE (third generation), Large and Accessibility XXXL, light and dark. All eight streaming cases preserved read-back, used both Jumps and retained the draft. Each Stop produced one matching cancellation and no later chunks. Each Code case sent once and all 16 uploads matched the 24-byte fixture. The separate forced-follow control failed as expected on SE Accessibility XXXL light.
+
+[Trial 12](mac-verification-results.md#phase-2b-0b203fb-12) at the same revision passed the pilot and 27/36 first attempts. Nine timeouts during Mac sleep and wake cycles passed on retry and remain first-attempt failures. The iOS target check, Simulator build, fast desktop launch and 1,726 workspace tests passed. Xcode discovered nine functional and six performance methods. No Phase 3 measurements were taken.
+
+Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain open. The iOS 27.2 UIScene launch failure remains separate for owner review.

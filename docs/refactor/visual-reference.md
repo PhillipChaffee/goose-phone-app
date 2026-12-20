@@ -413,6 +413,8 @@ A separate Chromium probe on the original and proposed sheets used `code-chat` a
 
 ## Thinking at the transcript boundary
 
+**Phase 2B sign-off.** [Trial 12](mac-verification-results.md#phase-2b-0b203fb-12) on `0b203fb` passed all 81 fresh keys twice, including the 70 original keys. Both expanded audits of 123 keys exited 1 with the same eight findings on Thinking samples 15 and 16 at 360×800 in both themes and text variants. Each retained 6/9 fractional hits before scrolling and 9/9 after scrolling. All 24 touchscreen taps opened Thinking without unrelated actions. No thresholds or baselines changed.
+
 **Owner-approved nonblocking follow-up.** The eight fractional hits reproduced with the older `08e0d8c` stylesheet. All 24 touchscreen taps opened Thinking and scrolling restored 9/9 hits. Keep the raw audit failures and repeat the comparison at sign-off. Reopen as blocking for changed geometry that worsens reachability, additional findings or any missed action. The historical holds below record the earlier trials.
 
 [Mac report phase-2b-c64c557-01](mac-verification-results.md#phase-2b-c64c557-01) passed the original gallery, both fresh audits, all 60 browser tests and 15,552 composer measurements. Both expanded audits of 179 entries flagged the same eight samples. Reject the chip-row permission, reopen, send two lines (`pnlc` and `go`) and retain the two tool-reply states with Diff and zero pull requests. Read from the top at 360 × 800, root 16, in both themes with ordinary and long text. Thinking returned 6/9 hits beside the action row and 9/9 once fully scrolled into view. The older `08e0d8c` stylesheet reproduced the finding. Preserve the expanded samples and check actual taps as well as hit geometry before closing this observation.
