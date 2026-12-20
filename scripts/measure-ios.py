@@ -64,9 +64,10 @@ def build_identity(build):
     return {field: build[field] for field in fields}
 
 
-def check_build(root, revision, app):
-    build = build_identity(measurement_json(Path(f"{app}.build.json").read_bytes()))
+def installed_app_hash(app: Path) -> str:
     info = plistlib.loads((app / "Info.plist").read_bytes())
+    if not isinstance(info, dict):
+        raise ValueError("unexpected application identity")
     executable = info.get("CFBundleExecutable")
     if (info.get("CFBundleIdentifier") != BUNDLE_ID or not isinstance(executable, str)
             or not executable or Path(executable).name != executable):
@@ -74,9 +75,25 @@ def check_build(root, revision, app):
     binary = app / executable
     if binary.is_symlink() or not binary.is_file():
         raise ValueError("missing application executable")
+    return file_hash(binary)
+
+
+def simulator_app_hash(udid: str) -> str:
+    if not isinstance(udid, str) or str(UUID(udid)) != udid.lower():
+        raise ValueError("expected an explicit simulator UUID")
+    output = subprocess.check_output(
+        ["xcrun", "simctl", "get_app_container", udid, BUNDLE_ID, "app"], text=True)
+    paths = output.splitlines()
+    if len(paths) != 1 or not Path(paths[0]).is_absolute():
+        raise ValueError("expected one absolute simulator application path")
+    return installed_app_hash(Path(paths[0]))
+
+
+def check_build(root, revision, app):
+    build = build_identity(measurement_json(Path(f"{app}.build.json").read_bytes()))
     fixture = (root / "tests/fixtures/performance/v1.json").read_bytes()
     required = dict(source_sha=revision,
-                    app_hash=file_hash(binary),
+                    app_hash=installed_app_hash(app),
                     fixture_digest=hashlib.sha256(fixture).hexdigest())
     if any(build[k] != v for k, v in required.items()):
         raise ValueError("application or fixture does not match build record")

@@ -1,0 +1,123 @@
+"""Exercise Simulator capture provenance without Xcode or an installed app."""
+
+import hashlib
+import json
+import runpy
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+from uuid import UUID, uuid4
+
+ROOT = Path(__file__).resolve().parents[2]
+runner = runpy.run_path(str(ROOT / "scripts/run-simulator-measurement.py"))
+run = runner["run"]
+CASE = "WorkloadTests/testCode"
+REVISION = "a" * 40
+APP_HASH = "b" * 64
+
+
+class SimulatorRun(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.out = Path(temporary.name).resolve() / "capture"
+        self.bundle = self.out / "result.xcresult"
+        self.record = self.out / "run.json"
+        self.udid = str(uuid4()).upper()
+        self.exit_code = 0
+        self.revision = Mock(return_value=None)
+        self.app_hash = Mock(return_value=APP_HASH)
+        self.built_hash = Mock(return_value=APP_HASH)
+        self.xctest = Mock(side_effect=self.write_result)
+        mocks = patch.dict(run.__globals__, check_revision=self.revision,
+                           installed_app_hash=self.built_hash,
+                           simulator_app_hash=self.app_hash, run_xctest=self.xctest)
+        mocks.start()
+        self.addCleanup(mocks.stop)
+
+    def write_result(self, root, udid, case, bundle):
+        self.started_ns = time.time_ns()
+        bundle.mkdir()
+        (bundle / "Info.plist").write_bytes(b"synthetic result")
+        self.completed_ns = time.time_ns()
+        return self.exit_code
+
+    def capture(self, case=CASE):
+        return run(ROOT, REVISION, self.udid, case, self.out, ROOT / "original.app")
+
+    def test_record_binds_one_case_to_the_installed_app_and_result(self):
+        self.assertEqual(self.capture(), 0)
+        self.xctest.assert_called_once_with(ROOT, self.udid, CASE, self.bundle)
+        self.revision.assert_called_with(ROOT, REVISION)
+        self.app_hash.assert_called_with(self.udid)
+        raw = self.record.read_text()
+        self.assertNotIn(self.udid.lower(), raw.lower())
+        record = json.loads(raw)
+        self.assertNotEqual(UUID(record["run"]), UUID(self.udid))
+        self.assertEqual(record["scheme"], "GoosePerformance")
+        self.assertEqual(record["destination"], "iOS Simulator")
+        self.assertEqual(record["simulator_key"], hashlib.sha256(UUID(self.udid).bytes).hexdigest())
+        self.assertEqual(record["case"], CASE)
+        self.assertEqual(record["source_sha"], REVISION)
+        self.assertEqual(record["app_hash"], APP_HASH)
+        self.assertEqual(record["bundle_digest"], runner["bundle_hash"](self.bundle))
+        self.assertEqual(record["exit_code"], 0)
+        self.assertGreater(record["started_ns"], 0)
+        self.assertLessEqual(record["started_ns"], self.started_ns)
+        self.assertGreaterEqual(record["completed_ns"], self.completed_ns)
+
+    def test_failed_xctest_preserves_result_and_exit_code(self):
+        self.exit_code = 65
+        self.assertEqual(self.capture(), 65)
+        record = json.loads(self.record.read_text())
+        self.assertEqual(record["exit_code"], 65)
+        self.assertEqual(record["bundle_digest"], runner["bundle_hash"](self.bundle))
+
+    def test_existing_output_is_never_reused(self):
+        self.out.mkdir()
+        self.record.write_text("previous capture")
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.xctest.assert_not_called()
+        self.assertEqual(self.record.read_text(), "previous capture")
+
+    def test_unknown_case_never_starts_xctest(self):
+        with self.assertRaises(ValueError):
+            self.capture("WorkloadTests/testUnknown")
+        self.xctest.assert_not_called()
+
+    def test_dirty_source_never_starts_xctest(self):
+        self.revision.side_effect = ValueError("dirty checkout")
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.xctest.assert_not_called()
+
+    def test_stale_install_never_starts_xctest(self):
+        self.built_hash.return_value = "d" * 64
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.xctest.assert_not_called()
+
+    def test_source_changed_during_xctest_invalidates_result(self):
+        self.revision.side_effect = [None, ValueError("changed checkout")]
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.xctest.assert_called_once()
+        self.assertFalse(self.record.exists())
+
+    def test_changed_executable_invalidates_result(self):
+        self.app_hash.side_effect = [APP_HASH, "c" * 64]
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.xctest.assert_called_once()
+        self.assertFalse(self.record.exists())
+
+    def test_missing_result_cannot_produce_a_record(self):
+        self.xctest.side_effect = None
+        self.xctest.return_value = 0
+        with self.assertRaises(ValueError):
+            self.capture()
+        self.xctest.assert_called_once()
+        self.assertFalse(self.record.exists())

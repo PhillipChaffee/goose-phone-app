@@ -197,6 +197,21 @@ For launch, use `parse_launch_attachments(attachments, invocations, manifest)` w
 
 For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the seeded receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Use `parse_stream_attachments` with the same arguments for stream and Stop seconds. Both parsers default to seeded. Pass `scenario="answer-delay"` for delayed streaming and `scenario="load-delay"` for delayed replay. Native extraction and calibration remain open.
 
+### Record one Simulator calibration run
+
+Use a clean detached checkout at the requested revision. Build and install the matching Simulator app as in [the pilot procedure](platforms.md), keeping the original app outside the checkout. Use a fresh, unseeded install and the loopback controller described above. For a single method, the following wrapper can replace its direct xcodebuild command. Pass through the same TEST_RUNNER environment variables for the chosen mode. Keep control builds separate.
+
+```sh
+OUT="$(mktemp -d)/capture"
+python3 -B scripts/run-simulator-measurement.py \
+  --revision "$(git rev-parse HEAD)" --app "${APP_BUNDLE:?}" \
+  --simulator "${UDID:?}" --case WorkloadTests/testCode --out "$OUT"
+```
+
+The wrapper checks the installed executable against the supplied build, then checks the install and Git revision again after Xcode exits. It accepts only an explicit Simulator UUID. Keep the entire output local. The run.json file records the hashed Simulator identifier, method, source revision, executable and result digests, run UUID, command start and end times and exit code. The timestamps include Xcode build overhead. Use the XCTest attachments for individual intervals.
+
+A nonzero exit remains a failure even when a bundle is retained. An identity mismatch or missing bundle invalidates the run. Inspect result.xcresult independently for the exact method, outcome, skips, controls and invocation receipts. A zero exit alone cannot establish those facts or prove which source produced the supplied app. This procedure still needs Mac calibration and cannot establish a signed reference.
+
 ### Convert exported Simulator attachments
 
 For each successful method, call `simulator_case(row, attachments, invocation, manifest, used_callbacks)` in [measure-ios.py](../../scripts/measure-ios.py). Supply only the case, scenario, iteration, warmup flag and status from the independent test result. Use the original attachment name and byte pairs, including duplicates. Share a set of callback UUIDs across all bundles, separate from the set used by `check_cases`. A failed or skipped test must still fail the run. Retain its diagnostics separately.
