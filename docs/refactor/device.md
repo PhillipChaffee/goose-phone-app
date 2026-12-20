@@ -43,6 +43,18 @@ target/debug/mock-opencode-server 4399
 | IndependentBackendTests/testCodeWithUnreachableGoose | C | Goose connection fails. Deny the synthetic Code permission and send in the chip-row chat without actions. |
 | IndependentBackendTests/testGooseWithUnreachableCode | G | Code reports a failure in Settings. Goose receives one prompt and completes its answer. |
 
+### Fresh mocks for one method
+
+The optional helper below starts the mocks in the table for one `CASE`. It also supports `GooseTests/testConnectSendReplayAndSwipe` with Goose alone. Stop the performance controller and any ordinary mocks first. Set `RUN_DIR` to a **new** path outside Git. The helper creates it under an existing parent, rejects reuse, clears inherited `MOCK_*` options and checks that unused service ports are free at startup.
+
+```bash
+python3 scripts/performance-fixtures.py functional --case "$CASE" --run-dir "$RUN_DIR"
+```
+
+Wait for the JSON line naming the case and listening ports. Keep this terminal open through all app launches and observer checks in the method. For a relay, pass `--goose-port 0` or `--code-port 0` for each observed service in the case. Point its independent relay at the reported loopback port and bind the app-facing relay on 3285 for Goose or 4399 for Code. Keep absent services unbound. The helper does not start observers, install the app or validate results. Keep the [pilot before and after checks](platforms.md#reproduce-the-trials) separate. Finish the observers and press Ctrl-C in the helper terminal before starting the next case.
+
+### Installed test command
+
 Run one method per clean install and fresh mock. The [Code stream](../../crates/mock-opencode-server/src/turn.rs)
 uses the same message and part IDs for every reply. A second send in the
 same session updates the previous reply in place. The file and text-only

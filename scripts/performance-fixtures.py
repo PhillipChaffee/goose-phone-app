@@ -8,7 +8,9 @@ import json
 import os
 import re
 import runpy
+import socket
 import tempfile
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from functools import cache
 from pathlib import Path
@@ -52,6 +54,87 @@ def scenarios():
 def validate(manifest):
     if manifest != scenarios():
         raise ValueError("invalid fixture version, counts or digest")
+
+
+async def launch_mock(children, binary, port, overrides, profile=None):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MOCK_")}
+    env.update(overrides)
+    if profile is not None:
+        env["MOCK_WORKLOAD"] = str(profile)
+    child = await asyncio.create_subprocess_exec(
+        binary, str(port), env=env,
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL)
+    children.append(child)
+    line = await asyncio.wait_for(child.stdout.readline(), 5)
+    match = re.search(rb"listening on http://127\.0\.0\.1:(\d+) ", line)
+    if not match:
+        raise OSError("mock failed to bind")
+    if profile is not None:
+        receipt = await asyncio.wait_for(child.stdout.readline(), 2)
+        try:
+            confirmed = json.loads(receipt)
+        except ValueError as error:
+            raise OSError("missing workload acknowledgement") from error
+        if confirmed != json.loads(profile.read_text()):
+            raise OSError("unexpected workload acknowledgement")
+    bound = int(match[1])
+    if port and port != bound:
+        raise OSError("mock bound an unexpected port")
+    _, writer = await asyncio.wait_for(asyncio.open_connection(HOST, bound), 2)
+    writer.close()
+    await writer.wait_closed()
+    return bound
+
+
+async def stop_mocks(children):
+    for child in children:
+        child.stdin.close()
+        try:
+            await asyncio.wait_for(child.wait(), 2)
+        except asyncio.TimeoutError:
+            child.kill()
+            await child.wait()
+    children.clear()
+
+
+def functional_mocks(case):
+    if case == "MobileTests/testKeyboardAndFollow":
+        return {"goose": {}, "code": {}}
+    if case == "MobileTests/testDrawerAndRefresh":
+        return {"goose": {"MOCK_FAIL_SESSION_REFRESH_ONCE": "1"}}
+    if case == "MobileTests/testResumeDuringApproval":
+        return {"goose": {"MOCK_DIE_ON_CLOSE": "abort"}}
+    if case in ("GooseTests/testConnectSendReplayAndSwipe", "MobileTests/testPickerCancellation",
+                "IndependentBackendTests/testGooseWithUnreachableCode"):
+        return {"goose": {}}
+    if case in ("IndependentBackendTests/testCodeWithoutGoose",
+                "IndependentBackendTests/testCodeWithFileWithoutGoose",
+                "IndependentBackendTests/testCodeWithUnreachableGoose"):
+        return {"code": {}}
+    raise ValueError("unknown functional test")
+
+
+@asynccontextmanager
+async def functional_trial(case, bin_dir, run_dir, ports=(3285, 4399)):
+    mocks = functional_mocks(case)
+    run_dir.mkdir(mode=0o700)
+    if "goose" in mocks:
+        mocks["goose"]["MOCK_PILOT_LOG"] = str(run_dir / "events.jsonl")
+    children = []
+    servers = {}
+    try:
+        for name, binary, port in (("goose", "mock-goose-server", ports[0]),
+                                   ("code", "mock-opencode-server", ports[1])):
+            if name in mocks:
+                servers[name] = await launch_mock(children, bin_dir / binary, port, mocks[name])
+            else:
+                with socket.socket() as probe:
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    probe.bind((HOST, port))
+        yield servers
+    finally:
+        await stop_mocks(children)
 
 
 class ProxyClient(asyncio.StreamReaderProtocol):
@@ -102,32 +185,6 @@ class Controller:
         self.loss_started = None
         self.first_retry_ms = None
 
-    async def launch(self, binary, port, profile):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("MOCK_")}
-        if binary == "mock-goose-server":
-            env["MOCK_PILOT_LOG"] = str(self.events)
-        child = await asyncio.create_subprocess_exec(
-            self.bin_dir / binary, str(port), env=env | {"MOCK_WORKLOAD": str(profile)},
-            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL)
-        self.children.append(child)
-        line = await asyncio.wait_for(child.stdout.readline(), 5)
-        match = re.search(rb"listening on http://127\.0\.0\.1:(\d+) ", line)
-        if not match:
-            raise OSError("mock failed to bind")
-        receipt = await asyncio.wait_for(child.stdout.readline(), 2)
-        try:
-            confirmed = json.loads(receipt)
-        except ValueError as error:
-            raise OSError("missing workload acknowledgement") from error
-        if confirmed != json.loads(profile.read_text()):
-            raise OSError("unexpected workload acknowledgement")
-        bound = int(match[1])
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(HOST, bound), 2)
-        writer.close()
-        await writer.wait_closed()
-        return bound
-
     async def shutdown(self):
         self.invocation = None
         self.closed = True
@@ -138,14 +195,7 @@ class Controller:
         if self.listener:
             await self.listener.wait_closed()
             self.listener = None
-        for child in self.children:
-            child.stdin.close()
-            try:
-                await asyncio.wait_for(child.wait(), 2)
-            except asyncio.TimeoutError:
-                child.kill()
-                await child.wait()
-        self.children.clear()
+        await stop_mocks(self.children)
 
     async def stop(self):
         async with self.lock:
@@ -163,8 +213,11 @@ class Controller:
         self.events.write_text("")
         profile.write_text(json.dumps(params))
         try:
-            self.goose = await self.launch("mock-goose-server", self.ports[0], profile)
-            self.code = await self.launch("mock-opencode-server", self.ports[1], profile)
+            self.goose = await launch_mock(
+                self.children, self.bin_dir / "mock-goose-server", self.ports[0],
+                {"MOCK_PILOT_LOG": str(self.events)}, profile)
+            self.code = await launch_mock(
+                self.children, self.bin_dir / "mock-opencode-server", self.ports[1], {}, profile)
             self.closed = False
             self.reset_observations()
             self.forward.set()
@@ -301,10 +354,28 @@ class Controller:
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["serve"])
-    parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--bin-dir", type=Path, default=Path("target/debug"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    serve = commands.add_parser("serve")
+    serve.add_argument("--manifest", type=Path, required=True)
+    functional = commands.add_parser("functional")
+    functional.add_argument("--case", required=True)
+    functional.add_argument("--run-dir", type=Path, required=True)
+    functional.add_argument("--goose-port", type=int)
+    functional.add_argument("--code-port", type=int)
+    for command in (serve, functional):
+        command.add_argument("--bin-dir", type=Path, default=Path("target/debug"))
     args = parser.parse_args()
+    if args.command == "functional":
+        mocks = functional_mocks(args.case)
+        ports = []
+        for name, override, default in (("goose", args.goose_port, 3285), ("code", args.code_port, 4399)):
+            if override is not None and (name not in mocks or not 0 <= override <= 65535):
+                parser.error(f"unexpected {name} port for this trial")
+            ports.append(default if override is None else override)
+        async with functional_trial(args.case, args.bin_dir, args.run_dir, ports) as servers:
+            print(json.dumps({"case": args.case, "servers": servers}), flush=True)
+            await asyncio.Event().wait()
+        return
     controller = Controller(args.manifest, args.bin_dir)
     try:
         async with await controller.serve(4385) as server:

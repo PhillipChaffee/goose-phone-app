@@ -31,6 +31,12 @@ Use the seeded recovery workload only. Its traffic fits below the 16 MiB read pa
 
 Use the first retry as an externally observed upper bound on detection. Allow over 90 seconds for silent keepalive expiry. An upstream disconnect during silence must stay hidden until restore or explicit close. Time restore to usable chat separately. For a disconnected open chat require one additional session load, no unsolicited prompt and a complete replay. Healthy resume can reuse the existing connection. In every case verify a fresh probe turn with one new prompt and a completed answer. Cached text and enabled Send alone can survive an outage. These are controller observations and acceptance criteria. Installed recovery, energy and wakeups still need native verification.
 
+## Standalone functional fixtures
+
+Use [fresh mocks for one method](device.md#fresh-mocks-for-one-method) between standalone Simulator tests. The controller and functional helper share mock startup and shutdown. Only a performance reset supplies a workload profile and requires its acknowledgement. Keep one mock process per required service throughout a method, including any interruption and replay. Stop the helper before starting the performance controller.
+
+Run `python3 -B -m unittest discover -s scripts/tests -p 'test_*fixtures.py'` after building the debug mocks. These offline checks cover the nine case mappings, fresh Code history, unavailable peers, isolated observer ports and shutdown. Installed execution remains a separate Mac check.
+
 ## Picker inputs
 
 Set `PICKER_DIR=$(mktemp -d)` and run `python3 scripts/performance-images.py "$PICKER_DIR"`. The generator writes each file exclusively. Compare its JSON with `attachments` in [v1.json](../../tests/fixtures/performance/v1.json) using `python3 -B -m unittest discover -s scripts/tests -p test_performance_images.py`. The controller checks that metadata at startup. The manifest digest binds these inputs to capture records.

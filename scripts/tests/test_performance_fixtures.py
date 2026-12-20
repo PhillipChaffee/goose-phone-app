@@ -2,6 +2,9 @@ import asyncio
 import base64
 import importlib.util
 import json
+import os
+import signal
+import sys
 import socket
 import tempfile
 import unittest
@@ -47,6 +50,72 @@ class AttachmentManifestTests(unittest.TestCase):
                 manifest["attachments"][key]["digest"] = "0" * 64
                 with self.assertRaises(ValueError):
                     fixtures.validate(manifest)
+
+
+class FunctionalTrialTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def trial(self, name, case="IndependentBackendTests/testCodeWithoutGoose", ports=(0, 0)):
+        return fixtures.functional_trial(case, ROOT / "target/debug", self.root / name, ports)
+
+    async def test_standalone_methods_start_with_fresh_stores(self):
+        path = "/chat/goose-phone-app-7b13de/session/ses_7b13de/"
+        async with self.trial("first") as servers:
+            self.assertEqual(set(servers), {"code"})
+            status, _ = await request(servers["code"], path + "prompt_async",
+                                      {"parts": [{"type": "text", "text": "functional marker"}]})
+            self.assertEqual(status, 200)
+            self.assertIn("functional marker", json.dumps(await request(servers["code"], path + "message")))
+        with self.assertRaises(OSError):
+            await asyncio.open_connection(fixtures.HOST, servers["code"])
+        async with self.trial("next", "MobileTests/testKeyboardAndFollow") as servers:
+            self.assertEqual(set(servers), {"goose", "code"})
+            status, messages = await request(servers["code"], path + "message")
+            self.assertEqual(status, 200)
+            self.assertTrue(messages)
+            self.assertNotIn("functional marker", json.dumps(messages))
+            self.assertEqual((self.root / "next/events.jsonl").read_bytes(), b"")
+        with self.assertRaises(FileExistsError):
+            async with self.trial("next"):
+                self.fail("reused evidence directory")
+
+    async def test_cli_can_start_fresh_upstreams_for_independent_observers(self):
+        trial = await asyncio.create_subprocess_exec(
+            sys.executable, "-B", str(ROOT / "scripts/performance-fixtures.py"), "functional",
+            "--case", "MobileTests/testKeyboardAndFollow", "--run-dir", str(self.root / "cli"),
+            "--bin-dir", str(ROOT / "target/debug"), "--goose-port", "0", "--code-port", "0",
+            env=os.environ | {"MOCK_FIXTURES": "empty", "MOCK_WORKLOAD": "unavailable"},
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        try:
+            line = await asyncio.wait_for(trial.stdout.readline(), 10)
+            self.assertTrue(line, "missing functional readiness report")
+            servers = json.loads(line)["servers"]
+            self.assertEqual(set(servers), {"goose", "code"})
+            status, chats = await request(
+                servers["code"], "/chat/goose-phone-app-7b13de/session/ses_7b13de/message")
+            self.assertEqual(status, 200)
+            self.assertTrue(chats)
+            trial.send_signal(signal.SIGINT)
+            self.assertEqual(await asyncio.wait_for(trial.wait(), 5), 0)
+            for port in servers.values():
+                with self.assertRaises(OSError):
+                    await asyncio.open_connection(fixtures.HOST, port)
+        finally:
+            if trial.returncode is None:
+                trial.kill()
+                await trial.wait()
+
+    async def test_busy_absent_peer_invalidates_trial_without_stopping_it(self):
+        with socket.socket() as other:
+            other.bind((fixtures.HOST, 0))
+            other.listen()
+            with self.assertRaises(OSError):
+                async with self.trial("busy", ports=(other.getsockname()[1], 0)):
+                    self.fail("Goose was supposed to be unreachable")
+            self.assertEqual(other.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN), 1)
 
 
 class WorkloadTests(unittest.IsolatedAsyncioTestCase):
