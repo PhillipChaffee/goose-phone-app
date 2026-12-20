@@ -123,6 +123,78 @@ class CaptureTests(unittest.TestCase):
             runner=self.runner, root=self.root, expected=EXPECTED,
         )
 
+    def verify_capture(self):
+        measure_ios.verify_capture(self.out, self.build, DEVICE, self.fixture, EXPECTED,
+                                   self.runner.read_summary)
+
+    def test_retained_capture_requires_all_three_matching_bundles(self):
+        self.collect()
+        self.verify_capture()
+        path = self.out / "performance-2.json"
+        original = json.loads(path.read_text())
+        first = json.loads((self.out / "performance-1.json").read_text())
+        for key, value in dict(source_sha="0" * 40, app_hash="0" * 64, device="other",
+                               mock_revision="d" * 40, fixture_digest="f" * 64,
+                               scheme=FUNCTIONAL, expected=[], iterations=1, installed_ns=1,
+                               started_ns=first["started_ns"], completed_ns=0,
+                               run=first["run"], bundle_digest=first["bundle_digest"]).items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                path.write_text(json.dumps(original | {key: value}))
+                self.verify_capture()
+        path.unlink()
+        with self.assertRaises(ValueError):
+            self.verify_capture()
+
+    def test_retained_capture_rechecks_each_bundle_without_pooling_sets(self):
+        self.collect()
+        bundle = self.out / "performance-2.xcresult"
+        path = bundle / "summary.json"
+        original = self.runner.read_summary(bundle)
+        sidecar = self.out / "performance-2.json"
+        record = json.loads(sidecar.read_text())
+        earlier = self.runner.read_summary(self.out / "performance-1.xcresult")
+        for change in (dict(status="skipped"), dict(intervals=[]),
+                       dict(invocation=earlier["cases"][0]["invocation"])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                rows = original["cases"]
+                path.write_text(json.dumps(original | {"cases": [rows[0] | change, *rows[1:]]}))
+                sidecar.write_text(json.dumps(record | {"bundle_digest": measure_ios.bundle_hash(bundle)}))
+                self.verify_capture()
+
+    def test_retained_capture_rejects_duplicate_expectations_even_if_recorded(self):
+        self.collect()
+        for scheme, labels in ((FUNCTIONAL, ["functional"]), (PERFORMANCE, ["performance-1", "performance-2"])):
+            expected = EXPECTED | {scheme: EXPECTED[scheme] + EXPECTED[scheme][:1]}
+            originals = {}
+            for label in labels:
+                path = self.out / f"{label}.json"
+                originals[path] = path.read_text()
+                path.write_text(json.dumps(json.loads(originals[path]) | {"expected": expected[scheme]}))
+            with self.subTest(scheme=scheme), self.assertRaises(ValueError):
+                measure_ios.verify_capture(self.out, self.build, DEVICE, self.fixture, expected,
+                                           self.runner.read_summary)
+            for path, original in originals.items():
+                path.write_text(original)
+
+    def test_repeated_run_fails_even_with_matching_summary_and_digest(self):
+        self.collect()
+        first = json.loads((self.out / "performance-1.json").read_text())
+        bundle = self.out / "performance-2.xcresult"
+        summary = self.runner.read_summary(bundle) | {"run": first["run"]}
+        (bundle / "summary.json").write_text(json.dumps(summary))
+        path = self.out / "performance-2.json"
+        record = json.loads(path.read_text())
+        record.update(run=first["run"], bundle_digest=measure_ios.bundle_hash(bundle))
+        path.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "repeated run"):
+            self.verify_capture()
+
+    def test_retained_capture_rejects_unrecorded_bundle_changes(self):
+        self.collect()
+        (self.out / "functional.xcresult/extra").write_text("changed")
+        with self.assertRaises(ValueError):
+            self.verify_capture()
+
     def test_capture_checks_install_before_each_fresh_bundle(self):
         self.runner.mock_revision = lambda: self.revision
         self.build["mock_revision"] = self.revision

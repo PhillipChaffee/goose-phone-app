@@ -135,15 +135,73 @@ def check_cases(cases, expected, iterations, used, required=None):
         raise ValueError("incomplete measurement set")
 
 
+def check_expected(expected):
+    for scheme, _, _ in RUNS:
+        names = expected.get(scheme)
+        if (not isinstance(names, list) or not names
+                or any(not isinstance(name, str) or not name.strip() for name in names)
+                or len(names) != len(set(names))):
+            raise ValueError("invalid expected cases")
+
+
+def read_bundle(bundle, read_summary):
+    digest = bundle_hash(bundle)
+    summary = read_summary(bundle)
+    if bundle_hash(bundle) != digest:
+        raise ValueError("bundle changed while extracting results")
+    if not isinstance(summary, dict):
+        raise ValueError("missing test summary")
+    return digest, summary
+
+
+def verify_capture(out, build, device, fixture, expected, read_summary):
+    """Recheck retained results against independently supplied build and case evidence."""
+    check_expected(expected)
+    data = fixture.read_bytes()
+    if hashlib.sha256(data).hexdigest() != build["fixture_digest"]:
+        raise ValueError("fixture differs from measured build")
+    required = required_intervals(json.loads(data), expected["GoosePerformance"])
+    used = set()
+    installed = None
+    previous_end = 0
+    for scheme, label, iterations in RUNS:
+        path = out / f"{label}.json"
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("missing capture record")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        bundle = out / f"{label}.xcresult"
+        digest, summary = read_bundle(bundle, read_summary)
+        identity = {key: build[key] for key in ("source_sha", "app_hash", "mock_revision", "fixture_digest")}
+        identity.update(scheme=scheme, device=device, expected=expected[scheme],
+                        iterations=iterations, bundle_digest=digest)
+        if not isinstance(record, dict) or any(record.get(k) != v for k, v in identity.items()):
+            raise ValueError("capture does not match the requested build or scheme")
+        if any(type(record.get(field)) is not int for field in
+               ("iterations", "installed_ns", "started_ns", "completed_ns")):
+            raise ValueError("invalid capture metadata")
+        if installed is None:
+            installed = record["installed_ns"]
+        if (installed <= 0 or record["installed_ns"] != installed
+                or not max(installed, previous_end) <= record["started_ns"] <= record["completed_ns"]):
+            raise ValueError("inconsistent installation or capture times")
+        previous_end = record["completed_ns"]
+        if (not isinstance(record.get("run"), str) or type(summary.get("started_ns")) is not int
+                or any(summary.get(k) != record[k] for k in ("run", "scheme", "device", "started_ns"))):
+            raise ValueError("unrelated bundle summary")
+        run = UUID(record["run"])
+        if run in used:
+            raise ValueError("repeated run")
+        used.add(run)
+        check_cases(summary.get("cases"), expected[scheme], iterations, used,
+                    required if scheme == "GoosePerformance" else None)
+
+
 def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: Path, expected) -> Path:
     """Require three fresh runner results and retain local bundle identity records."""
     check_revision(root, revision)
     build, manifest = check_build(root, revision, app)
     check_mocks(runner, build)
-    for scheme, _, _ in RUNS:
-        names = expected.get(scheme)
-        if not names or any(not name.strip() for name in names) or len(names) != len(set(names)):
-            raise ValueError("invalid expected cases")
+    check_expected(expected)
     required = required_intervals(manifest, expected["GoosePerformance"])
     if not device.strip() or out.exists() or out.is_symlink():
         raise ValueError("missing destination or reused output directory")
@@ -166,12 +224,7 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
         start = time.time_ns()
         runner.run(scheme, device, bundle, str(run), iterations)
         end = time.time_ns()
-        digest = bundle_hash(bundle)
-        summary = runner.read_summary(bundle)
-        if bundle_hash(bundle) != digest:
-            raise ValueError("bundle changed while extracting results")
-        if not isinstance(summary, dict):
-            raise ValueError("missing test summary")
+        digest, summary = read_bundle(bundle, runner.read_summary)
         started = summary.get("started_ns")
         if (summary.get("run") != str(run) or summary.get("scheme") != scheme
                 or summary.get("device") != device or type(started) is not int

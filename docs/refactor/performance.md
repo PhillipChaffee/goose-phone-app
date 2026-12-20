@@ -85,3 +85,18 @@ The injected runner reports the revision of the running Goose and Code mocks wit
 The collector reads the metrics array from the same fixture bytes whose digest it checks. Each performance case and scenario needs its own invocation per iteration including warm-up. Each invocation supplies an `intervals` array with exactly one entry for each declared metric. Each entry contains only `metric`, `unit` and a finite nonnegative numeric `value`. A missing interval or mismatched unit prevents a valid sidecar. The synthetic tests supply their own definitions. The real v1 manifest still awaits calibration.
 
 The three sidecars are local evidence. They include the destination identifier and must stay out of published data. Native result parsing, app reset between iterations, actual interval extraction and sanitization still require the calibrated XCTest runner. No measured baseline exists.
+
+## Rechecking retained evidence
+
+Run the synthetic controls from the repository root.
+
+```sh
+python3 -B -m unittest discover -s scripts/tests -p 'test_*baseline*.py'
+python3 -B -m unittest discover -s scripts/tests -p test_measure_ios.py
+```
+
+- `scripts/check-baseline.py` compares literal paths against an available full base commit, including committed, staged, working tree and untracked changes. Its passing-name check compares one target at a time. The CLI deliberately fails until the measured revision and manifest have been reviewed.
+- `scripts/baseline-rust.py` runs one locked Cargo package and target per invocation. Supply an exact name list for selected cases or a namespace prefix such as `behavior::` and the complete list under it. A successful exit with zero protected matches, a skipped case, an extra attempt or incomplete output fails verification.
+- `verify_capture` in `scripts/measure-ios.py` takes the retained directory, independent build record, device, fixture path, expected scheme names and a summary reader. It checks one functional bundle and two separate performance sets from one installation. Each bundle must match its sidecar and satisfy the full case and interval requirements independently. Reused runs or invocations fail.
+
+The summary reader uses synthetic data in these tests. Checking a real xcresult still requires native extraction and comparison against the reviewed signed reference. No manifest, protected revision or CI gate has been activated.
