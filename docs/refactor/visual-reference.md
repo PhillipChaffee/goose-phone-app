@@ -422,3 +422,5 @@ The [touch regression](../../scripts/tests/code-jump.js) reproduced 6/9 before s
 ## Desktop Code creation notices
 
 [Third Mac run](mac-verification-results.md#phase-2b-1b7bb8a-03) passed all 70 original keys twice. The uncertain-create and preparing-workspace states added 468 window-control, 576 input and 36 Jump findings across configurations. Recheck both at 480 × 560 with navigation closed and inspector open, then run the complete audit twice. Keep the eight expanded Thinking findings separate. Touch still passed 24/24. Preserve originals and audit thresholds.
+
+Linux reproduced 1,168 findings using two synthetic additions to a disposable gallery with the previous styles. The simulated composer also exposed Repo and Branch. The revised desktop rules passed the unchanged two-theme audit on the extended gallery (98 phone and 46 desktop states including stress variants). The original gallery passed separately. The narrow desktop regression now checks the live region, sidebar, input, notice and Jump. This does not replace a fresh Mac capture.
