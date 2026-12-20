@@ -12,11 +12,24 @@ from uuid import UUID
 
 IDENTITY = ("case", "scenario", "metric")
 BUILD = ("source_sha", "app_hash", "symbols")
-CONDITIONS = (
-    "unit", "build_mode", "scheme", "device_model", "device_key", "os", "xcode",
-    "rust", "mock_revision", "fixture_digest", "fixture_bytes", "cadence", "route",
-    "cache", "power", "thermal", "method",
+INVOCATION_CONDITIONS = (
+    "build_mode", "scheme", "device_model", "device_key", "os", "xcode", "rust",
+    "mock_revision", "fixture_digest", "fixture_bytes",
 )
+CONDITIONS = (
+    "unit", *INVOCATION_CONDITIONS, "cadence", "route", "cache", "power", "thermal", "method",
+)
+
+
+def _unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate measurement JSON key")
+    return obj
+
+
+def measurement_json(data):
+    return json.loads(data, object_pairs_hook=_unique_object)
 
 
 def key(row):
@@ -65,8 +78,9 @@ def index(rows):
         if runs.setdefault(slot[0], run) != run:
             raise ValueError("multiple runs in one set")
         context = (slot, row["case"], row["scenario"])
-        if invocations.setdefault(invocation, context) != context:
-            raise ValueError("reused invocation")
+        identity = context, tuple(row[field] for field in INVOCATION_CONDITIONS)
+        if invocations.setdefault(invocation, identity) != identity:
+            raise ValueError("inconsistent invocation identity")
         if slots.setdefault(context, invocation) != invocation:
             raise ValueError("different invocations for the same measurement slot")
         if not row["pass"]:
@@ -178,7 +192,7 @@ def compare(reference, candidate, *, control=False, metrics=None):
 
 def read_samples(path):
     with path.open(encoding="utf-8") as source:
-        return [json.loads(line) for line in source]
+        return [measurement_json(line) for line in source]
 
 
 def main():
@@ -190,7 +204,7 @@ def main():
     args = parser.parse_args()
     metrics = None
     default = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
-    manifest = json.loads((args.manifest or default).read_text(encoding="utf-8"))
+    manifest = measurement_json((args.manifest or default).read_bytes())
     if args.manifest or "metrics" in manifest:
         if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
             raise ValueError("manifest requires a metrics array")

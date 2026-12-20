@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 
 COMPARATOR = runpy.run_path(str(Path(__file__).with_name("compare-performance.py")))
+measurement_json = COMPARATOR["measurement_json"]
 BUNDLE_ID = "com.goosemobile.app"
 RUNS = (
     ("GooseUITests", "functional", 1),
@@ -50,8 +51,20 @@ def check_revision(root, revision):
         raise ValueError("measurement requires a clean checkout of the requested revision")
 
 
+def build_identity(build):
+    fields = ("source_sha", "bundle_id", "build_mode", "app_hash", "fixture_digest",
+              "mock_revision", "signing_mode", "xcode", "rust")
+    if (not isinstance(build, dict) or build.get("bundle_id") != BUNDLE_ID
+            or build.get("build_mode") != "release"):
+        raise ValueError("unexpected release build identity")
+    for field in fields:
+        if not isinstance(build.get(field), str) or not build[field].strip():
+            raise ValueError(f"missing build field {field}")
+    return {field: build[field] for field in fields}
+
+
 def check_build(root, revision, app):
-    build = json.loads(Path(f"{app}.build.json").read_text(encoding="utf-8"))
+    build = build_identity(measurement_json(Path(f"{app}.build.json").read_bytes()))
     info = plistlib.loads((app / "Info.plist").read_bytes())
     executable = info.get("CFBundleExecutable")
     if (info.get("CFBundleIdentifier") != BUNDLE_ID or not isinstance(executable, str)
@@ -61,15 +74,12 @@ def check_build(root, revision, app):
     if binary.is_symlink() or not binary.is_file():
         raise ValueError("missing application executable")
     fixture = (root / "tests/fixtures/performance/v1.json").read_bytes()
-    required = dict(source_sha=revision, bundle_id=BUNDLE_ID, build_mode="release",
+    required = dict(source_sha=revision,
                     app_hash=file_hash(binary),
                     fixture_digest=hashlib.sha256(fixture).hexdigest())
-    if not isinstance(build, dict) or any(build.get(k) != v for k, v in required.items()):
+    if any(build[k] != v for k, v in required.items()):
         raise ValueError("application or fixture does not match build record")
-    for field in ("signing_mode", "xcode", "rust"):
-        if not isinstance(build.get(field), str) or not build[field].strip():
-            raise ValueError(f"missing build field {field}")
-    return build, json.loads(fixture)
+    return build, measurement_json(fixture)
 
 
 def check_mocks(runner, build):
@@ -77,13 +87,6 @@ def check_mocks(runner, build):
     if (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision)
             or runner.mock_revision() != revision):
         raise ValueError("running mocks do not match the pinned build")
-
-
-def _unique_object(pairs):
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError("duplicate measurement JSON key")
-    return obj
 
 
 def _measurement_records(attachments, invocation, manifest, scenario, phases):
@@ -109,7 +112,7 @@ def _measurement_records(attachments, invocation, manifest, scenario, phases):
         if not isinstance(name, str) or name not in pending or not isinstance(data, bytes):
             raise ValueError("unexpected, repeated or invalid measurement attachment")
         pending.remove(name)
-        records[name] = json.loads(data, object_pairs_hook=_unique_object)
+        records[name] = measurement_json(data)
     if pending:
         raise ValueError("missing measurement attachment")
 
@@ -260,10 +263,11 @@ def read_bundle(bundle, read_summary):
 def verify_capture(out, build, device, fixture, expected, read_summary):
     """Recheck retained results against independently supplied build and case evidence."""
     check_expected(expected)
+    build = build_identity(build)
     data = fixture.read_bytes()
     if hashlib.sha256(data).hexdigest() != build["fixture_digest"]:
         raise ValueError("fixture differs from measured build")
-    required = required_intervals(json.loads(data), expected["GoosePerformance"])
+    required = required_intervals(measurement_json(data), expected["GoosePerformance"])
     used = set()
     installed = None
     previous_end = 0
@@ -271,10 +275,10 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
         path = out / f"{label}.json"
         if path.is_symlink() or not path.is_file():
             raise ValueError("missing capture record")
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = measurement_json(path.read_bytes())
         bundle = out / f"{label}.xcresult"
         digest, summary = read_bundle(bundle, read_summary)
-        identity = {key: build[key] for key in ("source_sha", "app_hash", "mock_revision", "fixture_digest")}
+        identity = build.copy()
         identity.update(scheme=scheme, device=device, expected=expected[scheme],
                         iterations=iterations, bundle_digest=digest)
         if not isinstance(record, dict) or any(record.get(k) != v for k, v in identity.items()):
@@ -339,10 +343,9 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
         check_revision(root, revision)
         check_cases(summary.get("cases"), expected[scheme], iterations, used,
                     required if scheme == "GoosePerformance" else None)
-        record = dict(run=str(run), scheme=scheme, device=device, source_sha=revision,
-                      mock_revision=build["mock_revision"], fixture_digest=build["fixture_digest"],
+        record = dict(build, run=str(run), scheme=scheme, device=device,
                       installed_ns=installed_ns, started_ns=started, completed_ns=end,
-                      app_hash=build["app_hash"], expected=expected[scheme],
+                      expected=expected[scheme],
                       bundle_digest=digest, iterations=iterations)
         with (out / f"{label}.json").open("x", encoding="utf-8") as target:
             json.dump(record, target, sort_keys=True)

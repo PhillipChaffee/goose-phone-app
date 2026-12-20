@@ -127,6 +127,29 @@ class CaptureTests(unittest.TestCase):
         measure_ios.verify_capture(self.out, self.build, DEVICE, self.fixture, EXPECTED,
                                    self.runner.read_summary)
 
+    def test_duplicate_build_identity_is_rejected_before_installation(self):
+        record = Path(f"{self.app}.build.json")
+        record.write_text('{"source_sha":"stale",' + json.dumps(self.build)[1:])
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            measure_ios.collect(self.revision, self.app, DEVICE, self.out,
+                                runner=self.runner, root=self.root, expected=EXPECTED)
+        self.assertFalse(self.runner.installs)
+
+    def test_duplicate_retained_destination_cannot_hide_a_mismatch(self):
+        self.collect()
+        record = self.out / "performance-2.json"
+        record.write_text('{"device":"other",' + record.read_text()[1:])
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            self.verify_capture()
+
+    def test_retained_capture_requires_the_same_release_build_and_toolchain(self):
+        self.collect()
+        for field, value in dict(build_mode="debug", bundle_id="other", signing_mode="other",
+                                 xcode="different", rust="different").items():
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                measure_ios.verify_capture(self.out, self.build | {field: value}, DEVICE,
+                                           self.fixture, EXPECTED, self.runner.read_summary)
+
     def test_retained_capture_requires_all_three_matching_bundles(self):
         self.collect()
         self.verify_capture()

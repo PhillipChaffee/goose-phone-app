@@ -120,7 +120,7 @@ python3 scripts/compare-performance.py --manifest "$METRICS" "$REFERENCE" "$CAND
 python3 scripts/compare-performance.py --manifest "$METRICS" --control "$REFERENCE" "$REFERENCE"
 ```
 
-Each input is JSONL with one row per interval. See [the synthetic rows](../../scripts/tests/test_compare_performance.py) for field names. Use one run UUID per set and one invocation UUID per case, scenario and iteration within a set. Every interval in that invocation shares its UUID. Preserve warm-ups and failures in the input. Record a missing timing as a failed row with a null value and a reason. Use `timeout` for a timeout. Do not publish local paths, hardware identifiers or private routes.
+Each input is JSONL with one row per interval. See [the synthetic rows](../../scripts/tests/test_compare_performance.py) for field names. Use one run UUID per set and one invocation UUID per case, scenario and iteration within a set. Every interval in that invocation shares its UUID, build configuration, scheme, device, OS, toolchain, mock revision, fixture digest and fixture size. Units and observation methods can differ across metrics. Duplicate JSON keys invalidate a sample, even if the final value would pass. Preserve warm-ups and failures in the input. Record a missing timing as a failed row with a null value and a reason. Use `timeout` for a timeout. Do not publish local paths, hardware identifiers or private routes.
 
 A metrics manifest contains a `metrics` array. Each entry declares `case`, `scenario`, `metric`, `unit`, `direction` (`lower` or `higher`) and numeric `resolution` in that unit. The two-path command will use the v1 fixture manifest's metrics once calibrated. Until then, omitting `--manifest` only compares the groups present in the inputs. It cannot detect a group absent from both files and cannot classify changes. Do not use that preliminary mode for baseline acceptance.
 
@@ -136,7 +136,7 @@ The injected runner reports the revision of the running Goose and Code mocks wit
 
 The collector reads the metrics array from the same fixture bytes whose digest it checks. Each performance case and scenario needs its own invocation per iteration including warm-up. Each invocation supplies an `intervals` array with exactly one entry for each declared metric. Each entry contains only `metric`, `unit` and a finite nonnegative numeric `value`. A missing interval or mismatched unit prevents a valid sidecar. The synthetic tests supply their own definitions. The real v1 manifest still awaits calibration.
 
-The three sidecars are local evidence. They include the destination identifier and must stay out of published data. Native result parsing, app reset between iterations, actual interval extraction and sanitization still require the calibrated XCTest runner. No measured baseline exists.
+Each sidecar records the release bundle ID, build mode, signing mode, Xcode and Rust versions alongside the source revision, binary hash, mock revision and fixture digest. Recheck all nine fields against the independent build record. Duplicate JSON keys invalidate build records, fixture manifests and sidecars. The three sidecars are local evidence. They include the destination identifier and must stay out of published data. Native result parsing, app reset between iterations, actual interval extraction and sanitization still require the calibrated XCTest runner. No measured baseline exists.
 
 ## Rechecking retained evidence
 

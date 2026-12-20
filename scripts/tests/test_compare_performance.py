@@ -189,6 +189,28 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(split(), split())
 
+    def test_metrics_in_one_invocation_must_share_build_device_and_fixture(self):
+        changes = dict(build_mode="debug", scheme="OtherScheme", device_model="iPhone17,1",
+                       device_key="phone-b", os="18.5", xcode="16.4", rust="1.91",
+                       mock_revision="e" * 40, fixture_digest="f" * 64, fixture_bytes=129)
+        for field, value in changes.items():
+            reference, candidate = samples(100), samples(90)
+            for rows in (reference, candidate):
+                rows.append(rows[0] | {"metric": "cached", field: value})
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                compare(reference, candidate)
+
+    def test_observations_can_vary_by_metric_and_fixtures_by_scenario(self):
+        reference, candidate = samples(100), samples(90)
+        for rows in (reference, candidate):
+            rows.append(rows[0] | dict(metric="memory", unit="bytes", method="manual",
+                                       trace="memory.trace", thermal="serious", power="charging",
+                                       cache="warm", cadence="burst", route="relay"))
+            rows.append(rows[0] | dict(invocation=str(uuid4()), scenario="history-50",
+                                       fixture_digest="f" * 64, fixture_bytes=512))
+        report = compare(reference, candidate)
+        self.assertEqual([group["absolute_change"] for group in report["groups"]], [-10] * 3)
+
     def test_failed_invocation_cannot_improve_an_earlier_interval(self):
         reference, candidate = samples(100, 120), samples(1, 110)
         for rows in (reference, candidate):
@@ -212,6 +234,15 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(group["candidate_failures"], 1)
             self.assertEqual(group["candidate_timeouts"], int(group["metric"] == "answer"))
             self.assertEqual(group["candidate_median"], 110)
+
+    def test_conflicting_outcomes_cannot_be_read_as_a_pass(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.jsonl"
+            path.write_text('{"pass":false,' + json.dumps(samples(20)[0])[1:])
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                performance.read_samples(path)
 
     def test_cli_rejects_overlap_and_does_not_disclose_trace_or_routes(self):
         import json
