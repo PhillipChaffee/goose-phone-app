@@ -30,3 +30,33 @@ async fn only_the_numbered_paragraph_stream_breaks_between_chunks() {
         }
     }
 }
+
+#[tokio::test]
+async fn stop_between_paragraphs_survives_until_the_next_pause() {
+    let cancels = TurnCancellations::default();
+    let (out, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut turn = Turn {
+        out,
+        sid: "chat".into(),
+        cancel: cancels.begin("chat"),
+        delay: Duration::ZERO,
+        record: Vec::new(),
+        attachments: 0,
+    };
+    turn.step().await.ok().expect("first paragraph");
+    turn.emit(json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Line 24\n\n"}}));
+    cancels.stop("chat");
+    assert!(turn.step().await.is_err(), "stream continued after Stop");
+}
+
+#[tokio::test]
+async fn finishing_the_previous_turn_preserves_the_current_stop_target() {
+    let cancels = TurnCancellations::default();
+    let old = cancels.begin("chat");
+    let current = cancels.begin("chat");
+    cancels.finish("chat", &old);
+    let mut waiting = Box::pin(current.notified());
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+    cancels.stop("chat");
+    assert!(futures_util::poll!(&mut waiting).is_ready());
+}

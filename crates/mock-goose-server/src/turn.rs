@@ -69,6 +69,36 @@ pub(crate) fn abandon(state: &Shared, round: Abandoned) {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct TurnCancellations(Mutex<HashMap<String, Arc<Notify>>>);
+
+impl TurnCancellations {
+    pub(crate) fn begin(&self, sid: &str) -> Arc<Notify> {
+        let cancel = Arc::new(Notify::new());
+        self.0
+            .lock()
+            .unwrap()
+            .insert(sid.to_owned(), cancel.clone());
+        cancel
+    }
+
+    pub(crate) fn stop(&self, sid: &str) {
+        if let Some(cancel) = self.0.lock().unwrap().get(sid) {
+            cancel.notify_one();
+        }
+    }
+
+    pub(crate) fn finish(&self, sid: &str, cancel: &Arc<Notify>) {
+        let mut active = self.0.lock().unwrap();
+        if active
+            .get(sid)
+            .is_some_and(|current| Arc::ptr_eq(current, cancel))
+        {
+            active.remove(sid);
+        }
+    }
+}
+
 /// One scripted turn in flight: where its updates go, how it is cancelled,
 /// and the transcript accumulated for replay on `session/load`.
 struct Turn {
@@ -100,8 +130,9 @@ impl Turn {
 
     async fn pause(&self, delay: Duration) -> Result<(), Cancelled> {
         tokio::select! {
-            () = tokio::time::sleep(delay) => Ok(()),
+            biased;
             () = self.cancel.notified() => Err(Cancelled),
+            () = tokio::time::sleep(delay) => Ok(()),
         }
     }
 

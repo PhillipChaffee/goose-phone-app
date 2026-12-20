@@ -49,7 +49,6 @@ mod state;
 mod turn;
 mod workload;
 
-use std::collections::HashMap;
 use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -60,12 +59,12 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::rpc::response_frame;
 use crate::state::{seed, DieOnClose, Shared, State};
-use crate::turn::{run_turn, InFlight, Pending};
+use crate::turn::{run_turn, InFlight, Pending, TurnCancellations};
 
 // ---------------------------------------------------------------------------
 // A TcpStream with already-read bytes stitched back on the front, so we can
@@ -333,7 +332,7 @@ async fn serve_ws(ws: Ws, state: Shared) {
     // Pending server->client requests (permission prompts) and per-session
     // cancellation flags.
     let pending: Pending = Arc::default();
-    let cancels: Arc<Mutex<HashMap<String, Arc<Notify>>>> = Arc::default();
+    let cancels: Arc<TurnCancellations> = Arc::default();
     // Rounds this connection started, and the tasks running them. Both are
     // per-connection on purpose: the failure being modelled is a round dying
     // with the socket it was started on, and another client's turns are none
@@ -380,26 +379,23 @@ async fn serve_ws(ws: Ws, state: Shared) {
                     .get("sessionId")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                if let Some(notify) = cancels.lock().unwrap().get(sid) {
-                    notify.notify_waiters();
-                }
+                cancels.stop(sid);
             }
             (Some("session/prompt"), Some(id)) => {
                 let out = out_tx.clone();
                 let state = state.clone();
                 let pending = pending.clone();
-                let cancel = Arc::new(Notify::new());
                 let sid = params
                     .get("sessionId")
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string();
-                cancels.lock().unwrap().insert(sid.clone(), cancel.clone());
+                let cancel = cancels.begin(&sid);
                 let cancels = cancels.clone();
                 let rounds = in_flight.clone();
                 turns.push(tokio::spawn(async move {
-                    run_turn(id, params, out, state, pending, cancel, rounds).await;
-                    cancels.lock().unwrap().remove(&sid);
+                    run_turn(id, params, out, state, pending, cancel.clone(), rounds).await;
+                    cancels.finish(&sid, &cancel);
                 }));
             }
             (Some(m), Some(id)) => {
