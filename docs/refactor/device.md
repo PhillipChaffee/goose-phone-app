@@ -1,6 +1,6 @@
 # Installed phone checks
 
-**Status** — [Trial 07](mac-verification-results.md#phase-2b-639d2d4-07) passed three of four focused SE attempts. Trace the combined streaming method after Done on SE Accessibility XXXL light. Preserve the full matrix and separate pilot for sign-off.
+**Status** — [Trial 08](mac-verification-results.md#phase-2b-3c370fe-08) reproduced a stale pin on SE Accessibility XXXL light when the next line arrived between resize and scroll. Verify the corrected revision with the same combined streaming method. Preserve the full matrix and separate pilot for sign-off.
 
 ## Simulator trials
 
