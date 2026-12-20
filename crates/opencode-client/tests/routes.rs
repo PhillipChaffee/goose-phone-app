@@ -32,12 +32,20 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use opencode_client::{
-    resolve_agent, ChatMeta, CodeClient, CodeConfig, CodeError, CodeEvent, FileStatus, ModelInfo,
-    PromptPart,
+    ChatMeta, CodeClient, CodeConfig, CodeError, CodeEvent, FileStatus, PromptPart,
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+
+#[path = "routes/events.rs"]
+mod events;
+#[path = "routes/history.rs"]
+mod history;
+#[path = "routes/permissions.rs"]
+mod permissions;
+#[path = "routes/prompts.rs"]
+mod prompts;
 
 const PASSWORD: &str = "stub-password";
 const CHAT: &str = "notes-9f2c1a";
@@ -527,24 +535,6 @@ async fn the_chat_index_decodes_with_its_status_and_model() {
     );
 }
 
-/// The aggregate is the one route that must not be per-chat: `/chat/<id>/…`
-/// goes through the wake-on-request proxy, so polling it once per chat would
-/// hold every container open and undo the idle spin-down.
-#[tokio::test]
-async fn the_pending_asks_come_off_one_manager_route() {
-    let (client, log) = stub(Mode::Contract).await;
-    let report = client.pending_permissions().await.unwrap();
-    assert_eq!(lines(&log), ["GET /api/permissions"]);
-    assert_eq!(report.permissions.len(), 1);
-    assert_eq!(report.permissions[0].chat_id, CHAT);
-    assert_eq!(report.permissions[0].permission.title, "Run git push");
-    assert_eq!(
-        report.unreachable,
-        ["scratch-1"],
-        "a container that did not answer must be named, not read as having nothing pending"
-    );
-}
-
 /// The three optional halves of a new chat. A model or a base sent as `""`
 /// would be a model and a branch the manager goes looking for and does not
 /// find, so nothing chosen means nothing sent.
@@ -627,274 +617,6 @@ async fn purging_a_chat_says_so_in_the_query_string() {
 
 // ------------------------------------------------------- per-chat routes
 
-/// The resolved config is the only place the model exists for a chat created
-/// without one: its own record says `null` until a turn has been sent.
-#[tokio::test]
-async fn the_chats_resolved_config_names_the_model_it_runs() {
-    let (client, log) = stub(Mode::Contract).await;
-    let model = client.default_model(CHAT).await.unwrap();
-    assert_eq!(lines(&log), ["GET /chat/notes-9f2c1a/config"]);
-    assert_eq!(model.as_deref(), Some("opencode/deepseek-v4-flash"));
-}
-
-#[tokio::test]
-async fn a_session_arrives_with_the_model_and_agent_its_last_turn_used() {
-    let (client, log) = stub(Mode::Contract).await;
-    let sessions = client.sessions(CHAT).await.unwrap();
-    assert_eq!(lines(&log), ["GET /chat/notes-9f2c1a/session"]);
-    let [only] = sessions.as_slice() else {
-        panic!("expected one session, got {sessions:?}")
-    };
-    assert_eq!(only.id, "ses_1");
-    assert_eq!(only.title, "Fix the quickstart");
-    assert_eq!(only.directory, "/chat/workspace");
-    assert_eq!(only.agent(), Some("plan"));
-    let model = only.model.clone().unwrap();
-    assert_eq!(model.reference().as_deref(), Some("opencode/deepseek-v4"));
-    assert_eq!(model.effort(), Some("high"));
-}
-
-/// The workspace is not the container's home directory, and a session created
-/// anywhere else looks at the wrong tree — no files, no diff, no repo.
-#[tokio::test]
-async fn a_new_session_is_created_in_the_chats_workspace() {
-    let (client, log) = stub(Mode::Contract).await;
-    let session = client.create_session(CHAT).await.unwrap();
-    assert_eq!(
-        lines(&log),
-        ["POST /chat/notes-9f2c1a/session?directory=/chat/workspace"]
-    );
-    assert_eq!(session.id, "ses_new");
-}
-
-/// The catalogue the model sheet renders, with each entry's provider filled in
-/// from the provider that offered it — the models map keys them by id and
-/// mostly leaves `providerID` off, and a reference missing its provider is not
-/// something `prompt_async` can send.
-#[tokio::test]
-async fn the_model_catalogue_comes_off_the_older_route_when_it_answers() {
-    let (client, log) = stub(Mode::Contract).await;
-    let models = client.models(CHAT).await.unwrap();
-    assert_eq!(
-        lines(&log),
-        ["GET /chat/notes-9f2c1a/config/providers"],
-        "the newer route must not be asked once the older one has answered"
-    );
-    let refs: Vec<String> = models.iter().map(ModelInfo::reference).collect();
-    assert_eq!(
-        refs,
-        ["opencode/claude-sonnet-4-5", "opencode/deepseek-v4-flash"],
-        "ordered by the name a reader sees, not by the map key"
-    );
-    assert_eq!(models[0].limit.context_tokens(), Some(200_000));
-    assert_eq!(
-        models[0].efforts(),
-        ["low", "high"],
-        "weakest first: alphabetical would put high before low"
-    );
-    assert!(models[1].efforts().is_empty());
-}
-
-/// The container tracks a rolling `:latest` tag, so which of the two catalogue
-/// routes exists is not something this client can know in advance. A build with
-/// only the newer one has to work.
-#[tokio::test]
-async fn a_build_with_only_the_newer_catalogue_route_still_answers() {
-    let (client, log) = stub(Mode::Contract).await;
-    let models = client.models("onlynew").await.unwrap();
-    assert_eq!(
-        lines(&log),
-        [
-            "GET /chat/onlynew/config/providers",
-            "GET /chat/onlynew/provider"
-        ]
-    );
-    let [only] = models.as_slice() else {
-        panic!("expected one model, got {models:?}")
-    };
-    assert_eq!(only.reference(), "openai/gpt-5.2");
-    assert_eq!(
-        only.name, "gpt-5.2",
-        "a model the server named nothing is labelled with its id, not blank"
-    );
-}
-
-/// When neither route holds a catalogue and the last one failed outright, the
-/// failure is what the caller gets — an empty list would read as "this chat
-/// offers no models", which is a different and wrong sentence.
-#[tokio::test]
-async fn both_catalogue_routes_failing_surfaces_the_last_failure() {
-    let (client, _log) = stub(Mode::Contract).await;
-    match client.models("nomodels").await {
-        Err(e @ CodeError::Status { status: 500, .. }) => {
-            assert_eq!(e.message(), "provider registry is down");
-        }
-        other => panic!("expected the fallback route's 500, got {other:?}"),
-    }
-}
-
-/// One agent definition this client cannot read must not empty the picker, and
-/// an agent with no name cannot be sent in a prompt body at all.
-#[tokio::test]
-async fn the_agent_list_drops_only_the_entries_it_cannot_use() {
-    let (client, log) = stub(Mode::Contract).await;
-    let list = client.agents(CHAT).await.unwrap();
-    assert_eq!(lines(&log), ["GET /chat/notes-9f2c1a/agent"]);
-    let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
-    assert_eq!(names, ["build", "reviewer"]);
-    assert!(list[0].is_primary());
-    assert_eq!(list[0].description.as_deref(), Some("Writes code."));
-    assert!(
-        !list[1].is_primary(),
-        "a subagent is invoked by another agent, never picked by a person"
-    );
-    assert_eq!(resolve_agent(None, &list), Some("build"));
-}
-
-/// The transcript's own source. Both part shapes have to survive the trip:
-/// text, and the file part a re-opened chat gets its thumbnails back from.
-#[tokio::test]
-async fn a_sessions_messages_arrive_with_their_parts() {
-    let (client, log) = stub(Mode::Contract).await;
-    let messages = client.messages(CHAT, "ses_1").await.unwrap();
-    assert_eq!(
-        lines(&log),
-        ["GET /chat/notes-9f2c1a/session/ses_1/message"]
-    );
-    let [only] = messages.as_slice() else {
-        panic!("expected one message, got {messages:?}")
-    };
-    assert_eq!(only.info.id, "msg_1");
-    assert_eq!(only.info.role, "user");
-    assert_eq!(only.info.session_id, "ses_1");
-    assert_eq!(only.parts.len(), 2);
-    assert_eq!(only.parts[0].text.as_deref(), Some("hello"));
-    assert_eq!(only.parts[1].filename.as_deref(), Some("IMG_0042.jpg"));
-    assert_eq!(only.parts[1].data_url_base64(), Some("QUJD"));
-}
-
-/// The turn's three riders reach the wire in `OpenCode`'s own shape — a split
-/// `providerID`/`modelID` pair rather than the `provider/model` string the app
-/// speaks internally.
-#[tokio::test]
-async fn a_prompt_puts_its_parts_model_and_agent_on_the_wire() {
-    let (client, log) = stub(Mode::Contract).await;
-    client
-        .prompt_async(
-            CHAT,
-            "ses_1",
-            &[PromptPart::text("ship it")],
-            Some("opencode/claude-sonnet-4-5"),
-            Some("high"),
-            Some("plan"),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        lines(&log),
-        ["POST /chat/notes-9f2c1a/session/ses_1/prompt_async"]
-    );
-    assert_eq!(
-        bodies(&log)[0],
-        json!({
-            "parts": [{"type": "text", "text": "ship it"}],
-            "model": {"providerID": "opencode", "modelID": "claude-sonnet-4-5"},
-            "variant": "high",
-            "agent": "plan"
-        })
-    );
-}
-
-#[tokio::test]
-async fn model_reference_controls_the_exact_request() {
-    let (client, log) = stub(Mode::Contract).await;
-    let parts = [
-        PromptPart::text("ship it"),
-        PromptPart::text_file("notes.txt", "QUJD"),
-    ];
-    for model in [None, Some("p/m"), Some("p/family/name")] {
-        client
-            .prompt_async(CHAT, "ses_1", &parts, model, Some("high"), Some("build"))
-            .await
-            .unwrap();
-    }
-    let expected_parts = json!([
-        {"type": "text", "text": "ship it"},
-        {"type": "file", "mime": "text/plain", "filename": "notes.txt",
-         "url": "data:text/plain;base64,QUJD"}
-    ]);
-    let requests = bodies(&log);
-    let [absent, simple, nested] = requests.as_slice() else {
-        panic!("expected one request per selection, got {requests:?}");
-    };
-    assert_eq!(
-        *absent,
-        json!({"parts": expected_parts, "variant": "high", "agent": "build"})
-    );
-    for (body, id) in [(simple, "m"), (nested, "family/name")] {
-        assert_eq!(
-            *body,
-            json!({
-                "parts": expected_parts,
-                "model": {"providerID": "p", "modelID": id},
-                "variant": "high", "agent": "build"
-            })
-        );
-    }
-
-    for model in ["missing-slash", "/m", "p/", "", "  /m", "p/  "] {
-        let result = client
-            .prompt_async(
-                CHAT,
-                "ses_1",
-                &parts,
-                Some(model),
-                Some("high"),
-                Some("build"),
-            )
-            .await;
-        assert_eq!(lines(&log).len(), 3, "sent invalid model {model:?}");
-        assert!(matches!(result, Err(CodeError::Other(_))), "{model:?}");
-    }
-}
-
-#[test]
-fn session_model_requires_an_unambiguous_provider_and_nonblank_ids() {
-    for (provider_id, id) in [(" ", "m"), ("p", " "), ("p/q", "m")] {
-        let model = opencode_client::SessionModel {
-            provider_id: provider_id.into(),
-            id: id.into(),
-            variant: None,
-        };
-        assert_eq!(model.reference(), None);
-    }
-}
-
-/// A message with nothing in it is a 400 from the server and a woken container
-/// for nothing. It is refused here, before the request exists.
-#[tokio::test]
-async fn an_empty_prompt_never_reaches_the_gateway() {
-    let (client, log) = stub(Mode::Contract).await;
-    match client
-        .prompt_async(CHAT, "ses_1", &[], None, None, None)
-        .await
-    {
-        Err(CodeError::Other(msg)) => assert_eq!(msg, "prompt has no content"),
-        other => panic!("expected the empty-prompt refusal, got {other:?}"),
-    }
-    assert!(
-        lines(&log).is_empty(),
-        "an empty prompt must not wake a container to be told no"
-    );
-}
-
-#[tokio::test]
-async fn aborting_posts_to_the_sessions_own_abort() {
-    let (client, log) = stub(Mode::Contract).await;
-    client.abort(CHAT, "ses_1").await.unwrap();
-    assert_eq!(lines(&log), ["POST /chat/notes-9f2c1a/session/ses_1/abort"]);
-}
-
 /// One entry this client cannot read is one file missing from the review
 /// screen; a whole-array decode would make it "no changes", which is the same
 /// thing the screen says when the agent has done nothing.
@@ -937,39 +659,6 @@ async fn a_long_refusal_body_is_cut_to_something_showable() {
     }
 }
 
-#[tokio::test]
-async fn the_reconnect_catch_up_reads_the_chats_pending_asks() {
-    let (client, log) = stub(Mode::Contract).await;
-    let pending = client.permissions(CHAT).await.unwrap();
-    assert_eq!(lines(&log), ["GET /chat/notes-9f2c1a/permission"]);
-    let [only] = pending.as_slice() else {
-        panic!("expected one ask, got {pending:?}")
-    };
-    assert_eq!(only.id, "per_1");
-    assert_eq!(only.session_id, "ses_1");
-    assert_eq!(only.kind, "bash");
-    assert_eq!(
-        only.metadata.get("command").and_then(Value::as_str),
-        Some("git push")
-    );
-}
-
-/// The answer is a word in a body, and the ask is identified by two ids in the
-/// path. Getting either wrong answers a different ask, or none.
-#[tokio::test]
-async fn answering_an_ask_names_the_session_the_ask_and_the_word() {
-    let (client, log) = stub(Mode::Contract).await;
-    client
-        .reply_permission(CHAT, "ses_1", "per_1", "once")
-        .await
-        .unwrap();
-    assert_eq!(
-        lines(&log),
-        ["POST /chat/notes-9f2c1a/session/ses_1/permissions/per_1"]
-    );
-    assert_eq!(bodies(&log)[0], json!({"response": "once"}));
-}
-
 // ---------------------------------------------------------------- events
 
 async fn next_event(rx: &mut tokio::sync::mpsc::Receiver<CodeEvent>) -> CodeEvent {
@@ -977,127 +666,6 @@ async fn next_event(rx: &mut tokio::sync::mpsc::Receiver<CodeEvent>) -> CodeEven
         .await
         .expect("the event stream went silent")
         .expect("the channel closed before the disconnect arrived")
-}
-
-#[tokio::test]
-async fn event_framing_is_chunk_independent() {
-    let (client, log) = stub(Mode::Contract).await;
-    for chat_id in ["lf", "crlf", "cr", "mixed"] {
-        let mut rx = client.events(chat_id);
-        let mut observed = Vec::new();
-        let mut disconnect_count = 0;
-        while let Some(event) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
-            .await
-            .unwrap()
-        {
-            match event {
-                CodeEvent::SessionIdle { session_id } => observed.push(session_id),
-                CodeEvent::Disconnected { reason } => {
-                    assert_eq!(reason, "stream ended");
-                    disconnect_count += 1;
-                    observed.push("disconnected".to_owned());
-                }
-                other => panic!("unexpected event for {chat_id}: {other:?}"),
-            }
-        }
-        assert_eq!(observed, ["one", "two", "disconnected"], "{chat_id}");
-        assert_eq!(disconnect_count, 1);
-        assert_eq!(
-            lines(&log).last(),
-            Some(&format!("GET /chat/{chat_id}/event"))
-        );
-    }
-}
-
-/// The stream, end to end: frames split across chunk boundaries reassemble, a
-/// heartbeat is swallowed rather than delivered — it is not something the UI
-/// has any use for and would repaint on ten times a minute — and the socket
-/// closing arrives as a `Disconnected` the caller can reconnect from rather
-/// than as a channel that just stops.
-#[tokio::test]
-async fn the_event_stream_reassembles_frames_and_hides_heartbeats() {
-    let (client, log) = stub(Mode::Contract).await;
-    let mut rx = client.events(CHAT);
-
-    match next_event(&mut rx).await {
-        CodeEvent::Connected => {}
-        other => panic!("expected Connected first, got {other:?}"),
-    }
-    match next_event(&mut rx).await {
-        CodeEvent::PartUpdated { part, delta } => {
-            assert_eq!(part.id, "prt_1");
-            assert_eq!(part.text.as_deref(), Some("Hello"));
-            assert_eq!(
-                delta.as_deref(),
-                Some("Hello"),
-                "the frame carrying this one was cut in half by the stub"
-            );
-        }
-        other => panic!("expected the part update, got {other:?}"),
-    }
-    match next_event(&mut rx).await {
-        CodeEvent::SessionIdle { session_id } => assert_eq!(session_id, "ses_1"),
-        other => panic!("expected session.idle, got {other:?}"),
-    }
-    match next_event(&mut rx).await {
-        CodeEvent::Disconnected { reason } => assert_eq!(reason, "stream ended"),
-        other => panic!("expected the disconnect, got {other:?}"),
-    }
-    assert_eq!(lines(&log), ["GET /chat/notes-9f2c1a/event"]);
-}
-
-/// A stream that never opens has to report why. Without the status on the
-/// `Disconnected`, a gateway refusing the connection is indistinguishable from
-/// a chat that simply went quiet, and the app retries forever against a 503.
-#[tokio::test]
-async fn a_stream_the_gateway_refuses_arrives_as_a_disconnect_naming_the_status() {
-    let (client, _log) = stub(Mode::Contract).await;
-    let mut rx = client.events("dead");
-    match next_event(&mut rx).await {
-        CodeEvent::Disconnected { reason } => {
-            assert!(
-                reason.starts_with("server said 503"),
-                "the disconnect must carry the status, got {reason:?}"
-            );
-            assert!(reason.contains("chat container is gone"));
-        }
-        other => panic!("expected a disconnect, got {other:?}"),
-    }
-}
-
-/// Dropping the receiver is the documented way to detach, and it has to really
-/// detach: every open `/chat/<id>/event` holds that chat's container awake
-/// through the wake-on-request proxy, so a stream left running for a screen
-/// nobody is looking at defeats the idle spin-down the whole code plane is
-/// built on — and does it invisibly, because the events go nowhere.
-#[tokio::test]
-async fn dropping_the_receiver_hangs_up_on_the_stream() {
-    let (client, log) = stub(Mode::Contract).await;
-    let mut rx = client.events("chatty");
-    match next_event(&mut rx).await {
-        CodeEvent::SessionIdle { session_id } => assert_eq!(session_id, "ses_0"),
-        other => panic!("expected the first frame, got {other:?}"),
-    }
-    drop(rx);
-
-    // Far less than the stub's whole run (200 frames, 10ms apart) and far more
-    // than the couple of frames it takes a write to a hung-up socket to fail.
-    tokio::time::sleep(Duration::from_millis(600)).await;
-
-    let written = log
-        .lock()
-        .unwrap()
-        .iter()
-        .find_map(|s| {
-            s.line
-                .strip_prefix("sse-frames-written ")
-                .and_then(|n| n.parse::<u32>().ok())
-        })
-        .expect("the stub was still sending: the stream outlived its receiver");
-    assert!(
-        written < CHATTY_FRAMES,
-        "the stub ran to completion, so nothing hung up on it: {written} frames"
-    );
 }
 
 // ------------------------------------------------- a gateway talking nonsense
@@ -1295,55 +863,6 @@ fn a_chat_is_running_only_when_the_manager_says_the_word() {
 }
 
 #[tokio::test]
-async fn invalid_success_cannot_replace_history() {
-    for mode in [
-        Mode::Raw("{"),
-        Mode::Raw("null"),
-        Mode::Raw("{}"),
-        Mode::Raw("[{}]"),
-        Mode::Raw(r#"{"ok":false}"#),
-        Mode::NoContent,
-    ] {
-        let (client, log) = stub(mode).await;
-        let health = client.health().await;
-        let chats = client.chats().await;
-        let history = client.messages(CHAT, "ses_1").await;
-        assert!(
-            health.is_err() && chats.is_err() && history.is_err(),
-            "{health:?} {chats:?} {history:?}"
-        );
-        assert_eq!(lines(&log).len(), 3);
-    }
-    let (client, _) = stub(Mode::Raw(r#"{"chats":[]}"#)).await;
-    assert!(client.chats().await.unwrap().is_empty());
-    let (client, _) = stub(Mode::Raw("[]")).await;
-    assert!(client.messages(CHAT, "ses_1").await.unwrap().is_empty());
-    assert!(client.sessions(CHAT).await.unwrap().is_empty());
-    let (client, _) = stub(Mode::NoContent).await;
-    client.abort(CHAT, "ses_1").await.unwrap();
-}
-
-#[tokio::test]
-async fn created_and_listed_targets_require_ids() {
-    for body in ["{}", r#"{"id":""}"#, r#"{"id":"  "}"#, r#"["ses_1"]"#] {
-        let (client, _) = stub(Mode::Raw(body)).await;
-        assert!(client.create_session(CHAT).await.is_err(), "{body}");
-        assert!(
-            client.create_chat("notes", "go", None, None).await.is_err(),
-            "{body}"
-        );
-    }
-    for body in ["[{}]", r#"[{"id":"  "}]"#] {
-        let (client, _) = stub(Mode::Raw(body)).await;
-        assert!(client.sessions(CHAT).await.is_err(), "{body}");
-    }
-    let (client, _) = stub(Mode::Raw(r#"{"chats":[{"id":" "}]}"#)).await;
-    assert!(client.chats().await.is_err());
-    let (client, _) = stub(Mode::Raw(r#"{"id":"ses_1","extra":42}"#)).await;
-    assert_eq!(client.create_session(CHAT).await.unwrap().id, "ses_1");
-}
-
-#[tokio::test]
 async fn blank_targets_never_reach_the_gateway() {
     let (client, log) = stub(Mode::Contract).await;
     for (chat_id, session_id) in [(CHAT, ""), (CHAT, "  "), (" ", "ses_1")] {
@@ -1372,44 +891,6 @@ async fn blank_targets_never_reach_the_gateway() {
         .await
         .is_err());
     assert!(lines(&log).is_empty());
-}
-
-#[tokio::test]
-async fn permission_report_requires_an_explicit_list() {
-    for body in ["{}", r#"{"error":"unavailable"}"#] {
-        let (client, _) = stub(Mode::Raw(body)).await;
-        assert!(client.pending_permissions().await.is_err(), "{body}");
-    }
-    let (client, _) = stub(Mode::Raw(r#"{"permissions":[]}"#)).await;
-    let report = client.pending_permissions().await.unwrap();
-    assert!(report.permissions.is_empty() && report.unreachable.is_empty());
-}
-
-#[tokio::test]
-async fn permission_report_requires_complete_reply_targets() {
-    for body in [
-        r#"{"permissions":[{"chatId":" ","id":"p","sessionID":"s"}]}"#,
-        r#"{"permissions":[{"chatId":"c","id":"","sessionID":"s"}]}"#,
-        r#"{"permissions":[{"chatId":"c","id":"p","sessionID":" "}]}"#,
-        r#"{"permissions":[{"id":"p","sessionID":"s"}]}"#,
-    ] {
-        let (client, _) = stub(Mode::Raw(body)).await;
-        assert!(client.pending_permissions().await.is_err(), "{body}");
-    }
-}
-
-#[tokio::test]
-async fn per_chat_permissions_require_permission_and_session_ids() {
-    for body in [
-        r#"[{"id":"p","sessionID":" "}]"#,
-        r#"[{"id":"","sessionID":"s"}]"#,
-        r#"[{"id":"p"}]"#,
-    ] {
-        let (client, _) = stub(Mode::Raw(body)).await;
-        assert!(client.permissions(CHAT).await.is_err(), "{body}");
-    }
-    let (client, _) = stub(Mode::Raw("[]")).await;
-    assert!(client.permissions(CHAT).await.unwrap().is_empty());
 }
 
 #[tokio::test]
