@@ -25,6 +25,12 @@ curl -fsS --json "{\"invocation\":\"$id\",\"action\":\"restore\"}" http://127.0.
 
 Recovery uses the proxy throughout. `silent` stalls forwarding in both directions. `close` drops connections. `restore` resumes forwarding to the same Goose process. Neither operation restarts the service. Reset before switching scenarios. The unauthenticated controller is only for local synthetic traffic.
 
+### Recovery observations
+
+Use the seeded recovery workload only. Its traffic fits below the 16 MiB read pause threshold. Larger arbitrary streams can hide a disconnect behind backpressure. Connect a single Simulator through 4386 and keep observers on the control port. Poll `POST /counts` with the current invocation. Record `proxy_attempts` before loss and after recovery. This counts TCP connections to the proxy, including refused retries during `close`. Each `silent` or `close` starts a new monotonic timer. `first_retry_ms` stays null until the proxy sees another connection during that loss. Restore freezes the reading, including null. A reset clears both observations. Keep health probes off 4386 or they will count as retries.
+
+Use the first retry as an externally observed upper bound on detection. Allow over 90 seconds for silent keepalive expiry. An upstream disconnect during silence must stay hidden until restore or explicit close. Time restore to usable chat separately. For a disconnected open chat require one additional session load, no unsolicited prompt and a complete replay. Healthy resume can reuse the existing connection. In every case verify a fresh probe turn with one new prompt and a completed answer. Cached text and enabled Send alone can survive an outage. These are controller observations and acceptance criteria. Installed recovery, energy and wakeups still need native verification.
+
 ## Picker inputs
 
 Set `PICKER_DIR=$(mktemp -d)` and run `python3 scripts/performance-images.py "$PICKER_DIR"`. The generator writes each file exclusively. Compare its JSON with `attachments` in [v1.json](../../tests/fixtures/performance/v1.json) using `python3 -B -m unittest discover -s scripts/tests -p test_performance_images.py`. The controller checks that metadata at startup. The manifest digest binds these inputs to capture records.

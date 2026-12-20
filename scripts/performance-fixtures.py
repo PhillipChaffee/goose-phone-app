@@ -54,6 +54,30 @@ def validate(manifest):
         raise ValueError("invalid fixture version, counts or digest")
 
 
+class ProxyClient(asyncio.StreamReaderProtocol):
+    """End stalled transfers even when unread bytes precede the client's FIN."""
+
+    def __init__(self, controller):
+        self.controller = controller
+        self.transfer = None
+        # Keep FIN observable through the largest synthetic request. asyncio
+        # pauses reads at twice this limit. The 8 MB tray expands under base64.
+        super().__init__(asyncio.StreamReader(limit=8 * 1024 * 1024), self.connected)
+
+    def connected(self, reader, writer):
+        self.transfer = asyncio.create_task(self.controller.bridge(reader, writer))
+
+    def eof_received(self):
+        if self.transfer and not self.controller.forward.is_set():
+            self.transfer.cancel()
+        return super().eof_received()
+
+    def connection_lost(self, exc):
+        if exc and self.transfer:
+            self.transfer.cancel()
+        super().connection_lost(exc)
+
+
 class Controller:
     def __init__(self, manifest, bin_dir, ports=(3285, 4399, 4386)):
         data = json.loads(manifest.read_text())
@@ -71,6 +95,12 @@ class Controller:
         self.events = Path(self.temp.name) / "requests.jsonl"
         self.forward = asyncio.Event()
         self.closed = False
+        self.reset_observations()
+
+    def reset_observations(self):
+        self.proxy_attempts = 0
+        self.loss_started = None
+        self.first_retry_ms = None
 
     async def launch(self, binary, port, profile):
         env = {k: v for k, v in os.environ.items() if not k.startswith("MOCK_")}
@@ -103,9 +133,11 @@ class Controller:
         self.closed = True
         if self.listener:
             self.listener.close()
+        # Python 3.12 waits for active clients as well as the listening socket.
+        await self.disconnect()
+        if self.listener:
             await self.listener.wait_closed()
             self.listener = None
-        await self.disconnect()
         for child in self.children:
             child.stdin.close()
             try:
@@ -134,8 +166,9 @@ class Controller:
             self.goose = await self.launch("mock-goose-server", self.ports[0], profile)
             self.code = await self.launch("mock-opencode-server", self.ports[1], profile)
             self.closed = False
+            self.reset_observations()
             self.forward.set()
-            self.listener = await asyncio.start_server(self.bridge, HOST, self.ports[2])
+            self.listener = await self.start_proxy(self.ports[2])
             self.proxy = self.listener.sockets[0].getsockname()[1]
         except (OSError, asyncio.TimeoutError):
             await self.shutdown()
@@ -144,6 +177,9 @@ class Controller:
         self.used.add(invocation)
         return params | self.profiles[scenario] | {"ready": True}
 
+    async def start_proxy(self, port):
+        return await asyncio.get_running_loop().create_server(lambda: ProxyClient(self), HOST, port)
+
     async def disconnect(self):
         tasks = list(self.connections)
         for task in tasks:
@@ -151,37 +187,59 @@ class Controller:
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def bridge(self, reader, writer):
-        async def copy(source, destination):
-            while chunk := await source.read(65536):
+        async def wait_for_restore():
+            # A second silent request can arrive before a woken pump runs.
+            while not self.forward.is_set():
                 await self.forward.wait()
-                destination.write(chunk)
-                await destination.drain()
+
+        async def copy(source, destination):
+            try:
+                while chunk := await source.read(65536):
+                    await wait_for_restore()
+                    destination.write(chunk)
+                    await destination.drain()
+            except OSError:
+                pass
+            # An upstream timeout must not turn silent loss into explicit loss.
+            # Client disconnects still release the bridge during silence.
+            if destination is writer:
+                await wait_for_restore()
 
         task = asyncio.current_task()
+        self.proxy_attempts += 1
+        if self.loss_started is not None and self.first_retry_ms is None:
+            self.first_retry_ms = (asyncio.get_running_loop().time() - self.loss_started) * 1000
         self.connections.add(task)
         upstream = None
         pumps = []
         try:
             if self.closed:
                 return
-            remote, upstream = await asyncio.open_connection(HOST, self.goose)
+            try:
+                remote, upstream = await asyncio.open_connection(HOST, self.goose)
+            except OSError:
+                await wait_for_restore()
+                return
             pumps = [asyncio.create_task(copy(reader, upstream)),
                      asyncio.create_task(copy(remote, writer))]
             await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
-        except OSError:
-            pass
         finally:
             for pump in pumps:
                 pump.cancel()
             if upstream:
                 upstream.close()
             writer.close()
-            await asyncio.gather(*pumps, return_exceptions=True)
-            self.connections.discard(task)
+            try:
+                await asyncio.gather(*pumps, return_exceptions=True)
+            finally:
+                self.connections.discard(task)
 
     async def transport(self, invocation, action):
         if not self.invocation or invocation != self.invocation:
             raise ValueError("stale invocation")
+        if action in ("silent", "close"):
+            self.loss_started = asyncio.get_running_loop().time()
+            self.first_retry_ms = None
         if action == "close":
             self.closed = True
             await self.disconnect()
@@ -189,6 +247,7 @@ class Controller:
             self.closed = False
             self.forward.clear()
         elif action == "restore":
+            self.loss_started = None
             self.closed = False
             self.forward.set()
         else:
@@ -199,7 +258,8 @@ class Controller:
         if not self.invocation or invocation != self.invocation:
             raise ValueError("stale invocation")
         methods = [json.loads(line)["method"] for line in self.events.read_text().splitlines()]
-        return {"invocation": invocation, "loads": methods.count("session/load"),
+        return {"invocation": invocation, "proxy_attempts": self.proxy_attempts,
+                "first_retry_ms": self.first_retry_ms, "loads": methods.count("session/load"),
                 "prompts": methods.count("session/prompt")}
 
     async def handle(self, reader, writer):

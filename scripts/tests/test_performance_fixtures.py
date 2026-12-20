@@ -100,10 +100,45 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         async def counts(invocation):
             return await request(self.port, "/counts", {"invocation": invocation})
 
-        self.assertEqual(await counts("cold"), (200, {"invocation": "cold", "loads": 2, "prompts": 1}))
+        empty = dict(proxy_attempts=0, first_retry_ms=None, loads=0, prompts=0)
+        self.assertEqual(await counts("cold"), (200, dict(empty, invocation="cold", loads=2, prompts=1)))
         await self.reset("next")
         self.assertEqual((await counts("cold"))[0], 400)
-        self.assertEqual(await counts("next"), (200, {"invocation": "next", "loads": 0, "prompts": 0}))
+        self.assertEqual(await counts("next"), (200, dict(empty, invocation="next")))
+
+    async def test_recovery_attempts_are_scoped_to_the_loss_and_invocation(self):
+        async def counts(invocation="loss"):
+            status, data = await request(self.port, "/counts", {"invocation": invocation})
+            self.assertEqual(status, 200)
+            return data["proxy_attempts"], data["first_retry_ms"]
+
+        async def connect():
+            reader, writer = await asyncio.open_connection("127.0.0.1", self.fixture.proxy)
+            self.addCleanup(writer.close)
+            return reader
+
+        await self.reset("loss", scenario="recovery")
+        initial = await connect()
+        self.assertEqual(await counts(), (1, None))
+        await self.fixture.transport("loss", "close")
+        self.assertEqual(await asyncio.wait_for(initial.read(), 2), b"")
+        self.assertEqual(await counts(), (1, None))
+        refused = await connect()
+        self.assertEqual(await asyncio.wait_for(refused.read(), 2), b"")
+        attempts, delay = await counts()
+        self.assertEqual(attempts, 2)
+        self.assertGreaterEqual(delay, 0)
+        await self.fixture.transport("loss", "restore")
+        await connect()
+        self.assertEqual(await counts(), (3, delay))
+        await self.fixture.transport("loss", "silent")
+        self.assertEqual(await counts(), (3, None))
+        await connect()
+        attempts, delay = await counts()
+        self.assertEqual(attempts, 4)
+        self.assertGreaterEqual(delay, 0)
+        await self.reset("fresh", scenario="recovery")
+        self.assertEqual(await counts("fresh"), (0, None))
 
     async def test_busy_port_keeps_unrelated_listener(self):
         with socket.socket() as other:
@@ -115,6 +150,74 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(status, 503)
             self.assertEqual(other.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN), 1)
             self.assertFalse(self.fixture.children)
+
+    async def connect_silent_proxy(self):
+        self.fixture.invocation = "loss"
+        await self.fixture.transport("loss", "silent")
+        proxy = await self.fixture.start_proxy(0)
+        self.fixture.listener = proxy
+        reader, writer = await asyncio.open_connection(fixtures.HOST, proxy.sockets[0].getsockname()[1])
+        self.addCleanup(writer.close)
+        return reader, writer
+
+    async def silent_connection(self):
+        accepted = asyncio.get_running_loop().create_future()
+
+        def accept(reader, writer):
+            self.upstream_reader = reader
+            accepted.set_result(writer)
+
+        server = await asyncio.start_server(accept, fixtures.HOST, 0)
+        self.addCleanup(server.close)
+        self.fixture.goose = server.sockets[0].getsockname()[1]
+        reader, writer = await self.connect_silent_proxy()
+        upstream = await asyncio.wait_for(accepted, 1)
+        self.addCleanup(upstream.close)
+        return reader, writer, upstream
+
+    async def test_silent_hides_upstream_eof_until_restore(self):
+        reader, _, upstream = await self.silent_connection()
+        upstream.close()
+        await upstream.wait_closed()
+        with self.assertRaises(asyncio.TimeoutError):
+            await asyncio.wait_for(reader.read(1), 0.1)
+        await self.fixture.transport("loss", "restore")
+        self.assertEqual(await asyncio.wait_for(reader.read(1), 1), b"")
+
+    async def test_silent_hides_refused_upstream_until_restore(self):
+        with socket.socket() as unavailable:
+            unavailable.bind((fixtures.HOST, 0))
+            self.fixture.goose = unavailable.getsockname()[1]
+            reader, _ = await self.connect_silent_proxy()
+            with self.assertRaises(asyncio.TimeoutError):
+                await asyncio.wait_for(reader.read(1), 0.1)
+            await self.fixture.transport("loss", "restore")
+            self.assertEqual(await asyncio.wait_for(reader.read(1), 1), b"")
+
+    async def test_close_interrupts_silence(self):
+        reader, _, upstream = await self.silent_connection()
+        upstream.write(b"held")
+        await self.fixture.transport("loss", "close")
+        self.assertEqual(await asyncio.wait_for(reader.read(), 1), b"")
+        self.assertFalse(self.fixture.connections)
+
+    async def test_reset_interrupts_silence(self):
+        reader, _, _ = await self.silent_connection()
+        await asyncio.wait_for(self.fixture.reset(1, "recovery", "next"), 3)
+        self.assertEqual(await asyncio.wait_for(reader.read(1), 1), b"")
+        self.assertFalse(self.fixture.connections)
+
+    async def test_client_disconnect_ends_silent_bridge(self):
+        _, writer, _ = await self.silent_connection()
+        writer.write(b"abandoned" * 40000)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+        transfers = asyncio.gather(*self.fixture.connections, return_exceptions=True)
+        await asyncio.wait_for(transfers, 1)
+        await self.fixture.transport("loss", "restore")
+        self.assertEqual(await asyncio.wait_for(self.upstream_reader.read(), 1), b"")
+        self.assertFalse(self.fixture.connections)
 
     async def test_silence_restore_and_close(self):
         await self.reset("network", scenario="recovery")
