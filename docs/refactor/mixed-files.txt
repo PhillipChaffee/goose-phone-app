@@ -1,5 +1,4 @@
 src/state.rs
 src/views/chat.rs
 src/views/code.rs
-src/views/recipes.rs
 src/views/scheduler.rs
