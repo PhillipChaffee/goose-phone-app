@@ -460,13 +460,84 @@ def check_cases(cases, expected, iterations, used, required=None):
         FIXTURES["check_phone_observations"](readings)
 
 
+def check_case_names(names):
+    if (not isinstance(names, list) or not names
+            or any(not isinstance(name, str) or not name.strip() for name in names)
+            or len(names) != len(set(names))):
+        raise ValueError("invalid expected cases")
+
+
 def check_expected(expected):
     for scheme, _, _ in RUNS:
-        names = expected.get(scheme)
-        if (not isinstance(names, list) or not names
-                or any(not isinstance(name, str) or not name.strip() for name in names)
-                or len(names) != len(set(names))):
-            raise ValueError("invalid expected cases")
+        check_case_names(expected.get(scheme))
+
+
+def check_xctest_verdict(summary, tests, cases, udid):
+    check_case_names(cases)
+    counts = dict(totalTestCount=len(cases), passedTests=len(cases), failedTests=0, skippedTests=0, expectedFailures=0)
+    if (not isinstance(summary, dict) or summary.get("result") != "Passed"
+            or any(type(summary.get(k)) is not int or summary[k] != v for k, v in counts.items())):
+        raise ValueError("expected all XCTest methods to pass without skips or failures")
+    configs = summary.get("devicesAndConfigurations")
+    if not isinstance(configs, list) or len(configs) != 1 or not isinstance(configs[0], dict):
+        raise ValueError("expected one XCTest configuration")
+    config = configs[0]
+    for field, expected in counts.items():
+        if field in config and (type(config[field]) is not int or config[field] != expected):
+            raise ValueError(f"XCTest configuration disagrees with summary on {field}")
+    device = config.get("device")
+    if (not isinstance(device, dict) or not isinstance(device.get("deviceId"), str)
+            or device["deviceId"].lower() != udid.lower()):
+        raise ValueError("wrong device in XCTest summary")
+
+    if not isinstance(tests, dict):
+        raise ValueError("missing XCTest details")
+    if "devices" in tests:
+        devices = tests["devices"]
+        if (not isinstance(devices, list) or len(devices) != 1 or not isinstance(devices[0], dict)
+                or not isinstance(devices[0].get("deviceId"), str)
+                or devices[0]["deviceId"].lower() != udid.lower()):
+            raise ValueError("wrong device in XCTest details")
+
+    def methods(nodes, target=None, inside_case=False):
+        if not isinstance(nodes, list):
+            raise ValueError("invalid XCTest tree")
+        for node in nodes:
+            if not isinstance(node, dict) or not isinstance(node.get("nodeType"), str):
+                raise ValueError("invalid XCTest node")
+            kind = node["nodeType"]
+            if kind == "Failure Message" or node.get("result", "Passed") != "Passed":
+                raise ValueError("unexpected non-passing XCTest node")
+            if kind in ("Repetition", "Test Case Run", "Retry"):
+                raise ValueError("unexpected repeated XCTest execution")
+            if kind == "Test Case":
+                identifier = node.get("nodeIdentifier")
+                if (inside_case or target != "GooseUITests" or node.get("result") != "Passed"
+                        or not isinstance(identifier, str)):
+                    raise ValueError("invalid XCTest method")
+                yield identifier
+            parent = node.get("name") if kind in ("Unit test bundle", "UI test bundle") else target
+            yield from methods(node.get("children", []), parent, inside_case or kind == "Test Case")
+
+    if sorted(methods(tests.get("testNodes"))) != sorted(f"{case}()" for case in cases):
+        raise ValueError("XCTest methods differ from expected inventory")
+
+
+def check_xctest_times(summary, started_ns, completed_ns):
+    start, finish = summary.get("startTime"), summary.get("finishTime")
+    if (type(start) not in (int, float) or type(finish) not in (int, float)
+            or not started_ns / 1e9 <= start <= finish <= completed_ns / 1e9):
+        raise ValueError("XCTest times outside this capture")
+
+
+def read_xctest_views(bundle):
+    def view(name):
+        data = subprocess.check_output([
+            "xcrun", "xcresulttool", "get", "test-results", name, "--path", str(bundle)
+        ])
+        return measurement_json(data)
+
+    return view("summary"), view("tests")
 
 
 @contextmanager
@@ -545,6 +616,9 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
         used.add(run)
         check_cases(summary.get("cases"), expected[scheme], iterations, used,
                     required if scheme == "GoosePerformance" else None)
+        check_xctest_verdict(summary.get("xctest_summary"), summary.get("xctest_tests"),
+                             expected[scheme], device)
+        check_xctest_times(summary["xctest_summary"], record["started_ns"], record["completed_ns"])
         if scheme == "GoosePerformance":
             sets.append((record, summary["cases"]))
     return len(data), sets
@@ -664,6 +738,9 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
                                       bundle_digest=digest)
                     target.write(json.dumps(diagnostic, sort_keys=True) + "\n")
             raise
+        check_xctest_verdict(summary.get("xctest_summary"), summary.get("xctest_tests"),
+                             expected[scheme], device)
+        check_xctest_times(summary["xctest_summary"], started, end)
         # A failed command can still leave a complete, passing-looking bundle.
         # Check after case validation so genuine failure diagnostics survive.
         require_success(scheme, exit_code)

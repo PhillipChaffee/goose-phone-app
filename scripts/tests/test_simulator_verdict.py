@@ -32,6 +32,45 @@ class SimulatorVerdict(unittest.TestCase):
     def test_one_pass_for_requested_method_and_simulator(self):
         self.assertIsNone(self.check())
 
+    def test_full_method_inventory_is_order_independent_and_exact(self):
+        recovery = dict(self.method, nodeIdentifier="WorkloadTests/testRecovery()")
+        self.suite["children"].insert(0, recovery)
+        self.summary.update(totalTestCount=2, passedTests=2)
+        expected = [CASE, "WorkloadTests/testRecovery"]
+
+        def verify():
+            runner["MEASURE"]["check_xctest_verdict"](self.summary, self.tests, expected, self.udid)
+
+        verify()
+        with self.assertRaises(ValueError):
+            self.check()  # The focused wrapper must still reject extra methods.
+        for wrong in (self.method["nodeIdentifier"], "MobileTests/testKeyboardAndFollow()", None, []):
+            with self.subTest(identifier=wrong), patch.dict(recovery, nodeIdentifier=wrong):
+                with self.assertRaises(ValueError):
+                    verify()
+        for children in ([self.method], [self.method, recovery, recovery]):
+            with patch.dict(self.suite, children=children), self.assertRaises(ValueError):
+                verify()
+        with patch.dict(self.suite, children=[dict(recovery, children=[self.method])]):
+            with self.assertRaises(ValueError):
+                verify()
+        with patch.dict(self.device, passedTests=1), self.assertRaises(ValueError):
+            verify()
+        with patch.dict(recovery, result="Skipped"), self.assertRaises(ValueError):
+            verify()
+        with patch.dict(recovery, children=[dict(nodeType="Retry", result="Passed")]):
+            with self.assertRaises(ValueError):
+                verify()
+
+    def test_empty_or_duplicate_expectations_cannot_authorize_a_run(self):
+        self.summary.update(totalTestCount=0, passedTests=0)
+        self.suite["children"] = []
+        for cases in ([], [CASE, CASE]):
+            self.summary.update(totalTestCount=len(cases), passedTests=len(cases))
+            self.suite["children"] = [self.method] * len(cases)
+            with self.subTest(cases=cases), self.assertRaises(ValueError):
+                runner["MEASURE"]["check_xctest_verdict"](self.summary, self.tests, cases, self.udid)
+
     def test_summary_requires_exact_integer_counts(self):
         for field in ("totalTestCount", "passedTests", "failedTests", "skippedTests",
                       "expectedFailures"):

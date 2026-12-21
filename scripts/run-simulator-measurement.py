@@ -40,61 +40,12 @@ def run_xctest(root, udid, case, bundle):
 
 
 def check_verdict(summary, tests, case, udid):
-    counts = dict(totalTestCount=1, passedTests=1, failedTests=0, skippedTests=0, expectedFailures=0)
-    if (not isinstance(summary, dict) or summary.get("result") != "Passed"
-            or any(type(summary.get(k)) is not int or summary[k] != v for k, v in counts.items())):
-        raise ValueError("expected one passing test without skips or failures")
-    configs = summary.get("devicesAndConfigurations")
-    if not isinstance(configs, list) or len(configs) != 1 or not isinstance(configs[0], dict):
-        raise ValueError("expected one Simulator configuration")
-    config = configs[0]
-    for field, expected in counts.items():
-        if field in config and (type(config[field]) is not int or config[field] != expected):
-            raise ValueError(f"Simulator configuration disagrees with summary on {field}")
-    device = config.get("device")
-    if (not isinstance(device, dict) or not isinstance(device.get("deviceId"), str)
-            or device["deviceId"].lower() != udid.lower()):
-        raise ValueError("wrong Simulator in test summary")
-
-    if not isinstance(tests, dict):
-        raise ValueError("missing XCTest details")
-    if "devices" in tests:
-        devices = tests["devices"]
-        if (not isinstance(devices, list) or len(devices) != 1 or not isinstance(devices[0], dict)
-                or str(devices[0].get("deviceId")).lower() != udid.lower()):
-            raise ValueError("wrong Simulator in XCTest details")
-
-    def methods(nodes, target=None):
-        if not isinstance(nodes, list):
-            raise ValueError("invalid XCTest tree")
-        for node in nodes:
-            if not isinstance(node, dict) or not isinstance(node.get("nodeType"), str):
-                raise ValueError("invalid XCTest node")
-            kind = node["nodeType"]
-            if kind == "Failure Message" or node.get("result", "Passed") != "Passed":
-                raise ValueError("unexpected non-passing XCTest node")
-            if kind in ("Repetition", "Test Case Run", "Retry"):
-                raise ValueError("unexpected repeated XCTest execution")
-            if kind == "Test Case":
-                yield target, node.get("nodeIdentifier"), node.get("result")
-            parent = node.get("name") if kind in ("Unit test bundle", "UI test bundle") else target
-            yield from methods(node.get("children", []), parent)
-
-    if list(methods(tests.get("testNodes"))) != [
-        ("GooseUITests", f"{case}()", "Passed")
-    ]:
-        raise ValueError("expected one pass for the selected GooseUITests method")
+    MEASURE["check_xctest_verdict"](summary, tests, [case], udid)
 
 
 def read_verdict(bundle, case, udid):
-    def view(name):
-        data = subprocess.check_output([
-            "xcrun", "xcresulttool", "get", "test-results", name, "--path", str(bundle)
-        ])
-        return MEASURE["measurement_json"](data)
-
-    summary = view("summary")
-    check_verdict(summary, view("tests"), case, udid)
+    summary, tests = MEASURE["read_xctest_views"](bundle)
+    check_verdict(summary, tests, case, udid)
     return summary
 
 
@@ -218,10 +169,7 @@ def extract_capture(bundle, record, udid, fixture):
 def extract_timings(bundle, record, udid, fixture):
     case = record["case"]
     summary = read_verdict(bundle, case, udid)
-    start, finish = summary.get("startTime"), summary.get("finishTime")
-    if (type(start) not in (int, float) or type(finish) not in (int, float)
-            or not record["started_ns"] / 1e9 <= start <= finish <= record["completed_ns"] / 1e9):
-        raise ValueError("XCTest times outside this capture")
+    MEASURE["check_xctest_times"](summary, record["started_ns"], record["completed_ns"])
     pairs = export_pairs(bundle, case)
     return MEASURE["simulator_timings"](case, pairs, MEASURE["measurement_json"](fixture),
                                         record["requested_scenario"])

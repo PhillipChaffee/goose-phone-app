@@ -77,6 +77,17 @@ class FakeRunner:
                 for row in result["cases"]
                 for scenario in sorted({m["scenario"] for m in METRICS if m["case"] == row["case"]})
             ]
+        count = len(EXPECTED[scheme])
+        result["xctest_summary"] = dict(
+            startTime=result["started_ns"] / 1e9, finishTime=time.time_ns() / 1e9,
+            result="Passed", totalTestCount=count, passedTests=count, failedTests=0,
+            skippedTests=0, expectedFailures=0, devicesAndConfigurations=[dict(device=dict(deviceId=device))],
+        )
+        methods = [dict(nodeType="Test Case", nodeIdentifier=f"{case}()", result="Passed")
+                   for case in reversed(EXPECTED[scheme])]
+        result["xctest_tests"] = dict(testNodes=[
+            dict(nodeType="UI test bundle", name="GooseUITests", children=methods)
+        ])
         self.mutate(result)
         bundle.mkdir()
         (bundle / "summary.json").write_text(json.dumps(result))
@@ -333,6 +344,49 @@ class CaptureTests(unittest.TestCase):
         path.unlink()
         with self.assertRaises(ValueError):
             self.verify_capture()
+
+    def test_capture_rejects_substituted_xctest_method(self):
+        def substitute(result):
+            methods = result["xctest_tests"]["testNodes"][0]["children"]
+            methods[0]["nodeIdentifier"] = "OtherTests/testOther()"
+
+        self.runner.mutate = substitute
+        with self.assertRaisesRegex(ValueError, "XCTest"):
+            self.collect()
+        self.assertFalse((self.out / "functional.json").exists())
+
+    def test_capture_rejects_stale_xctest_start(self):
+        self.runner.mutate = lambda result: result["xctest_summary"].update(startTime=1)
+        with self.assertRaisesRegex(ValueError, "XCTest times"):
+            self.collect()
+
+    def test_retained_capture_rejects_previous_set_xctest_summary(self):
+        self.collect()
+        bundle = self.out / "performance-2.xcresult"
+        changed = self.runner.read_summary(bundle)
+        previous = self.runner.read_summary(self.out / "performance-1.xcresult")
+        changed["xctest_summary"] = previous["xctest_summary"]
+        (bundle / "summary.json").write_text(json.dumps(changed))
+        sidecar = self.out / "performance-2.json"
+        record = json.loads(sidecar.read_text())
+        sidecar.write_text(json.dumps(record | {"bundle_digest": measure_ios.bundle_hash(bundle)}))
+        with self.assertRaisesRegex(ValueError, "XCTest times"):
+            self.verify_capture()
+
+    def test_retained_capture_requires_both_xctest_views(self):
+        self.collect()
+        bundle = self.out / "performance-2.xcresult"
+        original = self.runner.read_summary(bundle)
+        sidecar = self.out / "performance-2.json"
+        record = json.loads(sidecar.read_text())
+        for key in ("xctest_summary", "xctest_tests"):
+            with self.subTest(key=key):
+                changed = original.copy()
+                del changed[key]
+                (bundle / "summary.json").write_text(json.dumps(changed))
+                sidecar.write_text(json.dumps(record | {"bundle_digest": measure_ios.bundle_hash(bundle)}))
+                with self.assertRaisesRegex(ValueError, "XCTest"):
+                    self.verify_capture()
 
     def test_retained_capture_rechecks_each_bundle_without_pooling_sets(self):
         self.collect()
