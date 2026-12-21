@@ -172,13 +172,15 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
             controller = fixtures.Controller(MANIFEST, ROOT / "target/debug", ports=(0, 0, 0),
                                              load_timings=folder)
             try:
-                await controller.reset(1, "seeded", "first")
+                original = "A0B1C2D3-1234-4567-89AB-0123456789AB"
+                warmup = await controller.reset(1, "seeded", original)
+                self.assertEqual(warmup["invocation"], original)
                 first, = folder.glob("load-*.jsonl")
                 self.assertEqual(first.read_bytes(), b"")
                 event = b'{"method":"session/list","sessionId":null}\n'
                 with controller.events.open("ab") as log:
                     log.write(event)
-                await controller.reset(1, "load-delay", "second")
+                retained = await controller.reset(1, "load-delay", "second")
                 self.assertEqual(len(list(folder.glob("load-*.jsonl"))), 2)
                 self.assertEqual(controller.events.read_bytes(), b"")
                 with self.assertRaises(FileExistsError):
@@ -186,6 +188,9 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 await controller.stop()
             self.assertTrue(first.exists())
+            # Launch warm-ups may leave both the request and load logs empty.
+            self.assertEqual(json.loads((folder / "reset-1.json").read_bytes()), warmup)
+            self.assertEqual(json.loads((folder / "reset-2.json").read_bytes()), retained)
             self.assertEqual((folder / "requests-1.jsonl").read_bytes(), event)
             self.assertEqual((folder / "requests-2.jsonl").read_bytes(), b"")
 
@@ -199,9 +204,29 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
             try:
                 with self.assertRaises(OSError):
                     await controller.reset(1, "seeded", "blocked")
+                self.assertFalse((folder / "reset-1.json").exists())
                 controller.ports = (0, 0, 0)
-                await controller.reset(1, "seeded", "next")
+                receipt = await controller.reset(1, "seeded", "next")
+                self.assertEqual(json.loads((folder / "reset-2.json").read_bytes()), receipt)
                 self.assertEqual(len(list(folder.glob("load-*.jsonl"))), 2)
+            finally:
+                await controller.stop()
+
+    async def test_reset_receipt_collision_preserves_original_and_stops_mocks(self):
+        with tempfile.TemporaryDirectory() as parent:
+            folder = Path(parent) / "timings"
+            controller = fixtures.Controller(MANIFEST, ROOT / "target/debug", ports=(0, 0, 0),
+                                             load_timings=folder)
+            try:
+                previous = folder / "reset-1.json"
+                previous.write_bytes(b"retained")
+                with self.assertRaises(FileExistsError):
+                    await controller.reset(1, "seeded", "blocked")
+                self.assertEqual(previous.read_bytes(), b"retained")
+                self.assertIsNone(controller.invocation)
+                self.assertNotIn("blocked", controller.used)
+                self.assertFalse(controller.children)
+                self.assertIsNone(controller.listener)
             finally:
                 await controller.stop()
 

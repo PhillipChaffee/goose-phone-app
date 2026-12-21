@@ -353,12 +353,19 @@ class Controller:
             self.forward.set()
             self.listener = await self.start_proxy(self.ports[2])
             self.proxy = self.listener.sockets[0].getsockname()[1]
+            receipt = params | self.profiles[scenario] | {"ready": True}
+            if self.load_timings is not None:
+                # A launch warm-up can finish without issuing any load requests.
+                path = self.load_timings / f"reset-{self.load_attempt}.json"
+                with path.open("x", encoding="utf-8") as output:
+                    json.dump(receipt, output, sort_keys=True)
+                    output.write("\n")
         except (OSError, asyncio.TimeoutError):
             await self.shutdown()
             raise
         self.invocation = invocation
         self.used.add(identity)
-        return params | self.profiles[scenario] | {"ready": True}
+        return receipt
 
     async def start_proxy(self, port):
         return await asyncio.get_running_loop().create_server(lambda: ProxyClient(self), HOST, port)
@@ -514,7 +521,7 @@ async def main():
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve")
     serve.add_argument("--manifest", type=Path, required=True)
-    serve.add_argument("--load-timings", type=Path, help="new directory for per-reset load queue timings")
+    serve.add_argument("--load-timings", type=Path, help="new directory for reset receipts, requests and load queue timings")
     functional = commands.add_parser("functional")
     functional.add_argument("--case", required=True)
     functional.add_argument("--run-dir", type=Path, required=True)
