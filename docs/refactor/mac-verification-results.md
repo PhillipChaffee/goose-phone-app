@@ -1126,3 +1126,24 @@ Each row used a fresh unseeded install, invocation, output and loopback `python3
 **CoreMeasurements/testStreamAndStop.** Both completed turns exposed one echo, all 40 ordered markers and enabled Send. Independent counts and events agreed. Video showed growing numbered paragraphs and continuous text. In both cases the viewport moved back to the opening lines as Send returned, with the jump button visible. XCTest confirmed the final marker through accessibility. Review scroll position separately before drawing conclusions about visible completion.
 
 Verified all four workload receipts against the manifest and controller profiles, distinct invocations, 26 extracted intervals in seconds, original bundle digests and capture checksums. Manual xcresulttool reads used disposable copies. Video and activities remain local. Relied on existing cloud missing-item and repeated-item controls. No control builds or retries. Deferred history-200 and even to sign-off and skipped unrelated suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Keep iOS 27.2 UIScene separate for owner review.
+
+## phase-3-114677c-09
+
+**HOLD for visible completion in both modes.** Reviewed trial 08 evidence on 2026-12-21 at 01:39 UTC. The tested SHA was `7509807600ff82ee9d2cb8264e711130b58e2203`. Verified ancestry and clean detached checkout of `114677c553d6e0479d3d16422246671577731163`. Skipped building and running that driver because both recordings locate the reset at the transition from Stop to Send.
+
+Trial 08 used macOS 26.6.1 arm64, Xcode 27.2, iPhone 17 Simulator on iOS 26.5, Large text, light appearance, software keyboard, stock 29317a2 debug app and isolated mocks. To reproduce, use a fresh unseeded install per mode and run `TEST_RUNNER_GOOSE_PERF_SCENARIO=<mode> python3 -B scripts/run-simulator-measurement.py` with the tested revision, app, Simulator, `--case CoreMeasurements/testStreamAndStop` and a fresh output. Leave the transcript untouched after sending.
+
+Inspected disposable copies of videos, XCTest activities, controller events and exports. Used FFmpeg 9.0.2 with `-copyts -sseof -1.3`, `showinfo` and adjacent decoded frames. Times below are seconds from the start of each recording.
+
+| Mode | Last Stop frame | First Send frame | Jump visible |
+| --- | --- | --- | --- |
+| burst | 32.405, Line 30 near bottom | 32.412, opening question and Line 1 | 32.472 |
+| slow | 47.442, chunk 39 near bottom | 47.463, opening question and chunk 1 | 47.477 |
+
+The title changed with Send and the viewport moved to the opening text in that same frame. Jump then appeared and remained visible through the final frames. Neither recording showed the final marker at the bottom after completion. No scroll or Jump tap intervened.
+
+The trial 08 driver required enabled Send, one echo and all 40 ordered markers in a WebView snapshot before the separate echo and controller counts. Activities place the final echo query 37 ms before teardown for burst and 24 ms before teardown for slow. The reset was already visible on Send's return. No separate reset appeared during teardown. This establishes the visible transition, without assuming synchronized video and XCTest clocks or identifying the underlying code path.
+
+**Native content and extraction passed** in trial 08. Each controller recorded one load and one prompt. Python 3.13.3 replay of `exported_attachments` and `simulator_timings` matched both workload receipts, invocations and recorded measurements. Completion was 2.1627 s for burst and 17.0758 s for slow.
+
+Review scroll retention during completion and title changes. Trial 08 lacks numeric tail geometry and Jump hittability before and after counts. The new assertions remain untested. No retries or other suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Keep iOS 27.2 UIScene separate for owner review.
