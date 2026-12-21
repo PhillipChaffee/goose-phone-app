@@ -792,6 +792,19 @@ def _sample_bytes(out, build, device, fixture, expected, read_summary, observati
     control = COMPARATOR["compare"](samples, samples, control=True)
     if any(group["absolute_change"] != 0 for group in control["groups"]):
         raise ValueError("reference control requires comparable observations for every metric")
+    # Sidecars are local. A reference may leave the machine, so reject
+    # accidental identifiers even when both sets use the same label.
+    destination = device.casefold()
+    for row in samples:
+        for value in row.values():
+            if not isinstance(value, str):
+                continue
+            if destination in value.casefold() or "://" in value or re.search(r":\d{1,5}\b", value):
+                raise ValueError("reference contains a device identifier or endpoint")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]*", row["route"]):
+            raise ValueError("expected a route class")
+        if "/" in row["symbols"] or "\\" in row["symbols"]:
+            raise ValueError("expected a symbols label")
     return b"".join((json.dumps(row, allow_nan=False, sort_keys=True) + "\n").encode()
                     for row in samples)
 

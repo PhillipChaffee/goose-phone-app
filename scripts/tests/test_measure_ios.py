@@ -155,10 +155,10 @@ class CaptureTests(unittest.TestCase):
                 )
         return observations
 
-    def export(self, observations):
+    def export(self, observations, *, symbols="release-symbols"):
         return measure_ios.export_samples(
             self.out, self.build, DEVICE, self.fixture, EXPECTED, self.runner.read_summary,
-            observations, device_model="iPhone16,1", os_version="18.4", symbols="release-symbols",
+            observations, device_model="iPhone16,1", os_version="18.4", symbols=symbols,
         )
 
     def test_verify_retained_samples_against_digest_and_capture(self):
@@ -246,6 +246,31 @@ class CaptureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.export(change)
             self.assertFalse((self.out / "samples.jsonl").exists())
+
+    def test_export_rejects_device_and_endpoint_labels_before_writing(self):
+        observations = self.observations()
+        for field, label in (("cache", f"cold-{DEVICE.upper()}"), ("route", "https://example.test:443"),
+                             ("route", "192.0.2.1"), ("route", "2001:db8::1"), ("route", "example.test")):
+            with self.subTest(field=field, label=label):
+                changed = {uid: row | {field: label} for uid, row in observations.items()}
+                with self.assertRaises(ValueError) as caught:
+                    self.export(changed)
+                self.assertNotIn(label, str(caught.exception))
+                self.assertFalse((self.out / "samples.jsonl").exists())
+
+    def test_export_rejects_endpoint_in_observation_method(self):
+        observations = self.observations()
+        for row in observations.values():
+            row["methods"] = dict.fromkeys(row["methods"], "example.test:4385")
+        with self.assertRaises(ValueError):
+            self.export(observations)
+        self.assertFalse((self.out / "samples.jsonl").exists())
+
+    def test_export_rejects_local_symbols_path(self):
+        observations = self.observations()
+        with self.assertRaises(ValueError):
+            self.export(observations, symbols="/Users/test/private.dSYM")
+        self.assertFalse((self.out / "samples.jsonl").exists())
 
     def test_export_requires_zero_control_delta_for_every_metric(self):
         observations = self.observations()
