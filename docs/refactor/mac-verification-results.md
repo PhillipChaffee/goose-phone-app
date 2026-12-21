@@ -1080,3 +1080,28 @@ Restored cycle two missed the first query and succeeded within the original time
 Checked video and activities locally. Manual xcresulttool inspection used disposable copies. Original result bundle digests verified across all cases. Both stock captures matched extracted cycles and receipts.
 
 Keep the regression check and watch restored cycle two for delayed presentation. Skipped unrelated suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. iOS 27.2 UIScene remains separate for owner review.
+
+## phase-3-41b37e2-07
+
+**PASS** for native tray behavior and extraction at `41b37e2200ffe5e5fffd1ebb5f08fe69e016a7a4`, completed 2026-12-21 01:02 UTC. One attempt, no retries or failures.
+
+Verified ancestry and clean detached HEAD. Used macOS 26.6.1 (25G76) arm64, Xcode 27.2 (27B52), Rust 1.98.0 and Python 3.13.3. A disposable iPhone 17 Simulator ran iOS 26.5, Large text, light appearance and software keyboard. Removed the setup install before the fresh unseeded measurement.
+
+- Reused the stock debug app built at `29317a2899ab84257233fcc84e73632bd068da5e`. Git showed unchanged app build inputs. Its executable SHA-256 matched both previous stock captures and the installed executable before and after this run. Rebuilt missing mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server`.
+- Verified only tray-1.txt through tray-6.txt in the Simulator Files folder before and after with `python3 scripts/performance-images.py --verify tray` (7,999,999 bytes). Used the target revision's test resources, manifest and fresh loopback controller via `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json --bin-dir target/debug`.
+- Ran `TEST_RUNNER_GOOSE_PERF_PICKER=tray python3 -B scripts/run-simulator-measurement.py` with the exact revision, stock app, disposable Simulator, `--case WorkloadTests/testAttachments` and new output. Original gestures and timeouts, exit 0.
+
+**Native PASS.** All six Files sheets dismissed. The tray started empty, showed the expected order after each addition and each front removal, and ended empty. Independent events recorded one session list and one session load. Counts confirmed one load and zero prompts. All six controls appeared on the first return query, leaving exact presentation onset unresolved.
+
+**Extraction PASS.** The workload receipt, invocation, tray input and manifest matched. Manual xcresulttool inspection on a disposable copy reproduced the wrapper measurements. The original result bundle digest and separately retained capture SHA-256 verified. Video and activities remain local.
+
+| Metric | Seconds |
+| --- | ---: |
+| picker-tray.file-1 | 0.021492 |
+| picker-tray.file-2 | 0.022266 |
+| picker-tray.file-3 | 0.023266 |
+| picker-tray.file-4 | 0.024464 |
+| picker-tray.file-5 | 0.024849 |
+| picker-tray.file-6 | 0.025128 |
+
+Retain this as Simulator calibration. Skipped other workloads. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Keep iOS 27.2 UIScene separate for owner review.
