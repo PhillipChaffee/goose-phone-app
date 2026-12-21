@@ -266,6 +266,8 @@ Verify invocation receipts, negative controls and visible behavior independently
 
 ### Convert exported Simulator attachments
 
+For a retained multi-method performance export, call `exported_attachment_groups(folder, cases)` with the independent list of expected methods. If only the bundle is available on Mac, `export_attachment_groups(copy, cases)` exports all methods once from a disposable bundle copy and removes its temporary files. Both functions return logical names and raw bytes grouped by method. Require exactly one group with JSON evidence per method. Reject reused export paths across the entire manifest. Keep duplicate logical names for the interval parser and order launch receipts by timestamp within their own group. The multi-method layout has synthetic coverage only.
+
 For each successful method, call `simulator_case(row, attachments, invocation, manifest, used_callbacks)` in [measure-ios.py](../../scripts/measure-ios.py). Supply only the case, scenario, iteration, warmup flag and status from the independent test result. Use the logical name and raw byte pairs from `exported_attachments`, including duplicates. Share a set of callback UUIDs across all bundles, separate from the set used by `check_cases`. A failed or skipped test must still fail the run. Retain its diagnostics separately.
 
 | Case | Scenario | Invocation |

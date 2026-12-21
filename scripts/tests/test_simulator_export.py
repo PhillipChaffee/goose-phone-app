@@ -129,6 +129,43 @@ class SimulatorExport(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract()
 
+    def test_multi_method_export_preserves_pairs_by_identifier(self):
+        recovery = "WorkloadTests/testRecovery"
+        (self.folder / "recovery.json").write_bytes(b"{}")
+        (self.folder / "first.json").write_bytes(b"[]")
+        records = [dict(exportedFileName=name, suggestedHumanReadableName=name)
+                   for name in ("recovery.json", "first.json")]
+        group = dict(testIdentifier=f"{recovery}()", attachments=records)
+        self.manifest.write_text(json.dumps([group, self.group]))
+        self.assertEqual(runner["MEASURE"]["exported_attachment_groups"](self.folder, [CASE, recovery]), {
+            CASE: [(self.name, self.raw)],
+            recovery: [("recovery.json", b"{}"), ("first.json", b"[]")],
+        })
+
+    def test_multi_method_export_requires_distinct_groups_and_files_with_json_per_method(self):
+        recovery = "WorkloadTests/testRecovery"
+
+        def group(case, filename):
+            (self.folder / filename).write_bytes(b"{}")
+            record = dict(exportedFileName=filename, suggestedHumanReadableName=filename)
+            return dict(testIdentifier=f"{case}()", attachments=[record])
+
+        other = group(recovery, "recovery.json")
+        duplicate = group(recovery, "copy.json")
+        extra = group("WorkloadTests/testAttachments", "picker.json")
+        reused = other | dict(attachments=[other["attachments"][0] | dict(exportedFileName="abc.json")])
+        for reason, groups in (
+            ("missing", [self.group]),
+            ("duplicate", [self.group, other, duplicate]),
+            ("unrequested", [self.group, other, extra]),
+            ("shared export path", [self.group, reused]),
+            ("empty", [self.group, other | dict(attachments=[])]),
+            ("only screenshots", [self.group, other | dict(attachments=[self.screenshot])]),
+        ):
+            self.manifest.write_text(json.dumps(groups))
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                runner["MEASURE"]["exported_attachment_groups"](self.folder, [CASE, recovery])
+
     def test_requires_exactly_one_group_for_selected_method(self):
         wrong = self.group | dict(testIdentifier="WorkloadTests/testRecovery()")
         for groups in ([], [wrong], [self.group, wrong], [self.group, self.group]):

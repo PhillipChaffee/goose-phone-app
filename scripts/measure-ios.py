@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import plistlib
 import re
 import runpy
@@ -537,6 +538,75 @@ def read_xctest_views(bundle):
         return measurement_json(data)
 
     return view("summary"), view("tests")
+
+
+def exported_attachment_groups(folder, cases):
+    """Keep every logical attachment in its original method, including duplicates."""
+    check_case_names(cases)
+    remaining = {f"{case}()": case for case in cases}
+    manifest = folder / "manifest.json"
+    if folder.is_symlink() or manifest.is_symlink() or not manifest.is_file():
+        raise ValueError("missing attachment manifest")
+    groups = measurement_json(manifest.read_bytes())
+    if not isinstance(groups, list):
+        raise ValueError("invalid attachment manifest")
+    result = {}
+    paths = set()
+    for group in groups:
+        if (not isinstance(group, dict) or not isinstance(group.get("attachments"), list)
+                or not isinstance(group.get("testIdentifier"), str)):
+            raise ValueError("invalid attachment group")
+        case = remaining.pop(group["testIdentifier"], None)
+        if case is None:
+            raise ValueError("unexpected or repeated attachment group")
+        result[case] = _attachment_pairs(folder, case, group["attachments"], paths)
+    if remaining:
+        raise ValueError("missing attachment group")
+    return result
+
+
+def _attachment_pairs(folder, case, entries, paths):
+    pairs = []
+    receipt_times = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("invalid attachment entry")
+        name = entry.get("suggestedHumanReadableName")
+        filename = entry.get("exportedFileName")
+        if (not isinstance(filename, str) or not filename or Path(filename).name != filename
+                or filename in paths or not isinstance(name, str)):
+            raise ValueError("invalid or reused export path")
+        paths.add(filename)
+        if not name.endswith(".json"):
+            continue
+        path = folder / filename
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("missing exported JSON")
+        # Xcode 27.2 decorates logical names. Preserve every occurrence for validation.
+        name = re.sub(r"_0_[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.json\Z",
+                      ".json", name)
+        if case == "CoreMeasurements/testLaunchAndConnect" and name.startswith("workload-"):
+            receipt_times[len(pairs)] = entry.get("timestamp")
+        pairs.append((name, path.read_bytes()))
+    if len(receipt_times) > 1:
+        times = receipt_times.values()
+        if (any(type(t) not in (int, float) or not 0 < t < math.inf for t in times)
+                or len(set(times)) != len(receipt_times)):
+            raise ValueError("ambiguous launch receipt chronology")
+        ordered = [pairs[i] for i in sorted(receipt_times, key=receipt_times.get)]
+        for i, pair in zip(receipt_times, ordered):
+            pairs[i] = pair
+    if not pairs:
+        raise ValueError("missing measurement attachments")
+    return pairs
+
+
+def export_attachment_groups(bundle, cases):
+    with tempfile.TemporaryDirectory() as parent:
+        folder = Path(parent) / "attachments"
+        subprocess.run(["xcrun", "xcresulttool", "export", "attachments",
+                        "--path", str(bundle), "--output-path", str(folder)], check=True)
+        return exported_attachment_groups(folder, cases)
 
 
 @contextmanager

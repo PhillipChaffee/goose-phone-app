@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import runpy
@@ -59,6 +60,38 @@ class SimulatorCommand(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(bundle, case, udid)
 
+    def test_one_export_for_all_methods_and_cleanup_after_failure(self):
+        bundle = Path("/tmp/two methods.xcresult")
+        cases = ["WorkloadTests/testCode", "WorkloadTests/testRecovery"]
+        export = self.script["MEASURE"]["export_attachment_groups"]
+        folders = []
+
+        def extract(command, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:-1], ["xcrun", "xcresulttool", "export", "attachments",
+                                            "--path", str(bundle), "--output-path"])
+            folder = Path(command[-1])
+            folders.append(folder)
+            folder.mkdir()
+            groups = []
+            for index, case in enumerate(cases):
+                name = f"{index}.json"
+                (folder / name).write_bytes(case.encode())
+                groups.append(dict(testIdentifier=f"{case}()", attachments=[
+                    dict(exportedFileName=name, suggestedHumanReadableName="timing.json")
+                ]))
+            (folder / "manifest.json").write_text(json.dumps(groups))
+
+        with patch.object(subprocess, "run", side_effect=extract) as command:
+            self.assertEqual(export(bundle, cases), {
+                case: [("timing.json", case.encode())] for case in cases
+            })
+            command.assert_called_once()
+            with self.assertRaises(ValueError):
+                export(bundle, cases[:1])
+        self.assertEqual(len(folders), 2)
+        self.assertFalse(any(folder.exists() for folder in folders))
+
     def test_export_reads_a_fresh_directory_and_removes_it_afterwards(self):
         bundle = Path("/tmp/output with spaces/result.xcresult")
         case = "WorkloadTests/testCode"
@@ -68,11 +101,12 @@ class SimulatorCommand(unittest.TestCase):
             self.assertEqual(command[:-1], ["xcrun", "xcresulttool", "export", "attachments",
                                             "--path", str(bundle), "--output-path"])
             Path(command[-1]).mkdir()
-        with patch.object(subprocess, "run", side_effect=extract), patch.dict(export.__globals__) as scope:
-            reader = scope["exported_attachments"] = Mock(return_value=[("a.json", b"{}")])
-            self.assertEqual(export(bundle, case), reader.return_value)
-        folder, method = reader.call_args.args
-        self.assertEqual(method, case)
+        scope = self.script["MEASURE"]["export_attachment_groups"].__globals__
+        with patch.object(subprocess, "run", side_effect=extract), patch.dict(scope):
+            reader = scope["exported_attachment_groups"] = Mock(return_value={case: [("a.json", b"{}")]})
+            self.assertEqual(export(bundle, case), reader.return_value[case])
+        folder, methods = reader.call_args.args
+        self.assertEqual(methods, [case])
         self.assertFalse(folder.exists())
 
     def test_modes_follow_the_requested_method(self):

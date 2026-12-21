@@ -4,12 +4,10 @@
 import argparse
 import hashlib
 import json
-import math
 import os
 import re
 import runpy
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -50,56 +48,11 @@ def read_verdict(bundle, case, udid):
 
 
 def exported_attachments(folder, case):
-    manifest = folder / "manifest.json"
-    if folder.is_symlink() or manifest.is_symlink() or not manifest.is_file():
-        raise ValueError("missing attachment manifest")
-    groups = MEASURE["measurement_json"](manifest.read_bytes())
-    if (not isinstance(groups, list) or len(groups) != 1 or not isinstance(groups[0], dict)
-            or groups[0].get("testIdentifier") != f"{case}()"
-            or not isinstance(groups[0].get("attachments"), list)):
-        raise ValueError("expected one attachment group for the selected method")
-    pairs = []
-    receipt_times = {}
-    paths = set()
-    for entry in groups[0]["attachments"]:
-        if not isinstance(entry, dict):
-            raise ValueError("invalid attachment entry")
-        name = entry.get("suggestedHumanReadableName")
-        filename = entry.get("exportedFileName")
-        if (not isinstance(filename, str) or not filename or Path(filename).name != filename
-                or filename in paths or not isinstance(name, str)):
-            raise ValueError("invalid or reused export path")
-        paths.add(filename)
-        if not name.endswith(".json"):
-            continue
-        path = folder / filename
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("missing exported JSON")
-        # Xcode 27.2 decorates logical names. Preserve every occurrence for validation.
-        name = re.sub(r"_0_[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.json\Z",
-                      ".json", name)
-        if case == "CoreMeasurements/testLaunchAndConnect" and name.startswith("workload-"):
-            receipt_times[len(pairs)] = entry.get("timestamp")
-        pairs.append((name, path.read_bytes()))
-    if len(receipt_times) > 1:
-        times = receipt_times.values()
-        if (any(type(t) not in (int, float) or not 0 < t < math.inf for t in times)
-                or len(set(times)) != len(receipt_times)):
-            raise ValueError("ambiguous launch receipt chronology")
-        ordered = [pairs[i] for i in sorted(receipt_times, key=receipt_times.get)]
-        for i, pair in zip(receipt_times, ordered):
-            pairs[i] = pair
-    if not pairs:
-        raise ValueError("missing measurement attachments")
-    return pairs
+    return MEASURE["exported_attachment_groups"](folder, [case])[case]
 
 
 def export_pairs(bundle, case):
-    with tempfile.TemporaryDirectory() as parent:
-        folder = Path(parent) / "attachments"
-        subprocess.run(["xcrun", "xcresulttool", "export", "attachments",
-                        "--path", str(bundle), "--output-path", str(folder)], check=True)
-        return exported_attachments(folder, case)
+    return MEASURE["export_attachment_groups"](bundle, [case])[case]
 
 
 def requested_scenario(case):
