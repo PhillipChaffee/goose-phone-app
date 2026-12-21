@@ -16,7 +16,7 @@ For optimized mocks build with `--release` and pass `--bin-dir target/release` t
 
 The controller rejects duplicate manifest keys and checks the generated v1 field types and values. The staged picker check applies the same rules to the version and attachment metadata. Keep counts and byte lengths as JSON integers.
 
-Send JSON POST requests with Content-Type application/json. For each reset use a new UUID, even for discarded warm-ups. Reject a response unless version, invocation, scenario, readiness, counts, byte length and digest match [the manifest](../../tests/fixtures/performance/v1.json). A retained same-chat reopen stays within the current invocation.
+Send JSON POST requests with Content-Type application/json. For each reset use a new UUID, even for discarded warm-ups. The controller checks reuse by UUID value across scenarios. Keep the original spelling for receipts, counts and transport requests. Reject a response unless version, invocation, scenario, readiness, counts, byte length and digest match [the manifest](../../tests/fixtures/performance/v1.json). A retained same-chat reopen stays within the current invocation.
 
 ```sh
 id=$(python3 -c 'import uuid; print(uuid.uuid4())')

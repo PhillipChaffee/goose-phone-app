@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 from functools import cache
 from pathlib import Path
+from uuid import UUID
 
 HOST = "127.0.0.1"
 HISTORIES = ("history-50", "history-200", "history-600")
@@ -316,8 +317,14 @@ class Controller:
 
     async def reset(self, version, scenario, invocation):
         if (type(version) is not int or version != 1 or scenario not in self.profiles
-                or not isinstance(invocation, str) or not invocation.strip()
-                or invocation in self.used):
+                or not isinstance(invocation, str) or not invocation.strip()):
+            raise ValueError("unknown or reused workload")
+        # Match the collector's UUID identity while preserving receipt spelling.
+        try:
+            identity = UUID(invocation)
+        except ValueError:
+            identity = invocation  # Opaque labels used by synthetic controls.
+        if identity in self.used:
             raise ValueError("unknown or reused workload")
         params = dict(version=version, scenario=scenario, invocation=invocation)
         await self.shutdown()
@@ -350,7 +357,7 @@ class Controller:
             await self.shutdown()
             raise
         self.invocation = invocation
-        self.used.add(invocation)
+        self.used.add(identity)
         return params | self.profiles[scenario] | {"ready": True}
 
     async def start_proxy(self, port):

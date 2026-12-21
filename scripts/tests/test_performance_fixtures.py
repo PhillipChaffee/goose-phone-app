@@ -232,6 +232,21 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
                                        {"invocation": "first", "action": "close"}))[0], 400)
         self.assertEqual(await history(), restored)
 
+    async def test_equivalent_reset_uuid_cannot_replace_the_current_run(self):
+        original = "A0B1C2D3-1234-4567-89AB-0123456789AB"
+        self.assertEqual((await self.reset(original))["invocation"], original)
+        current = "B0B1C2D3-1234-4567-89AB-0123456789AB"
+        await self.reset(current)
+        with self.fixture.events.open("a") as log:
+            print(json.dumps({"method": "session/load", "sessionId": "synthetic"}), file=log)
+        for alias in (original.lower(), original.replace("-", ""), "{" + original + "}"):
+            with self.subTest(alias=alias):
+                data = dict(version=1, scenario="load-delay", invocation=alias)
+                self.assertEqual((await request(self.port, "/reset", data))[0], 400)
+                status, counts = await request(self.port, "/counts", {"invocation": current})
+                self.assertEqual(status, 200)
+                self.assertEqual(counts["loads"], 1)
+
     async def test_ambiguous_reset_cannot_replace_an_active_invocation(self):
         await self.reset("original")
         body = b'{"version":1,"scenario":"even","scenario":"seeded","invocation":"other"}'
