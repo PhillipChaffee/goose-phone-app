@@ -1105,3 +1105,24 @@ Verified ancestry and clean detached HEAD. Used macOS 26.6.1 (25G76) arm64, Xcod
 | picker-tray.file-6 | 0.025128 |
 
 Retain this as Simulator calibration. Skipped other workloads. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Keep iOS 27.2 UIScene separate for owner review.
+
+## phase-3-7509807-08
+
+**PASS** for the four requested native and extraction checks at `7509807600ff82ee9d2cb8264e711130b58e2203`, completed 2026-12-21 01:22 UTC. All four passed on the first attempt. **Visual follow-up** for both completed streams is recommended.
+
+Verified ancestry and clean detached HEAD. Used macOS 26.6.1 (25G76) arm64, Xcode 27.2 (27B52), Python 3.13.3 and a disposable iPhone 17 Simulator on iOS 26.5 with Large text, light appearance and software keyboard. Reused the tray run's stock debug app built at 29317a2 with Rust 1.98.0. App inputs were unchanged and the executable hash matched the tray capture and installed binaries. Built the changed Goose mock and missing Code mock once from scratch with Rust 1.91.1 via `cargo build --manifest-path <checkout>/Cargo.toml --locked -p mock-goose-server -p mock-opencode-server`.
+
+Each row used a fresh unseeded install, invocation, output and loopback `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json --bin-dir target/debug`. Set `TEST_RUNNER_GOOSE_PERF_SCENARIO` per row and ran `python3 -B scripts/run-simulator-measurement.py` with the exact revision, app, Simulator and single case. Preserved gestures and timeouts.
+
+| Scenario | Native / extraction | Observations in seconds | Loads / prompts |
+| --- | --- | --- | --- |
+| history-50 | Pass / pass | Load 0.4134, reopen 0.4247 | 2 / 0 |
+| history-600 | Pass / pass | Load 0.9517, reopen 0.9023 | 2 / 0 |
+| burst | Pass / pass | Echo 0.6418, first answer 0.9358, complete 2.1627 | 1 / 1 |
+| slow | Pass / pass | Echo 0.6274, first answer 1.4267, complete 17.0758 | 1 / 1 |
+
+**CoreMeasurements/testReplayAndWarmOpen.** Both opens exposed every ordered marker, one final answer and enabled Send. Video confirmed Answer 48 followed by Question 49 and completed Tool 50, and the longer history ending at Answer 600. Question, completed tool, answer, complete and ready tied within each sample, so exact presentation order remains unresolved. Independent events showed two distinct loads per scenario, starting chat then target. Reopening added none.
+
+**CoreMeasurements/testStreamAndStop.** Both completed turns exposed one echo, all 40 ordered markers and enabled Send. Independent counts and events agreed. Video showed growing numbered paragraphs and continuous text. In both cases the viewport moved back to the opening lines as Send returned, with the jump button visible. XCTest confirmed the final marker through accessibility. Review scroll position separately before drawing conclusions about visible completion.
+
+Verified all four workload receipts against the manifest and controller profiles, distinct invocations, 26 extracted intervals in seconds, original bundle digests and capture checksums. Manual xcresulttool reads used disposable copies. Video and activities remain local. Relied on existing cloud missing-item and repeated-item controls. No control builds or retries. Deferred history-200 and even to sign-off and skipped unrelated suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Keep iOS 27.2 UIScene separate for owner review.
