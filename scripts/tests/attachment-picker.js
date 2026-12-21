@@ -176,7 +176,70 @@ test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, as
   for (let cycle = 0; cycle < 10; cycle++) await checkImage(false);
 });
 
-test('a failed file URL on pick eight can still decode the selected bytes', { timeout: 30000 }, async t => {
+test('pick eight snapshots bounded bytes before deferred file access expires', { timeout: 30000 }, async t => {
+  const page = await fixturePicker(t, [attachments.image]);
+  const result = await page.evaluate(async () => {
+    const create = URL.createObjectURL;
+    let cycle, expired, snapshots = 0;
+    URL.createObjectURL = source => {
+      if (source instanceof File && cycle === 8) return create(new Blob(['invalid']));
+      return create(source);
+    };
+    for (const method of ['readAsArrayBuffer', 'readAsDataURL']) {
+      const read = FileReader.prototype[method];
+      FileReader.prototype[method] = function (source) {
+        if (source instanceof File) {
+          if (expired && cycle === 8) throw new DOMException('expired', 'NotReadableError');
+          snapshots++;
+        }
+        return read.call(this, source);
+      };
+    }
+    let first;
+    for (cycle = 1; cycle <= 10; cycle++) {
+      expired = false;
+      const pending = window.pick(document.querySelector('#fixtures').files);
+      expired = true;
+      const { files, rejected } = await pending;
+      if (rejected.length) return { cycle, rejected };
+      first ??= files[0];
+      if (!first.thumb || first.data !== files[0].data || first.thumb !== files[0].thumb) return { cycle };
+    }
+    return { snapshots };
+  });
+  assert.deepEqual(result, { snapshots: 10 });
+});
+
+test('direct file URL remains available when a bounded read fails', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const png = await new Promise(resolve => document.createElement('canvas').toBlob(resolve));
+    let attempts = 0;
+    FileReader.prototype.readAsArrayBuffer = () => { attempts++; throw new Error('private'); };
+    const { files } = await window.pick([new File([png], 'photo.png', { type: 'image/png' })]);
+    return { attempts, thumb: Boolean(files[0]?.thumb) };
+  });
+  assert.deepEqual(result, { attempts: 1, thumb: true });
+});
+
+test('a failed memory decode still permits the original file URL', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const png = await new Promise(resolve => document.createElement('canvas').toBlob(resolve));
+    const create = URL.createObjectURL;
+    const sources = [];
+    URL.createObjectURL = source => {
+      sources.push(source instanceof File);
+      return create(source instanceof File ? source : new Blob(['invalid']));
+    };
+    FileReader.prototype.readAsDataURL = () => { throw new Error('private'); };
+    const { files } = await window.pick([new File([png], 'photo.png', { type: 'image/png' })]);
+    return { sources, thumb: Boolean(files[0]?.thumb) };
+  });
+  assert.deepEqual(result, { sources: [false, true], thumb: true });
+});
+
+test('a failed memory URL on pick eight can still decode the selected bytes', { timeout: 30000 }, async t => {
   const page = await fixturePicker(t, [attachments.image]);
   const result = await page.evaluate(async () => {
     const create = URL.createObjectURL;
@@ -207,7 +270,7 @@ test('reader failures expose only fixed stages', async t => {
     const file = new File(['broken'], 'image.png', { type: 'image/png' });
     const stages = [];
     for (const name of ['NotFoundError', 'NotReadableError', 'SecurityError', 'private', 'abort']) {
-      FileReader.prototype.readAsDataURL = function () {
+      FileReader.prototype.readAsArrayBuffer = function () {
         Object.defineProperty(this, 'error', { value: new DOMException('private', name) });
         this.dispatchEvent(new Event(name === 'abort' ? 'abort' : 'error'));
       };
@@ -224,7 +287,7 @@ test('image read errors and timeouts remain distinct and bounded', async t => {
     const file = new File(['broken'], 'image.png', { type: 'image/png' });
     const pick = async input => (await window.pick([input])).rejected[0].stage;
     let reads = 0;
-    FileReader.prototype.readAsDataURL = () => { reads++; throw new Error('private'); };
+    FileReader.prototype.readAsArrayBuffer = () => { reads++; throw new Error('private'); };
     const failed = await pick(file);
     const large = await pick(new File([new Uint8Array(4000001)], file.name, { type: file.type }));
     let expire, aborted = false;
@@ -233,7 +296,7 @@ test('image read errors and timeouts remain distinct and bounded', async t => {
       if (ms === 15000) expire = fn;
       return schedule(fn, ms);
     };
-    FileReader.prototype.readAsDataURL = () => { reads++; expire(); };
+    FileReader.prototype.readAsArrayBuffer = () => { reads++; expire(); };
     FileReader.prototype.abort = () => { aborted = true; };
     return { failed, large, timeout: await pick(file), aborted, reads };
   });
@@ -262,6 +325,17 @@ test('unreadable images identify the failing operation without exception text', 
       if (ms === 15000) return queueMicrotask(callback);
       return schedule(callback, ms);
     });
+    const create = URL.createObjectURL;
+    let expire;
+    window.setTimeout = (callback, ms) => {
+      if (ms === 15000) expire = callback;
+      return schedule(callback, ms);
+    };
+    await exercise(URL, 'createObjectURL', source => {
+      expire();
+      return create(source);
+    });
+    window.setTimeout = schedule;
     const canvas = HTMLCanvasElement.prototype;
     await exercise(canvas, 'getContext', () => null);
     await exercise(CanvasRenderingContext2D.prototype, 'drawImage', fail);
@@ -269,7 +343,7 @@ test('unreadable images identify the failing operation without exception text', 
     await exercise(canvas, 'toDataURL', () => 'data:,');
     return rejected;
   });
-  const stages = ['file-access', 'decode', 'decode-timeout', 'context', 'draw', 'encode', 'encode'];
+  const stages = ['file-access', 'decode', 'read-timeout', 'decode-timeout', 'context', 'draw', 'encode', 'encode'];
   assert.deepEqual(failures, stages.map(stage => [{ name: 'image.png', reason: 'unreadable', stage }]));
 });
 
@@ -313,7 +387,7 @@ test('each image pick releases its source and canvases even on failure', async t
         failures: rejected.map(r => r.reason),
         released: images.length === results.length + 1 &&
           images.every(img => !img.hasAttribute('src') && !img.onload && !img.onerror) &&
-          created.length === images.length && revoked.length === created.length &&
+          created.length === images.length + 1 && revoked.length === created.length &&
           created.every((url, i) => revoked[i] === url) &&
           canvases.every(c => !c.width && !c.height),
         renders: canvases.length,

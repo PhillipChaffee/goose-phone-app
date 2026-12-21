@@ -258,54 +258,89 @@ const PICK_FILES: &str = r#"
 
   const bytesOf = (data) => Math.floor(data.replace(/=+$/, '').length * 3 / 4);
 
-  // A file URL can fail while WebKit fetches the selected bytes. Try an
-  // explicit read once under the same deadline. Never buffer a large
-  // original just because it might fit after resizing.
-  const decode = async (img, url, file) => {
+  // Start the bounded read in the change handler, before an image URL
+  // can defer access to a picker-owned file. Share one deadline across
+  // the snapshot, decoding and any fallback. Never buffer a large original.
+  const decode = async (img, file) => {
     let timer, reader;
-    let reading = false;
-    try {
-      return await new Promise((resolve) => {
-        timer = setTimeout(() => resolve(reading ? 'read-timeout' : 'decode-timeout'), 15000);
-        img.onload = () => resolve(null);
-        img.onerror = () => {
-          if (reader || file.size > MAX_BYTES) return resolve('decode');
-          try {
-            reader = new FileReader();
-            reading = true;
-            reader.onabort = () => resolve('read-abort');
-            reader.onerror = () => {
-              switch (reader.error?.name) {
-                case 'NotFoundError': return resolve('read-missing');
-                case 'NotReadableError': return resolve('not-readable');
-                case 'SecurityError': return resolve('read-denied');
-                default: return resolve('file-read');
-              }
-            };
-            reader.onload = () => {
-              reading = false;
-              try {
-                img.src = reader.result;
-              } catch {
-                resolve('decode');
-              }
-            };
-            reader.readAsDataURL(file);
-          } catch {
-            resolve('read-throw');
+    const urls = [];
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => resolve({ stage: reader ? 'read-timeout' : 'decode-timeout' }), 15000);
+    });
+
+    const read = (source, asDataURL) => Promise.race([deadline, new Promise(resolve => {
+      try {
+        reader = new FileReader();
+        reader.onload = () => resolve({ value: reader.result });
+        reader.onabort = () => resolve({ stage: 'read-abort' });
+        reader.onerror = () => {
+          switch (reader.error?.name) {
+            case 'NotFoundError': return resolve({ stage: 'read-missing' });
+            case 'NotReadableError': return resolve({ stage: 'not-readable' });
+            case 'SecurityError': return resolve({ stage: 'read-denied' });
+            default: return resolve({ stage: 'file-read' });
           }
         };
-        img.src = url;
-      });
-    } catch {
-      return 'decode';
+        if (asDataURL) reader.readAsDataURL(source);
+        else reader.readAsArrayBuffer(source);
+      } catch {
+        resolve({ stage: 'read-throw' });
+      }
+    })]);
+
+    const load = source => Promise.race([deadline, new Promise(resolve => {
+      img.onload = () => resolve({});
+      img.onerror = () => resolve({ stage: 'decode' });
+      try {
+        if (typeof source !== 'string') {
+          source = URL.createObjectURL(source);
+          urls.push(source);
+        }
+        img.src = source;
+      } catch {
+        resolve({ stage: 'file-access' });
+      }
+    })]);
+
+    const direct = async readFailure => {
+      const { stage } = await load(file);
+      if (!stage || stage === 'decode-timeout') return stage;
+      return readFailure || stage;
+    };
+
+    try {
+      if (file.size > MAX_BYTES) return await direct();
+      const snapshot = await read(file, false);
+      if (snapshot.stage === 'read-timeout') return snapshot.stage;
+      reader = null;
+      if (snapshot.stage) return await direct(snapshot.stage);
+
+      let blob;
+      try {
+        blob = new Blob([snapshot.value], { type: file.type });
+      } catch {
+        return await direct();
+      }
+      const result = await load(blob);
+      if (result.stage === 'file-access') return await direct();
+      if (result.stage !== 'decode') return result.stage;
+
+      // A failed URL need not reopen the original picker file.
+      const data = await read(blob, true);
+      if (data.stage === 'read-timeout') return data.stage;
+      reader = null;
+      if (data.stage) return await direct();
+      const retry = await load(data.value);
+      if (!retry.stage || retry.stage === 'decode-timeout') return retry.stage;
+      return await direct();
     } finally {
       clearTimeout(timer);
       img.onload = img.onerror = null;
       if (reader) {
         reader.onload = reader.onerror = reader.onabort = null;
-        if (reading) reader.abort();
+        reader.abort();
       }
+      for (const url of urls) URL.revokeObjectURL(url);
     }
   };
 
@@ -337,14 +372,8 @@ const PICK_FILES: &str = r#"
   const readImage = async (file) => {
     const unreadable = stage => ({ rejected: { name: file.name, reason: 'unreadable', stage } });
     const img = new Image();
-    let url;
     try {
-      url = URL.createObjectURL(file);
-    } catch {
-      return unreadable('file-access');
-    }
-    try {
-      const failure = await decode(img, url, file);
+      const failure = await decode(img, file);
       if (failure) return unreadable(failure);
       let rendered = render(img, EDGE, QUALITY);
       if (rendered.data && bytesOf(rendered.data) > MAX_BYTES) {
@@ -365,7 +394,6 @@ const PICK_FILES: &str = r#"
       };
     } finally {
       img.removeAttribute('src');
-      URL.revokeObjectURL(url);
     }
   };
 
