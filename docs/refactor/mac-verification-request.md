@@ -105,3 +105,16 @@ Use only retained CoreMeasurements/testLaunchAndConnect exports from [Phase 2B t
 - Pass the resulting pairs and timestamp-ordered seeded receipt UUIDs to parse_launch_attachments in scripts/measure-ios.py with the original d34da19 fixture bytes decoded as JSON. That fixture predates simulator_intervals. Check that only the process relaunch Settings, Connect and Resume seconds survive and match the prior report. If the retained renamed-row control exists, verify missing retained timing still fails.
 
 Report timestamp ordering and first outcomes without local identifiers. This is parser evidence only. Do not change capture files, touch private services, run signed checks or freeze baselines. Defer any missing native coverage to sign-off.
+
+# Phase 3 retained replay visibility only
+
+Request ID: phase-3-d34da19-12
+Commit: d34da19b348e8000dad6c813f2e3063eb1eb9c46
+
+Please message the originating cloud chat **Continue Goose mobile refactor** when done or blocked with this ID, full tested SHA, verdict and report link. Append one sanitized final report to docs/refactor/mac-verification-results.md on refactor/mobile. Publish only the report. Skip any active or completed duplicate.
+
+Review only existing iPhone 17 Large light iOS 26.5 recordings and associated activities from [trial 09](mac-verification-results.md#phase-2b-d34da19-09) for CoreMeasurements/testReplayAndWarmOpen. Verify the original tested revision and ancestry. No new builds, installs, Simulator launches, XCTest runs, signed devices, private services or baseline changes. Use existing exports first. If needed inspect only disposable copies of retained result bundles. If recordings or alignment evidence are missing, report the gap without recreating them.
+
+Task 5 needs visible rendering evidence. The original load-delay server sample tied question, tool and answer at 0.3676 s, with readiness at 0.7143 s. Accessibility alone cannot establish what the user saw. Check whether a retained frame shows readable replay text while the composer is still loading, followed by visible readiness. Compare the stock seeded server load as the control if available. Distinguish initial server load from retained reopen. Report only relative frame times, observed markers, timing precision and uncertainty. Preserve ties and occlusion as unresolved.
+
+For the separate load-delay diagnostic only, if its own video can be aligned to its tap and mock timestamps, bound the first readable frame relative to the acknowledgement enqueue at +0.6622 s. Never combine timestamps across attempts or infer socket delivery from enqueue. Identify diagnostic changes separately. No need to repeat launch parsing, other methods or count checks already recorded. This is historical Simulator calibration only.
