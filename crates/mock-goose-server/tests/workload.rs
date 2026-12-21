@@ -19,13 +19,23 @@ async fn reset(scenario: &str) -> (common::Server, AcpClient) {
         std::process::id(),
         std::thread::current().id()
     );
+    reset_with(scenario, &invocation, &[]).await
+}
+
+async fn reset_with(
+    scenario: &str,
+    invocation: &str,
+    extra: &[(&str, &str)],
+) -> (common::Server, AcpClient) {
     let path = std::env::temp_dir().join(format!("goose-{invocation}.json"));
     let config = json!({"version":1,"scenario":scenario,"invocation":invocation});
     std::fs::File::create_new(&path)
         .unwrap()
         .write_all(config.to_string().as_bytes())
         .unwrap();
-    let pair = common::spawn_mock_with(&[("MOCK_WORKLOAD", path.to_str().unwrap())]).await;
+    let mut env = extra.to_vec();
+    env.push(("MOCK_WORKLOAD", path.to_str().unwrap()));
+    let pair = common::spawn_mock_with(&env).await;
     std::fs::remove_file(path).unwrap();
     pair
 }
@@ -224,6 +234,68 @@ async fn only_the_selected_reply_is_delayed() {
             "{scenario} {times:?}"
         );
         assert!(times[1].abs_diff(times[0]) < Duration::from_millis(400));
+    }
+}
+
+#[tokio::test]
+async fn load_timings_record_only_successes_separately_from_pilot_events() {
+    let invocation = format!("timings-{}", std::process::id());
+    let base = std::env::temp_dir().join(format!("goose-{invocation}"));
+    let timings = base.with_extension("loads.jsonl");
+    let pilot = base.with_extension("pilot.jsonl");
+    std::fs::File::create_new(&pilot).unwrap();
+    let (mut server, client) = reset_with(
+        "load-delay",
+        &invocation,
+        &[
+            ("MOCK_LOAD_TIMINGS", timings.to_str().unwrap()),
+            ("MOCK_PILOT_LOG", pilot.to_str().unwrap()),
+        ],
+    )
+    .await;
+    replay(&mut server, &client).await;
+    assert!(client.session_load("missing", "/home/demo").await.is_err());
+    replay(&mut server, &client).await;
+
+    // The client can receive the acknowledgement before the server finishes logging it.
+    let trace = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            let data = std::fs::read_to_string(&timings).unwrap();
+            if data.ends_with('\n') && data.lines().count() >= 2 {
+                break data;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let events = std::fs::read_to_string(&pilot).unwrap();
+    std::fs::remove_file(timings).unwrap();
+    std::fs::remove_file(pilot).unwrap();
+
+    let events: Vec<Value> = events
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let sid = events[1]["sessionId"].as_str().unwrap();
+    let list = json!({"method": "session/list", "sessionId": null});
+    let load = json!({"method": "session/load", "sessionId": sid});
+    let missing = json!({"method": "session/load", "sessionId": null});
+    assert_eq!(events, [list.clone(), load.clone(), missing, list, load]);
+
+    assert_eq!(trace.lines().count(), 2);
+    let mut previous_ack = 0;
+    for line in trace.lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        assert_eq!(row.as_object().unwrap().len(), 5);
+        assert_eq!(row["invocation"], invocation);
+        assert_eq!(row["sessionId"], sid);
+        let dispatch = row["dispatch_ns"].as_u64().unwrap();
+        let queued = row["dispatch_complete_ns"].as_u64().unwrap();
+        let ack = row["ack_queued_ns"].as_u64().unwrap();
+        assert!(previous_ack <= dispatch && dispatch <= queued, "{row}");
+        assert!(ack >= queued + 490_000_000, "{row}");
+        previous_ack = ack;
     }
 }
 

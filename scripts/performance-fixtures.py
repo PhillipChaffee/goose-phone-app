@@ -267,9 +267,13 @@ class ProxyClient(asyncio.StreamReaderProtocol):
 
 
 class Controller:
-    def __init__(self, manifest, bin_dir, ports=(3285, 4399, 4386)):
+    def __init__(self, manifest, bin_dir, ports=(3285, 4399, 4386), *, load_timings=None):
         data = fixture_json(manifest.read_bytes())
         validate(data)
+        self.load_timings = load_timings
+        self.load_attempt = 0
+        if load_timings is not None:
+            load_timings.mkdir(mode=0o700)
         self.profiles = data["scenarios"]
         self.bin_dir = bin_dir
         self.ports = ports
@@ -321,9 +325,15 @@ class Controller:
         self.events.write_text("")
         profile.write_text(json.dumps(params))
         try:
+            env = {"MOCK_PILOT_LOG": str(self.events)}
+            if self.load_timings is not None:
+                self.load_attempt += 1
+                trace = self.load_timings / f"load-{self.load_attempt}.jsonl"
+                env["MOCK_LOAD_TIMINGS"] = str(trace)
             self.goose = await launch_mock(
-                self.children, self.bin_dir / "mock-goose-server", self.ports[0],
-                {"MOCK_PILOT_LOG": str(self.events)}, profile, params)
+                self.children, self.bin_dir / "mock-goose-server", self.ports[0], env, profile, params)
+            if self.load_timings is not None and not trace.is_file():
+                raise OSError("mock did not create load timings")
             self.code = await launch_mock(
                 self.children, self.bin_dir / "mock-opencode-server", self.ports[1], {}, profile, params)
             self.closed = False
@@ -493,6 +503,7 @@ async def main():
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve")
     serve.add_argument("--manifest", type=Path, required=True)
+    serve.add_argument("--load-timings", type=Path, help="new directory for per-reset load queue timings")
     functional = commands.add_parser("functional")
     functional.add_argument("--case", required=True)
     functional.add_argument("--run-dir", type=Path, required=True)
@@ -512,7 +523,7 @@ async def main():
             print(json.dumps({"case": args.case, "servers": servers}), flush=True)
             await asyncio.Event().wait()
         return
-    controller = Controller(args.manifest, args.bin_dir)
+    controller = Controller(args.manifest, args.bin_dir, load_timings=args.load_timings)
     try:
         async with await controller.serve(4385) as server:
             print("Synthetic workload controller ready on 127.0.0.1:4385", flush=True)

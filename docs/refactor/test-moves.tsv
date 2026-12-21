@@ -1075,3 +1075,4 @@ goose-mobile	bin	goose-mobile	code::tests::a_chat_with_no_session_has_answered_t
 				mock-goose-server	test	workload	workload_matches_manifest_after_reset	Phase 3 Task 4 synthetic workload protocol check
 				mock-opencode-server	test	workload	invalid_workloads_fail_before_the_listening_banner	Phase 3 Task 4 synthetic workload protocol check
 				mock-opencode-server	test	workload	workload_matches_manifest_after_reset	Phase 3 Task 4 synthetic workload protocol check
+				mock-goose-server	test	workload	load_timings_record_only_successes_separately_from_pilot_events	Phase 3 Task 5 synthetic load timing and pilot isolation

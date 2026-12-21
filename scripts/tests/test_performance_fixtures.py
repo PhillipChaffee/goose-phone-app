@@ -166,6 +166,40 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["ready"])
         return result
 
+    async def test_load_timings_are_opt_in_and_separate_per_reset(self):
+        with tempfile.TemporaryDirectory() as parent:
+            folder = Path(parent) / "timings"
+            controller = fixtures.Controller(MANIFEST, ROOT / "target/debug", ports=(0, 0, 0),
+                                             load_timings=folder)
+            try:
+                await controller.reset(1, "seeded", "first")
+                first, = folder.glob("*.jsonl")
+                self.assertEqual(first.read_bytes(), b"")
+                await controller.reset(1, "load-delay", "second")
+                self.assertEqual(len(list(folder.glob("*.jsonl"))), 2)
+                self.assertEqual(controller.events.read_bytes(), b"")
+                with self.assertRaises(FileExistsError):
+                    fixtures.Controller(MANIFEST, ROOT / "target/debug", load_timings=folder)
+            finally:
+                await controller.stop()
+            self.assertTrue(first.exists())
+
+    async def test_failed_start_preserves_trace_without_blocking_next_reset(self):
+        with tempfile.TemporaryDirectory() as parent, socket.socket() as busy:
+            busy.bind((fixtures.HOST, 0))
+            busy.listen()
+            folder = Path(parent) / "timings"
+            controller = fixtures.Controller(MANIFEST, ROOT / "target/debug",
+                                             ports=(0, busy.getsockname()[1], 0), load_timings=folder)
+            try:
+                with self.assertRaises(OSError):
+                    await controller.reset(1, "seeded", "blocked")
+                controller.ports = (0, 0, 0)
+                await controller.reset(1, "seeded", "next")
+                self.assertEqual(len(list(folder.glob("*.jsonl"))), 2)
+            finally:
+                await controller.stop()
+
     async def test_reset_isolates_each_invocation(self):
         first = await self.reset("first")
         path = "/chat/goose-phone-app-7b13de/session/ses_7b13de/"

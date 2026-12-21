@@ -7,6 +7,7 @@
 //!
 //!   cargo run -p mock-goose-server -- `port`          (default 3285, 0 = any)
 //!   `MOCK_WORKLOAD`=path     (isolated v1 measurement scenario)
+//!   `MOCK_LOAD_TIMINGS`=new path (successful workload load queue times)
 //!   `MOCK_PILOT_LOG`=path    (append synthetic session events as JSON lines)
 //!   `MOCK_SECRET`=...                                    (default mock-secret)
 //!   `MOCK_FIXTURES`=full|empty|broken                        (default full)
@@ -115,6 +116,14 @@ impl AsyncWrite for Prefixed {
 /// Only IDs issued by this synthetic store may reach the file.
 static PILOT_LOG: std::sync::OnceLock<Mutex<std::fs::File>> = std::sync::OnceLock::new();
 
+struct LoadTimings {
+    origin: std::time::Instant,
+    invocation: String,
+    file: Mutex<std::fs::File>,
+}
+
+static LOAD_TIMINGS: std::sync::OnceLock<LoadTimings> = std::sync::OnceLock::new();
+
 fn record_pilot_request(state: &Shared, method: &str, params: &Value) {
     use std::io::Write;
 
@@ -144,6 +153,21 @@ async fn main() -> Result<(), String> {
         .transpose()?;
     if let Some(run) = &request {
         initial.scenario = workload::Scenario::parse(run)?;
+    }
+    if let Some(path) = std::env::var_os("MOCK_LOAD_TIMINGS") {
+        let invocation = request
+            .as_ref()
+            .and_then(|run| run["invocation"].as_str())
+            .ok_or("MOCK_LOAD_TIMINGS requires MOCK_WORKLOAD")?;
+        let file =
+            std::fs::File::create_new(path).map_err(|e| format!("MOCK_LOAD_TIMINGS: {e}"))?;
+        LOAD_TIMINGS
+            .set(LoadTimings {
+                origin: std::time::Instant::now(),
+                invocation: invocation.to_owned(),
+                file: Mutex::new(file),
+            })
+            .map_err(|_| "load timings already initialized")?;
     }
     let state: Shared = Arc::new(Mutex::new(initial));
     seed(&state);
@@ -292,11 +316,39 @@ async fn handle_conn(mut socket: TcpStream, state: Shared, secret: String) -> io
 type Ws = tokio_tungstenite::WebSocketStream<Prefixed>;
 
 fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, out: &rpc::Out) {
+    let start = LOAD_TIMINGS
+        .get()
+        .filter(|_| method == "session/load")
+        .map(|log| (log, log.origin.elapsed().as_nanos()));
     let response = features::dispatch(method, params, state, out);
+    // A successful load has placed all replay updates on this connection's queue.
+    // Neither boundary measures socket delivery or rendering.
+    let trace = start.filter(|_| response.is_ok()).map(|(log, dispatch)| {
+        (
+            log,
+            dispatch,
+            log.origin.elapsed().as_nanos(),
+            params["sessionId"].clone(),
+        )
+    });
     let delayed = method == "session/load"
         && response.is_ok()
         && state.lock().unwrap().scenario == workload::Scenario::LoadDelay;
     let message = Message::Text(response_frame(id, response).to_string().into());
+    let acknowledge = move |sender: &rpc::Out| {
+        use std::io::Write;
+        if sender.send(message).is_err() {
+            return;
+        }
+        if let Some((log, dispatch, replay, sid)) = trace {
+            let ack = log.origin.elapsed().as_nanos();
+            let row = serde_json::json!({
+                "invocation": log.invocation, "sessionId": sid, "dispatch_ns": dispatch,
+                "dispatch_complete_ns": replay, "ack_queued_ns": ack
+            });
+            writeln!(log.file.lock().unwrap(), "{row}").expect("append load timing");
+        }
+    };
     if delayed {
         // Dispatch has enqueued the replay. Delay only the acknowledgement,
         // keeping the socket responsive to unrelated requests and pings.
@@ -304,11 +356,11 @@ fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, ou
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
             if let Some(sender) = sender.upgrade() {
-                let _ = sender.send(message);
+                acknowledge(&sender);
             }
         });
     } else {
-        let _ = out.send(message);
+        acknowledge(out);
     }
 }
 

@@ -130,6 +130,16 @@ Check the receipt for the requested scenario, fresh invocation and exact delay f
 
 For streaming, require one session load and prompt totals of zero, one and two. The first turn uses `notool`. Measure from Send through the exact user echo, the first assistant paragraph and the final answer suffix with Send enabled. Exclude thinking text. The second prompt uses `slow notool paragraphs` under the same scenario. Confirm the reading anchor holds, Jump restores follow and Stop recovers a usable Send with the two-line draft intact before Line 40. Keep the reset receipt and the stream and Stop attachments. For a disposable negative control change only the first assistant paragraph and require the missing first-answer check to fail even if the final suffix appears. Restore the stock mock.
 
+For optional queue timing evidence, start the controller with a fresh local output directory outside the checkout. Use the same setting for stock and delayed runs.
+
+```sh
+LOAD_TIMINGS="$(mktemp -d)/loads"
+python3 scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json \
+  --load-timings "$LOAD_TIMINGS"
+```
+
+Each Goose mock creates a separate `load-N.jsonl` file. Failed startup attempts can leave empty files. Match rows by invocation and synthetic session ID against the independent request log. The mock records only successful loads whose acknowledgement entered the outgoing queue. The three timestamps are nanoseconds from the same monotonic origin within one mock process. `dispatch_ns` precedes dispatch, `dispatch_complete_ns` follows replay dispatch including response configuration, and `ack_queued_ns` follows the acknowledgement enqueue. Subtract the second from the third to measure the interval from dispatch completion through acknowledgement enqueue. Keep the pilot log for request counts, including errors. Never subtract times from different mock processes or compare absolute mock timestamps with XCTest uptime. These observations alone cannot prove socket delivery, app state updates or display order.
+
 For delayed replay, compare the session load and acknowledgement with observed display on the same timeline. Report first text, completed answer and readiness separately. A tied snapshot or a server-side delay alone cannot establish rendering order. Keep hitches unmeasured unless an actual scrolling trace contains samples.
 
 ### Larger replay and completed stream workloads
