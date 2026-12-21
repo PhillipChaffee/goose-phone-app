@@ -1182,3 +1182,21 @@ All three manifests listed the two receipts newest first. Both timestamps in eac
 | Renamed-row control rejected as expected | 4.964 | 2.9671 | No retained timing |
 
 Both positives returned only process relaunch values and matched the prior report to four decimals. With both receipts and only warm-up timing, the control raised `missing measurement attachment`. No retries or missing callback evidence. Preserve the timestamp-order check and defer fresh native coverage to sign-off. No builds, XCTest runs, device actions, capture changes or baseline updates.
+
+## phase-3-d34da19-12
+
+**HOLD for visible replay evidence.** Historical review completed 2026-12-21 04:29 UTC. Verified ancestry and clean detached revision `d34da19b348e8000dad6c813f2e3063eb1eb9c46`. Reviewed Phase 2B trial 09 on macOS 26.6.1 with Xcode 27.2 (27B52) and Python 3.13.3. The original configuration was iPhone 17, iOS 26.5 Simulator, Large text and light appearance.
+
+No replay recording or screenshot was retained for any of the three attempts. Each existing CoreMeasurements/testReplayAndWarmOpen export contained only a receipt and two timing JSON files. On disposable bundle copies, `xcrun xcresulttool get test-results activities` identified both target taps per attempt with no visual attachments. `xcrun xcresulttool export diagnostics` yielded logs and text only. No separate replay video was found.
+
+| Attempt | Initial server load, text / ready (s) | Retained reopen, text / ready (s) |
+| --- | --- | --- |
+| Seeded control | 0.3680 / 0.3680 | 0.3815 / 0.3815 |
+| Load-delay | 0.3676 / 0.7143 | 0.3824 / 0.3824 |
+| Separate load-delay diagnostic | 0.3611 / 0.7493 | 0.3794 / 0.3794 |
+
+Times are accessibility observations relative to each phase's own tap, rounded to four decimals. Question, completed tool and full answer tied in every sample. The delayed server observation preceded readiness by 0.3467 s. Whether readable text appeared while the composer was visibly loading remains unresolved, as do occlusion, frame precision and visual ordering.
+
+The diagnostic added a wall-clock sample before the tap timer and mock queue timestamps. Its acknowledgement enqueue at +0.6622 s cannot bound the first readable frame or establish socket delivery. No cross-attempt alignment was used.
+
+Defer the visual check to sign-off with synchronized video retained for successful runs. No builds, installs, Simulator actions, XCTest reruns or baseline changes.
