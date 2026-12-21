@@ -51,3 +51,20 @@ Run only the following [workloads](performance.md#larger-replay-and-completed-st
 - CoreMeasurements/testStreamAndStop with burst then slow. Check ordered paragraphs and the continuous text variant, all 40 chunks, one echo, one load, one prompt and enabled Send. These completed turns are separate from seeded Stop.
 
 Retain original gestures, timeouts, video, activities and independent counts and events. Check each receipt and extraction against this revision's manifest. Use disposable copies for manual inspection. For failures report sanitized marker counts, first mismatch, final marker, readiness, counts or compiler diagnostics using retained evidence. Reuse the cloud missing-item and repeated-item controls. No additional control builds or retries for this diagnostic. Defer history-200 and even to sign-off. No seeded, picker, recovery, Code or full reruns. No signed devices, private traffic, spending, persistent changes or baseline edits. Report environment, commands, timestamp and zone, provenance, gaps and first outcomes. Keep signed, LIVE, Android, accessibility and pinned checks open and iOS 27.2 UIScene separate for owner review.
+
+---
+
+The [previous request](mac-verification-results.md#phase-3-7509807-08) is complete.
+
+# Phase 3 completed stream viewport diagnosis
+
+Request ID: phase-3-114677c-09
+Commit: 114677c553d6e0479d3d16422246671577731163
+
+Please message the originating cloud chat **Continue Goose mobile refactor** when done or blocked with this ID, full SHA, verdict and report link. Append one sanitized final report to docs/refactor/mac-verification-results.md on refactor/mobile. Publish only the report. Never duplicate an active or completed run.
+
+Chromium did not reproduce the viewport reset. First correlate the retained burst and slow videos and activities from trial 08 with Send returning, echo count and teardown. Use disposable copies. If the footage conclusively explains both resets, report the evidence without rerunning and distinguish the prior tested SHA from this unrun driver.
+
+Only for unresolved cases, verify the clean detached revision and ancestry. Reuse the unchanged verified 29317a2 app and trial 08 mocks. Build the changed driver once. Run only CoreMeasurements/testStreamAndStop through the [wrapper](performance.md#record-one-simulator-calibration-run) with TEST_RUNNER_GOOSE_PERF_SCENARIO set to burst then slow as needed, once each. Stop on a shared blocker. Use the same iPhone 17 iOS 26.5 Simulator, Large text, light appearance and software keyboard with fresh unseeded install, isolated loopback controller, invocation and output per case.
+
+Keep gestures and timeouts. Compare video and [tail geometry and Jump](performance.md#larger-replay-and-completed-stream-workloads) before and after counts. Report first viewport motion relative to XCTest actions, all 40 markers, Send, independent events (one load and one prompt), receipt and extraction where available. Retain failures and report environment, commands, time zone, provenance and gaps. No retries, other modes, full suite, signed devices, private traffic or baseline edits. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Leave iOS 27.2 UIScene for owner review.
