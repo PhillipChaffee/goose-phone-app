@@ -276,6 +276,14 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(reference, [reference[0], reference[1] | dict(value=1)], control=True)
 
+    def test_control_rejects_equal_numbers_with_different_decimal_readings(self):
+        value = 1_000_000_000_000_000_128
+        reference = samples(value)
+        candidate = [reference[0] | dict(value=float(value))]
+        self.assertEqual(reference, candidate)
+        with self.assertRaisesRegex(ValueError, "identical inputs"):
+            compare(reference, candidate, control=True)
+
     def test_intervals_in_one_invocation_are_separate_required_groups(self):
         metrics = [METRIC, METRIC | dict(metric="cached")]
         reference = samples(100, 120)

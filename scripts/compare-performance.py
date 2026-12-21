@@ -231,7 +231,10 @@ def metric_index(metrics):
 def compare(reference, candidate, *, control=False, metrics=None):
     left, left_ids = index(reference)
     right, right_ids = index(candidate)
-    if control and reference != candidate:
+    # Equal Python numbers can have different decimal strings in summary().
+    if control and (reference != candidate or any(
+        str(a["value"]) != str(b["value"]) for a, b in zip(reference, candidate)
+    )):
         raise ValueError("control requires identical inputs")
     if not control and left_ids & right_ids:
         raise ValueError("overlapping runs or invocations")
