@@ -1056,3 +1056,27 @@ Compared the retained Simulator logs around successful selection seven and faili
 The initial stock wrapper exited zero. The original receipt, input and timing attachments parsed to the same ten intervals as the retained run record. Verified the capture checksum and both original stock bundle digests. The direct control bundle matched the inspection copy after accounting for its new index. Both failures exited 65 in XCTest and had no successful timing attachment. Restored stock retained a null measurement. There was no parser rejection.
 
 First-query hits leave visual onset unresolved. No signed performance, memory or energy conclusions. No tray, Code, recovery or broader suites ran. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain outstanding. Keep iOS 27.2 UIScene separate for owner review.
+
+## phase-3-29317a2-06
+
+**PASS** for the focused Files image check at `29317a2899ab84257233fcc84e73632bd068da5e`, completed 2026-12-21 00:46 UTC. Restored selection eight passed on the first query. The previous failure did not recur in these two stock runs. This does not establish that intermittent access loss is eliminated.
+
+Verified ancestry and clean detached HEAD. Used macOS 26.6.1 (25G76) on Apple silicon, Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10 and Python 3.13.3. One disposable iPhone 17 Simulator ran iOS 26.5 with Large text, light appearance, software keyboard and temporary idle sleep prevention.
+
+- Built stock once with `dx build --ios` and reused mocks from `cargo build --locked -p mock-goose-server -p mock-opencode-server`. Each case used a fresh unseeded install and fresh loopback `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json`. Independent counts and events confirmed one load and zero prompts per case.
+- Verified the sole Files input with `python3 scripts/performance-images.py --verify image` before and after each case, including the control failure. The original large.png was 4096 × 3072 and 3,149,108 bytes.
+- Both stock runs used `TEST_RUNNER_GOOSE_PERF_PICKER=image python3 -B scripts/run-simulator-measurement.py` with the exact revision, same app and Simulator, `--case WorkloadTests/testAttachments` and distinct output directories. Gestures and timeouts remained unchanged.
+
+| First outcome | Files dismissed | Named thumbnails removed | First-query hits | Native and extraction |
+| --- | --- | --- | --- | --- |
+| Stock | 10/10 | 10/10 | 10/10 | Passed, wrapper exit 0 |
+| Missing-thumbnail control | 1/1 | 0 | No completed sample | Expected failure, exit 65 |
+| Original stock restored | 10/10 | 10/10 | 9/10 | Passed, wrapper exit 0 |
+
+To reproduce the control, clear only the thumbnail string in a disposable source copy, rebuild and run the same image method with `xcodebuild test -scheme GoosePerformance -parallel-testing-enabled NO` and the single test selector. On the first Open, video showed a generic file icon, large.png, size and removal control. Phone.swift:990 raised missingAttachment with thumbnail required. The direct control produced no successful timing sample. No retries.
+
+Restored cycle two missed the first query and succeeded within the original timeout (181.5 ms). Other restored observations were 29.2–32.1 ms and initial stock was 28.3–30.4 ms. First-query hits leave exact render onset unresolved. Both stock runs used the same stdout redirection and LLDB procedure. Startup output before attachment was unavailable. Detach finished at 20.93 s and 15.00 s, before first Open at 52.64 s and 50.69 s respectively. Neither capture contained an image failure stage.
+
+Checked video and activities locally. Manual xcresulttool inspection used disposable copies. Original result bundle digests verified across all cases. Both stock captures matched extracted cycles and receipts.
+
+Keep the regression check and watch restored cycle two for delayed presentation. Skipped unrelated suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. iOS 27.2 UIScene remains separate for owner review.
