@@ -178,5 +178,90 @@
       "bytes": 7999999,
       "digest": "ae8d5cead8b1490b1c817216812eb63d33ba2d0151d3f7b45dfff62f42d5b657"
     }
+  },
+  "simulator_intervals": {
+    "CoreMeasurements/testLaunchAndConnect": {
+      "first-install": {
+        "launch-first-install.settings": "s",
+        "launch-first-install.connect": "s",
+        "launch-first-install.resume": "s"
+      },
+      "process-relaunch": {
+        "launch-process-relaunch.settings": "s",
+        "launch-process-relaunch.connect": "s",
+        "launch-process-relaunch.resume": "s"
+      }
+    },
+    "CoreMeasurements/testReplayAndWarmOpen": {
+      "seeded": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s"
+      }
+    },
+    "CoreMeasurements/testStreamAndStop": {
+      "seeded": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s",
+        "stop.recovery": "s"
+      }
+    },
+    "WorkloadTests/testRecovery": {
+      "resume": {
+        "recovery-resume.ready": "s",
+        "recovery-resume.probe": "s"
+      },
+      "close": {
+        "recovery-close.first-retry": "s",
+        "recovery-close.ready": "s",
+        "recovery-close.probe": "s"
+      },
+      "silent": {
+        "recovery-silent.first-retry": "s",
+        "recovery-silent.ready": "s",
+        "recovery-silent.probe": "s"
+      }
+    },
+    "WorkloadTests/testAttachments": {
+      "image": {
+        "picker-image.cycle-1": "s",
+        "picker-image.cycle-2": "s",
+        "picker-image.cycle-3": "s",
+        "picker-image.cycle-4": "s",
+        "picker-image.cycle-5": "s",
+        "picker-image.cycle-6": "s",
+        "picker-image.cycle-7": "s",
+        "picker-image.cycle-8": "s",
+        "picker-image.cycle-9": "s",
+        "picker-image.cycle-10": "s"
+      },
+      "tray": {
+        "picker-tray.file-1": "s",
+        "picker-tray.file-2": "s",
+        "picker-tray.file-3": "s",
+        "picker-tray.file-4": "s",
+        "picker-tray.file-5": "s",
+        "picker-tray.file-6": "s"
+      }
+    },
+    "WorkloadTests/testCode": {
+      "code-diff": {
+        "code.cold-content": "s",
+        "code.cold-ready": "s",
+        "code.cached": "s",
+        "code.fresh": "s",
+        "code.ready": "s",
+        "code.echo": "s",
+        "code.first-answer": "s",
+        "code.complete": "s",
+        "code.diff": "s"
+      }
+    }
   }
 }

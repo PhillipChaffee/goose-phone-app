@@ -315,11 +315,14 @@ def _simulator_intervals(case, scenario, attachments, invocation, manifest):
         phases = parse_code_attachments(*args)
     else:
         raise ValueError("unknown Simulator method or scenario")
-    return [
+    intervals = [
         dict(metric=f"{phase}.{field}", unit="s", value=value)
         for phase, events in phases.items()
         for field, value in sorted(events.items())
     ]
+    ordinary = {"load-delay": "seeded", "answer-delay": "seeded"}.get(scenario, scenario)
+    check_intervals(intervals, manifest["simulator_intervals"][case][ordinary])
+    return intervals
 
 
 def simulator_case(row, attachments, invocation, manifest, used_callbacks):

@@ -59,6 +59,10 @@ Use the 4,096 × 3,072 PNG alone for decode measurements. In a separate empty tr
 
 ## Fixture definitions
 
+The v1 `simulator_intervals` inventory maps each ordinary XCTest method and scenario to the exact metric names and units accepted from its attachments. It lists 51 durations in seconds across ten possible outcomes. First install and process relaunch are alternative retained launch outcomes. The delay controls use the seeded interval names and remain separate from ordinary results. The inventory supplies no timing resolution or signed-device comparison thresholds.
+
+Adding the inventory changes the complete manifest digest. Recheck older captures in their original checkout with that revision’s scripts and v1 bytes. Never substitute a new digest into a retained record.
+
 The v1 digest covers ordered UTF-8 payload bytes without extra separators. The generator in [performance-fixtures.py](../../scripts/performance-fixtures.py) checks the manifest at startup. Before reporting readiness the controller compares both mock acknowledgements with the original reset request, including JSON types. A missing or mismatched acknowledgement stops both mocks. Duplicate keys invalidate control requests, acknowledgements and observer events, so an ambiguous event cannot count as zero prompts. Protocol tests verify the payload separately.
 
 - `seeded`, `recovery`, `answer-delay` and `load-delay` hash the seeded user text, tool title and last answer. The delay controls add 500 ms before the answer or before successful load acknowledgement, respectively.
@@ -279,7 +283,7 @@ The injected runner must return the integer command exit code from both `install
 
 The injected runner reports the revision of the running Goose and Code mocks with `mock_revision()`. Verify both services against the same pinned mock build. The first reference uses the app revision. To compare another app build under identical conditions, retain those mocks and record their original revision separately from the candidate app SHA. The collector checks the reported revision before installation and on both sides of each run. Changes invalidate the capture. A native implementation must establish this identity from the actual running services independently of the app build record.
 
-The collector reads the metrics array from the same fixture bytes whose digest it checks. Each performance case and scenario needs its own invocation per iteration including warm-up. Each invocation supplies an `intervals` array with exactly one entry for each declared metric. Each entry contains only `metric`, `unit` and a finite nonnegative numeric `value`. A missing interval or mismatched unit prevents a valid sidecar. The synthetic tests supply their own definitions. The real v1 manifest still awaits calibration.
+The collector reads the metrics array from the same fixture bytes whose digest it checks. Each performance case and scenario needs its own invocation per iteration including warm-up. Each invocation supplies an `intervals` array with exactly one entry for each declared metric. Each entry contains only `metric`, `unit` and a finite nonnegative numeric `value`. A missing interval or mismatched unit prevents a valid sidecar. The synthetic tests supply their own definitions. The separate signed metrics array still awaits calibration.
 
 Each sidecar records the release bundle ID, build mode, signing mode, Xcode and Rust versions alongside the source revision, binary hash, mock revision and fixture digest. Recheck all nine fields against the independent build record. Duplicate JSON keys invalidate build records, fixture manifests and sidecars. The three sidecars are local evidence. They include the destination identifier and must stay out of published data. Native result parsing, app reset between iterations, actual interval extraction and sanitization still require the calibrated XCTest runner. No measured baseline exists.
 

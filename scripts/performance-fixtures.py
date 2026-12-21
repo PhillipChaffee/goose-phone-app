@@ -25,6 +25,40 @@ def attachment_metadata():
     return IMAGES["generate"]()
 
 
+def simulator_intervals():
+    """Ordinary XCTest observations only. Launch modes are alternative outcomes."""
+    def seconds(phase, fields):
+        return {f"{phase}.{field}": "s" for field in fields}
+
+    replay = ("question", "completed-tool", "answer", "ready")
+    return {
+        "CoreMeasurements/testLaunchAndConnect": {
+            mode: seconds(f"launch-{mode}", ("settings", "connect", "resume"))
+            for mode in ("first-install", "process-relaunch")
+        },
+        "CoreMeasurements/testReplayAndWarmOpen": {
+            "seeded": seconds("server-load", replay) | seconds("retained-reopen", replay)
+        },
+        "CoreMeasurements/testStreamAndStop": {
+            "seeded": seconds("stream", ("local-echo", "first-answer", "completion"))
+                      | seconds("stop", ("recovery",))
+        },
+        "WorkloadTests/testRecovery": {
+            "resume": seconds("recovery-resume", ("ready", "probe")),
+            "close": seconds("recovery-close", ("first-retry", "ready", "probe")),
+            "silent": seconds("recovery-silent", ("first-retry", "ready", "probe")),
+        },
+        "WorkloadTests/testAttachments": {
+            "image": seconds("picker-image", (f"cycle-{i}" for i in range(1, 11))),
+            "tray": seconds("picker-tray", (f"file-{i}" for i in range(1, 7))),
+        },
+        "WorkloadTests/testCode": {
+            "code-diff": seconds("code", ("cold-content", "cold-ready", "cached", "fresh", "ready",
+                                          "echo", "first-answer", "complete", "diff"))
+        },
+    }
+
+
 def scenarios():
     seeded = "What files are in my project?shell: lsYour project contains **Cargo.toml**, a `src/` directory, and a README."
     stream = "".join(f"Line {i}\n\n" for i in range(1, 41))
@@ -49,7 +83,8 @@ def scenarios():
     add("burst", stream, chunks=40, interval_ms=400, batch=10)
     add("slow", slow, chunks=40, interval_ms=400, batch=1)
     add("code-diff", patch, files=100, changed_lines=2000)
-    return {"version": 1, "scenarios": result, "attachments": deepcopy(attachment_metadata())}
+    return {"version": 1, "scenarios": result, "attachments": deepcopy(attachment_metadata()),
+            "simulator_intervals": simulator_intervals()}
 
 
 def validate(manifest):

@@ -42,6 +42,38 @@ class SimulatorIntervals(unittest.TestCase):
             for phase, events in phases.items() for field, value in events.items()
         ])
 
+    def test_manifest_covers_all_ordinary_simulator_modes(self):
+        registry = self.manifest.get("simulator_intervals", {})
+        self.assertEqual({case: set(modes) for case, modes in registry.items()}, {
+            LAUNCH: {"first-install", "process-relaunch"}, REPLAY: {"seeded"},
+            STREAM: {"seeded"}, RECOVERY: {"resume", "close", "silent"},
+            PICKER: {"image", "tray"}, CODE: {"code-diff"},
+        })
+        units = [unit for modes in registry.values() for fields in modes.values()
+                 for unit in fields.values()]
+        self.assertEqual(units, ["s"] * 51)
+
+    def test_manifest_rejects_omitted_modes_and_wrong_units(self):
+        registry = self.manifest["simulator_intervals"]
+        for case, mode in ((PICKER, "tray"), (RECOVERY, "silent")):
+            fields = registry[case].pop(mode)
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                measure["FIXTURES"]["validate"](self.manifest)
+            registry[case][mode] = fields
+        registry[PICKER]["image"]["picker-image.cycle-8"] = "ms"
+        with self.assertRaises(ValueError):
+            measure["FIXTURES"]["validate"](self.manifest)
+
+    def test_parser_drift_cannot_change_declared_intervals(self):
+        from unittest.mock import patch
+        parser = measure["_simulator_intervals"].__globals__
+        metrics = self.manifest["simulator_intervals"][CODE]["code-diff"]
+        complete = {name.removeprefix("code."): 1 for name in metrics}
+        for fields in ({"diff": 1}, complete | {"unknown": 2}):
+            with patch.dict(parser, parse_code_attachments=lambda *_: {"code": fields}):
+                with self.assertRaises(ValueError):
+                    self.parse(CODE, "code-diff", [])
+
     def test_launch_only_emits_retained_callback_and_requires_matching_type(self):
         warmup = str(uuid4()).upper()
         first = self.records({"launch-first-install-warmup": {"settings": 99}},
