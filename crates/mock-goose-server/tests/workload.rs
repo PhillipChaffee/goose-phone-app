@@ -341,13 +341,29 @@ async fn slow_stream_retains_all_forty_chunks() {
     let expected = check_bytes("slow", &chunks.concat());
     assert_eq!(expected["chunks"], chunks.len());
     assert_eq!(expected["interval_ms"], 400);
-    for pair in times.windows(2) {
+    check_slow_cadence(&times);
+}
+
+#[test]
+#[should_panic(expected = "slow chunk 1 ")]
+fn slow_stream_rejects_missing_first_answer_pause() {
+    // Two 400 ms thought chunks, then an immediate answer with normal spacing.
+    let times: Vec<_> = (2..42).map(|i| Duration::from_millis(i * 400)).collect();
+    check_slow_cadence(&times);
+}
+
+fn check_slow_cadence(times: &[Duration]) {
+    // The slow profile emits two thoughts before the first answer pause.
+    let mut previous = Duration::ZERO;
+    for (index, &at) in times.iter().enumerate() {
+        let expected = Duration::from_millis(if index == 0 { 1200 } else { 400 });
+        let elapsed = at.checked_sub(previous).unwrap();
         assert!(
-            pair[1]
-                .abs_diff(pair[0])
-                .abs_diff(Duration::from_millis(400))
-                < Duration::from_millis(180)
+            elapsed.abs_diff(expected) < Duration::from_millis(180),
+            "slow chunk {} at {at:?}: observed {elapsed:?}, expected {expected:?}",
+            index + 1
         );
+        previous = at;
     }
 }
 

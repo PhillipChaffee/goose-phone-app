@@ -1077,3 +1077,4 @@ goose-mobile	bin	goose-mobile	code::tests::a_chat_with_no_session_has_answered_t
 				mock-opencode-server	test	workload	workload_matches_manifest_after_reset	Phase 3 Task 4 synthetic workload protocol check
 				mock-goose-server	test	workload	load_timings_record_only_successes_separately_from_pilot_events	Phase 3 Task 5 synthetic load timing and pilot isolation
 				goose-mobile	bin	goose-mobile	state::tests::sessions::replay_folds_the_transcript_before_session_load_completes	Phase 3 Task 5 hold the load reply until replay reaches app state
+				mock-goose-server	test	workload	slow_stream_rejects_missing_first_answer_pause	Phase 3 Task 4 slow cadence negative control
