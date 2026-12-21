@@ -456,7 +456,7 @@ extension Phone {
     // Reading a live WKWebView label's activation point while the paragraph
     // is being replaced can abort XCTest. Measure all lines in one snapshot
     // and reserve hit tests for the controls the reader actually taps.
-    private func transcriptSnapshot() -> Transcript? {
+    private func transcriptSnapshot(ending: String? = nil) -> Transcript? {
         guard let snapshot = try? main.snapshot(), let header = try? banner.snapshot() else { return nil }
         var viewport = snapshot.frame.intersection(app.frame)
         // In the compact keyboard layout the banner sits beside main.
@@ -470,6 +470,14 @@ extension Phone {
         var frames: [Int: CGRect] = [:]
         while let item = pending.popLast() {
             pending.append(contentsOf: item.children)
+            if let ending {
+                guard item.elementType == .staticText,
+                      item.label.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(ending)
+                else { continue }
+                guard frames[40] == nil else { return nil }
+                frames[40] = item.frame
+                continue
+            }
             guard item.elementType == .staticText, item.label.hasPrefix("Line "),
                   let number = Int(item.label.dropFirst(5)) else { continue }
             frames[number] = item.frame
@@ -480,12 +488,14 @@ extension Phone {
     // Empty frames with infinite origins can survive a single layout pass.
     // Compare only the requested lines so another append cannot prevent a
     // stable read of the same paragraph while follow is suspended.
-    private func settledTranscript(_ description: String, selecting: (Transcript) -> [Int]?) -> Transcript? {
+    private func settledTranscript(
+        _ description: String, ending: String? = nil, selecting: (Transcript) -> [Int]?
+    ) -> Transcript? {
         let deadline = Date().addingTimeInterval(3)
         var previous: Transcript?
         var samples: [String] = []
         repeat {
-            if let current = transcriptSnapshot() {
+            if let current = transcriptSnapshot(ending: ending) {
                 let latest = current.latest
                 samples.append("Line \(latest) \(current.frames[latest] ?? .null), exposed \(current.viewport)")
                 if let numbers = selecting(current), let prior = previous,
@@ -505,6 +515,23 @@ extension Phone {
         } while Date() < deadline
         XCTFail("Could not settle \(description).\n" + samples.joined(separator: "\n"))
         return nil
+    }
+
+    func checkCompletedStream(ending: String, phase: String) {
+        // Continuous text may occupy one accessibility frame taller than
+        // main. Its bottom edge must still be in view without tapping Jump.
+        XCTContext.runActivity(named: "Completed stream \(phase)") { _ in
+            guard let current = settledTranscript(phase, ending: ending, selecting: { sample in
+                guard let frame = sample.frames[40],
+                      frame.intersects(sample.viewport),
+                      frame.maxY <= sample.viewport.maxY + 1,
+                      frame.maxY > sample.viewport.minY else { return nil }
+                return [40]
+            }) else { return }
+            let visible = jump.exists && jump.isHittable
+            XCTContext.runActivity(named: "Tail \(current.frames[40] ?? .null) viewport \(current.viewport) Jump \(visible)") { _ in }
+            XCTAssertFalse(visible, "Jump visible \(phase)")
+        }
     }
 
     private func checkLatestLine() {

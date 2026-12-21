@@ -256,3 +256,65 @@ for (const [reading, before, after, afterResize = false] of [
     assert.equal(result.jump, Boolean(before || after));
   });
 }
+
+for (const scenario of ['burst', 'slow']) for (const readBack of [false, true]) {
+  test(`${scenario} completion keeps ${readBack ? 'the reading position and Jump' : 'the final text visible without Jump'} when Send returns`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await mountPhone(page, 'chat', { width: 375, height: 667, root: 17 });
+    const chat = page.locator('#chat-scroll');
+    // A short opening exchange emits no scroll event. The first pin establishes follow.
+    await page.evaluate(pin);
+    await watchTranscript(page, chat);
+    const result = await chat.evaluate(async (el, { pin, scenario, readBack }) => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const pinTranscript = new Function(pin);
+      const md = el.querySelector('.assistant .md');
+      const send = document.querySelector('.composer .send');
+      const stop = send.cloneNode(true);
+      stop.classList.add('stop');
+      stop.title = 'Stop';
+      send.replaceWith(stop);
+      el.insertAdjacentHTML('beforeend', '<div class="typing">' + '<span class="dot-anim"></span>'.repeat(3) + '</div>');
+      // Match the mock's paragraph batches and single wrapping answer in one bubble.
+      const burst = scenario === 'burst';
+      const chunks = Array.from({ length: 40 }, (_, i) => burst
+        ? `<p>Line ${i + 1}</p>\n` : `chunk ${i + 1} of a very long streaming answer… `);
+      const batch = burst ? 10 : 1;
+      let readingTop;
+      for (let count = batch; count <= chunks.length; count += batch) {
+        const answer = chunks.slice(0, count).join('');
+        md.innerHTML = burst ? answer : `<p>${answer.trimEnd()}</p>`;
+        if (count === chunks.length) {
+          el.querySelector('.typing').remove();
+          stop.replaceWith(send);
+        }
+        pinTranscript();
+        await frame();
+        await frame();
+        if (readBack && count === 30) {
+          readingTop = el.scrollTop - 100;
+          el.scrollTop = readingTop;
+          await frame();
+        }
+      }
+      await frame();
+      // The slow answer's paragraph spans several screens. Measure its last glyph.
+      const text = md.lastElementChild.lastChild;
+      const range = document.createRange();
+      range.setStart(text, text.length - 1);
+      range.setEnd(text, text.length);
+      const last = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { readingTop, top: el.scrollTop, visible: last.height > 0 && last.top >= box.top && last.bottom <= box.bottom,
+        follow: window.__atBottom, jump: document.body.classList.contains('away-from-bottom') };
+    }, { pin, scenario, readBack });
+    assert.ok(result.top > 0, JSON.stringify(result));
+    if (readBack) assert.equal(result.top, result.readingTop);
+    assert.equal(result.visible, !readBack, JSON.stringify(result));
+    assert.equal(result.follow, !readBack);
+    assert.equal(result.jump, readBack);
+    assert.equal(await page.getByRole('button', { name: 'Jump to the latest' }).count(), Number(readBack));
+  });
+}

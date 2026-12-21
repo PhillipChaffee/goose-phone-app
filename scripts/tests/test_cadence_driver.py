@@ -26,3 +26,18 @@ class CadenceDriver(unittest.TestCase):
         self.assertIn('observed["first-answer"]', CORE)
         self.assertIn("phone.measureStopRecovery()", CORE)
         self.assertIn("try await checkStreamCounts(invocation, prompts: 2)", CORE)
+
+    def test_offscreen_completion_cannot_supply_a_passing_sample(self):
+        phone = (Path(__file__).resolve().parents[2] / "tests/ios/Driver/Phone.swift").read_text()
+        measured = CORE.split("private func measureCompletedStream", 1)[1].split("#endif", 1)[0]
+        self.assertEqual(measured.count("phone.checkCompletedStream("), 2)
+        before, after = measured.split("XCTAssertEqual(phone.transcriptCount(prompt), 1)")
+        self.assertLess(before.index('observed["completion"] = elapsed'), before.index("phone.checkCompletedStream("))
+        self.assertLess(after.index("phone.checkCompletedStream("), after.index("try attachSeconds"))
+        guard = phone.split("func checkCompletedStream(", 1)[1].split("private func ", 1)[0]
+        self.assertIn("settledTranscript(", guard)
+        self.assertIn("frame.maxY", guard)
+        self.assertIn("viewport.maxY", guard)
+        self.assertIn("jump.exists && jump.isHittable", guard)
+        self.assertNotIn(".tap()", guard)
+        self.assertIn("hasSuffix(ending)", phone)

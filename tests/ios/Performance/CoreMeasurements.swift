@@ -207,8 +207,11 @@ final class CoreMeasurements: XCTestCase {
         let completion = try XCTUnwrap(observed["completion"], "Expected 40 ordered chunks and enabled Send")
         XCTAssertLessThanOrEqual(echo, answer)
         XCTAssertLessThanOrEqual(answer, completion)
+        let ending = try XCTUnwrap(expected.last)
+        phone.checkCompletedStream(ending: ending, phase: "before echo count")
         XCTAssertEqual(phone.transcriptCount(prompt), 1)
         try await checkStreamCounts(invocation, prompts: 1)
+        phone.checkCompletedStream(ending: ending, phase: "after echo count")
         try attachSeconds(observed, name: "\(invocation.uuidString)-stream-seconds.json")
     }
 
