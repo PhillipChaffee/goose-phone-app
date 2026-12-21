@@ -48,6 +48,62 @@ class PhoneComparisonTests(unittest.TestCase):
         return [row | {"run": rows[0]["run"], "set": set_number, "brightness": brightness}
                 for row in rows]
 
+    def scrolling(self, *windows):
+        rows = []
+        for sample, (duration, hitch) in zip(
+                samples(*([0] * len(windows)), case="CoreMeasurements/testStreamAndStop"), windows):
+            for metric, value in (("scroll.duration", duration), ("scroll.hitch-time", hitch),
+                                  ("scroll.hitches", int(hitch > 0)), ("scroll.worst-stall", hitch),
+                                  ("draft.longest-pause", 0)):
+                rows.append(sample | dict(metric=metric, value=value,
+                                          unit="count" if metric == "scroll.hitches" else "s"))
+        return rows
+
+    def test_hitch_time_per_second_uses_paired_windows_before_the_median(self):
+        left = self.scrolling((2, 1), (10, 1))
+        right = self.scrolling((4, 0), (8, 2))
+        report = compare(left, right[::-1])
+        self.assertEqual(len(report["groups"]), 5)
+        ratio = report["scroll_hitch_ratio"]
+        self.assertEqual(ratio["unit"], "s/s")
+        self.assertEqual(ratio["status"], "unclassified")
+        self.assertAlmostEqual(ratio["reference_median"], 0.3)
+        self.assertEqual(ratio["candidate_median"], 0.125)
+        self.assertAlmostEqual(ratio["absolute_change"], -0.175)
+
+    def test_repeated_calibrated_inputs_leave_hitch_ratio_unclassified(self):
+        rows = self.scrolling((2, 0))
+        metrics = [dict(case=row["case"], scenario=row["scenario"], metric=row["metric"],
+                        unit=row["unit"], direction="lower", resolution=0) for row in rows]
+        rows.extend(row | {"set": 2} for row in self.scrolling((4, 1)))
+        report = compare(rows, rows, control=True, metrics=metrics)
+        self.assertTrue(all(group["status"] == "within_variation" for group in report["groups"]))
+        ratio = report["scroll_hitch_ratio"]
+        self.assertEqual(ratio["status"], "unclassified")
+        self.assertEqual(ratio["reference_variation"], 0.25)
+        self.assertEqual(ratio["absolute_change"], 0)
+
+    def test_hitch_ratio_checks_the_duration_method_and_serializes_ranges(self):
+        import json
+        left = self.scrolling((3, 1))
+        right = self.scrolling((5, 1))
+        right[0]["method"] = "other clock"
+        ratio = json.loads(json.dumps(compare(left, right)))["scroll_hitch_ratio"]
+        self.assertEqual(ratio["status"], "incomparable")
+        self.assertIsNone(ratio["absolute_change"])
+        self.assertEqual(ratio["reference_range"], [1 / 3, 1 / 3])
+
+    def test_hitch_ratio_excludes_warmups_and_failed_invocations(self):
+        rows = self.scrolling((1, 1), (1, 1), (5, 1))
+        for row in rows[:5]:
+            row["warmup"] = True
+        rows[5] = failed(rows[5], "timeout") | {"value": None}
+        ratio = compare(rows, rows, control=True)["scroll_hitch_ratio"]
+        self.assertEqual(ratio["reference_count"], 1)
+        self.assertEqual(ratio["reference_failures"], 1)
+        self.assertEqual(ratio["reference_median"], 0.2)
+        self.assertNotIn("scroll_hitch_ratio", compare(samples(1), samples(2)))
+
     def test_duplicate_action_invalidates_the_whole_recovery(self):
         fields = {"duplicate-actions": ("count", 0), "requests": ("count", 3), "reconnects": ("count", 1)}
         reference = self.recovery("silent", **fields)

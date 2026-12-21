@@ -176,7 +176,8 @@ def summary(rows):
     exact = [[Fraction(str(value)) for value in group] for group in sets.values()]
     medians = [median(group) for group in exact]
     return dict(median=median(value for group in exact for value in group),
-                range=[min(values), max(values)], unit=unit, **counts,
+                range=[float(v) if isinstance(v, Fraction) else v for v in (min(values), max(values))],
+                unit=unit, **counts,
                 variation=max(medians) - min(medians) if len(medians) >= 2 else None)
 
 
@@ -228,6 +229,25 @@ def metric_index(metrics):
     return specs
 
 
+def scroll_hitch_ratios(groups):
+    """Derive a diagnostic only after validating both metrics and their shared slots."""
+    scope = ("CoreMeasurements/testStreamAndStop", "seeded")
+    times = groups.get((*scope, "scroll.hitch-time"))
+    if not times:
+        return None
+    durations = groups[(*scope, "scroll.duration")]
+    ratios = {}
+    for slot, hitch in times.items():
+        duration = durations[slot]
+        value = None
+        if hitch["pass"] and not hitch["warmup"]:
+            value = Fraction(str(hitch["value"])) / Fraction(str(duration["value"]))
+        # A changed denominator method or condition also invalidates a comparison.
+        paired = {k: (hitch[k], duration[k]) for k in CONDITIONS if k != "unit"}
+        ratios[slot] = hitch | paired | dict(metric="scroll.hitch-ratio", unit="s/s", value=value)
+    return ratios
+
+
 def compare(reference, candidate, *, control=False, metrics=None):
     left, left_ids = index(reference)
     right, right_ids = index(candidate)
@@ -252,6 +272,9 @@ def compare(reference, candidate, *, control=False, metrics=None):
         raise ValueError("different measured energy window brightness")
     groups = [compare_group(left[k], right[k], specs.get(k)) for k in sorted(left)]
     report = {"groups": groups}
+    ratios = scroll_hitch_ratios(left)
+    if ratios is not None:
+        report["scroll_hitch_ratio"] = compare_group(ratios, scroll_hitch_ratios(right), None)
     for side, rows in (("reference", reference), ("candidate", candidate)):
         report[side] = {field: rows[0][field] for field in ("source_sha", "app_hash")}
     if len(groups) == 1:
