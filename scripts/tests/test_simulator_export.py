@@ -89,6 +89,46 @@ class SimulatorExport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read()
 
+    def test_newest_first_launch_export_retains_only_the_relaunch(self):
+        case = "CoreMeasurements/testLaunchAndConnect"
+        fixture = json.loads((ROOT / "tests/fixtures/performance/v1.json").read_bytes())
+        first, last = str(uuid4()).upper(), str(uuid4()).upper()
+        entries = []
+
+        def attach(stem, payload):
+            name = f"{len(entries)}.json"
+            (self.folder / name).write_text(json.dumps(payload))
+            entries.append(dict(exportedFileName=name, timestamp=len(entries) + 1,
+                                suggestedHumanReadableName=f"{stem}_0_{uuid4()}.json"))
+
+        for callback in (first, last):
+            request = dict(version=1, scenario="seeded", invocation=callback)
+            attach(f"workload-seeded-{callback}", dict(request=request, workload=fixture["scenarios"]["seeded"]))
+        attach(f"{first}-launch-first-install-warmup-seconds", dict(settings=99))
+        events = dict(settings=3, connect=2, resume=1)
+        attach(f"{last}-launch-process-relaunch-seconds", events)
+
+        def extract():
+            group = dict(testIdentifier=f"{case}()", attachments=entries[::-1])
+            self.manifest.write_text(json.dumps([group]))
+            pairs = runner["exported_attachments"](self.folder, case)
+            return runner["MEASURE"]["simulator_timings"](case, pairs, fixture, "seeded")
+
+        result = extract()
+        self.assertEqual(result["invocation"], last)
+        self.assertEqual(result["scenario"], "process-relaunch")
+        self.assertCountEqual(result["intervals"], [
+            dict(metric=f"launch-process-relaunch.{key}", unit="s", value=value)
+            for key, value in events.items()
+        ])
+        entries[0]["timestamp"] = 2.5
+        with self.assertRaises(ValueError):
+            extract()
+        entries[0]["timestamp"] = 1
+        entries.pop()
+        with self.assertRaises(ValueError):
+            extract()
+
     def test_requires_exactly_one_group_for_selected_method(self):
         wrong = self.group | dict(testIdentifier="WorkloadTests/testRecovery()")
         for groups in ([], [wrong], [self.group, wrong], [self.group, self.group]):
