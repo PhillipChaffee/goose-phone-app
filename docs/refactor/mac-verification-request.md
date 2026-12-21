@@ -118,3 +118,22 @@ Review only existing iPhone 17 Large light iOS 26.5 recordings and associated ac
 Task 5 needs visible rendering evidence. The original load-delay server sample tied question, tool and answer at 0.3676 s, with readiness at 0.7143 s. Accessibility alone cannot establish what the user saw. Check whether a retained frame shows readable replay text while the composer is still loading, followed by visible readiness. Compare the stock seeded server load as the control if available. Distinguish initial server load from retained reopen. Report only relative frame times, observed markers, timing precision and uncertainty. Preserve ties and occlusion as unresolved.
 
 For the separate load-delay diagnostic only, if its own video can be aligned to its tap and mock timestamps, bound the first readable frame relative to the acknowledgement enqueue at +0.6622 s. Never combine timestamps across attempts or infer socket delivery from enqueue. Identify diagnostic changes separately. No need to repeat launch parsing, other methods or count checks already recorded. This is historical Simulator calibration only.
+
+---
+
+[Trial 12](mac-verification-results.md#phase-3-d34da19-12) is complete. The retained attempts lack footage. Do not repeat that review.
+
+# Phase 3 Task 5 Simulator replay sign-off
+
+Request ID: phase-3-1b5bdd1-13
+Commit: 1b5bdd1791ddbda49999bad986cb2a0ffb86f97c
+
+Please message the originating cloud chat **Continue Goose mobile refactor** when done or blocked with this ID, full tested SHA, verdict and evidence link. Append one sanitized final report to docs/refactor/mac-verification-results.md on refactor/mobile. Publish only the report. Never duplicate an active or completed run.
+
+Only Simulator can confirm whether the replay is visibly readable during loading and whether the new XCTest timing activity survives a passing run. Use this pair for the Task 5 replay evidence at sign-off. The wider phase remains open.
+
+Verify the clean detached SHA and ancestry. Build the changed debug Simulator app and Goose mock once, reusing compatible Code mock and XCTest build products. Use a disposable iPhone 17 on iOS 26.5, Large text, light appearance and software keyboard. Run only CoreMeasurements/testReplayAndWarmOpen once each with seeded then load-delay, fresh unseeded install, unique invocation, isolated loopback controller and new output per attempt. Enable [--load-timings](performance.md#replay-calibration-on-the-simulator) on both controllers and [--replay-video](performance.md#record-one-simulator-calibration-run) in both wrapper calls. Preserve the gestures, independent counts, timeouts and first outcomes. Stop if setup or the seeded control fails. No retries or other methods.
+
+Keep successful footage, paired request and timing logs, activities, receipts, bundle and capture digests locally. Inspect disposable copies. Check both opens for readable question, completed tool, full answer and composer loading versus ready in adjacent frames. Report relative frame bounds, ties and occlusion. Verify two distinct loads in order, no prompts and no new load on reopen. For the delayed target apply the documented count-to-tap and pre-send inequality only with an exact invocation match and justified uncertainty. Report accessibility, queue and visual findings separately. Missing anchors leave ordering unresolved. Never infer socket delivery or align separate attempts.
+
+Report environment, commands, timestamp with zone, extraction, first failures and remaining gaps. No full regression, signed devices, private traffic, baseline edits or persistent changes. Keep signed, LIVE, Android, accessibility and pinned checks open and iOS 27.2 UIScene for owner review.
