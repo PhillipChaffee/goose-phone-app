@@ -630,6 +630,57 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(record["iterations"], count)
             self.assertEqual(record["bundle_digest"], measure_ios.bundle_hash(bundle))
 
+    def test_capture_and_verification_allow_first_read_index_without_changing_results(self):
+        read = self.runner.read_summary
+        reads = []
+
+        def index(bundle):
+            reads.append(bundle)
+            with (bundle / "database.sqlite3").open("xb") as database:
+                database.write(b"generated index")
+            return read(bundle)
+
+        self.runner.read_summary = index
+        self.collect()
+        self.verify_capture()
+        self.assertEqual(len(reads), 6)
+        for _, _, bundle, _, _ in self.runner.runs:
+            self.assertEqual(list(bundle.iterdir()), [bundle / "summary.json"])
+            record = json.loads(bundle.with_suffix(".json").read_text())
+            self.assertEqual(record["bundle_digest"], measure_ios.bundle_hash(bundle))
+
+    def test_capture_rejects_replacing_an_existing_index_during_extraction(self):
+        run = self.runner.run
+        read = self.runner.read_summary
+
+        def indexed_run(scheme, device, bundle, run_id, iterations):
+            result = run(scheme, device, bundle, run_id, iterations)
+            (bundle / "database.sqlite3").write_bytes(b"original index")
+            return result
+
+        def replace_index(bundle):
+            (bundle / "database.sqlite3").write_bytes(b"replacement")
+            return read(bundle)
+
+        self.runner.run = indexed_run
+        self.runner.read_summary = replace_index
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertFalse((self.out / "functional.json").exists())
+
+    def test_verification_rejects_original_bundle_modified_during_extraction(self):
+        self.collect()
+        read = self.runner.read_summary
+
+        def change_original(bundle):
+            summary = read(bundle)
+            (self.out / "functional.xcresult/summary.json").write_text("{}")
+            return summary
+
+        self.runner.read_summary = change_original
+        with self.assertRaises(ValueError):
+            self.verify_capture()
+
     def test_capture_rejects_result_modified_during_extraction(self):
         read = self.runner.read_summary
 

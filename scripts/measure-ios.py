@@ -5,8 +5,11 @@ import json
 import plistlib
 import re
 import runpy
+import shutil
 import subprocess
+import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -425,11 +428,28 @@ def check_expected(expected):
             raise ValueError("invalid expected cases")
 
 
+@contextmanager
+def verified_bundle_copy(bundle, digest):
+    # Xcode 27.2 can create database.sqlite3 on its first summary read.
+    # Never let the tool index the retained evidence.
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / bundle.name
+        shutil.copytree(bundle, copy, symlinks=True)
+        if bundle_hash(copy) != digest:
+            raise ValueError("copied bundle does not match capture")
+        index = copy / "database.sqlite3"
+        indexed = index.exists()
+        yield copy
+        if not indexed and index.is_file() and not index.is_symlink():
+            index.rename(Path(scratch) / index.name)
+        if bundle_hash(copy) != digest or bundle_hash(bundle) != digest:
+            raise ValueError("bundle changed while extracting results")
+
+
 def read_bundle(bundle, read_summary):
     digest = bundle_hash(bundle)
-    summary = read_summary(bundle)
-    if bundle_hash(bundle) != digest:
-        raise ValueError("bundle changed while extracting results")
+    with verified_bundle_copy(bundle, digest) as copy:
+        summary = read_summary(copy)
     if not isinstance(summary, dict):
         raise ValueError("missing test summary")
     return digest, summary

@@ -8,7 +8,6 @@ import math
 import os
 import re
 import runpy
-import shutil
 import subprocess
 import tempfile
 import time
@@ -211,21 +210,8 @@ def write_record(path, record):
 
 
 def extract_capture(bundle, record, udid, fixture):
-    # Xcode 27.2 can create database.sqlite3 on its first summary read.
-    # Never let the tool index the retained evidence.
-    digest = record["bundle_digest"]
-    with tempfile.TemporaryDirectory() as scratch:
-        copy = Path(scratch) / "result.xcresult"
-        shutil.copytree(bundle, copy, symlinks=True)
-        if bundle_hash(copy) != digest:
-            raise ValueError("copied bundle does not match capture")
-        index = copy / "database.sqlite3"
-        indexed = index.exists()
+    with MEASURE["verified_bundle_copy"](bundle, record["bundle_digest"]) as copy:
         timings = extract_timings(copy, record, udid, fixture)
-        if not indexed and index.is_file() and not index.is_symlink():
-            index.rename(Path(scratch) / index.name)
-        if bundle_hash(copy) != digest or bundle_hash(bundle) != digest:
-            raise ValueError("bundle changed while extracting results")
     return record | {"measurement": timings}
 
 
