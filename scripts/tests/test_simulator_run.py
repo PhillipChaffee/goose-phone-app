@@ -40,6 +40,7 @@ class SimulatorRun(unittest.TestCase):
         self.fixture = (ROOT / "tests/fixtures/performance/v1.json").read_bytes()
         request = dict(version=1, invocation=self.invocation, scenario="code-diff")
         workload = json.loads(self.fixture)["scenarios"]["code-diff"]
+        self.reset_receipt = request | workload | {"ready": True}
         events = {"cold-content": 1, "cold-ready": 1, "cached": 1, "fresh": 3,
                   "ready": 3, "echo": 1, "first-answer": 2, "complete": 3, "diff": 1}
         self.exports = Mock(return_value=[
@@ -62,6 +63,66 @@ class SimulatorRun(unittest.TestCase):
 
     def capture(self, case=CASE):
         return run(ROOT, REVISION, self.udid, case, self.out, ROOT / "original.app")
+
+    def capture_with_resets(self, *responses):
+        folder = self.out.parent / f"{self.out.name}-resets"
+        folder.mkdir()
+
+        def write_resets(*args):
+            for index, response in enumerate(responses, 1):
+                (folder / f"reset-{index}.json").write_text(response)
+            return self.write_result(*args)
+
+        self.xctest.side_effect = write_resets
+        return run(ROOT, REVISION, self.udid, CASE, self.out, ROOT / "original.app",
+                   reset_dir=folder)
+
+    def test_stale_reset_directory_never_starts_xctest(self):
+        folder = self.out.parent / "resets"
+        folder.mkdir()
+        (folder / "reset-1.json").write_text(json.dumps(self.reset_receipt))
+        with self.assertRaises(ValueError):
+            run(ROOT, REVISION, self.udid, CASE, self.out, ROOT / "original.app", reset_dir=folder)
+        self.xctest.assert_not_called()
+
+    def test_capture_retains_controller_reset_matching_xctest(self):
+        self.assertEqual(self.capture_with_resets(json.dumps(self.reset_receipt)), 0)
+        capture = json.loads((self.out / "capture.json").read_bytes())
+        self.assertEqual(capture["reset_receipts"], [self.reset_receipt])
+        self.assertIs(capture["reset_receipts"][0]["ready"], True)
+
+    def test_recheck_rejects_explicit_null_controller_evidence(self):
+        self.capture_with_resets(json.dumps(self.reset_receipt))
+        path = self.out / "capture.json"
+        capture = json.loads(path.read_bytes())
+        path.write_text(json.dumps(capture | {"reset_receipts": None}))
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        with self.assertRaises(ValueError):
+            runner["recheck_capture"](self.out, self.udid, self.fixture, digest)
+
+    def test_read_resets_orders_numeric_attempts_across_failed_starts(self):
+        self.out.mkdir()
+        for attempt in (10, 2):
+            (self.out / f"reset-{attempt}.json").write_text(json.dumps({"attempt": attempt}))
+        self.assertEqual(runner["read_resets"](self.out), [{"attempt": 2}, {"attempt": 10}])
+
+    def test_capture_rejects_invalid_or_unmatched_controller_resets(self):
+        valid = json.dumps(self.reset_receipt)
+        other = json.dumps(self.reset_receipt | {"invocation": str(uuid4()).upper()})
+        cases = {
+            "wrong-invocation": [other],
+            "wrong-workload": [json.dumps(self.reset_receipt | {"files": 99})],
+            "numeric-ready": [json.dumps(self.reset_receipt | {"ready": 1})],
+            "duplicate-key": ['{"ready": false, ' + valid[1:]],
+            "extra": [valid, other],
+            "missing": [],
+        }
+        for name, responses in cases.items():
+            with self.subTest(case=name):
+                self.out = self.out.parent / name
+                with self.assertRaises(ValueError):
+                    self.capture_with_resets(*responses)
+                self.assertFalse((self.out / "run.json").exists())
 
     def capture_video(self, case=REPLAY, scenario="seeded"):
         with patch.dict("os.environ", TEST_RUNNER_GOOSE_PERF_SCENARIO=scenario):

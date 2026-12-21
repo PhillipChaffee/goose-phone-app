@@ -37,6 +37,27 @@ class SimulatorTimings(unittest.TestCase):
             for phase, events in phases.items() for field, value in sorted(events.items())
         ]))
 
+    def test_controller_order_includes_discarded_launch_callbacks(self):
+        ids = [str(uuid4()).upper(), str(uuid4()).upper(), self.invocation]
+        records = []
+        for phase, uid in zip(("first-install", "process-relaunch"), ids):
+            records.extend(self.records({f"launch-{phase}-warmup": dict(settings=99)}, invocation=uid))
+        retained = {"launch-process-relaunch": dict(settings=1, connect=2, resume=3)}
+        records.extend(self.records(retained))
+        resets = [dict(version=1, ready=True, scenario="seeded", invocation=uid,
+                       **self.manifest["scenarios"]["seeded"]) for uid in ids]
+
+        def parse(receipts):
+            return measure["simulator_timings"](LAUNCH, records, self.manifest, "seeded",
+                                               reset_receipts=receipts)
+
+        self.check_result(parse(resets), "process-relaunch", retained)
+        for bad in ([resets[1], resets[0], resets[2]], resets[1:],
+                    [resets[0] | dict(items=0), *resets[1:]],
+                    [resets[0] | dict(version=True), *resets[1:]]):
+            with self.assertRaises(ValueError):
+                parse(bad)
+
     def test_launch_uses_receipt_order_and_validates_warmups(self):
         events = dict(settings=1, connect=2, resume=3)
         first = {"launch-first-install": events}

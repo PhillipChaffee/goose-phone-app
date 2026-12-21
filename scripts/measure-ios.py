@@ -279,7 +279,21 @@ def simulator_intervals(case, scenario, attachments, invocation, manifest):
     return _simulator_intervals(case, scenario, attachments, invocation, manifest)
 
 
-def simulator_timings(case, attachments, manifest, scenario):
+def check_reset_receipts(records, receipts):
+    """Match controller responses to ordered XCTest receipts, including warm-ups."""
+    expected = []
+    for name, data in records:
+        if name.startswith("workload-"):
+            evidence = measurement_json(data)
+            if (not isinstance(evidence, dict) or not isinstance(evidence.get("request"), dict)
+                    or not isinstance(evidence.get("workload"), dict)):
+                raise ValueError("invalid XCTest workload receipt")
+            expected.append(evidence["request"] | evidence["workload"] | {"ready": True})
+    if not expected or json.dumps(receipts, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError("controller resets differ from ordered XCTest receipts")
+
+
+def simulator_timings(case, attachments, manifest, scenario, *, reset_receipts=None):
     """Receipt order preserves XCTest's discarded callbacks before the retained launch."""
     records = list(attachments)
     callbacks = []
@@ -301,6 +315,8 @@ def simulator_timings(case, attachments, manifest, scenario):
         invocation = callbacks[0]
 
     intervals = _simulator_intervals(case, scenario, records, invocation, manifest)
+    if reset_receipts is not None:
+        check_reset_receipts(records, reset_receipts)
     return dict(invocation=callbacks[-1], scenario=scenario, intervals=intervals)
 
 
@@ -682,6 +698,8 @@ def check_simulator_capture(bundle, record, udid, fixture):
             or record.get("bundle_digest") != bundle_hash(bundle)):
         raise ValueError("incompatible Simulator capture")
     require_success("GoosePerformance", record.get("exit_code"))
+    if "reset_receipts" in record and not isinstance(record["reset_receipts"], list):
+        raise ValueError("invalid controller reset evidence")
     if "replay_video_digest" in record and record["replay_video_digest"] != replay_video_hash(bundle):
         raise ValueError("replay video digest mismatch")
 
@@ -701,6 +719,10 @@ def read_simulator_bundle(bundle, record, udid, fixture, cases, rows, used_callb
         check_xctest_verdict(summary, tests, cases, udid)
         check_xctest_times(summary, record["started_ns"], record["completed_ns"])
         groups = export_attachment_groups(copy, cases)
+    if "reset_receipts" in record:
+        if len(cases) != 1:
+            raise ValueError("expected one method for controller reset evidence")
+        check_reset_receipts(groups[cases[0]], record["reset_receipts"])
     return simulator_cases(rows, groups, measurement_json(fixture), used_callbacks)
 
 

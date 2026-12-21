@@ -98,11 +98,26 @@ def record_replay(udid, path):
         raise ValueError("replay video recorder failed")
 
 
-def run(root, revision, udid, case, out, app, *, replay_video=False):
+def read_resets(folder):
+    attempts = {}
+    for path in folder.glob("reset-*.json"):
+        match = re.fullmatch(r"reset-([1-9][0-9]*)\.json", path.name)
+        if not match or path.is_symlink() or not path.is_file():
+            raise ValueError("invalid controller receipt path")
+        attempts[int(match[1])] = MEASURE["measurement_json"](path.read_bytes())
+    if not attempts:
+        raise ValueError("missing controller reset receipts")
+    return [attempts[n] for n in sorted(attempts)]
+
+
+def run(root, revision, udid, case, out, app, *, replay_video=False, reset_dir=None):
     if case not in CASES or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("expected a performance method and full source revision")
     if out.exists() or out.is_symlink():
         raise ValueError("output must be new")
+    if reset_dir is not None and (reset_dir.is_symlink() or not reset_dir.is_dir()
+                                  or any(reset_dir.iterdir())):
+        raise ValueError("expected a fresh controller timing directory")
     check_revision(root, revision)
     scenario = requested_scenario(case)
     if replay_video and (case != "CoreMeasurements/testReplayAndWarmOpen"
@@ -133,6 +148,8 @@ def run(root, revision, udid, case, out, app, *, replay_video=False):
     if replay_video:
         record["replay_video_digest"] = MEASURE["replay_video_hash"](bundle)
     if not status:
+        if reset_dir is not None:
+            record["reset_receipts"] = read_resets(reset_dir)
         # Preserve the command window even if xcresulttool rejects the bundle.
         write_record(out / "capture.json", record)
         record = extract_capture(bundle, record, udid, fixture)
@@ -158,7 +175,8 @@ def extract_timings(bundle, record, udid, fixture):
     MEASURE["check_xctest_times"](summary, record["started_ns"], record["completed_ns"])
     pairs = export_pairs(bundle, case)
     return MEASURE["simulator_timings"](case, pairs, MEASURE["measurement_json"](fixture),
-                                        record["requested_scenario"])
+                                        record["requested_scenario"],
+                                        reset_receipts=record.get("reset_receipts"))
 
 
 def recheck_capture(out, udid, fixture, expected_digest):
@@ -184,12 +202,14 @@ def main():
     parser.add_argument("--case", required=True, choices=CASES)
     parser.add_argument("--app", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--reset-dir", type=Path,
+                        help="check receipts from a fresh controller --load-timings directory")
     parser.add_argument("--replay-video", action="store_true",
                         help="retain local Simulator video for seeded or load-delay replay")
     args = parser.parse_args()
     try:
         return run(Path(__file__).resolve().parents[1], args.revision, args.simulator,
-                   args.case, args.out, args.app, replay_video=args.replay_video)
+                   args.case, args.out, args.app, replay_video=args.replay_video, reset_dir=args.reset_dir)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
 

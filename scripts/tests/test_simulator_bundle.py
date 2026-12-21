@@ -67,6 +67,15 @@ class SimulatorBundle(unittest.TestCase):
             return measure["read_simulator_bundle"](self.bundle, self.record | changes, self.udid,
                                                     self.fixture, [self.case], self.rows, self.used)
 
+    def test_controller_mismatch_never_consumes_callback(self):
+        receipt = dict(version=1, scenario="recovery", ready=True, invocation=self.uid,
+                       **json.loads(self.fixture)["scenarios"]["recovery"])
+        with self.assertRaises(ValueError):
+            self.read(reset_receipts=[receipt | {"invocation": str(uuid4())}])
+        self.assertFalse(self.used)
+        self.read(reset_receipts=[receipt])
+        self.assertEqual(self.used, {UUID(self.uid)})
+
     def test_replay_checks_copy_and_commits_callbacks_only_once(self):
         result, = self.read()
         self.assertEqual(result["invocation"], self.uid)
