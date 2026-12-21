@@ -68,3 +68,20 @@ Chromium did not reproduce the viewport reset. First correlate the retained burs
 Only for unresolved cases, verify the clean detached revision and ancestry. Reuse the unchanged verified 29317a2 app and trial 08 mocks. Build the changed driver once. Run only CoreMeasurements/testStreamAndStop through the [wrapper](performance.md#record-one-simulator-calibration-run) with TEST_RUNNER_GOOSE_PERF_SCENARIO set to burst then slow as needed, once each. Stop on a shared blocker. Use the same iPhone 17 iOS 26.5 Simulator, Large text, light appearance and software keyboard with fresh unseeded install, isolated loopback controller, invocation and output per case.
 
 Keep gestures and timeouts. Compare video and [tail geometry and Jump](performance.md#larger-replay-and-completed-stream-workloads) before and after counts. Report first viewport motion relative to XCTest actions, all 40 markers, Send, independent events (one load and one prompt), receipt and extraction where available. Retain failures and report environment, commands, time zone, provenance and gaps. No retries, other modes, full suite, signed devices, private traffic or baseline edits. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Leave iOS 27.2 UIScene for owner review.
+
+---
+
+The [previous review](mac-verification-results.md#phase-3-114677c-09) is complete with a visual hold.
+
+# Phase 3 completion follow candidate
+
+Request ID: phase-3-0444d31-10
+Commit: 0444d310047c63640923a6c57d1705baab16631e
+
+Please message the originating cloud chat **Continue Goose mobile refactor** when done or blocked with this ID, full SHA, verdict and report link. Append one sanitized final report to docs/refactor/mac-verification-results.md on refactor/mobile. Publish only the report. Never duplicate an active or completed run.
+
+Trial 09 located the reset at Send return. Chromium reproduced one possible layout sequence. Only WKWebView can confirm whether the candidate preserves visible completion. Verify clean detached SHA and ancestry. Build the changed stock debug Simulator app and previously unrun trial 09 driver once. Reuse verified trial 08 mocks and retained comparison evidence. No reference rebuild.
+
+Run only CoreMeasurements/testStreamAndStop through the [wrapper](performance.md#record-one-simulator-calibration-run) at this revision. Set TEST_RUNNER_GOOSE_PERF_SCENARIO to burst then slow, once each. Stop on the first shared failure. Use disposable iPhone 17 iOS 26.5 Simulator, Large text, light appearance, software keyboard and a fresh unseeded install, invocation, isolated loopback controller and output per case.
+
+Keep gestures, observers and timeouts unchanged. Check [completion](performance.md#larger-replay-and-completed-stream-workloads) using video around the title and Stop to Send transition, both tail and Jump observations, all 40 ordered markers, enabled Send, one echo, one load, one prompt, receipt and extraction. A visible reset still blocks even if it settles. Preserve first failures. Report commands, environment, time zone, provenance and gaps from disposable inspection copies. No retries, other suites, signed devices, private traffic or baseline changes. Keep signed, LIVE, Android, accessibility and pinned checks open and iOS 27.2 UIScene separate for owner review.
