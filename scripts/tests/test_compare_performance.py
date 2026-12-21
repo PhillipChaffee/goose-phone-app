@@ -40,12 +40,13 @@ class PhoneComparisonTests(unittest.TestCase):
                 for row in samples(0, 0, case="WorkloadTests/testRecovery", scenario=scenario)
                 for metric, (unit, value) in fields.items()]
 
-    def windows(self, duration=30, set_number=1):
+    def windows(self, duration=30, set_number=1, brightness=0.5):
         rows = []
         for scenario in ("idle-window", "stream-window"):
             rows.extend(self.recovery(scenario, duration=("s", duration), energy=("J", 4),
                                       wakeups=("count", 3), requests=("count", 1), reconnects=("count", 0)))
-        return [row | {"run": rows[0]["run"], "set": set_number} for row in rows]
+        return [row | {"run": rows[0]["run"], "set": set_number, "brightness": brightness}
+                for row in rows]
 
     def test_duplicate_action_invalidates_the_whole_recovery(self):
         fields = {"duplicate-actions": ("count", 0), "requests": ("count", 3), "reconnects": ("count", 1)}
@@ -69,8 +70,55 @@ class PhoneComparisonTests(unittest.TestCase):
             with self.subTest(metric=metric), self.assertRaises(ValueError):
                 compare(changed, changed, control=True)
 
+    def test_energy_brightness_requires_a_number_in_the_unit_interval(self):
+        for value in (0, 1):
+            with self.subTest(brightness=value):
+                compare(self.windows(brightness=value), self.windows(brightness=float(value)))
+        for value in (None, False, True, "0.5", -0.01, 1.01, float("nan"), float("inf"), -float("inf")):
+            rows = self.windows(brightness=value)
+            with self.subTest(brightness=value), self.assertRaises(ValueError):
+                compare(rows, rows, control=True)
+        rows = self.windows()
+        del rows[-1]["brightness"]
+        with self.assertRaises(ValueError):
+            compare(rows, rows, control=True)
+
+    def test_energy_pair_requires_matching_brightness_on_every_row_including_warmups(self):
+        for warmup in (False, True):
+            rows = self.windows()
+            for row in rows:
+                if row["iteration"] == 1:
+                    row["warmup"] = warmup
+                    if row["scenario"] == "stream-window":
+                        row["brightness"] = 0.75
+            with self.subTest(warmup=warmup), self.assertRaises(ValueError):
+                compare(rows, rows, control=True)
+        rows = self.windows()
+        rows[-1]["brightness"] = 0.75
+        with self.assertRaises(ValueError):
+            compare(rows, rows, control=True)
+
+    def test_measured_energy_brightness_is_fixed_across_iterations_sets_and_inputs(self):
+        rows = self.windows()
+        for row in rows:
+            if row["iteration"] == 1:
+                row["brightness"] = 0.75
+        with self.subTest(scope="iterations"), self.assertRaises(ValueError):
+            compare(rows, rows, control=True)
+        for row in rows:
+            row["warmup"] = row["iteration"] == 1
+        compare(rows, rows, control=True)
+        mixed = self.windows() + self.windows(set_number=2, brightness=0.75)
+        with self.subTest(scope="sets"), self.assertRaises(ValueError):
+            compare(mixed, mixed, control=True)
+        with self.subTest(scope="inputs"), self.assertRaises(ValueError):
+            compare(self.windows(), self.windows(brightness=0.75))
+
     def test_energy_timeout_preserves_other_iterations(self):
         rows = self.windows()
+        for row in rows:
+            if row["iteration"] == 1:
+                del row["brightness"]
         rows[0] = failed(rows[0] | {"value": None}, "timeout")
         report = compare(rows, rows, control=True)
         duration = next(g for g in report["groups"] if g["scenario"] == "idle-window"

@@ -72,6 +72,10 @@ def validate(row):
         raise ValueError("invalid failed interval")
 
 
+def energy_window(case, scenario):
+    return case == "WorkloadTests/testRecovery" and scenario in ("idle-window", "stream-window")
+
+
 def check_phone_samples(samples, failed):
     """Pair windows within one input before calculating any per-metric median."""
     windows = defaultdict(dict)
@@ -83,7 +87,7 @@ def check_phone_samples(samples, failed):
         values = {row["metric"]: row["value"] for row in rows}
         if FIXTURES["duplicated_action"](case, scenario, values):
             failed.add(invocation)
-        if case == "WorkloadTests/testRecovery" and scenario in ("idle-window", "stream-window"):
+        if energy_window(case, scenario):
             windows[slot][scenario] = invocation
         units = {row["metric"]: row["unit"] for row in rows}
         readings.append((invocation, ((case, scenario), slot, values, units)))
@@ -94,8 +98,11 @@ def check_phone_samples(samples, failed):
         if failed.intersection(pair.values()):
             failed.update(pair.values())
             continue
-        shared = ("device_key", "device_model", "os", "build_mode", "route", "power")
-        conditions = {tuple(row[k] for k in shared) for uid in pair.values() for row in samples[uid]}
+        rows = [row for uid in pair.values() for row in samples[uid]]
+        if any(not number(row.get("brightness")) or row["brightness"] > 1 for row in rows):
+            raise ValueError("expected energy window brightness between 0 and 1")
+        shared = ("device_key", "device_model", "os", "build_mode", "route", "power", "brightness")
+        conditions = {tuple(row[k] for k in shared) for row in rows}
         if len(conditions) != 1:
             raise ValueError("inconsistent energy window conditions")
     FIXTURES["check_phone_observations"](reading for uid, reading in readings if uid not in failed)
@@ -234,10 +241,12 @@ def compare(reference, candidate, *, control=False, metrics=None):
     # Energy and wakeups are totals. Pooling different window lengths
     # would make a shorter run look cheaper at exactly the same rate.
     duration = ("WorkloadTests/testRecovery", "idle-window", "duration")
-    lengths = {row["value"] for side in (left, right) for row in side.get(duration, {}).values()
-               if row["pass"] and not row["warmup"]}
-    if len(lengths) > 1:
+    windows = [row for side in (left, right) for row in side.get(duration, {}).values()
+               if row["pass"] and not row["warmup"]]
+    if len({row["value"] for row in windows}) > 1:
         raise ValueError("different measured energy window durations")
+    if len({row["brightness"] for row in windows}) > 1:
+        raise ValueError("different measured energy window brightness")
     groups = [compare_group(left[k], right[k], specs.get(k)) for k in sorted(left)]
     report = {"groups": groups}
     for side, rows in (("reference", reference), ("candidate", candidate)):

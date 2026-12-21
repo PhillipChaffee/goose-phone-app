@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -258,12 +259,40 @@ class CaptureTests(unittest.TestCase):
         self.assertTrue(self.export(observations).is_file())
 
     def test_export_rejects_different_energy_durations_across_sets(self):
-        self.check_energy_export(vary_measured=True)
+        with self.energy_observations(vary_measured=True) as observations:
+            with self.assertRaisesRegex(ValueError, "energy window durations"):
+                self.export(observations)
+            self.assertFalse((self.out / "samples.jsonl").exists())
 
     def test_export_allows_different_energy_warmup_durations(self):
-        self.check_energy_export(vary_measured=False)
+        with self.energy_observations() as observations:
+            self.assertTrue(self.export(observations).is_file())
 
-    def check_energy_export(self, *, vary_measured):
+    def test_energy_export_requires_brightness_and_retains_it_for_replay(self):
+        with self.energy_observations() as observations:
+            last = list(observations.values())[-1]
+            for value in (None, 0.75):
+                if value is None:
+                    del last["brightness"]
+                else:
+                    last["brightness"] = value
+                with self.subTest(brightness=value), self.assertRaises(ValueError):
+                    self.export(observations)
+                self.assertFalse((self.out / "samples.jsonl").exists())
+            last["brightness"] = 0.5
+            path = self.export(observations)
+            self.assertEqual({json.loads(line)["brightness"] for line in path.read_bytes().splitlines()}, {0.5})
+            for observed in observations.values():
+                observed["brightness"] = 0.6
+            with self.assertRaises(ValueError):
+                measure_ios.verify_samples(
+                    self.out, self.build, DEVICE, self.fixture, EXPECTED, self.runner.read_summary,
+                    observations, device_model="iPhone16,1", os_version="18.4", symbols="release-symbols",
+                    expected_digest=digest(path),
+                )
+
+    @contextmanager
+    def energy_observations(self, *, vary_measured=False):
         from unittest.mock import patch
 
         case = "WorkloadTests/testRecovery"
@@ -290,12 +319,9 @@ class CaptureTests(unittest.TestCase):
         with patch.dict(EXPECTED, {PERFORMANCE: [case]}), patch(__name__ + ".METRICS", metrics):
             observations = self.observations()
             self.verify_capture()
-            if not vary_measured:
-                self.assertTrue(self.export(observations).is_file())
-                return
-            with self.assertRaisesRegex(ValueError, "energy window durations"):
-                self.export(observations)
-            self.assertFalse((self.out / "samples.jsonl").exists())
+            for observed in observations.values():
+                observed["brightness"] = 0.5
+            yield observations
 
     def test_export_checks_last_bundle_before_writing(self):
         observations = self.observations()

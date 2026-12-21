@@ -770,6 +770,8 @@ def _sample_bytes(out, build, device, fixture, expected, read_summary, observati
                 raise ValueError("observation methods do not match measured intervals")
             context = {k: case[k] for k in ("case", "scenario", "iteration", "warmup", "invocation")}
             context.update({k: observed.get(k) for k in ("cadence", "route", "cache", "power", "thermal")})
+            if COMPARATOR["energy_window"](case["case"], case["scenario"]):
+                context["brightness"] = observed.get("brightness")
             for interval in case["intervals"]:
                 samples.append(common | context | interval | {
                     "method": methods[interval["metric"]], "pass": True, "failure": None,
