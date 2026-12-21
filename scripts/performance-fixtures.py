@@ -65,6 +65,32 @@ def simulator_intervals():
     }
 
 
+def phone_observations():
+    """Additional physical observations, without assumed measurement resolution."""
+    recovery = {"requests": "count", "reconnects": "count", "duplicate-actions": "count"}
+    window = {"duration": "s", "energy": "J", "wakeups": "count",
+              "requests": "count", "reconnects": "count"}
+    return {
+        "CoreMeasurements/testLaunchAndConnect": {
+            mode: {"os.launch": "s"} for mode in ("first-install", "process-relaunch")
+        },
+        "CoreMeasurements/testStreamAndStop": {
+            "seeded": {"scroll.duration": "s", "scroll.hitch-time": "s", "scroll.hitches": "count",
+                       "scroll.worst-stall": "s", "draft.longest-pause": "s"},
+        },
+        "WorkloadTests/testAttachments": {
+            "image": {f"{process}.{field}": unit
+                      for process in ("app", "webcontent")
+                      for field, unit in (("before", "bytes"), ("peak", "bytes"),
+                                          ("settled", "bytes"), ("idle", "s"))},
+        },
+        "WorkloadTests/testRecovery": {
+            **{mode: recovery.copy() for mode in ("resume", "close", "silent")},
+            **{mode: window.copy() for mode in ("idle-window", "stream-window")},
+        },
+    }
+
+
 def scenarios():
     seeded = "What files are in my project?shell: lsYour project contains **Cargo.toml**, a `src/` directory, and a README."
     stream = "".join(f"Line {i}\n\n" for i in range(1, 41))
@@ -90,7 +116,7 @@ def scenarios():
     add("slow", slow, chunks=40, interval_ms=400, batch=1)
     add("code-diff", patch, files=100, changed_lines=2000)
     return {"version": 1, "scenarios": result, "attachments": deepcopy(attachment_metadata()),
-            "simulator_intervals": simulator_intervals()}
+            "simulator_intervals": simulator_intervals(), "phone_observations": phone_observations()}
 
 
 def validate(manifest):

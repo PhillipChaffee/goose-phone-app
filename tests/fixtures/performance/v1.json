@@ -314,5 +314,67 @@
         "code.diff": "s"
       }
     }
+  },
+  "phone_observations": {
+    "CoreMeasurements/testLaunchAndConnect": {
+      "first-install": {
+        "os.launch": "s"
+      },
+      "process-relaunch": {
+        "os.launch": "s"
+      }
+    },
+    "CoreMeasurements/testStreamAndStop": {
+      "seeded": {
+        "scroll.duration": "s",
+        "scroll.hitch-time": "s",
+        "scroll.hitches": "count",
+        "scroll.worst-stall": "s",
+        "draft.longest-pause": "s"
+      }
+    },
+    "WorkloadTests/testAttachments": {
+      "image": {
+        "app.before": "bytes",
+        "app.peak": "bytes",
+        "app.settled": "bytes",
+        "app.idle": "s",
+        "webcontent.before": "bytes",
+        "webcontent.peak": "bytes",
+        "webcontent.settled": "bytes",
+        "webcontent.idle": "s"
+      }
+    },
+    "WorkloadTests/testRecovery": {
+      "resume": {
+        "requests": "count",
+        "reconnects": "count",
+        "duplicate-actions": "count"
+      },
+      "close": {
+        "requests": "count",
+        "reconnects": "count",
+        "duplicate-actions": "count"
+      },
+      "silent": {
+        "requests": "count",
+        "reconnects": "count",
+        "duplicate-actions": "count"
+      },
+      "idle-window": {
+        "duration": "s",
+        "energy": "J",
+        "wakeups": "count",
+        "requests": "count",
+        "reconnects": "count"
+      },
+      "stream-window": {
+        "duration": "s",
+        "energy": "J",
+        "wakeups": "count",
+        "requests": "count",
+        "reconnects": "count"
+      }
+    }
   }
 }

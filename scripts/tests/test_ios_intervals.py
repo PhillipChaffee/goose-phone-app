@@ -53,6 +53,52 @@ class SimulatorIntervals(unittest.TestCase):
                  for unit in fields.values()]
         self.assertEqual(units, ["s"] * 90)
 
+    def test_phone_observations_are_separate_from_simulator_and_signed_results(self):
+        phone = self.manifest.get("phone_observations", {})
+        self.assertEqual(set(phone), {LAUNCH, STREAM, PICKER, RECOVERY})
+        self.assertEqual(set(phone[LAUNCH]), {"first-install", "process-relaunch"})
+        self.assertEqual(phone[STREAM]["seeded"], {
+            "scroll.hitch-time": "s", "scroll.duration": "s", "scroll.hitches": "count",
+            "scroll.worst-stall": "s", "draft.longest-pause": "s",
+        })
+        self.assertEqual(phone[PICKER]["image"], {
+            "app.before": "bytes", "app.peak": "bytes", "app.settled": "bytes", "app.idle": "s",
+            "webcontent.before": "bytes", "webcontent.peak": "bytes",
+            "webcontent.settled": "bytes", "webcontent.idle": "s",
+        })
+        for mode in ("idle-window", "stream-window"):
+            self.assertEqual(phone[RECOVERY][mode], {
+                "duration": "s", "energy": "J", "wakeups": "count",
+                "requests": "count", "reconnects": "count",
+            })
+        for case, modes in phone.items():
+            for mode, fields in modes.items():
+                simulator = self.manifest["simulator_intervals"][case].get(mode, {})
+                self.assertTrue(fields.keys().isdisjoint(simulator))
+        with self.assertRaisesRegex(ValueError, "metrics array"):
+            measure["required_intervals"](self.manifest, self.manifest["simulator_intervals"])
+
+    def test_reject_incomplete_or_mislabelled_phone_inventory(self):
+        for case, mode, field, replacement in (
+            (LAUNCH, "first-install", "os.launch", None),
+            (STREAM, "seeded", "scroll.hitch-time", "ms"),
+            (PICKER, "image", "app.settled", "MB"),
+            (PICKER, "image", "webcontent.peak", None),
+            (STREAM, "seeded", "scroll.duration", None),
+            (RECOVERY, "idle-window", "energy", None),
+            (RECOVERY, "stream-window", "wakeups", "s"),
+            (RECOVERY, "silent", "duplicate-actions", None),
+        ):
+            with self.subTest(case=case, mode=mode, field=field):
+                manifest = json.loads(json.dumps(self.manifest))
+                fields = manifest["phone_observations"][case][mode]
+                if replacement is None:
+                    del fields[field]
+                else:
+                    fields[field] = replacement
+                with self.assertRaises(ValueError):
+                    measure["FIXTURES"]["validate"](manifest)
+
     def test_manifest_rejects_omitted_modes_and_wrong_units(self):
         registry = self.manifest["simulator_intervals"]
         for case, mode in ((PICKER, "tray"), (RECOVERY, "silent")):

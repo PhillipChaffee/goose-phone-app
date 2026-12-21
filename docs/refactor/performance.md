@@ -72,6 +72,17 @@ The v1 digest covers ordered UTF-8 payload bytes without extra separators. The g
 
 The defaults failed the larger history and patch expectations with three visible items and two files respectively. Reusing mutated children retained a sent prompt. A stale binary with only a listening banner also incorrectly reported readiness. Negative timing controls detected changed thinking cadence and blocked concurrent requests. Keep these checks separate from app measurements. No signed reference, performance verdict or optimization follows from producer tests alone.
 
+## Physical observation units
+
+The v1 `phone_observations` inventory defines additional fields for future approved device measurements. No measurements, signed metric resolutions or comparison thresholds are implied. Keep the fixture from the tested revision for each retained bundle. The new inventory changes the manifest digest while leaving workload bytes and Simulator intervals unchanged.
+
+- Separate OS launch seconds for first install and process relaunch from time to usable Settings.
+- During seeded Stop, record scroll duration, total hitch time, hitch count and worst stall. Compute hitch seconds per second only for positive duration with a working scrolling trace. Record the longest visible draft update pause separately.
+- Keep app and WebContent [memory readings](#attachment-calibration-on-the-simulator) in bytes for each process before picking, at peak and after ten removals. Record each settling interval in seconds.
+- Count requests, reconnects and duplicate actions separately for resume, close and silent loss. Duplicate actions are functional failures. For idle and streaming windows match duration, brightness, route and power conditions. Keep wakeups, requests and reconnects as counts. Accept joules only from a source measuring energy in that unit.
+
+Mark missing traces or unsupported readings unavailable with a reason. Never turn them into zero or infer device measurements from Simulator data. The collector still requires an independently calibrated `metrics` array.
+
 ## Replay calibration on the Simulator
 
 This is Phase 3 Task 5's first check. No timed reference is approved yet. Start the loopback controller above on the Mac. Use a disposable iOS 26.5 Simulator with the software keyboard primed, tutorial dismissed and a fresh unseeded app install. Restore the same initial state for each independent run.
