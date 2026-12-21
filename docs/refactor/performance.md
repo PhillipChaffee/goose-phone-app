@@ -323,6 +323,8 @@ The failed set gets no passing sidecar. A functional failure blocks the first pe
 
 The offline `export_samples` function in `scripts/measure-ios.py` checks the functional bundle and both performance sets through `verify_capture` before creating `samples.jsonl` beside the bundles in the capture directory. It uses the verified bundle digest as a trace reference, hashes the destination identifier and takes fixture size and digest from the same bytes. The exported sets keep iteration zero as a warm-up and retain the run and invocation UUIDs. A failed capture stays local for diagnosis and cannot become a passing reference.
 
+Before writing or revalidating an export, compare the combined sets to themselves. Every metric must have zero absolute change. An incomparable group has no delta and blocks export even when the comparison command succeeds. A zero median can still have an undefined percentage. Different durations confined to discarded warm-ups are allowed when idle and stream durations match within each pair. Keep the original bundles for diagnosis if this check fails.
+
 Supply the device model, OS version and a symbols reference along with observations keyed by performance invocation UUID. Each observation needs cadence, route class, cache, power and thermal state plus a `methods` mapping from every measured metric to its observation method. Use sanitized labels. The caller is responsible for matching these external observations to the actual conditions. The exporter rejects unknown or missing invocations, mismatched metric names and reused output paths. See `test_export_keeps_sets_warmups_and_invocation_identity` for a synthetic round trip through the comparator. This path has no native result reader yet.
 
 ## Rechecking retained evidence

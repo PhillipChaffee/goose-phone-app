@@ -553,7 +553,11 @@ def _sample_bytes(out, build, device, fixture, expected, read_summary, observati
                 })
     if remaining:
         raise ValueError("unexpected invocation observations")
-    COMPARATOR["index"](samples)
+    # verify_capture already checked each set against the pinned metric
+    # inventory. Also require the combined observations to compare to self.
+    control = COMPARATOR["compare"](samples, samples, control=True)
+    if any(group["absolute_change"] != 0 for group in control["groups"]):
+        raise ValueError("reference control requires comparable observations for every metric")
     return b"".join((json.dumps(row, allow_nan=False, sort_keys=True) + "\n").encode()
                     for row in samples)
 

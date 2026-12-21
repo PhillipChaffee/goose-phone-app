@@ -235,6 +235,57 @@ class CaptureTests(unittest.TestCase):
                 self.export(change)
             self.assertFalse((self.out / "samples.jsonl").exists())
 
+    def test_export_requires_zero_control_delta_for_every_metric(self):
+        observations = self.observations()
+        last = list(observations.values())[-1]
+        last["thermal"] = "serious"
+        with self.assertRaisesRegex(ValueError, "control"):
+            self.export(observations)
+        self.assertFalse((self.out / "samples.jsonl").exists())
+        self.verify_capture()
+        last["thermal"] = "nominal"
+        self.assertTrue(self.export(observations).is_file())
+
+    def test_export_rejects_different_energy_durations_across_sets(self):
+        self.check_energy_export(vary_measured=True)
+
+    def test_export_allows_different_energy_warmup_durations(self):
+        self.check_energy_export(vary_measured=False)
+
+    def check_energy_export(self, *, vary_measured):
+        from unittest.mock import patch
+
+        case = "WorkloadTests/testRecovery"
+        fields = measure_ios.FIXTURES["phone_observations"]()[case]
+        metrics = [
+            dict(case=case, scenario=mode, metric=name, unit=unit, direction="lower", resolution=1)
+            for mode in ("idle-window", "stream-window") for name, unit in fields[mode].items()
+        ]
+        self.fixture.write_text(json.dumps({"metrics": metrics}))
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--no-gpg-sign", "-qm", "energy fixture")
+        self.revision = self.git("rev-parse", "HEAD")
+        self.build.update(source_sha=self.revision, fixture_digest=digest(self.fixture))
+
+        def set_duration(summary):
+            for row in summary["cases"]:
+                for field in row.get("intervals", []):
+                    if field["metric"] == "duration":
+                        vary = vary_measured or row["warmup"]
+                        field["value"] = 40 if vary and len(self.runner.runs) == 3 else 30
+
+        self.runner.mutate = set_duration
+        with patch.dict(EXPECTED, {PERFORMANCE: [case]}), patch(__name__ + ".METRICS", metrics):
+            observations = self.observations()
+            self.verify_capture()
+            if not vary_measured:
+                self.assertTrue(self.export(observations).is_file())
+                return
+            with self.assertRaisesRegex(ValueError, "energy window durations"):
+                self.export(observations)
+            self.assertFalse((self.out / "samples.jsonl").exists())
+
     def test_export_checks_last_bundle_before_writing(self):
         observations = self.observations()
         (self.out / "performance-2.xcresult/changed").touch()
