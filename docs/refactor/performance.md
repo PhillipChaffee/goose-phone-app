@@ -140,6 +140,18 @@ python3 scripts/performance-fixtures.py serve --manifest tests/fixtures/performa
 
 Each Goose mock creates a separate `load-N.jsonl` file. Failed startup attempts can leave empty files. Match rows by invocation and synthetic session ID against the independent request log. The mock records only successful loads whose acknowledgement entered the outgoing queue. The three timestamps are nanoseconds from the same monotonic origin within one mock process. `dispatch_ns` precedes dispatch, `dispatch_complete_ns` follows replay dispatch including response configuration, and `ack_queued_ns` follows the acknowledgement enqueue. Subtract the second from the third to measure the interval from dispatch completion through acknowledgement enqueue. Keep the pilot log for request counts, including errors. Never subtract times from different mock processes or compare absolute mock timestamps with XCTest uptime. These observations alone cannot prove socket delivery, app state updates or display order.
 
+For the app-side ordering control, run this loopback test in isolation so another load cannot replace the debug watch.
+
+```sh
+cargo test --locked -p goose-mobile --bin goose-mobile \
+  state::tests::sessions::replay_folds_the_transcript_before_session_load_completes \
+  -- --exact --nocapture
+```
+
+The test server withholds the reply until the transcript contains the pushed answer and the chat still reports loading. After acknowledgement, the same single answer must remain and replay must be complete. The artificial wait makes this an ordering control only.
+
+Debug builds print elapsed milliseconds from one monotonic load start. For a fresh open, read `@@TIME@@session/load.` lines. For reconnect, use `@@TIME@@session/load.reload.`. Compare the values within one isolated load. `first-frame` and `first-fold` bracket the first matching update in the app state handler. Metadata can trigger this pair. `rpc-return` marks the load future returning to the caller, including error returns. `resolve` follows the replay drain. Logging an update during the drain can add time to the resolve measurement. An empty replay can leave the watch armed. Keep independent transcript, success and visual evidence. These timestamps cannot identify socket arrival or WebKit presentation. No session IDs or message content enter the timing lines.
+
 For delayed replay, compare the session load and acknowledgement with observed display on the same timeline. Report first text, completed answer and readiness separately. A tied snapshot or a server-side delay alone cannot establish rendering order. Keep hitches unmeasured unless an actual scrolling trace contains samples.
 
 ### Larger replay and completed stream workloads

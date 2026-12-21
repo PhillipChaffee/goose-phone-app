@@ -13,24 +13,16 @@
 //! trips, deliberately off the critical path, and silent about loading a
 //! conversation.
 //!
-//! # A load wants three marks, not two
+//! # Replay timing
 //!
-//! For `session/load` the quantity that decides how the app feels is **time to
-//! the first replayed frame**, not time to resolve. goose re-activates the
-//! agent and replays the conversation as `session/update` notifications, which
-//! arrive on a separate task and are folded by `pump` → `apply_update` — so
-//! they are not sequenced with the RPC's reply by anything the client can see.
-//! `docs/where-state-lives.md` records the claim that they land *before* the
-//! call resolves as a source read rather than a measurement, and it is the
-//! only unverified item in that list a client can settle on its own.
-//!
-//! So a load is marked three times: request sent, first fold for that session,
-//! resolve. The first gap is how long the pane has nothing in it. The gap to
-//! resolve is what the composer waits on, because `can_send` is gated on
-//! `chat.loading` (`src/views/chat.rs`) and that flag is cleared where the
-//! call returns. If the two are the same number the replay is not early and
-//! a transcript cache buys the whole wait; if the first is much smaller, the
-//! pane fills early and only the composer is blocked.
+//! Measure from the start of the load. The first matching update reaches
+//! the state handler at `first-frame` and leaves it at `first-fold`. Even
+//! metadata can trigger this pair. Neither mark establishes visible text.
+//! The load future returns at `rpc-return`. The existing `resolve` mark
+//! follows the replay drain, before the app applies the load result.
+//! Both timestamps precede their own logging. Printing the first update
+//! during a drain can still add overhead to the resolve measurement.
+//! Compare elapsed times because the pump and RPC run on separate tasks.
 //!
 //! The watch is deliberately NOT closed when the call resolves, because a
 //! first frame that lands *after* the reply is precisely the outcome the
@@ -79,8 +71,18 @@ pub(crate) fn start() -> Instant {
 
 /// Close one, and print it.
 pub(crate) fn done(label: &str, t: Instant) {
-    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    report(label, t, Instant::now());
+}
+
+fn report(label: &str, start: Instant, end: Instant) {
+    let ms = end.duration_since(start).as_secs_f64() * 1000.0;
     println!("@@TIME@@{label}@@{ms:.3}");
+}
+
+pub(crate) fn replay_resolved(prefix: &str, start: Instant, returned: Instant) {
+    let drained = Instant::now();
+    report(&format!("{prefix}.rpc-return"), start, returned);
+    report(&format!("{prefix}.resolve"), start, drained);
 }
 
 /// The load whose first replayed frame has not arrived yet.
@@ -109,14 +111,14 @@ pub(crate) fn watch_replay(label: &'static str, session_id: &str, at: Instant) {
     }
 }
 
-/// Report the first fold that lands for a watched session, once.
+/// Return a one-shot reporter for the first matching update.
 ///
 /// Called from the fold for every update of every session, so it has to be
 /// cheap and silent in the overwhelmingly common case: a streamed token
 /// against no armed watch is one uncontended lock and a `None`. A poisoned
 /// lock gives up instead of unwinding — an instrument that panics the app it
 /// is measuring has answered a different question.
-pub(crate) fn replay_frame(session_id: &str) {
+pub(crate) fn replay_frame(session_id: &str) -> Option<impl FnOnce()> {
     let hit = REPLAY.lock().ok().and_then(|mut slot| {
         if slot.as_ref().is_some_and(|r| r.session_id == session_id) {
             slot.take()
@@ -124,7 +126,12 @@ pub(crate) fn replay_frame(session_id: &str) {
             None
         }
     });
-    if let Some(r) = hit {
-        done(r.label, r.at);
-    }
+    hit.map(|r| {
+        let entered = Instant::now();
+        move || {
+            let folded = Instant::now();
+            report(&format!("{}.first-frame", r.label), r.at, entered);
+            report(&format!("{}.first-fold", r.label), r.at, folded);
+        }
+    })
 }

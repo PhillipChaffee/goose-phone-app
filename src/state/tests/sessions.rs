@@ -426,3 +426,67 @@ fn opening_a_chat_replays_it_and_takes_the_agents_options_off_the_reply() {
         );
     });
 }
+
+/// A replay can fill the transcript while the server still owes the
+/// session/load reply. Only that reply can mark the history complete.
+#[test]
+fn replay_folds_the_transcript_before_session_load_completes() {
+    let mut app = App::mount();
+    // The usual script can only answer requests. This server also pushes
+    // history over the same socket before it answers.
+    let listener = tokio_rt()
+        .block_on(TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let server = Server {
+        base_url: format!("http://{}", listener.local_addr().unwrap()),
+        frames: Arc::default(),
+    };
+    let (ack, mut wait_for_ack) = tokio::sync::oneshot::channel();
+    tokio_rt().spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+        while let Some(Ok(message)) = ws.next().await {
+            let Message::Text(text) = message else {
+                continue;
+            };
+            let request: Value = serde_json::from_str(&text).unwrap();
+            let (Some(method), Some(id)) = (request["method"].as_str(), request.get("id")) else {
+                continue;
+            };
+            let params = &request["params"];
+            if method == "session/load" {
+                let update = json!({
+                    "jsonrpc": "2.0", "method": "session/update",
+                    "params": {"sessionId": params["sessionId"], "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": {"type": "text", "text": "The roof is fine."}
+                    }}
+                });
+                ws.send(Message::Text(update.to_string().into()))
+                    .await
+                    .unwrap();
+                if (&mut wait_for_ack).await.is_err() {
+                    return;
+                }
+            }
+            let result = happy(method, params).1.unwrap();
+            let reply = json!({"jsonrpc": "2.0", "id": id, "result": result});
+            ws.send(Message::Text(reply.to_string().into()))
+                .await
+                .unwrap();
+        }
+    });
+
+    assert!(app.dial(&server));
+    app.run(|ctx| open_session(ctx, session("chat_1", Some("Roof"))));
+    app.settle_until(Duration::from_secs(5), |ctx| {
+        !ctx.chat.peek().items.is_empty()
+    });
+    assert_eq!(app.items(), ["assistant:-:The roof is fine."]);
+    assert!(app.run(|ctx| ctx.chat.peek().loading()));
+
+    ack.send(()).unwrap();
+    app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
+    assert!(app.run(|ctx| ctx.chat.peek().replay == Some(ReplayStatus::Complete)));
+    assert_eq!(app.items(), ["assistant:-:The roof is fine."]);
+}

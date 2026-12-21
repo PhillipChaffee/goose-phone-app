@@ -1727,17 +1727,19 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     #[cfg(debug_assertions)]
     let t = crate::timing::start();
     #[cfg(debug_assertions)]
-    crate::timing::watch_replay("session/load.reload.first-frame", &session_id, t);
+    crate::timing::watch_replay("session/load.reload", &session_id, t);
     let owner = ctx.goose_owner.peek().clone();
     let config_revision = ConfigRequests::begin_load(ctx);
     let load = ctx.config_requests.peek().session;
     let result = client.session_load(&session_id, &cwd).await;
+    #[cfg(debug_assertions)]
+    let returned = crate::timing::start();
     drain_replay(ctx, &owner).await;
     if !ctx.owns_goose(&owner) {
         return;
     }
     #[cfg(debug_assertions)]
-    crate::timing::done("session/load.reload.resolve", t);
+    crate::timing::replay_resolved("session/load.reload", t, returned);
     if chat.peek().session_id.as_deref() == Some(session_id.as_str())
         && ctx.config_requests.peek().session == load
     {
@@ -1754,7 +1756,7 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
     // fold" rather than "a frame of a shape this arm happens to handle".
     // Silent unless a `session/load` for this same session is in flight.
     #[cfg(debug_assertions)]
-    crate::timing::replay_frame(session_id);
+    let report_fold = crate::timing::replay_frame(session_id);
 
     let mut chat = ctx.chat;
     let is_current = chat.peek().session_id.as_deref() == Some(session_id);
@@ -1836,6 +1838,10 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
             }
         }
         _ => {}
+    }
+    #[cfg(debug_assertions)]
+    if let Some(report) = report_fold {
+        report();
     }
 }
 
@@ -2417,22 +2423,21 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
         };
-        // Three marks, not two: the watch is armed BEFORE the request goes
-        // out, because the replayed frames the second mark is waiting for may
-        // arrive before this call returns — which is the claim
-        // `docs/where-state-lives.md` records as unverified, and the whole
-        // reason this instrument exists.
+        // Arm before dispatch so a replay that reaches the event pump
+        // before the load future returns can still be observed.
         #[cfg(debug_assertions)]
         let t = crate::timing::start();
         #[cfg(debug_assertions)]
-        crate::timing::watch_replay("session/load.first-frame", &session.0, t);
+        crate::timing::watch_replay("session/load", &session.0, t);
         let result = client.session_load(&session.0, &cwd).await;
+        #[cfg(debug_assertions)]
+        let returned = crate::timing::start();
         drain_replay(&ctx, &owner).await;
         if !ctx.owns_goose(&owner) {
             return;
         }
         #[cfg(debug_assertions)]
-        crate::timing::done("session/load.resolve", t);
+        crate::timing::replay_resolved("session/load", t, returned);
         if session.is_open(&ctx) && ctx.config_requests.peek().session == load {
             ctx.finish_replay(&session.0, result.is_ok());
             match result {
