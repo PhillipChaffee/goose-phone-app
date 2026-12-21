@@ -1024,3 +1024,35 @@ Both stock passes found one Review heading in the application snapshot and valid
 For the control, rebuilt only the Code mock in a disposable copy with the last filename changed to fixture-101.txt, leaving patch text and totals intact. Ran `xcodebuild test` under GoosePerformance with parallel testing off and only GooseUITests/WorkloadTests/testCode. The snapshot reached Review and failed incompleteDiff as intended. Static text showed unchanged totals, progress and both boundary strings. The filename buttons listed 001–099 then 101, so no boundaries qualified under file 100. Restoring the original mock and reinstalling gave the second pass above.
 
 No new tray, recovery or full runs. No signed performance, memory or energy conclusions. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain open. Keep iOS 27.2 UIScene separate for owner review.
+
+## phase-3-11ade4c-05
+
+**Hold image calibration.** Tested `11ade4cf33257faf2cc360b35baca1cc28d1bd8a`. Completed 2026-12-21 00:23:00 UTC. The first stock run passed all ten cycles and extraction. The missing-thumbnail control failed for the intended reason. Restored stock failed on cycle eight. Three invocations, one method each, zero skips or retries.
+
+### Environment and procedure
+
+Verified the request at `f84f1c3`, ancestry and clean detached HEAD. Reviewed AGENTS.md, CONTEXT.md, the prior report and the performance procedure. Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10 and Python 3.13.3. Used a new disposable iPhone 17 matching iOS 26.5, Large light, software keyboard and a temporary idle sleep assertion on AC power.
+
+- Built one stock debug bundle with `dx build --ios`. Built the unchanged mocks once with `cargo build --locked -p mock-goose-server -p mock-opencode-server`. Used fresh unseeded installations, isolated loopback processes, invocation IDs and results for each case. Started `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json` with the matching binaries.
+- Verified the sole 3,149,108-byte large.png in Simulator Files via `python3 scripts/performance-images.py --verify image` before and after each run. Used TEST_RUNNER_GOOSE_PERF_PICKER=image and only WorkloadTests/testAttachments. Ran `python3 -B scripts/run-simulator-measurement.py` with the exact revision, stock app, Simulator and new output for both positives. Kept the original taps and timeouts.
+- Checked independent /counts, events, Simulator video, both xcresulttool views, activities and exports. Manual reads used disposable copies. All three invocations recorded one session load and zero prompts each.
+
+### Findings
+
+The first stock install completed all ten repeated selections and removals, including cycle eight. Files replaced Cancel with Open. Each Open dismissed Files, returned to the composer, showed one named image with one Remove control and left an empty tray after removal. Only cycle 9 needed a later query (0.1724 seconds). The other nine were present on the first query. The launch observer redirected debug stdout with LLDB before any image selection and detached. Early startup output before redirection was unavailable. No fixed failure stage appeared during the selections.
+
+For the control, changed only the picker thumbnail field to an empty string in a disposable copy and rebuilt it. Used `xcodebuild test` with GoosePerformance, parallel testing disabled and the same single selector. The first Open returned a generic file chip and visible removal control without the thumbnail. Phone.swift:990 raised missingAttachment for large.png with thumbnail required. Native exit 65, no successful timing attachment.
+
+### Restored stock failed on the eighth Open
+
+Reinstalled the original unseeded stock bundle and repeated the same wrapper command with fresh mocks. Seven selections and removals completed, all present on the first return query. On the eighth Open, Files dismissed and video showed “Not attached: large.png could not be read”. Phone.swift:990 raised missingAttachment for the named thumbnail. No eighth removal or cycles nine and ten. The staged file still verified. No diagnostic rerun.
+
+The restored run did not have the initial LLDB stdout redirection. The retained diagnostics contained no fixed failure-stage warning. The stage is **inconclusive**. The first stock success and restored failure had different debugger exposure, so these runs cannot establish a cause.
+
+Compared the retained Simulator logs around successful selection seven and failing selection eight on the restored install. Both showed the picker returning a URL and successful sandbox extension creation. Document Manager logged URL opening error 2 and private attribute lookup error 22 (invalid argument) in both windows. These observations do not isolate the failed read. No explicit denial or storage exhaustion appeared in the inspected windows. Host storage still had about 207 GiB free. Preserve identical stdout capture across the next stock and restored runs and distinguish access to returned bytes from picker completion.
+
+### Extraction and remaining scope
+
+The initial stock wrapper exited zero. The original receipt, input and timing attachments parsed to the same ten intervals as the retained run record. Verified the capture checksum and both original stock bundle digests. The direct control bundle matched the inspection copy after accounting for its new index. Both failures exited 65 in XCTest and had no successful timing attachment. Restored stock retained a null measurement. There was no parser rejection.
+
+First-query hits leave visual onset unresolved. No signed performance, memory or energy conclusions. No tray, Code, recovery or broader suites ran. Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain outstanding. Keep iOS 27.2 UIScene separate for owner review.
