@@ -31,3 +31,23 @@ Verify ancestry and clean detached SHA. Reuse retained stock debug app and mocks
 Run only WorkloadTests/testAttachments once with TEST_RUNNER_GOOSE_PERF_PICKER=tray via the [wrapper](performance.md#record-one-simulator-calibration-run). Use one fresh unseeded install on disposable iPhone 17 Simulator, iOS 26.5, Large light, software keyboard, fresh loopback controller and new output. Follow the [tray procedure](performance.md#attachment-calibration-on-the-simulator). Verify the sole six staged text files before and after. Preserve gestures and timeouts. Check order after each addition and removal, empty tray, one session load, zero prompts and independent controller events. Retain first-query observations, video and activities locally. Require all six picker-tray.file-1 through picker-tray.file-6 observations in seconds with matching receipt, input, original bundle digest and capture checksum. Stop at first failure without retries.
 
 Report environment, timestamp and zone, commands, counts, native and extraction verdicts and gaps. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Keep iOS 27.2 UIScene separate for owner review.
+
+---
+
+The [tray request above is complete](mac-verification-results.md#phase-3-41b37e2-07). Do not repeat previous requests.
+
+# Phase 3 focused history and cadence checks
+
+Request ID: phase-3-7509807-08
+Commit: 7509807600ff82ee9d2cb8264e711130b58e2203
+
+Please message the originating cloud chat **Continue Goose mobile refactor** when done or blocked with this ID, full SHA, verdict and report link. Append one sanitized final report to docs/refactor/mac-verification-results.md on refactor/mobile. Publish only the report. Never duplicate an active or completed run.
+
+Cloud tests cover the workload bytes and synthetic extraction. Native compilation and WKWebView exposure of long transcripts and growing answers require XCTest. Verify the clean detached SHA and ancestry. Reuse the stock debug Simulator app from the tray check if unchanged build inputs and executable identity are verified. Rebuild the changed Goose mock once. Reuse unchanged Code mock and runner build products where valid. Keep the same iPhone 17 Simulator configuration on iOS 26.5 with Large text, light appearance, software keyboard and fresh unseeded installation, invocation, isolated loopback controller and output for each case.
+
+Run only the following [workloads](performance.md#larger-replay-and-completed-stream-workloads) once each through the [wrapper](performance.md#record-one-simulator-calibration-run) at this exact revision. Set TEST_RUNNER_GOOSE_PERF_SCENARIO separately. Stop a method at its first failure and proceed with the independent method if possible.
+
+- CoreMeasurements/testReplayAndWarmOpen with history-50 then history-600. Check both the tool-ending and answer-ending histories, all markers in order, complete and ready observations, one target load after the starting chat, no load on reopen and zero prompts.
+- CoreMeasurements/testStreamAndStop with burst then slow. Check ordered paragraphs and the continuous text variant, all 40 chunks, one echo, one load, one prompt and enabled Send. These completed turns are separate from seeded Stop.
+
+Retain original gestures, timeouts, video, activities and independent counts and events. Check each receipt and extraction against this revision's manifest. Use disposable copies for manual inspection. For failures report sanitized marker counts, first mismatch, final marker, readiness, counts or compiler diagnostics using retained evidence. Reuse the cloud missing-item and repeated-item controls. No additional control builds or retries for this diagnostic. Defer history-200 and even to sign-off. No seeded, picker, recovery, Code or full reruns. No signed devices, private traffic, spending, persistent changes or baseline edits. Report environment, commands, timestamp and zone, provenance, gaps and first outcomes. Keep signed, LIVE, Android, accessibility and pinned checks open and iOS 27.2 UIScene separate for owner review.
