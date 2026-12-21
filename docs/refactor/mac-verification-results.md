@@ -1166,3 +1166,19 @@ FFmpeg frame inspection showed the title change and Send return with the final m
 Both runs exposed 40 ordered markers, one echo and enabled Send. Controller counts and independent events agreed on one load and one prompt each. Both wrappers exited 0. Disposable inspection copies confirmed activities, receipts, manifest and all six intervals. Verified installed executable hashes, original result bundle digests and capture checksums.
 
 Retain both modes as regression checks. These single Simulator observations cannot establish signed performance. No retries or unrelated suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Leave iOS 27.2 UIScene for separate owner review.
+
+## phase-3-68145fd-11
+
+**PASS for retained launch parsing only**, completed 2026-12-21 02:58 UTC on macOS 26.6.1 (25G76), Python 3.13.3. Verified ancestry and clean detached parser revision `68145fd990119f018ced749964fd343a85e341a4`. The three retained Xcode exports came from Phase 2B trial 09 at `d34da19b348e8000dad6c813f2e3063eb1eb9c46`.
+
+Read the original fixture with `git show d34da19:tests/fixtures/performance/v1.json` and decoded its bytes as JSON without adding simulator_intervals. Used `python3 -B` to call `exported_attachments(folder, "CoreMeasurements/testLaunchAndConnect")` directly on each existing export, then `parse_launch_attachments(pairs, invocations, manifest)` with the resulting seeded receipt order.
+
+All three manifests listed the two receipts newest first. Both timestamps in each pair were positive, finite, distinct numbers. Ascending order matched the independent XCTest attachment activities for both callbacks in every run. The earlier receipt matched the Settings-only first-install warm-up by invocation, even though XCTest attached that timing after both receipts.
+
+| First outcome | Receipt separation (s) | Discarded Settings (s) | Relaunch Settings / Connect / Resume (s) |
+| --- | ---: | ---: | --- |
+| Stock passed | 5.318 | 2.9482 | 2.9466 / 1.4333 / 1.1671 |
+| Restored passed | 4.982 | 2.9409 | 2.9295 / 1.4279 / 1.1655 |
+| Renamed-row control rejected as expected | 4.964 | 2.9671 | No retained timing |
+
+Both positives returned only process relaunch values and matched the prior report to four decimals. With both receipts and only warm-up timing, the control raised `missing measurement attachment`. No retries or missing callback evidence. Preserve the timestamp-order check and defer fresh native coverage to sign-off. No builds, XCTest runs, device actions, capture changes or baseline updates.
