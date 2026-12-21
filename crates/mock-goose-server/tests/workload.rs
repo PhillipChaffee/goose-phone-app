@@ -287,14 +287,18 @@ async fn load_timings_record_only_successes_separately_from_pilot_events() {
     let mut previous_ack = 0;
     for line in trace.lines() {
         let row: Value = serde_json::from_str(line).unwrap();
-        assert_eq!(row.as_object().unwrap().len(), 5);
+        assert_eq!(row.as_object().unwrap().len(), 6);
         assert_eq!(row["invocation"], invocation);
         assert_eq!(row["sessionId"], sid);
         let dispatch = row["dispatch_ns"].as_u64().unwrap();
         let queued = row["dispatch_complete_ns"].as_u64().unwrap();
+        let send_start = row["ack_send_start_ns"].as_u64().unwrap();
         let ack = row["ack_queued_ns"].as_u64().unwrap();
         assert!(previous_ack <= dispatch && dispatch <= queued, "{row}");
-        assert!(ack >= queued + 490_000_000, "{row}");
+        assert!(
+            send_start >= queued + 490_000_000 && send_start <= ack,
+            "{row}"
+        );
         previous_ack = ack;
     }
 }

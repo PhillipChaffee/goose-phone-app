@@ -238,6 +238,8 @@ final class CoreMeasurements: XCTestCase {
         for phase in ["server-load", "retained-reopen"] {
             let row = phone.text("Seeded example chat")
             XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            // Bound the first observation from before the independent request count.
+            let countStart = ProcessInfo.processInfo.systemUptime
             let priorLoads = try await replayLoads(invocation)
             let start = ProcessInfo.processInfo.systemUptime
             row.tap()
@@ -262,6 +264,11 @@ final class CoreMeasurements: XCTestCase {
 
             try attachSeconds(observed, name: "\(invocation.uuidString)-\(phase)-seconds.json")
             let loads = try await replayLoads(invocation)
+            XCTAssertEqual(priorLoads, phase == "server-load" ? 1 : 2, phase)
+            if phase == "server-load" {
+                let anchor = "Replay \(invocation.uuidString) count-to-tap seconds \(start - countStart)"
+                XCTContext.runActivity(named: anchor) { _ in }
+            }
             XCTAssertEqual(loads - priorLoads, phase == "server-load" ? 1 : 0, phase)
             XCTAssertEqual(order, expected, phase)
             XCTAssertEqual(last.events, expected, phase)

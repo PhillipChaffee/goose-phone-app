@@ -337,14 +337,17 @@ fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, ou
     let message = Message::Text(response_frame(id, response).to_string().into());
     let acknowledge = move |sender: &rpc::Out| {
         use std::io::Write;
+        let send_start = trace
+            .as_ref()
+            .map(|(log, ..)| log.origin.elapsed().as_nanos());
         if sender.send(message).is_err() {
             return;
         }
-        if let Some((log, dispatch, replay, sid)) = trace {
+        if let Some(((log, dispatch, replay, sid), send_start)) = trace.zip(send_start) {
             let ack = log.origin.elapsed().as_nanos();
             let row = serde_json::json!({
                 "invocation": log.invocation, "sessionId": sid, "dispatch_ns": dispatch,
-                "dispatch_complete_ns": replay, "ack_queued_ns": ack
+                "dispatch_complete_ns": replay, "ack_send_start_ns": send_start, "ack_queued_ns": ack
             });
             writeln!(log.file.lock().unwrap(), "{row}").expect("append load timing");
         }

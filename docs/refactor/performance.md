@@ -138,7 +138,15 @@ python3 scripts/performance-fixtures.py serve --manifest tests/fixtures/performa
   --load-timings "$LOAD_TIMINGS"
 ```
 
-Each Goose mock creates a separate `load-N.jsonl` file. Failed startup attempts can leave empty files. Match rows by invocation and synthetic session ID against the independent request log. The mock records only successful loads whose acknowledgement entered the outgoing queue. The three timestamps are nanoseconds from the same monotonic origin within one mock process. `dispatch_ns` precedes dispatch, `dispatch_complete_ns` follows replay dispatch including response configuration, and `ack_queued_ns` follows the acknowledgement enqueue. Subtract the second from the third to measure the interval from dispatch completion through acknowledgement enqueue. Keep the pilot log for request counts, including errors. Never subtract times from different mock processes or compare absolute mock timestamps with XCTest uptime. These observations alone cannot prove socket delivery, app state updates or display order.
+With this option each startup attempt retains a pair of local files, `load-N.jsonl` and `requests-N.jsonl`. Failed starts can leave empty files. The independent request log includes errors. The timing log covers only successful loads whose acknowledgement entered the outgoing queue. Within one mock process all four timestamps use nanoseconds from the same monotonic origin. `dispatch_ns` precedes dispatch and `dispatch_complete_ns` follows replay dispatch including response configuration. `ack_send_start_ns` and `ack_queued_ns` bracket the queue send. Neither measures socket delivery.
+
+For the initial delayed replay, use the following conservative check on the same uninterrupted Simulator attempt.
+
+1. Match the reset receipt, timing rows and exactly one count-to-tap XCTest activity by invocation. Confirm exactly one certificate load followed by one target load in the paired request log, zero prompts and successful timings for both synthetic session IDs. Check that XCTest observed one prior load and two afterward, with no additional load on reopen.
+2. Read the `Replay` count-to-tap seconds from the retained XCTest activity. Add the tap-relative `server-load.answer` seconds. This bounds the time from just before the independent count request through the first accessibility snapshot containing the full answer. The mock logs a request before dispatch. Since the target was absent at that count, its dispatch began after the count timer started.
+3. Compute `(ack_send_start_ns - dispatch_ns) / 1e9` for the target alone. Only if the XCTest duration plus documented timing uncertainty is strictly smaller than this mock duration can the accessibility observation be placed before enqueue. Require comparable clock rates and account for precision, drift and any interruption. Otherwise report ordering as unresolved. Never subtract absolute timestamps across processes or reuse a prior attempt's delay.
+
+Keep the video review separate. This bound cannot establish visible text, tap causality or socket delivery. Older traces without the pre-send sample cannot supply the bound.
 
 For the app-side ordering control, run this loopback test in isolation so another load cannot replace the debug watch.
 

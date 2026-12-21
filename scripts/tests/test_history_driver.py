@@ -33,6 +33,21 @@ class HistoryDriver(unittest.TestCase):
         self.assertEqual(markers("Question 10 Tool 200Done Answer 600\n"),
                          ["Question10", "Tool200Done", "Answer600"])
 
+    def test_replay_anchor_brackets_counts_without_moving_the_tap_timer(self):
+        steps = [
+            "let countStart = ProcessInfo.processInfo.systemUptime",
+            "let priorLoads = try await replayLoads(invocation)",
+            "let start = ProcessInfo.processInfo.systemUptime\n            row.tap()",
+            "let elapsed = ProcessInfo.processInfo.systemUptime - start",
+            "let loads = try await replayLoads(invocation)",
+            'XCTAssertEqual(priorLoads, phase == "server-load" ? 1 : 2, phase)',
+            'if phase == "server-load"',
+            r'Replay \(invocation.uuidString) count-to-tap seconds \(start - countStart)',
+        ]
+        position = 0
+        for step in steps:
+            position = REPLAY.index(step, position) + len(step)
+
     def test_completion_requires_the_entire_sequence_in_one_snapshot(self):
         for count in (50, 200, 600):
             self.assertIn(f'"history-{count}"', REPLAY)

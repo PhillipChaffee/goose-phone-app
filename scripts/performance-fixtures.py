@@ -322,14 +322,18 @@ class Controller:
         params = dict(version=version, scenario=scenario, invocation=invocation)
         await self.shutdown()
         profile = Path(self.temp.name) / "profile.json"
-        self.events.write_text("")
         profile.write_text(json.dumps(params))
         try:
-            env = {"MOCK_PILOT_LOG": str(self.events)}
-            if self.load_timings is not None:
+            env = {}
+            if self.load_timings is None:
+                self.events.write_text("")
+            else:
                 self.load_attempt += 1
                 trace = self.load_timings / f"load-{self.load_attempt}.jsonl"
                 env["MOCK_LOAD_TIMINGS"] = str(trace)
+                self.events = self.load_timings / f"requests-{self.load_attempt}.jsonl"
+                self.events.touch(exist_ok=False)
+            env["MOCK_PILOT_LOG"] = str(self.events)
             self.goose = await launch_mock(
                 self.children, self.bin_dir / "mock-goose-server", self.ports[0], env, profile, params)
             if self.load_timings is not None and not trace.is_file():

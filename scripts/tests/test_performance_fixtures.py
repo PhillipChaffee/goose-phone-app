@@ -173,16 +173,21 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
                                              load_timings=folder)
             try:
                 await controller.reset(1, "seeded", "first")
-                first, = folder.glob("*.jsonl")
+                first, = folder.glob("load-*.jsonl")
                 self.assertEqual(first.read_bytes(), b"")
+                event = b'{"method":"session/list","sessionId":null}\n'
+                with controller.events.open("ab") as log:
+                    log.write(event)
                 await controller.reset(1, "load-delay", "second")
-                self.assertEqual(len(list(folder.glob("*.jsonl"))), 2)
+                self.assertEqual(len(list(folder.glob("load-*.jsonl"))), 2)
                 self.assertEqual(controller.events.read_bytes(), b"")
                 with self.assertRaises(FileExistsError):
                     fixtures.Controller(MANIFEST, ROOT / "target/debug", load_timings=folder)
             finally:
                 await controller.stop()
             self.assertTrue(first.exists())
+            self.assertEqual((folder / "requests-1.jsonl").read_bytes(), event)
+            self.assertEqual((folder / "requests-2.jsonl").read_bytes(), b"")
 
     async def test_failed_start_preserves_trace_without_blocking_next_reset(self):
         with tempfile.TemporaryDirectory() as parent, socket.socket() as busy:
@@ -196,7 +201,7 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
                     await controller.reset(1, "seeded", "blocked")
                 controller.ports = (0, 0, 0)
                 await controller.reset(1, "seeded", "next")
-                self.assertEqual(len(list(folder.glob("*.jsonl"))), 2)
+                self.assertEqual(len(list(folder.glob("load-*.jsonl"))), 2)
             finally:
                 await controller.stop()
 
