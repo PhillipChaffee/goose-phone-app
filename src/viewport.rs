@@ -210,11 +210,35 @@ const TRANSCRIPT_BOTTOM: &str = r"
       }
     });
   });
+  // Replacing the final answer can briefly leave no scroll range. Repair
+  // a lost pin at typing removal before the queued scroll disables follow.
+  // Reader input can precede its scroll event in the same frame.
+  const readerInput = (event) => {
+    const el = window.__transcript;
+    const last = pinned.get(el);
+    if (!last || last.readerInput || !el.contains(event.target)) return;
+    if (event.type === 'pointermove' && !event.buttons) return;
+    last.readerInput = true;
+    requestAnimationFrame(() => { last.readerInput = false; });
+  };
+  for (const type of ['pointerdown', 'pointermove', 'touchmove', 'wheel', 'keydown']) {
+    document.addEventListener(type, readerInput, { capture: true, passive: true });
+  }
+  const completion = new MutationObserver((records) => {
+    const el = window.__transcript;
+    const last = pinned.get(el);
+    if (!window.__atBottom || !last || last.readerInput || last.top <= NEAR) return;
+    const finished = records.some(record => record.target === el &&
+      Array.from(record.removedNodes).some(node => node.classList?.contains('typing')));
+    if (finished && el.scrollTop === 0) window.__tbPin(el);
+  });
   window.__tbWatch = (el) => {
     if (window.__tbWatched === el) return;
     window.__tbWatched = el;
     observer.disconnect();
     observer.observe(el);
+    completion.disconnect();
+    if (el.id === 'chat-scroll') completion.observe(el, { childList: true });
   };
   // The pin claims the transcript from an effect, and whether that effect
   // has already run by the time this one does is not something to depend on.

@@ -257,8 +257,9 @@ for (const [reading, before, after, afterResize = false] of [
   });
 }
 
-for (const scenario of ['burst', 'slow']) for (const readBack of [false, true]) {
-  test(`${scenario} completion keeps ${readBack ? 'the reading position and Jump' : 'the final text visible without Jump'} when Send returns`, async t => {
+for (const scenario of ['burst', 'slow']) for (const mode of ['follow', 'read-back', 'layout clamp', 'scroll to top']) {
+  const readBack = mode === 'read-back' || mode === 'scroll to top';
+  test(`${scenario} completion (${mode}) keeps ${readBack ? 'the reading position and Jump' : 'the final text visible without Jump'} when Send returns`, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage();
@@ -267,7 +268,7 @@ for (const scenario of ['burst', 'slow']) for (const readBack of [false, true]) 
     // A short opening exchange emits no scroll event. The first pin establishes follow.
     await page.evaluate(pin);
     await watchTranscript(page, chat);
-    const result = await chat.evaluate(async (el, { pin, scenario, readBack }) => {
+    const result = await chat.evaluate(async (el, { pin, scenario, mode }) => {
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       const pinTranscript = new Function(pin);
       const md = el.querySelector('.assistant .md');
@@ -285,6 +286,24 @@ for (const scenario of ['burst', 'slow']) for (const readBack of [false, true]) 
       let readingTop;
       for (let count = batch; count <= chunks.length; count += batch) {
         const answer = chunks.slice(0, count).join('');
+        if (count === 40) {
+          if (mode === 'layout clamp') {
+            // A tap in an earlier frame did not move the reader away.
+            el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            await frame();
+          }
+          document.querySelector('.topbar .title').textContent = 'Generated chat title';
+          if (mode === 'layout clamp') {
+            // Model the offset seen in trial 09 with a transiently short transcript.
+            md.replaceChildren();
+            readingTop = el.scrollTop;
+            if (readingTop !== 0) throw Error('fixture did not clamp');
+          } else if (mode === 'scroll to top') {
+            // Pending reader input in the same task, before scroll delivery.
+            el.dispatchEvent(new WheelEvent('wheel', { deltaY: -2000, bubbles: true }));
+            el.scrollTop = readingTop = 0;
+          }
+        }
         md.innerHTML = burst ? answer : `<p>${answer.trimEnd()}</p>`;
         if (count === chunks.length) {
           el.querySelector('.typing').remove();
@@ -293,7 +312,7 @@ for (const scenario of ['burst', 'slow']) for (const readBack of [false, true]) 
         pinTranscript();
         await frame();
         await frame();
-        if (readBack && count === 30) {
+        if (mode === 'read-back' && count === 30) {
           readingTop = el.scrollTop - 100;
           el.scrollTop = readingTop;
           await frame();
@@ -309,8 +328,8 @@ for (const scenario of ['burst', 'slow']) for (const readBack of [false, true]) 
       const box = el.getBoundingClientRect();
       return { readingTop, top: el.scrollTop, visible: last.height > 0 && last.top >= box.top && last.bottom <= box.bottom,
         follow: window.__atBottom, jump: document.body.classList.contains('away-from-bottom') };
-    }, { pin, scenario, readBack });
-    assert.ok(result.top > 0, JSON.stringify(result));
+    }, { pin, scenario, mode });
+    if (mode !== 'scroll to top') assert.ok(result.top > 0, JSON.stringify(result));
     if (readBack) assert.equal(result.top, result.readingTop);
     assert.equal(result.visible, !readBack, JSON.stringify(result));
     assert.equal(result.follow, !readBack);
