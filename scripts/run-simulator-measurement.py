@@ -159,8 +159,8 @@ def requested_scenario(case):
     key, modes = {
         "WorkloadTests/testRecovery": ("RECOVERY", ("close", "silent", "resume")),
         "WorkloadTests/testAttachments": ("PICKER", ("image", "tray")),
-        "CoreMeasurements/testStreamAndStop": ("SCENARIO", ("seeded", "answer-delay")),
-        "CoreMeasurements/testReplayAndWarmOpen": ("SCENARIO", ("seeded", "load-delay")),
+        "CoreMeasurements/testStreamAndStop": ("SCENARIO", ("seeded", "answer-delay", *MEASURE["FIXTURES"]["CADENCES"])),
+        "CoreMeasurements/testReplayAndWarmOpen": ("SCENARIO", ("seeded", "load-delay", *MEASURE["FIXTURES"]["HISTORIES"])),
     }[case]
     mode = os.environ.get(f"TEST_RUNNER_GOOSE_PERF_{key}", modes[0])
     if mode not in modes:

@@ -89,6 +89,18 @@ class SimulatorCommand(unittest.TestCase):
             self.assertEqual(scenario("CoreMeasurements/testLaunchAndConnect"), "seeded")
             self.assertEqual(scenario("WorkloadTests/testCode"), "code-diff")
 
+    def test_large_workloads_are_scoped_to_the_requested_method(self):
+        scenario = self.script["requested_scenario"]
+        replay = "CoreMeasurements/testReplayAndWarmOpen"
+        stream = "CoreMeasurements/testStreamAndStop"
+        for case, other, modes in ((replay, stream, ("history-50", "history-200", "history-600")),
+                                   (stream, replay, ("even", "burst", "slow"))):
+            for mode in modes:
+                with patch.dict(os.environ, TEST_RUNNER_GOOSE_PERF_SCENARIO=mode):
+                    self.assertEqual(scenario(case), mode)
+                    with self.assertRaises(ValueError):
+                        scenario(other)
+
     def test_unrecognized_modes_cannot_enter_run_metadata(self):
         with patch.dict(os.environ, TEST_RUNNER_GOOSE_PERF_RECOVERY="unknown"):
             with self.assertRaises(ValueError):

@@ -16,6 +16,8 @@ from functools import cache
 from pathlib import Path
 
 HOST = "127.0.0.1"
+HISTORIES = ("history-50", "history-200", "history-600")
+CADENCES = ("even", "burst", "slow")
 IMAGES = runpy.run_path(str(Path(__file__).with_name("performance-images.py")))
 fixture_json = IMAGES["fixture_json"]
 
@@ -31,17 +33,21 @@ def simulator_intervals():
         return {f"{phase}.{field}": "s" for field in fields}
 
     replay = ("question", "completed-tool", "answer", "ready")
+    stream = ("local-echo", "first-answer", "completion")
+    history = (*replay, "complete")
     return {
         "CoreMeasurements/testLaunchAndConnect": {
             mode: seconds(f"launch-{mode}", ("settings", "connect", "resume"))
             for mode in ("first-install", "process-relaunch")
         },
         "CoreMeasurements/testReplayAndWarmOpen": {
-            "seeded": seconds("server-load", replay) | seconds("retained-reopen", replay)
+            "seeded": seconds("server-load", replay) | seconds("retained-reopen", replay),
+            **{mode: seconds("server-load", history) | seconds("retained-reopen", history)
+               for mode in HISTORIES},
         },
         "CoreMeasurements/testStreamAndStop": {
-            "seeded": seconds("stream", ("local-echo", "first-answer", "completion"))
-                      | seconds("stop", ("recovery",))
+            "seeded": seconds("stream", stream) | seconds("stop", ("recovery",)),
+            **{mode: seconds("stream", stream) for mode in CADENCES},
         },
         "WorkloadTests/testRecovery": {
             "resume": seconds("recovery-resume", ("ready", "probe")),

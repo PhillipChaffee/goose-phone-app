@@ -94,9 +94,10 @@ extension WorkloadFixture {
     }
 
     @MainActor
-    func calibrationScenario(allowing control: String) throws -> String {
+    func calibrationScenario(allowing control: String, workloads: [String] = []) throws -> String {
         let scenario = ProcessInfo.processInfo.environment["GOOSE_PERF_SCENARIO"] ?? "seeded"
-        guard scenario == "seeded" || scenario == control else { throw FixtureError.invalidScenario }
+        guard scenario == "seeded" || scenario == control || workloads.contains(scenario)
+        else { throw FixtureError.invalidScenario }
         return scenario
     }
 

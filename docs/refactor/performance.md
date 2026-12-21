@@ -59,7 +59,7 @@ Use the 4,096 × 3,072 PNG alone for decode measurements. In a separate empty tr
 
 ## Fixture definitions
 
-The v1 `simulator_intervals` inventory maps each ordinary XCTest method and scenario to the exact metric names and units accepted from its attachments. It lists 51 durations in seconds across ten possible outcomes. First install and process relaunch are alternative retained launch outcomes. The delay controls use the seeded interval names and remain separate from ordinary results. The inventory supplies no timing resolution or signed-device comparison thresholds.
+The v1 `simulator_intervals` inventory maps each ordinary XCTest method and scenario to the exact metric names and units accepted from its attachments. It lists 90 durations in seconds across sixteen possible outcomes. First install and process relaunch are alternative retained launch outcomes. The delay controls use the seeded interval names and remain separate from ordinary results. The inventory supplies no timing resolution or signed-device comparison thresholds.
 
 Adding the inventory changes the complete manifest digest. Recheck older captures in their original checkout with that revision’s scripts and v1 bytes. Never substitute a new digest into a retained record.
 
@@ -119,6 +119,15 @@ For streaming, require one session load and prompt totals of zero, one and two. 
 
 For delayed replay, compare the session load and acknowledgement with observed display on the same timeline. Report first text, completed answer and readiness separately. A tied snapshot or a server-side delay alone cannot establish rendering order. Keep hitches unmeasured unless an actual scrolling trace contains samples.
 
+### Larger replay and completed stream workloads
+
+Use the same wrapper, one fresh install and invocation per mode. Set `TEST_RUNNER_GOOSE_PERF_SCENARIO` to the exact name. Keep the seeded and delay trials separate.
+
+- For `CoreMeasurements/testReplayAndWarmOpen`, use `history-50`, `history-200` or `history-600`. Open the certificate chat before the timed target. Confirm one more server load for the target, zero more on retained reopen and zero prompts throughout. Each phase records the first question, first completed tool, final answer, complete ordered history and independent Send readiness. The last answers are 48, 198 and 600 respectively. The first two histories also require the trailing question and completed tool. Missing, repeated or reordered markers invalidate completion.
+- For `CoreMeasurements/testStreamAndStop`, use `even`, `burst` or `slow`. These are single completed turns with one load and one prompt. Require one echo, the first answer and all 40 ordered chunks with enabled Send. The even and burst cases use identical answer bytes. The slow answer takes 16 seconds to emit, so these completed profiles have a 30-second observation window. The seeded and answer-delay modes still require a separate interrupted turn, draft retention, follow, Jump and Stop before Line 40.
+
+Confirm receipt, scenario, independent counts and exported seconds. Compare the visible transcript with accessibility observations. Ties cannot establish exact presentation order. Negative controls should preserve the receipt and final marker while changing a middle item. Verify that no successful measurement is accepted.
+
 ### Recovery calibration on the Simulator
 
 [The first calibration](mac-verification-results.md#phase-3-f9b6847-01) passed all three recovery modes and a restored positive in XCTest. The wrapper rejected all four exports. The [focused follow-up](mac-verification-results.md#phase-3-70d0f1a-02) parsed all four retained exports and confirmed controller timings. These remain diagnostics from the original runs.
@@ -141,7 +150,7 @@ For the stale recovery control use a disposable controller copy that omits only 
 
 ### Attachment calibration on the Simulator
 
-[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) stopped at ambiguous Files labels in both modes. An exploratory driver completed the tray, but two image attempts failed on the eighth read. The [focused follow-up](mac-verification-results.md#phase-3-70d0f1a-02) passed tray natively, but Xcode indexing invalidated the capture. Image failed again on selection eight after cleanup. [The diagnostic run](mac-verification-results.md#phase-3-870b018-03) isolated the failure to the image load and confirmed all six tray intervals on a disposable copy. Tray remains diagnostic only.
+[The first calibration](mac-verification-results.md#phase-3-f9b6847-01) stopped at ambiguous Files labels in both modes. An exploratory driver completed the tray, but two image attempts failed on the eighth read. The [focused follow-up](mac-verification-results.md#phase-3-70d0f1a-02) passed tray natively, but Xcode indexing invalidated the capture. Image failed again on selection eight after cleanup. [The diagnostic run](mac-verification-results.md#phase-3-870b018-03) isolated the failure to the image load and confirmed all six tray intervals on a disposable copy. The [fresh tray run](mac-verification-results.md#phase-3-41b37e2-07) passed native checks and extraction. All six first queries hit, leaving exact onset unresolved.
 
 For originals up to 4,000,000 bytes, including the 3,149,108-byte fixture, the picker starts a FileReader snapshot before requesting an image URL. It decodes a memory-backed Blob and can retry a failed decode as a data URL from the same bytes. If reading or decoding fails it can still use the original file URL. All attempts share the original 15-second deadline. Larger originals retain the direct decode and downscale path. Each selection keeps its own input through completion. Debug stdout distinguishes ReadAbort and ReadThrow from reader errors. ReadMissing, NotReadable and ReadDenied correspond to NotFoundError, NotReadableError and SecurityError. FileRead covers other reader errors. ReadTimeout identifies expiry while reading and DecodeTimeout identifies expiry while loading an image. After a failed original read and failed direct load the reader stage takes precedence. Decode for this fixture means the snapshot read succeeded but decoding still failed. Use the same stdout capture and debugger exposure for both stock installations. Retain the original staged bytes and ten real selection and removal cycles.
 
@@ -207,7 +216,7 @@ The scheme checks resolve the UI test target and its source and resource phases.
 
 For launch, use `parse_launch_attachments(attachments, invocations, manifest)` with the UUIDs in reset callback order, including warm-ups. Pass the original attachment pairs without deduplicating them. Only the final callback supplies retained seconds, identified as first-install or process-relaunch.
 
-For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the seeded receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Use `parse_stream_attachments` with the same arguments for stream and Stop seconds. Both parsers default to seeded. Pass `scenario="answer-delay"` for delayed streaming and `scenario="load-delay"` for delayed replay. Native extraction and calibration remain open.
+For each replay method, pass the three logical XCTest attachment names paired with their raw JSON bytes to `parse_replay_attachments(attachments, invocation, manifest)` in [measure-ios.py](../../scripts/measure-ios.py). Use the exact UUID spelling from the controller and the decoded v1 fixture manifest. Keep duplicate entries in the input so the parser can reject them. It checks the requested receipt and returns seconds grouped by `server-load` and `retained-reopen`. Question, completed tool and answer may tie. Readiness is independent. Validate the XCTest verdict, independent counts and visible rendering separately. Use `parse_stream_attachments` with the same arguments for stream and Stop seconds. Both parsers default to seeded. Pass `scenario="answer-delay"` for delayed streaming and `scenario="load-delay"` for delayed replay. Native extraction and calibration remain open.
 
 ### Record one Simulator calibration run
 
@@ -247,8 +256,8 @@ For each successful method, call `simulator_case(row, attachments, invocation, m
 | Case | Scenario | Invocation |
 | --- | --- | --- |
 | CoreMeasurements/testLaunchAndConnect | first-install or process-relaunch | Ordered reset UUIDs including discarded callbacks |
-| CoreMeasurements/testReplayAndWarmOpen | seeded | One reset UUID |
-| CoreMeasurements/testStreamAndStop | seeded | One reset UUID |
+| CoreMeasurements/testReplayAndWarmOpen | seeded, history-50, history-200 or history-600 | One reset UUID |
+| CoreMeasurements/testStreamAndStop | seeded, even, burst or slow | One reset UUID |
 | WorkloadTests/testRecovery | close, silent or resume | One reset UUID |
 | WorkloadTests/testAttachments | image or tray | One reset UUID |
 | WorkloadTests/testCode | code-diff | One reset UUID |

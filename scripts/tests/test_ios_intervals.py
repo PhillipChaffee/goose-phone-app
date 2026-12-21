@@ -45,13 +45,13 @@ class SimulatorIntervals(unittest.TestCase):
     def test_manifest_covers_all_ordinary_simulator_modes(self):
         registry = self.manifest.get("simulator_intervals", {})
         self.assertEqual({case: set(modes) for case, modes in registry.items()}, {
-            LAUNCH: {"first-install", "process-relaunch"}, REPLAY: {"seeded"},
-            STREAM: {"seeded"}, RECOVERY: {"resume", "close", "silent"},
+            LAUNCH: {"first-install", "process-relaunch"}, REPLAY: {"seeded", "history-50", "history-200", "history-600"},
+            STREAM: {"seeded", "even", "burst", "slow"}, RECOVERY: {"resume", "close", "silent"},
             PICKER: {"image", "tray"}, CODE: {"code-diff"},
         })
         units = [unit for modes in registry.values() for fields in modes.values()
                  for unit in fields.values()]
-        self.assertEqual(units, ["s"] * 51)
+        self.assertEqual(units, ["s"] * 90)
 
     def test_manifest_rejects_omitted_modes_and_wrong_units(self):
         registry = self.manifest["simulator_intervals"]
@@ -107,6 +107,31 @@ class SimulatorIntervals(unittest.TestCase):
         self.check_rows(self.parse(REPLAY, "seeded", self.records(phases)), phases)
         with self.assertRaises(ValueError):
             self.parse(REPLAY, "load-delay", self.records(phases, "load-delay"))
+
+    def test_numbered_history_requires_complete_ordered_replay_in_both_phases(self):
+        events = {"question": 0.1, "completed-tool": 0.2, "answer": 2, "complete": 3, "ready": 1}
+        for mode in ("history-50", "history-200", "history-600"):
+            phases = {"server-load": events, "retained-reopen": events | {"complete": 2}}
+            self.check_rows(self.parse(REPLAY, mode, self.records(phases, mode)), phases)
+            for phase in phases:
+                for invalid in (events | {"complete": 1}, events | {"answer": 0},
+                                {k: v for k, v in events.items() if k != "complete"}):
+                    with self.subTest(mode=mode, phase=phase), self.assertRaises(ValueError):
+                        self.parse(REPLAY, mode, self.records(phases | {phase: invalid}, mode))
+            with self.assertRaises(ValueError):
+                self.parse(REPLAY, mode, self.records(phases))
+
+    def test_completed_cadences_cannot_replace_stop_or_each_other(self):
+        phases = {"stream": {"local-echo": 0.1, "first-answer": 0.3, "completion": 2}}
+        for mode in ("even", "burst", "slow"):
+            records = self.records(phases, mode)
+            self.check_rows(self.parse(STREAM, mode, records), phases)
+            with self.assertRaises(ValueError):
+                self.parse(STREAM, "even" if mode != "even" else "burst", records)
+            with self.assertRaises(ValueError):
+                self.parse(STREAM, mode, self.records(phases | {"stop": {"recovery": 1}}, mode))
+        with self.assertRaises(ValueError):
+            self.parse(STREAM, "seeded", self.records(phases))
 
     def test_recovery_modes(self):
         for mode in ("close", "silent", "resume"):

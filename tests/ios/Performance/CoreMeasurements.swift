@@ -94,13 +94,20 @@ final class CoreMeasurements: XCTestCase {
         let invocation = UUID()
         let phone = Phone()
         phone.app.terminate()
-        try await reset(try calibrationScenario(allowing: "answer-delay"), invocation: invocation)
+        let cadences = ["even", "burst", "slow"]
+        let scenario = try calibrationScenario(allowing: "answer-delay", workloads: cadences)
+        try await reset(scenario, invocation: invocation)
         phone.app.launch()
         try phone.connectGoose()
         phone.open("Seeded example chat")
         phone.waitForReplayReadiness()
         XCTAssertEqual(phone.replaySample()?.answerCopies, 1)
         try await checkStreamCounts(invocation, prompts: 0)
+
+        if cadences.contains(scenario) {
+            try await measureCompletedStream(phone, invocation: invocation, slow: scenario == "slow")
+            return
+        }
 
         let prompt = "notool"
         let first = "Here's what I found:"
@@ -157,6 +164,54 @@ final class CoreMeasurements: XCTestCase {
         try await checkStreamCounts(invocation, prompts: 2)
     }
 
+    // These profiles run to completion. The seeded second turn above still
+    // measures Stop while the response is in progress.
+    @MainActor
+    private func measureCompletedStream(_ phone: Phone, invocation: UUID, slow: Bool) async throws {
+        let prompt = "notool"
+        let lineMarker = #"\bLine [0-9]+\b"#
+        let slowMarker = #"\bchunk [0-9]+ of a very long streaming answer…"#
+        let pattern = try NSRegularExpression(pattern: slow ? slowMarker : lineMarker)
+        let expected = (1...40).map { slow ? "chunk \($0) of a very long streaming answer…" : "Line \($0)" }
+        XCTAssertEqual(phone.transcriptCount(prompt), 0)
+        let send = phone.preparePrompt(prompt)
+        let clock = ProcessInfo.processInfo
+        var observed: [String: TimeInterval] = [:]
+        let start = clock.systemUptime
+        send.tap()
+        // The slow profile alone spends 16 seconds emitting the answer.
+        repeat {
+            if let sample = phone.chatSnapshot() {
+                let elapsed = clock.systemUptime - start
+                let echoes = sample.labels.filter { $0 == prompt }.count
+                XCTAssertLessThanOrEqual(echoes, 1)
+                if echoes == 1 && observed["local-echo"] == nil {
+                    observed["local-echo"] = elapsed
+                }
+                let text = sample.labels.joined(separator: "\n") as NSString
+                let markers = pattern.matches(in: text as String, range: NSRange(location: 0, length: text.length))
+                    .map { text.substring(with: $0.range) }
+                if markers.first == expected.first && observed["first-answer"] == nil {
+                    observed["first-answer"] = elapsed
+                }
+                if sample.ready && echoes == 1 && markers == expected {
+                    observed["completion"] = elapsed
+                    break
+                }
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        } while clock.systemUptime - start < 30
+
+        let echo = try XCTUnwrap(observed["local-echo"])
+        let answer = try XCTUnwrap(observed["first-answer"])
+        let completion = try XCTUnwrap(observed["completion"], "Expected 40 ordered chunks and enabled Send")
+        XCTAssertLessThanOrEqual(echo, answer)
+        XCTAssertLessThanOrEqual(answer, completion)
+        XCTAssertEqual(phone.transcriptCount(prompt), 1)
+        try await checkStreamCounts(invocation, prompts: 1)
+        try attachSeconds(observed, name: "\(invocation.uuidString)-stream-seconds.json")
+    }
+
     #endif
 
     @MainActor
@@ -165,7 +220,11 @@ final class CoreMeasurements: XCTestCase {
         let invocation = UUID()
         let phone = Phone()
         phone.app.terminate()
-        try await reset(try calibrationScenario(allowing: "load-delay"), invocation: invocation)
+        let histories = ["history-50": 50, "history-200": 200, "history-600": 600]
+        let scenario = try calibrationScenario(allowing: "load-delay", workloads: Array(histories.keys))
+        let history = try histories[scenario].map { try HistoryReplay(items: $0) }
+        let expected = ["question", "completed-tool", "answer"] + (history == nil ? [] : ["complete"])
+        try await reset(scenario, invocation: invocation)
         phone.app.launch()
         try phone.connectGoose()
         phone.open("Tailscale certificate rotation")
@@ -183,7 +242,7 @@ final class CoreMeasurements: XCTestCase {
             var last = ReplaySample()
             var order: [String] = []
             repeat {
-                if let sample = phone.replaySample() {
+                if let sample = phone.replaySample(history: history) {
                     let elapsed = ProcessInfo.processInfo.systemUptime - start
                     last = sample
                     for event in sample.events where observed[event] == nil {
@@ -193,7 +252,7 @@ final class CoreMeasurements: XCTestCase {
                     if sample.ready && observed["ready"] == nil {
                         observed["ready"] = elapsed
                     }
-                    if sample.ready && sample.events.contains("answer") { break }
+                    if sample.ready && sample.events == expected { break }
                 }
                 try await Task.sleep(nanoseconds: 25_000_000)
             } while ProcessInfo.processInfo.systemUptime - start < 15
@@ -201,11 +260,11 @@ final class CoreMeasurements: XCTestCase {
             try attachSeconds(observed, name: "\(invocation.uuidString)-\(phase)-seconds.json")
             let loads = try await replayLoads(invocation)
             XCTAssertEqual(loads - priorLoads, phase == "server-load" ? 1 : 0, phase)
-            XCTAssertEqual(order, ["question", "completed-tool", "answer"], phase)
-            XCTAssertEqual(last.events, ["question", "completed-tool", "answer"], phase)
+            XCTAssertEqual(order, expected, phase)
+            XCTAssertEqual(last.events, expected, phase)
             XCTAssertEqual(last.answerCopies, 1, phase)
             XCTAssertTrue(last.ready, phase)
-            XCTAssertEqual(observed.count, 4, phase)
+            XCTAssertEqual(observed.count, expected.count + 1, phase)
             phone.returnToChats()
         }
     }
@@ -216,8 +275,12 @@ struct ReplaySample {
     var answerCopies = 0
     var ready = false
 
-    init(labels: [String] = [], ready: Bool = false) {
+    init(labels: [String] = [], ready: Bool = false, history: HistoryReplay? = nil) {
         self.ready = ready
+        if let history {
+            (events, answerCopies) = history.observations(labels)
+            return
+        }
         let text = labels.joined().filter { !$0.isWhitespace }
         let markers = [
             ("question", "Whatfilesareinmyproject?"),
@@ -234,5 +297,45 @@ struct ReplaySample {
             }
         }
         events = matches.sorted { $0.0 < $1.0 }.map { $0.1 }
+    }
+}
+
+struct HistoryReplay {
+    private let pattern: NSRegularExpression
+    private let expected: [String]
+    private let lastAnswer: String
+
+    init(items: Int) throws {
+        // WebKit can expose the status separately or alongside the title.
+        // Keep incomplete titles in the sequence so an extra pending card fails.
+        let historyMarker = #"\b(?:Question|Tool|Answer)\s+[0-9]+(?:\s*Done)?\b|\bDone\b"#
+        pattern = try NSRegularExpression(pattern: historyMarker)
+        expected = (1...items).map { index in
+            switch index % 3 {
+            case 1: return "Question\(index)"
+            case 2: return "Tool\(index)Done"
+            default: return "Answer\(index)"
+            }
+        }
+        // The 50- and 200-item histories end with a tool after the final answer.
+        lastAnswer = "Answer\(items - items % 3)"
+    }
+
+    func observations(_ labels: [String]) -> ([String], Int) {
+        let text = labels.joined(separator: "\n") as NSString
+        let markers = pattern.matches(in: text as String, range: NSRange(location: 0, length: text.length))
+            .map { text.substring(with: $0.range).filter { !$0.isWhitespace } }
+        var events: [String] = []
+        var copies = 0
+        for marker in markers {
+            if marker == "Question1" { events.append("question") }
+            if marker == "Tool2Done" { events.append("completed-tool") }
+            if marker == lastAnswer {
+                events.append("answer")
+                copies += 1
+            }
+        }
+        if markers == expected { events.append("complete") }
+        return (events, copies)
     }
 }

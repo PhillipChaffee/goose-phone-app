@@ -202,6 +202,42 @@
         "retained-reopen.completed-tool": "s",
         "retained-reopen.answer": "s",
         "retained-reopen.ready": "s"
+      },
+      "history-50": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "server-load.complete": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s",
+        "retained-reopen.complete": "s"
+      },
+      "history-200": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "server-load.complete": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s",
+        "retained-reopen.complete": "s"
+      },
+      "history-600": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "server-load.complete": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s",
+        "retained-reopen.complete": "s"
       }
     },
     "CoreMeasurements/testStreamAndStop": {
@@ -210,6 +246,21 @@
         "stream.first-answer": "s",
         "stream.completion": "s",
         "stop.recovery": "s"
+      },
+      "even": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s"
+      },
+      "burst": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s"
+      },
+      "slow": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s"
       }
     },
     "WorkloadTests/testRecovery": {

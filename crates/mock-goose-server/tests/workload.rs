@@ -118,6 +118,27 @@ async fn workload_matches_manifest_after_reset() {
     for count in [50, 200, 600] {
         let scenario = format!("history-{count}");
         let (mut server, client) = reset(&scenario).await;
+        let query = SessionQuery::new(&[SessionKind::User], None);
+        let page = client.session_list(&query).await.unwrap();
+        assert!(query.next_page(&page).is_some(), "missing Load more cursor");
+        let start = page
+            .sessions
+            .iter()
+            .find(|s| s.display_title() == "Tailscale certificate rotation")
+            .unwrap();
+        let (updates, _) = observe(&mut server, async {
+            client
+                .session_load(&start.session_id, "/home/demo")
+                .await
+                .unwrap();
+        })
+        .await;
+        assert!(matches!(
+            &updates[0].1,
+            SessionUpdate::UserMessageChunk(chunk)
+                if chunk.content.text_repr() == "The phone cannot reach the server since the certificate rotated."
+        ));
+
         let (items, _, _) = replay(&mut server, &client).await;
         assert_eq!(items.len(), count);
         let expected = check_bytes(&scenario, &items.concat());

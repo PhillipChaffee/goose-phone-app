@@ -52,6 +52,16 @@ class SimulatorTimings(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parse(LAUNCH, warmup + records, "process-relaunch")
 
+    def test_numbered_history_receipts_survive_callback_discovery(self):
+        events = {"question": 1, "completed-tool": 2, "answer": 3, "complete": 4, "ready": 3}
+        phases = {"server-load": events, "retained-reopen": events}
+        for scenario in ("history-50", "history-200", "history-600"):
+            with self.subTest(scenario=scenario):
+                records = self.records(phases, scenario)
+                self.check_result(self.parse(REPLAY, records, scenario), scenario, phases)
+                with self.assertRaises(ValueError):
+                    self.parse(REPLAY, records * 2, scenario)
+
     def test_calibration_controls_require_matching_method_and_receipt(self):
         events = {"question": 1, "completed-tool": 2, "answer": 3, "ready": 4}
         replay = {"server-load": events, "retained-reopen": events}

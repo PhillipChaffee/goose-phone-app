@@ -119,9 +119,9 @@ final class Phone {
         XCTAssertTrue(button("Send").wait(for: \.isEnabled, toEqual: true, timeout: timeout))
     }
 
-    func replaySample() -> ReplaySample? {
+    func replaySample(history: HistoryReplay? = nil) -> ReplaySample? {
         guard let sample = chatSnapshot() else { return nil }
-        return ReplaySample(labels: sample.labels, ready: sample.ready)
+        return ReplaySample(labels: sample.labels, ready: sample.ready, history: history)
     }
 
     func chatSnapshot(

@@ -457,19 +457,14 @@ pub(crate) fn seed(state: &Shared) {
     }
 
     let now = now_epoch();
-    let sessions = if let crate::workload::Scenario::History(items) = s.scenario {
-        vec![Fixture {
-            ago: 0,
-            kind: Kind::User,
-            cwd: "/home/demo",
-            title: "Seeded example chat",
-            snippet: "Question 1",
-            conversation: crate::workload::history(items),
-        }]
-    } else {
-        fixtures()
-    };
-    for fixture in sessions {
+    for mut fixture in fixtures() {
+        // Keep the populated starting chat and pagination for the phone driver.
+        if let crate::workload::Scenario::History(items) = s.scenario {
+            if fixture.title == "Seeded example chat" {
+                fixture.snippet = "Question 1";
+                fixture.conversation = crate::workload::history(items);
+            }
+        }
         let at = stamp(now - fixture.ago);
         let id = s.mint_session_id(&at.day);
         s.sessions.insert(

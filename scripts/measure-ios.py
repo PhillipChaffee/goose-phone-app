@@ -184,21 +184,26 @@ def parse_launch_attachments(attachments, invocations, manifest):
 
 
 def parse_replay_attachments(attachments, invocation, manifest, *, scenario="seeded"):
-    if scenario not in ("seeded", "load-delay"):
+    if scenario not in ("seeded", "load-delay", *FIXTURES["HISTORIES"]):
         raise ValueError("unexpected replay scenario")
     fields = {"question", "completed-tool", "answer", "ready"}
+    if scenario in FIXTURES["HISTORIES"]:
+        fields.add("complete")
     seconds = _measurement_records(attachments, invocation, manifest, scenario,
                                    {"server-load": fields, "retained-reopen": fields})
     for events in seconds.values():
-        if not events["question"] <= events["completed-tool"] <= events["answer"]:
+        complete = events.get("complete", events["answer"])
+        if not events["question"] <= events["completed-tool"] <= events["answer"] <= complete:
             raise ValueError("invalid replay order")
     return seconds
 
 
 def parse_stream_attachments(attachments, invocation, manifest, *, scenario="seeded"):
-    if scenario not in ("seeded", "answer-delay"):
+    if scenario not in ("seeded", "answer-delay", *FIXTURES["CADENCES"]):
         raise ValueError("unexpected stream scenario")
-    phases = {"stream": {"local-echo", "first-answer", "completion"}, "stop": {"recovery"}}
+    phases = {"stream": {"local-echo", "first-answer", "completion"}}
+    if scenario not in FIXTURES["CADENCES"]:
+        phases["stop"] = {"recovery"}
     seconds = _measurement_records(attachments, invocation, manifest, scenario, phases)
     events = seconds["stream"]
     if not events["local-echo"] <= events["first-answer"] <= events["completion"]:
@@ -281,7 +286,7 @@ def simulator_timings(case, attachments, manifest, scenario):
     for name, _ in records:
         if not isinstance(name, str):
             raise ValueError("invalid Simulator attachment name")
-        receipt = re.fullmatch(r"workload-[a-z-]+-([0-9A-Fa-f-]{36})\.json", name)
+        receipt = re.fullmatch(r"workload-[a-z0-9-]+-([0-9A-Fa-f-]{36})\.json", name)
         if receipt:
             callbacks.append(receipt[1])
 
