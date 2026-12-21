@@ -85,3 +85,23 @@ Trial 09 located the reset at Send return. Chromium reproduced one possible layo
 Run only CoreMeasurements/testStreamAndStop through the [wrapper](performance.md#record-one-simulator-calibration-run) at this revision. Set TEST_RUNNER_GOOSE_PERF_SCENARIO to burst then slow, once each. Stop on the first shared failure. Use disposable iPhone 17 iOS 26.5 Simulator, Large text, light appearance, software keyboard and a fresh unseeded install, invocation, isolated loopback controller and output per case.
 
 Keep gestures, observers and timeouts unchanged. Check [completion](performance.md#larger-replay-and-completed-stream-workloads) using video around the title and Stop to Send transition, both tail and Jump observations, all 40 ordered markers, enabled Send, one echo, one load, one prompt, receipt and extraction. A visible reset still blocks even if it settles. Preserve first failures. Report commands, environment, time zone, provenance and gaps from disposable inspection copies. No retries, other suites, signed devices, private traffic or baseline changes. Keep signed, LIVE, Android, accessibility and pinned checks open and iOS 27.2 UIScene separate for owner review.
+
+---
+
+The [previous request](mac-verification-results.md#phase-3-0444d31-10) passed.
+
+# Phase 3 retained launch exports only
+
+Request ID: phase-3-68145fd-11
+Commit: 68145fd990119f018ced749964fd343a85e341a4
+
+Please message the originating cloud chat **Continue Goose mobile refactor** when done or blocked with this ID, full parser SHA, verdict and evidence link. Append one sanitized final report to docs/refactor/mac-verification-results.md on refactor/mobile. Publish only the report. Never duplicate an active or completed check.
+
+No builds, XCTest runs, Simulator launches, installs or device actions. The cloud tests cover newest-first synthetic exports. Only retained Xcode data can confirm whether receipt timestamps reliably identify the measured launch. If unavailable, report that gap and stop without recreating evidence.
+
+Use only retained CoreMeasurements/testLaunchAndConnect exports from [Phase 2B trial 09](mac-verification-results.md#phase-2b-d34da19-09), originally tested at d34da19b348e8000dad6c813f2e3063eb1eb9c46. Reuse exported attachments directly, or export once from disposable copies of the original bundles if necessary. Verify clean parser SHA and ancestry. Keep the two revisions distinct.
+
+- For first stock and restored if available, run exported_attachments(folder, case) from scripts/run-simulator-measurement.py at the requested parser SHA. Check both numeric receipt timestamps against independent reset order or callback activities. Confirm the earlier receipt identifies the discarded Settings warm-up. Report any missing independent evidence.
+- Pass the resulting pairs and timestamp-ordered seeded receipt UUIDs to parse_launch_attachments in scripts/measure-ios.py with the original d34da19 fixture bytes decoded as JSON. That fixture predates simulator_intervals. Check that only the process relaunch Settings, Connect and Resume seconds survive and match the prior report. If the retained renamed-row control exists, verify missing retained timing still fails.
+
+Report timestamp ordering and first outcomes without local identifiers. This is parser evidence only. Do not change capture files, touch private services, run signed checks or freeze baselines. Defer any missing native coverage to sign-off.
