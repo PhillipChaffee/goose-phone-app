@@ -1147,3 +1147,22 @@ The trial 08 driver required enabled Send, one echo and all 40 ordered markers i
 **Native content and extraction passed** in trial 08. Each controller recorded one load and one prompt. Python 3.13.3 replay of `exported_attachments` and `simulator_timings` matched both workload receipts, invocations and recorded measurements. Completion was 2.1627 s for burst and 17.0758 s for slow.
 
 Review scroll retention during completion and title changes. Trial 08 lacks numeric tail geometry and Jump hittability before and after counts. The new assertions remain untested. No retries or other suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Keep iOS 27.2 UIScene separate for owner review.
+
+## phase-3-0444d31-10
+
+**PASS** for visible completion, native checks and extraction in burst and slow at `0444d310047c63640923a6c57d1705baab16631e`. Completed 2026-12-21 02:01 UTC. Both passed on the first attempt. The reset documented in trial 09 did not recur.
+
+Verified ancestry and clean detached HEAD. Used macOS 26.6.1 arm64, Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10 and Python 3.13.3. Built the stock debug app once with `dx build --ios`. The first wrapper run compiled the trial 09 driver and the second reused it. Checked unchanged trial 08 mock inputs and both retained binaries with `shasum -a 256 -c mocks.sha256`. Used retained comparison footage without rebuilding the reference.
+
+One disposable iPhone 17 Simulator ran iOS 26.5, Large text, light appearance and software keyboard. Each mode used a fresh unseeded install, loopback `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json --bin-dir <verified-mocks>`, invocation and output. Ran `TEST_RUNNER_GOOSE_PERF_SCENARIO=<mode> python3 -B scripts/run-simulator-measurement.py` with the exact revision, app, Simulator and `--case CoreMeasurements/testStreamAndStop`. Kept gestures, observers and timeouts unchanged.
+
+| Mode | Echo / first answer / completion (s) | Last Stop frame → first Send frame | Tail bottom before / after counts | Jump hittable before / after |
+| --- | --- | --- | --- | --- |
+| burst | 0.6262 / 0.9585 / 2.1745 | Line 30 → Line 40 | 726 / 726 pt | No / No |
+| slow | 0.6354 / 1.3946 / 17.1400 | Chunk 39 → chunk 40 | 726 / 726 pt | No / No |
+
+FFmpeg frame inspection showed the title change and Send return with the final marker fully visible. Both recordings held the tail through the last frame without a visible transient reset or Jump. The exposed transcript spanned y=124–737 pt. The continuous answer extended above the viewport while its bottom remained 11 pt inside.
+
+Both runs exposed 40 ordered markers, one echo and enabled Send. Controller counts and independent events agreed on one load and one prompt each. Both wrappers exited 0. Disposable inspection copies confirmed activities, receipts, manifest and all six intervals. Verified installed executable hashes, original result bundle digests and capture checksums.
+
+Retain both modes as regression checks. These single Simulator observations cannot establish signed performance. No retries or unrelated suites. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Leave iOS 27.2 UIScene for separate owner review.
