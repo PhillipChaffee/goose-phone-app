@@ -665,6 +665,13 @@ def require_success(operation, code):
         raise ValueError(f"{operation} requires a successful exit code")
 
 
+def replay_video_hash(bundle):
+    video = bundle.parent / "replay.mp4"
+    if video.is_symlink() or not video.is_file() or not video.stat().st_size:
+        raise ValueError("missing replay video")
+    return file_hash(video)
+
+
 def check_simulator_capture(bundle, record, udid, fixture):
     if (not isinstance(record, dict) or record.get("scheme") != "GoosePerformance"
             or record.get("destination") != "iOS Simulator"
@@ -675,6 +682,8 @@ def check_simulator_capture(bundle, record, udid, fixture):
             or record.get("bundle_digest") != bundle_hash(bundle)):
         raise ValueError("incompatible Simulator capture")
     require_success("GoosePerformance", record.get("exit_code"))
+    if "replay_video_digest" in record and record["replay_video_digest"] != replay_video_hash(bundle):
+        raise ValueError("replay video digest mismatch")
 
 
 def read_simulator_bundle(bundle, record, udid, fixture, cases, rows, used_callbacks):

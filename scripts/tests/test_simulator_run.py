@@ -3,6 +3,8 @@
 import hashlib
 import json
 import runpy
+import signal
+import subprocess
 import tempfile
 import time
 import unittest
@@ -14,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 runner = runpy.run_path(str(ROOT / "scripts/run-simulator-measurement.py"))
 run = runner["run"]
 CASE = "WorkloadTests/testCode"
+REPLAY = "CoreMeasurements/testReplayAndWarmOpen"
 REVISION = "a" * 40
 APP_HASH = "b" * 64
 
@@ -59,6 +62,97 @@ class SimulatorRun(unittest.TestCase):
 
     def capture(self, case=CASE):
         return run(ROOT, REVISION, self.udid, case, self.out, ROOT / "original.app")
+
+    def capture_video(self, case=REPLAY, scenario="seeded"):
+        with patch.dict("os.environ", TEST_RUNNER_GOOSE_PERF_SCENARIO=scenario):
+            return run(ROOT, REVISION, self.udid, case, self.out, ROOT / "original.app",
+                       replay_video=True)
+
+    @patch("subprocess.Popen")
+    def test_replay_video_binds_finalized_footage_to_capture_and_run(self, popen):
+        video = self.out / "replay.mp4"
+        footage = b"synthetic replay footage"
+        recorder = popen.return_value
+        recorder.poll.return_value = None
+
+        def finalize(*args, **kwargs):
+            recorder.send_signal.assert_called_once_with(signal.SIGINT)
+            self.xctest.assert_called_once_with(ROOT, self.udid, REPLAY, self.bundle)
+            video.write_bytes(footage)
+            return 0
+
+        recorder.wait.side_effect = finalize
+        with patch.dict(run.__globals__, extract_timings=Mock(return_value={"scenario": "seeded"})):
+            self.assertEqual(self.capture_video(), 0)
+            popen.assert_called_once()
+            self.assertEqual(list(map(str, popen.call_args.args[0])), [
+                "xcrun", "simctl", "io", self.udid, "recordVideo", "--codec=h264", str(video)])
+            recorder.wait.assert_called_once()
+            digest = hashlib.sha256(footage).hexdigest()
+            self.assertEqual(json.loads(self.record.read_bytes())["replay_video_digest"], digest)
+            checksum = hashlib.sha256((self.out / "capture.json").read_bytes()).hexdigest()
+            rechecked = runner["recheck_capture"](self.out, self.udid, self.fixture, checksum)
+            self.assertEqual(rechecked["replay_video_digest"], digest)
+            video.write_bytes(b"replacement footage")
+            with self.assertRaises(ValueError):
+                runner["recheck_capture"](self.out, self.udid, self.fixture, checksum)
+            self.xctest.assert_called_once()
+
+    @patch("subprocess.Popen")
+    def test_replay_video_rejects_other_methods_and_history_sizes(self, popen):
+        for case, scenario in ((CASE, "seeded"), (REPLAY, "history-50")):
+            with self.subTest(case=case, scenario=scenario), self.assertRaises(ValueError):
+                self.capture_video(case, scenario)
+            popen.assert_not_called()
+            self.xctest.assert_not_called()
+
+    @patch("subprocess.Popen")
+    def test_load_delay_replay_rejects_recorder_that_exited_before_stop(self, popen):
+        recorder = popen.return_value
+        recorder.poll.return_value = 0
+        recorder.wait.return_value = 0
+        with self.assertRaises(ValueError):
+            self.capture_video(scenario="load-delay")
+        popen.assert_called_once()
+        recorder.send_signal.assert_not_called()
+        self.assertFalse(self.record.exists())
+
+    @patch("subprocess.Popen")
+    def test_recorder_exiting_during_xctest_invalidates_capture(self, popen):
+        recorder = popen.return_value
+        recorder.poll.side_effect = [None, 0]
+        with self.assertRaisesRegex(ValueError, "exited early"):
+            self.capture_video()
+        self.xctest.assert_called_once()
+        recorder.send_signal.assert_not_called()
+        self.assertFalse(self.record.exists())
+
+    @patch("subprocess.Popen")
+    def test_recorder_timeout_reaps_child_without_repeating_xctest(self, popen):
+        recorder = popen.return_value
+        recorder.poll.return_value = None
+        recorder.wait.side_effect = [subprocess.TimeoutExpired("simctl", 30), -9]
+        with self.assertRaisesRegex(ValueError, "did not finalize"):
+            self.capture_video(scenario="load-delay")
+        recorder.kill.assert_called_once()
+        self.assertEqual(recorder.wait.call_count, 2)
+        self.xctest.assert_called_once()
+        self.assertFalse(self.record.exists())
+
+    @patch("subprocess.Popen")
+    def test_empty_recording_cannot_confirm_success(self, popen):
+        recorder = popen.return_value
+        recorder.poll.return_value = None
+        recorder.wait.return_value = 0
+
+        def empty_recording(*args):
+            (self.out / "replay.mp4").touch()
+            return self.write_result(*args)
+
+        self.xctest.side_effect = empty_recording
+        with self.assertRaisesRegex(ValueError, "missing replay video"):
+            self.capture_video()
+        self.assertFalse(self.record.exists())
 
     def test_record_binds_one_case_to_the_installed_app_and_result(self):
         self.assertEqual(self.capture(), 0)

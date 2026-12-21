@@ -266,6 +266,20 @@ python3 -B scripts/run-simulator-measurement.py \
   --simulator "${UDID:?}" --case WorkloadTests/testCode --out "$OUT"
 ```
 
+For the next required replay sign-off, retain successful attempts independently of Xcode attachment retention. Use the disposable iPhone 17 on iOS 26.5 with Large text, light appearance and software keyboard. Use a fresh unseeded installation and output directory for each of `seeded` and `load-delay`. Run the following once per scenario in place of the direct XCTest command.
+
+```sh
+OUT="$(mktemp -d)/capture"
+TEST_RUNNER_GOOSE_PERF_SCENARIO="${SCENARIO:?}" python3 -B scripts/run-simulator-measurement.py \
+  --revision "$(git rev-parse HEAD)" --app "${APP_BUNDLE:?}" \
+  --simulator "${UDID:?}" --case CoreMeasurements/testReplayAndWarmOpen \
+  --replay-video --out "$OUT"
+```
+
+This opt-in records the entire Simulator display around Xcode. Use only synthetic data. Keep replay.mp4 and the independent capture.json checksum locally. Verify playback and coverage of both opens even on a successful run. A digest checks file integrity only. If recording fails, preserve the first result and flag the gap without retrying. Report recording overhead as a possible influence on timing.
+
+Locate the two Seeded example chat transitions after the certificate chat. Match them in order to the XCTest tap activities and independent load counts. Review adjacent frames using their presentation timestamps. For each open, report the last absent and first readable frames for question, completed tool and full answer, plus the loading and ready composer states. A readable answer alongside visible loading establishes coexistence. Record occlusion, dropped frames and ambiguous transitions as unresolved. Keep the video timeline separate from XCTest uptime and mock enqueue times unless a shared timestamp anchor and uncertainty are available for that attempt. Recorder launch time cannot serve as that anchor.
+
 The wrapper checks the installed executable against the supplied build, then checks the install and Git revision again after Xcode exits. It accepts only an explicit Simulator UUID. Keep the entire output local. The run.json file records the hashed Simulator identifier, method, source revision, executable and result digests, run UUID, command start and end times and exit code. The timestamps include Xcode build overhead. For individual intervals use the measurement in run.json. It contains the retained invocation UUID, scenario and phase-qualified timings in seconds. The fixture digest identifies the exact v1 bytes. A failed Xcode command retains the requested scenario and records a null measurement when a result bundle is available.
 
 A nonzero exit remains a failure even when a bundle is retained. On a zero exit the wrapper verifies a temporary copy against the full capture digest and reads both xcresulttool views and attachments from that copy. Xcode 27.2 can create database.sqlite3 on the first query. Only a new regular index in the temporary copy is moved aside before rechecking both hashes. An existing index remains part of the digest. Any change to the retained bundle invalidates the result. It requires one pass for the requested method and Simulator within the command window, with no skips, failures or repetitions. Any test counts reported by the sole device configuration must agree with the summary as exact integers. A rejected result leaves the bundle for diagnosis. Use a new output directory for any rerun.

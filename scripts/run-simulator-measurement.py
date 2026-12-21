@@ -7,8 +7,10 @@ import json
 import os
 import re
 import runpy
+import signal
 import subprocess
 import time
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -72,13 +74,40 @@ def requested_scenario(case):
     return mode
 
 
-def run(root, revision, udid, case, out, app):
+@contextmanager
+def record_replay(udid, path):
+    recorder = subprocess.Popen([
+        "xcrun", "simctl", "io", udid, "recordVideo", "--codec=h264", str(path),
+    ])
+    if recorder.poll() is not None:
+        raise ValueError("replay video recorder failed to start")
+    try:
+        yield
+    finally:
+        if recorder.poll() is None:
+            recorder.send_signal(signal.SIGINT)
+            try:
+                status = recorder.wait(timeout=30)
+            except subprocess.TimeoutExpired as error:
+                recorder.kill()
+                recorder.wait()
+                raise ValueError("replay video did not finalize") from error
+        else:
+            raise ValueError("replay video recorder exited early")
+    if status:
+        raise ValueError("replay video recorder failed")
+
+
+def run(root, revision, udid, case, out, app, *, replay_video=False):
     if case not in CASES or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("expected a performance method and full source revision")
     if out.exists() or out.is_symlink():
         raise ValueError("output must be new")
     check_revision(root, revision)
     scenario = requested_scenario(case)
+    if replay_video and (case != "CoreMeasurements/testReplayAndWarmOpen"
+                         or scenario not in ("seeded", "load-delay")):
+        raise ValueError("replay video requires seeded or load-delay replay")
     before = simulator_app_hash(udid)
     if before != installed_app_hash(app):
         raise ValueError("installed Simulator executable differs from the build")
@@ -86,9 +115,11 @@ def run(root, revision, udid, case, out, app):
     bundle = out.absolute() / "result.xcresult"
     run_id = str(uuid4())
     fixture = (root / "tests/fixtures/performance/v1.json").read_bytes()
-    started = time.time_ns()
-    status = run_xctest(root, udid, case, bundle)
-    completed = time.time_ns()
+    video = bundle.parent / "replay.mp4"
+    with record_replay(udid, video) if replay_video else nullcontext():
+        started = time.time_ns()
+        status = run_xctest(root, udid, case, bundle)
+        completed = time.time_ns()
     if before != simulator_app_hash(udid):
         raise ValueError("installed Simulator executable changed")
     check_revision(root, revision)
@@ -99,6 +130,8 @@ def run(root, revision, udid, case, out, app):
                   fixture_digest=hashlib.sha256(fixture).hexdigest(), measurement=None,
                   app_hash=before, bundle_id=MEASURE["BUNDLE_ID"], exit_code=status,
                   started_ns=started, completed_ns=completed, bundle_digest=bundle_hash(bundle))
+    if replay_video:
+        record["replay_video_digest"] = MEASURE["replay_video_hash"](bundle)
     if not status:
         # Preserve the command window even if xcresulttool rejects the bundle.
         write_record(out / "capture.json", record)
@@ -151,10 +184,12 @@ def main():
     parser.add_argument("--case", required=True, choices=CASES)
     parser.add_argument("--app", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--replay-video", action="store_true",
+                        help="retain local Simulator video for seeded or load-delay replay")
     args = parser.parse_args()
     try:
         return run(Path(__file__).resolve().parents[1], args.revision, args.simulator,
-                   args.case, args.out, args.app)
+                   args.case, args.out, args.app, replay_video=args.replay_video)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
 
