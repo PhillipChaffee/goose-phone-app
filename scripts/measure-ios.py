@@ -364,6 +364,7 @@ def check_intervals(intervals, required):
     if not isinstance(intervals, list):
         raise ValueError("missing intervals")
     pending = required.copy()
+    values = {}
     for interval in intervals:
         if not isinstance(interval, dict) or interval.keys() != {"metric", "unit", "value"}:
             raise ValueError("invalid interval fields")
@@ -372,8 +373,41 @@ def check_intervals(intervals, required):
                 or interval["unit"] != pending.pop(metric)
                 or not COMPARATOR["number"](interval["value"])):
             raise ValueError("unexpected, repeated or invalid interval")
+        values[metric] = interval["value"]
     if pending:
         raise ValueError("incomplete interval set")
+    return values
+
+
+def check_phone_observations(readings):
+    """Validate physical fields only when the calibrated inventory requests them."""
+    windows = {}
+    inventory = FIXTURES["phone_observations"]()
+    for (case, scenario), iteration, values, units in readings:
+        fields = inventory.get(case, {}).get(scenario, {})
+        if not fields.keys() & values.keys():
+            continue
+        for name, unit in fields.items():
+            if units.get(name) != unit:
+                raise ValueError("missing or mislabelled phone observation")
+            if unit in ("count", "bytes") and type(values[name]) is not int:
+                raise ValueError("expected whole counts and bytes")
+        if "scroll.duration" in fields:
+            duration = values["scroll.duration"]
+            hitch = values["scroll.hitch-time"]
+            if (duration <= 0 or hitch > duration or values["scroll.worst-stall"] > duration
+                    or bool(hitch) != bool(values["scroll.hitches"])):
+                raise ValueError("inconsistent scroll observations")
+        if "app.peak" in fields:
+            for process in ("app", "webcontent"):
+                if values[f"{process}.peak"] < max(values[f"{process}.before"], values[f"{process}.settled"]):
+                    raise ValueError("inconsistent process footprint")
+        if "energy" in fields:
+            windows.setdefault(iteration, {})[scenario] = values["duration"]
+    for pair in windows.values():
+        if (set(pair) != {"idle-window", "stream-window"} or pair["idle-window"] <= 0
+                or pair["idle-window"] != pair["stream-window"]):
+            raise ValueError("expected equal positive idle and streaming windows")
 
 
 class FailedCases(ValueError):
@@ -389,6 +423,7 @@ def check_cases(cases, expected, iterations, used, required=None):
     if not isinstance(cases, list) or not pending:
         raise ValueError("missing case inventory")
     failures = []
+    readings = []
     for row in cases:
         if not isinstance(row, dict) or row.get("status") not in ("passed", "failed", "timeout", "skipped"):
             raise ValueError("unknown case outcome")
@@ -400,18 +435,24 @@ def check_cases(cases, expected, iterations, used, required=None):
                 or (key, iteration) not in pending or row.get("warmup") is not (iteration == 0)):
             raise ValueError("unexpected or repeated measurement")
         pending.remove((key, iteration))
-        if row["status"] == "passed":
+        status = row["status"]
+        if status == "passed":
             if row.get("failure") is not None:
                 raise ValueError("passing case reported a failure")
             if required is not None:
-                check_intervals(row.get("intervals"), required[key])
+                values = check_intervals(row.get("intervals"), required[key])
+                readings.append((key, iteration, values, required[key]))
+                # A duplicated action invalidates recovery even if XCTest passed.
+                duplicates = values.get("duplicate-actions", 0)
+                if (case == "WorkloadTests/testRecovery" and scenario in ("resume", "close", "silent")
+                        and type(duplicates) is int and duplicates > 0):
+                    status = "failed"
         if not isinstance(row.get("invocation"), str):
             raise ValueError("missing invocation UUID")
         invocation = UUID(row["invocation"])
         if invocation in used:
             raise ValueError("repeated invocation")
         used.add(invocation)
-        status = row["status"]
         if status != "passed":
             if status == "failed" and row.get("failure") == "timeout":
                 status = "timeout"
@@ -422,6 +463,8 @@ def check_cases(cases, expected, iterations, used, required=None):
         raise FailedCases(failures)
     if pending:
         raise ValueError("incomplete measurement set")
+    if readings:
+        check_phone_observations(readings)
 
 
 def check_expected(expected):

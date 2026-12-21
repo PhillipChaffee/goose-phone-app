@@ -81,6 +81,8 @@ The v1 `phone_observations` inventory defines additional fields for future appro
 - Keep app and WebContent [memory readings](#attachment-calibration-on-the-simulator) in bytes for each process before picking, at peak and after ten removals. Record each settling interval in seconds.
 - Count requests, reconnects and duplicate actions separately for resume, close and silent loss. Duplicate actions are functional failures. For idle and streaming windows match duration, brightness, route and power conditions. Keep wakeups, requests and reconnects as counts. Accept joules only from a source measuring energy in that unit.
 
+For a calibrated scenario containing phone fields, the offline collector and retained capture verifier require the complete phone group in its declared units, including warm-ups. Use JSON integers for counts and byte readings. Each process peak must cover both its initial and settled footprint. Hitch time and worst stall must fit within a positive scrolling duration. A positive hitch count requires positive hitch time and vice versa. A positive duplicate-action count fails the recovery invocation and enters the local failure log. Pair positive, equal idle and streaming durations by iteration within each set. These arithmetic checks cannot establish trace quality, brightness or route identity.
+
 Mark missing traces or unsupported readings unavailable with a reason. Never turn them into zero or infer device measurements from Simulator data. The collector still requires an independently calibrated `metrics` array.
 
 ## Replay calibration on the Simulator
