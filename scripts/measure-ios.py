@@ -385,6 +385,22 @@ class FailedCases(ValueError):
         self.rows = rows
 
 
+def unavailable_readings(row, metrics):
+    """Keep only declared names and fixed reasons in the local failure log."""
+    if "unavailable" not in row:
+        return {}
+    missing = row["unavailable"]
+    if (not isinstance(missing, dict) or not missing or not missing.keys() <= metrics.keys()
+            or any(reason not in ("missing-trace", "unsupported") for reason in missing.values())):
+        raise ValueError("invalid unavailable observations")
+    intervals = row.get("intervals", [])
+    if (not isinstance(intervals, list)
+            or any(not isinstance(item, dict) or not isinstance(item.get("metric"), str)
+                   or item["metric"] in missing for item in intervals)):
+        raise ValueError("conflicting unavailable observations")
+    return missing
+
+
 def check_cases(cases, expected, iterations, used, required=None):
     scenarios = required if required is not None else {(case, None) for case in expected}
     first = 0 if required is not None else 1
@@ -405,11 +421,18 @@ def check_cases(cases, expected, iterations, used, required=None):
             raise ValueError("unexpected or repeated measurement")
         pending.remove((key, iteration))
         status = row["status"]
+        metrics = required[key] if required is not None else {}
+        missing = unavailable_readings(row, metrics)
         if status == "passed":
             if row.get("failure") is not None:
                 raise ValueError("passing case reported a failure")
-            if required is not None:
-                values = check_intervals(row.get("intervals"), required[key])
+            if missing:
+                # XCTest can pass while a companion instrument has no trace.
+                remaining = {name: unit for name, unit in metrics.items() if name not in missing}
+                check_intervals(row.get("intervals", []), remaining)
+                status = "failed"
+            elif required is not None:
+                values = check_intervals(row.get("intervals"), metrics)
                 readings.append((key, iteration, values, required[key]))
                 # A duplicated action invalidates recovery even if XCTest passed.
                 if FIXTURES["duplicated_action"](case, scenario, values):
@@ -423,9 +446,12 @@ def check_cases(cases, expected, iterations, used, required=None):
         if status != "passed":
             if status == "failed" and row.get("failure") == "timeout":
                 status = "timeout"
-            failures.append(dict(case=case, scenario=scenario, iteration=iteration,
-                                 invocation=str(invocation), warmup=row["warmup"], status=status,
-                                 metrics=required[key] if required is not None else {}))
+            diagnostic = dict(case=case, scenario=scenario, iteration=iteration,
+                              invocation=str(invocation), warmup=row["warmup"], status=status,
+                              metrics=metrics)
+            if missing:
+                diagnostic["unavailable"] = missing
+            failures.append(diagnostic)
     if failures:
         raise FailedCases(failures)
     if pending:

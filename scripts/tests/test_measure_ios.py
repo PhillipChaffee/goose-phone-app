@@ -342,7 +342,7 @@ class CaptureTests(unittest.TestCase):
         sidecar = self.out / "performance-2.json"
         record = json.loads(sidecar.read_text())
         earlier = self.runner.read_summary(self.out / "performance-1.xcresult")
-        for change in (dict(status="skipped"), dict(intervals=[]),
+        for change in (dict(status="skipped"), dict(intervals=[]), dict(unavailable={"ready": "unsupported"}),
                        dict(invocation=earlier["cases"][0]["invocation"])):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 rows = original["cases"]
@@ -559,6 +559,55 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(row["case"], case["case"])
             self.assertEqual(row["scheme"], PERFORMANCE)
             self.assertEqual(row["metrics"], {"first-text": "ms", "ready": "ms"})
+
+    def test_unavailable_readings_keep_individual_reasons_without_values(self):
+        missing = {"first-text": "missing-trace", "ready": "unsupported"}
+
+        def interrupt(summary):
+            if summary["scheme"] == PERFORMANCE:
+                first = summary["cases"][0]
+                first.update(status="failed", unavailable=missing, failure="/private/detail")
+                del first["intervals"]
+                second = summary["cases"][1]
+                second["unavailable"] = {"ready": "unsupported"}
+                second["intervals"] = [item for item in second["intervals"] if item["metric"] != "ready"]
+
+        self.runner.mutate = interrupt
+        with self.assertRaises(measure_ios.FailedCases):
+            self.collect()
+        diagnostic = (self.out / "performance-1.failures.jsonl").read_text()
+        self.assertNotIn("/private/detail", diagnostic)
+        first, second = map(json.loads, diagnostic.splitlines())
+        self.assertEqual(first["unavailable"], missing)
+        self.assertEqual(second["unavailable"], {"ready": "unsupported"})
+        self.assertEqual(second["status"], "failed")
+        self.assertNotIn("intervals", diagnostic)
+        self.assertFalse((self.out / "performance-1.json").exists())
+        self.assertFalse((self.out / "samples.jsonl").exists())
+
+    def test_unavailable_readings_cannot_masquerade_as_zero(self):
+        def contradict(summary):
+            if summary["scheme"] == PERFORMANCE:
+                summary["cases"][0]["unavailable"] = {"ready": "missing-trace"}
+
+        self.runner.mutate = contradict
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            self.collect()
+        self.assertFalse((self.out / "performance-1.json").exists())
+
+    def test_unavailable_readings_reject_ambiguous_or_private_details(self):
+        case = EXPECTED[PERFORMANCE][0]
+        required = {(case, "seeded"): {"ready": "ms"}}
+        row = dict(case=case, scenario="seeded", iteration=0, warmup=True,
+                   invocation=str(uuid4()), status="timeout")
+        for missing in (None, [], {}, {"unknown": "unsupported"}, {"ready": "/private/path"},
+                        {"ready": ["unsupported"]}):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "unavailable"):
+                measure_ios.check_cases([row | {"unavailable": missing}], [case], 1, set(), required)
+        conflict = row | dict(unavailable={"ready": "unsupported"},
+                              intervals=[dict(metric="ready", unit="ms", value=0)])
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            measure_ios.check_cases([conflict], [case], 1, set(), required)
 
     def test_interrupted_second_set_retains_timeout_and_skip_but_blocks_export(self):
         def interrupt(summary):
