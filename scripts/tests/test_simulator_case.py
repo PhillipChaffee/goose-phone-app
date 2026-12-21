@@ -3,6 +3,7 @@
 import json
 import runpy
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -40,16 +41,19 @@ class SimulatorCase(unittest.TestCase):
         self.assertEqual(sorted(item["value"] for item in row["intervals"]), [1, 2, 3])
         self.assertFalse(row["warmup"])
 
+    def recovery_pairs(self, invocation):
+        request = dict(version=1, scenario="recovery", invocation=invocation)
+        receipt = dict(request=request, workload=self.manifest["scenarios"]["recovery"])
+        return [
+            (f"workload-recovery-{invocation}.json", json.dumps(receipt).encode()),
+            (f"{invocation}-recovery-resume-seconds.json", b'{"ready":2,"probe":1}'),
+        ]
+
     def test_recovery_warmup_and_measurement_feed_case_validation(self):
         callbacks, rows = set(), []
         case = "WorkloadTests/testRecovery"
         for iteration, invocation in enumerate(self.ids):
-            request = dict(version=1, scenario="recovery", invocation=invocation)
-            receipt = dict(request=request, workload=self.manifest["scenarios"]["recovery"])
-            pairs = [
-                (f"workload-recovery-{invocation}.json", json.dumps(receipt).encode()),
-                (f"{invocation}-recovery-resume-seconds.json", b'{"ready":2,"probe":1}'),
-            ]
+            pairs = self.recovery_pairs(invocation)
             row = dict(case=case, scenario="resume", iteration=iteration,
                        warmup=iteration == 0, status="passed")
             rows.append(measure["simulator_case"](row, pairs, invocation, self.manifest, callbacks))
@@ -73,3 +77,60 @@ class SimulatorCase(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.read(used, **changes)
             self.assertFalse(used)
+
+    def bundle(self, recovery_id):
+        recovery = dict(case="WorkloadTests/testRecovery", scenario="resume", iteration=1,
+                        warmup=False, status="passed", invocation=recovery_id)
+        launch = dict(self.row, invocation=self.ids)
+        groups = {launch["case"]: self.attachments, recovery["case"]: self.recovery_pairs(recovery_id)}
+        return [recovery, launch], groups
+
+    def read_bundle(self, rows, groups, used):
+        original = deepcopy((rows, groups, self.manifest))
+        try:
+            return measure["simulator_cases"](rows, groups, self.manifest, used)
+        finally:
+            self.assertEqual((rows, groups, self.manifest), original)
+
+    def test_bundle_returns_cases_in_row_order_and_tracks_all_callbacks(self):
+        recovery_id = str(uuid4()).upper()
+        rows, groups = self.bundle(recovery_id)
+        prior = uuid4()
+        used = {prior}
+        recovery, launch = self.read_bundle(rows, groups, used)
+        self.assertEqual(recovery["invocation"], recovery_id)
+        self.assertEqual(sorted(item["value"] for item in recovery["intervals"]), [1, 2])
+        self.assertEqual(launch, self.read(set()))
+        self.assertEqual(used, {prior, UUID(recovery_id), *map(UUID, self.ids)})
+
+    def test_bundle_rejects_reused_discarded_callback_without_consuming_ids(self):
+        for within_bundle in (True, False):
+            rows, groups = self.bundle(self.ids[0] if within_bundle else str(uuid4()).upper())
+            prior = {uuid4()} if within_bundle else {UUID(self.ids[0])}
+            used = prior.copy()
+            with self.subTest(within_bundle=within_bundle):
+                with self.assertRaises(ValueError):
+                    self.read_bundle(rows, groups, used)
+                self.assertEqual(used, prior)
+
+    def test_bundle_requires_one_group_per_result_and_one_result_per_method(self):
+        rows, groups = self.bundle(str(uuid4()).upper())
+        for problem, results, evidence in (
+            ("missing group", rows, {rows[0]["case"]: groups[rows[0]["case"]]}),
+            ("extra group", rows[:1], groups),
+            ("duplicate row", rows + [rows[0].copy()], groups),
+        ):
+            used = set()
+            with self.subTest(problem=problem):
+                with self.assertRaises(ValueError):
+                    self.read_bundle(results, evidence, used)
+                self.assertFalse(used)
+
+    def test_bundle_requires_launch_receipts_in_independent_callback_order(self):
+        rows, groups = self.bundle(str(uuid4()).upper())
+        pairs = groups[self.row["case"]]
+        pairs[0], pairs[2] = pairs[2], pairs[0]
+        used = set()
+        with self.assertRaises(ValueError):
+            self.read_bundle(rows, groups, used)
+        self.assertFalse(used)

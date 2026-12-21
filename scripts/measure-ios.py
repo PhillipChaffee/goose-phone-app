@@ -349,6 +349,30 @@ def simulator_case(row, attachments, invocation, manifest, used_callbacks):
     return dict(row, invocation=callbacks[-1], intervals=intervals)
 
 
+def simulator_cases(rows, groups, manifest, used_callbacks):
+    """Validate a single pass per method before reserving any callback IDs."""
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("invalid Simulator results")
+    cases = [row.get("case") for row in rows]
+    check_case_names(cases)
+    if not isinstance(groups, dict) or groups.keys() != set(cases):
+        raise ValueError("Simulator attachments differ from results")
+    pending = used_callbacks.copy()
+    results = []
+    for original in rows:
+        row = original.copy()
+        invocation = row.pop("invocation", None)
+        pairs = groups[row["case"]]
+        if row["case"] == "CoreMeasurements/testLaunchAndConnect":
+            receipts = [name for name, _ in pairs if name.startswith("workload-")]
+            if (not isinstance(invocation, (list, tuple))
+                    or receipts != [f"workload-seeded-{uid}.json" for uid in invocation]):
+                raise ValueError("launch receipts differ from reset order")
+        results.append(simulator_case(row, pairs, invocation, manifest, pending))
+    used_callbacks.update(pending)
+    return results
+
+
 def required_intervals(manifest, expected):
     if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
         raise ValueError("manifest requires a metrics array")
@@ -639,6 +663,36 @@ def read_bundle(bundle, read_summary):
 def require_success(operation, code):
     if type(code) is not int or code != 0:
         raise ValueError(f"{operation} requires a successful exit code")
+
+
+def check_simulator_capture(bundle, record, udid, fixture):
+    if (not isinstance(record, dict) or record.get("scheme") != "GoosePerformance"
+            or record.get("destination") != "iOS Simulator"
+            or record.get("simulator_key") != hashlib.sha256(UUID(udid).bytes).hexdigest()
+            or record.get("fixture_digest") != hashlib.sha256(fixture).hexdigest()
+            or any(type(record.get(k)) is not int for k in ("started_ns", "completed_ns"))
+            or not 0 < record["started_ns"] <= record["completed_ns"]
+            or record.get("bundle_digest") != bundle_hash(bundle)):
+        raise ValueError("incompatible Simulator capture")
+    require_success("GoosePerformance", record.get("exit_code"))
+
+
+def read_simulator_bundle(bundle, record, udid, fixture, cases, rows, used_callbacks):
+    """Replay a retained Simulator performance bundle against independent reset records."""
+    check_simulator_capture(bundle, record, udid, fixture)
+    if "case" in record or "requested_scenario" in record:
+        if (cases != [record.get("case")] or not isinstance(rows, list) or len(rows) != 1
+                or not isinstance(rows[0], dict)):
+            raise ValueError("focused Simulator method mismatch")
+        scenario = "seeded" if cases[0] == "CoreMeasurements/testLaunchAndConnect" else rows[0].get("scenario")
+        if record.get("requested_scenario") != scenario:
+            raise ValueError("focused Simulator scenario mismatch")
+    with verified_bundle_copy(bundle, record["bundle_digest"]) as copy:
+        summary, tests = read_xctest_views(copy)
+        check_xctest_verdict(summary, tests, cases, udid)
+        check_xctest_times(summary, record["started_ns"], record["completed_ns"])
+        groups = export_attachment_groups(copy, cases)
+    return simulator_cases(rows, groups, measurement_json(fixture), used_callbacks)
 
 
 def verify_capture(out, build, device, fixture, expected, read_summary):

@@ -138,13 +138,8 @@ def recheck_capture(out, udid, fixture, expected_digest):
         raise ValueError("capture digest mismatch")
     record = MEASURE["measurement_json"](data)
     bundle = out / "result.xcresult"
-    if (not isinstance(record, dict) or type(record.get("exit_code")) is not int
-            or record["exit_code"] != 0 or record.get("measurement") is not None
-            or record.get("case") not in CASES or record.get("scheme") != SCHEME
-            or record.get("destination") != "iOS Simulator"
-            or record.get("simulator_key") != hashlib.sha256(UUID(udid).bytes).hexdigest()
-            or record.get("fixture_digest") != hashlib.sha256(fixture).hexdigest()
-            or record.get("bundle_digest") != bundle_hash(bundle)):
+    MEASURE["check_simulator_capture"](bundle, record, udid, fixture)
+    if record.get("case") not in CASES or record.get("measurement") is not None:
         raise ValueError("incompatible Simulator capture")
     return extract_capture(bundle, record, udid, fixture)
 

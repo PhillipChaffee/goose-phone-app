@@ -92,6 +92,16 @@ class SimulatorRun(unittest.TestCase):
             self.capture()
         self.assertFalse(self.record.exists())
 
+    def test_recheck_requires_integer_exit_code_and_start_time(self):
+        self.capture()
+        path = self.out / "capture.json"
+        record = json.loads(path.read_bytes())
+        for change in (dict(exit_code=False), dict(started_ns=True)):
+            raw = json.dumps(record | change).encode()
+            path.write_bytes(raw)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                runner["recheck_capture"](self.out, self.udid, self.fixture, hashlib.sha256(raw).hexdigest())
+
     def test_recheck_retained_capture_after_extraction_error(self):
         self.exports.side_effect = ValueError("private export path")
         with self.assertRaisesRegex(ValueError, "private export"):
