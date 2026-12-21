@@ -273,7 +273,15 @@ const PICK_FILES: &str = r#"
           try {
             reader = new FileReader();
             reading = true;
-            reader.onerror = reader.onabort = () => resolve('file-read');
+            reader.onabort = () => resolve('read-abort');
+            reader.onerror = () => {
+              switch (reader.error?.name) {
+                case 'NotFoundError': return resolve('read-missing');
+                case 'NotReadableError': return resolve('not-readable');
+                case 'SecurityError': return resolve('read-denied');
+                default: return resolve('file-read');
+              }
+            };
             reader.onload = () => {
               reading = false;
               try {
@@ -284,7 +292,7 @@ const PICK_FILES: &str = r#"
             };
             reader.readAsDataURL(file);
           } catch {
-            resolve('file-read');
+            resolve('read-throw');
           }
         };
         img.src = url;
@@ -378,44 +386,47 @@ const PICK_FILES: &str = r#"
     };
   };
 
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.multiple = true;
-  // No accept filter on purpose: with one, iOS narrows its sheet to the photo
-  // routes and the Files route — the whole "or a file" half of this control —
-  // stops being offered.
-  input.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
-  document.body.appendChild(input);
-
-  let target = 'goose';
-  let conversation = '';
-  let owner = '';
   let seq = 0;
-
+  let pending;
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('.attach');
     if (!btn) return;
-    target = btn.dataset.attach || 'goose';
-    // The chat on screen can change while the sheet is open.
-    conversation = btn.dataset.conversation || '';
-    owner = btn.value || '';
-    // Picking the same file twice in a row is a real thing to do, and without
-    // this the second pick changes nothing and fires no event.
-    input.value = '';
+    const picked = btn.dataset.attach || 'goose';
+    const conv = btn.dataset.conversation || '';
+    const scope = btn.value || '';
+
+    // A dismissed sheet may omit cancel. Only retire an unanswered picker.
+    // A selection being read still needs its own FileList, even on a repeat tap.
+    pending?.remove();
+    const input = document.createElement('input');
+    pending = input;
+    input.type = 'file';
+    input.multiple = true;
+    // An accept filter such as accept="image/*" can hide the Files route on iOS.
+    input.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    const release = () => {
+      if (pending === input) pending = null;
+      input.value = '';
+      input.remove();
+    };
+    input.addEventListener('cancel', release, { once: true });
+    input.addEventListener('change', async () => {
+      if (pending === input) pending = null;
+      input.removeEventListener('cancel', release);
+      let result;
+      try {
+        if (!input.files.length) return;
+        result = await readSelection([...input.files], picked, conv, scope);
+      } finally {
+        release();
+      }
+      dioxus.send(JSON.stringify(result));
+    }, { once: true });
     input.click();
   }, true);
 
-  input.addEventListener('change', async () => {
-    const chosen = [...input.files];
-    if (!chosen.length) return;
-    // Pinned for the whole read: this handler awaits, and a tap on the other
-    // composer's button — or a walk into another chat — meanwhile would
-    // otherwise redirect a pick already in progress into the wrong
-    // conversation. The id is how two overlapping picks tell themselves
-    // apart, so one finishing does not clear the other's progress row.
-    const picked = target;
-    const conv = conversation;
-    const scope = owner;
+  const readSelection = async (chosen, picked, conv, scope) => {
     const id = ++seq;
     // Reading and resizing several photos takes seconds. Say so, or the
     // composer simply sits there — but never promise to read more than one
@@ -461,8 +472,8 @@ const PICK_FILES: &str = r#"
       total += weight;
       files.push(result.file);
     }
-    dioxus.send(JSON.stringify({ pick: id, target: picked, conversation: conv, owner: scope, files, rejected }));
-  });
+    return { pick: id, target: picked, conversation: conv, owner: scope, files, rejected };
+  };
 })();
 "#;
 
@@ -632,6 +643,11 @@ struct PickedFile {
 enum ImageFailure {
     FileAccess,
     FileRead,
+    ReadAbort,
+    ReadThrow,
+    ReadMissing,
+    NotReadable,
+    ReadDenied,
     ReadTimeout,
     Decode,
     DecodeTimeout,

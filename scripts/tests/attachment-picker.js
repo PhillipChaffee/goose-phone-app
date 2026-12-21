@@ -26,8 +26,15 @@ async function mountedPicker(t) {
   await page.setContent('<button class="attach" value="scope" data-attach="code" data-conversation="notes">Attach</button>');
   await page.addScriptTag({ content: picker() });
   await page.evaluate(() => {
-    const input = document.querySelector('input[type=file]');
-    input.click = () => {};
+    HTMLInputElement.prototype.click = function () {
+      if (!this.isConnected) throw new Error('picker input detached at click');
+      window.pickerInput = this;
+    };
+    window.openPicker = () => {
+      window.pickerInput = null;
+      document.querySelector('.attach').click();
+      return window.pickerInput;
+    };
     window.pick = files => new Promise(resolve => {
       window.dioxus = { send(raw) {
         const message = JSON.parse(raw);
@@ -35,13 +42,78 @@ async function mountedPicker(t) {
       }};
       const chosen = new DataTransfer();
       for (const file of files) chosen.items.add(file);
-      document.querySelector('.attach').click();
+      const input = window.openPicker();
       input.files = chosen.files;
       input.dispatchEvent(new Event('change'));
     });
   });
   return page;
 }
+
+test('picking the same file repeatedly releases a fresh input after each read', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const file = new File(['notes'], 'notes.txt');
+    const inputs = new Set();
+    const reads = [];
+    for (let i = 0; i < 10; i++) {
+      const { files } = await window.pick([file]);
+      inputs.add(window.pickerInput);
+      reads.push({ text: files[0].text, connected: window.pickerInput.isConnected });
+    }
+    return { distinct: inputs.size, reads };
+  });
+  assert.equal(result.distinct, 10);
+  assert.deepEqual(result.reads, Array(10).fill({ text: 'notes', connected: false }));
+});
+
+test('canceling a picker releases its input without starting a read', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(() => {
+    const messages = [];
+    window.dioxus = { send: raw => messages.push(raw) };
+    const input = window.openPicker();
+    input.dispatchEvent(new Event('cancel'));
+    return { connected: input.isConnected, messages };
+  });
+  assert.deepEqual(result, { connected: false, messages: [] });
+});
+
+test('reopening retires a dismissed picker that omitted cancel', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(() => {
+    const first = window.openPicker();
+    const next = window.openPicker();
+    return [first.isConnected, next.isConnected, document.querySelectorAll('input[type=file]').length];
+  });
+  assert.deepEqual(result, [false, true, 1]);
+});
+
+test('a pending read keeps its input and owner while another composer opens the picker', { timeout: 10000 }, async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const file = new File(['notes'], 'notes.txt');
+    let resume;
+    file.arrayBuffer = () => new Promise(resolve => {
+      resume = () => resolve(Blob.prototype.arrayBuffer.call(file));
+    });
+    const pending = window.pick([file]);
+    const first = window.pickerInput;
+    const button = document.querySelector('.attach');
+    button.value = 'another owner';
+    button.dataset.attach = 'goose';
+    button.dataset.conversation = 'other';
+    const second = window.openPicker();
+    second.dispatchEvent(new Event('cancel'));
+    const retained = first.isConnected && first.files[0] === file;
+    resume();
+    const { target, conversation, owner, files } = await pending;
+    return { retained, released: !first.isConnected, target, conversation, owner, text: files[0].text };
+  });
+  assert.deepEqual(result, {
+    retained: true, released: true, target: 'code', conversation: 'notes', owner: 'scope', text: 'notes',
+  });
+});
 
 async function fixturePicker(t, inputs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goose-picker-'));
@@ -56,7 +128,7 @@ async function fixturePicker(t, inputs) {
     return file;
   });
   const page = await mountedPicker(t);
-  // Keep the source files separate because opening the picker resets its input.
+  // Keep the source files available across picker requests.
   await page.evaluate(() => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -129,6 +201,23 @@ test('a failed file URL on pick eight can still decode the selected bytes', { ti
   assert.deepEqual(result.sizes[7], result.sizes[0]);
 });
 
+test('reader failures expose only fixed stages', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const file = new File(['broken'], 'image.png', { type: 'image/png' });
+    const stages = [];
+    for (const name of ['NotFoundError', 'NotReadableError', 'SecurityError', 'private', 'abort']) {
+      FileReader.prototype.readAsDataURL = function () {
+        Object.defineProperty(this, 'error', { value: new DOMException('private', name) });
+        this.dispatchEvent(new Event(name === 'abort' ? 'abort' : 'error'));
+      };
+      stages.push((await window.pick([file])).rejected[0].stage);
+    }
+    return stages;
+  });
+  assert.deepEqual(result, ['read-missing', 'not-readable', 'read-denied', 'file-read', 'read-abort']);
+});
+
 test('image read errors and timeouts remain distinct and bounded', async t => {
   const page = await mountedPicker(t);
   const stages = await page.evaluate(async () => {
@@ -149,7 +238,7 @@ test('image read errors and timeouts remain distinct and bounded', async t => {
     return { failed, large, timeout: await pick(file), aborted, reads };
   });
   assert.deepEqual(stages, {
-    failed: 'file-read', large: 'decode', timeout: 'read-timeout', aborted: true, reads: 2,
+    failed: 'read-throw', large: 'decode', timeout: 'read-timeout', aborted: true, reads: 2,
   });
 });
 

@@ -261,6 +261,11 @@ fn image_failure_stage_is_bounded_and_kept_out_of_the_toast() {
     for (stage, label) in [
         ("file-access", "FileAccess"),
         ("file-read", "FileRead"),
+        ("read-abort", "ReadAbort"),
+        ("read-throw", "ReadThrow"),
+        ("read-denied", "ReadDenied"),
+        ("read-missing", "ReadMissing"),
+        ("not-readable", "NotReadable"),
         ("read-timeout", "ReadTimeout"),
         ("decode", "Decode"),
         ("decode-timeout", "DecodeTimeout"),
