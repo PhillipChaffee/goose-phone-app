@@ -64,6 +64,7 @@ def build_identity(build):
     for field in fields:
         if not isinstance(build.get(field), str) or not build[field].strip():
             raise ValueError(f"missing build field {field}")
+    COMPARATOR["check_build_hashes"](build)
     return {field: build[field] for field in fields}
 
 
@@ -104,9 +105,7 @@ def check_build(root, revision, app):
 
 
 def check_mocks(runner, build):
-    revision = build.get("mock_revision")
-    if (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision)
-            or runner.mock_revision() != revision):
+    if runner.mock_revision() != build["mock_revision"]:
         raise ValueError("running mocks do not match the pinned build")
 
 

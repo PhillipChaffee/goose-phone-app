@@ -43,6 +43,13 @@ def number(value):
     return type(value) in (float, int) and 0 <= value <= sys.float_info.max
 
 
+def check_build_hashes(row):
+    for name, size in (("source_sha", 40), ("mock_revision", 40), ("app_hash", 64),
+                       ("fixture_digest", 64)):
+        if not re.fullmatch(rf"[a-f0-9]{{{size}}}", row[name]):
+            raise ValueError(f"invalid {name}")
+
+
 def validate(row):
     required = (*IDENTITY, *BUILD, *CONDITIONS, "run", "invocation", "set", "iteration",
                 "warmup", "pass", "failure", "value", "trace")
@@ -51,10 +58,7 @@ def validate(row):
     for name in (*IDENTITY, *BUILD, *CONDITIONS, "run", "invocation", "trace"):
         if name != "fixture_bytes" and not (isinstance(row[name], str) and row[name].strip()):
             raise ValueError(f"invalid {name}")
-    for name, size in (("source_sha", 40), ("mock_revision", 40), ("app_hash", 64),
-                       ("fixture_digest", 64)):
-        if not re.fullmatch(rf"[a-f0-9]{{{size}}}", row[name]):
-            raise ValueError(f"invalid {name}")
+    check_build_hashes(row)
     for name in ("set", "iteration", "fixture_bytes"):
         if type(row[name]) is not int or row[name] < 0:
             raise ValueError(f"invalid {name}")

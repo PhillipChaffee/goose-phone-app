@@ -327,6 +327,21 @@ class CaptureTests(unittest.TestCase):
                 measure_ios.verify_capture(self.out, self.build | {field: value}, DEVICE,
                                            self.fixture, EXPECTED, self.runner.read_summary)
 
+    def test_retained_capture_rejects_malformed_identity_even_when_all_records_agree(self):
+        self.collect()
+        self.verify_capture()
+        paths = [self.out / f"{label}.json" for label in ("functional", "performance-1", "performance-2")]
+        records = {path: json.loads(path.read_text()) for path in paths}
+        for field, length in (("source_sha", 40), ("mock_revision", 40), ("app_hash", 64)):
+            for value in ("a" * (length - 1), "a" * (length + 1), "g" * length, "A" * length):
+                with self.subTest(field=field, value=value):
+                    change = {field: value}
+                    for path, record in records.items():
+                        path.write_text(json.dumps(record | change))
+                    with self.assertRaises(ValueError):
+                        measure_ios.verify_capture(self.out, self.build | change, DEVICE,
+                                                   self.fixture, EXPECTED, self.runner.read_summary)
+
     def test_retained_capture_requires_all_three_matching_bundles(self):
         self.collect()
         self.verify_capture()
