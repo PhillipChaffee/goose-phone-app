@@ -34,6 +34,75 @@ def failed(row, reason):
     return row | {"pass": False, "failure": reason}
 
 
+class PhoneComparisonTests(unittest.TestCase):
+    def recovery(self, scenario, **fields):
+        return [row | dict(metric=metric, unit=unit, value=value)
+                for row in samples(0, 0, case="WorkloadTests/testRecovery", scenario=scenario)
+                for metric, (unit, value) in fields.items()]
+
+    def windows(self, duration=30, set_number=1):
+        rows = []
+        for scenario in ("idle-window", "stream-window"):
+            rows.extend(self.recovery(scenario, duration=("s", duration), energy=("J", 4),
+                                      wakeups=("count", 3), requests=("count", 1), reconnects=("count", 0)))
+        return [row | {"run": rows[0]["run"], "set": set_number} for row in rows]
+
+    def test_duplicate_action_invalidates_the_whole_recovery(self):
+        fields = {"duplicate-actions": ("count", 0), "requests": ("count", 3), "reconnects": ("count", 1)}
+        reference = self.recovery("silent", **fields)
+        candidate = self.recovery("silent", **fields)
+        candidate[0]["value"] = 1
+        candidate[1]["value"] = 0
+        for group in compare(reference, candidate[::-1])["groups"]:
+            self.assertEqual(group["candidate_failures"], 1)
+            self.assertEqual(group["candidate_count"], 1)
+            if group["metric"] == "requests":
+                self.assertEqual(group["candidate_median"], 3)
+
+    def test_energy_windows_match_within_each_set_and_iteration(self):
+        rows = self.windows() + self.windows(30, 2)
+        compare(rows, rows, control=True)
+        for metric, value in (("duration", 31), ("wakeups", 0.5)):
+            changed = [row | {"value": value} if row["metric"] == metric and row["set"] == 1
+                       and row["iteration"] == 2 and row["scenario"] == "stream-window" else row
+                       for row in rows]
+            with self.subTest(metric=metric), self.assertRaises(ValueError):
+                compare(changed, changed, control=True)
+
+    def test_energy_timeout_preserves_other_iterations(self):
+        rows = self.windows()
+        rows[0] = failed(rows[0] | {"value": None}, "timeout")
+        report = compare(rows, rows, control=True)
+        duration = next(g for g in report["groups"] if g["scenario"] == "idle-window"
+                        and g["metric"] == "duration")
+        self.assertEqual(duration["reference_count"], 1)
+        self.assertEqual(duration["reference_timeouts"], 1)
+        self.assertTrue(all(group["reference_count"] == 1 for group in report["groups"]))
+        self.assertEqual(sum(g["reference_timeouts"] for g in report["groups"]), 1)
+
+    def test_energy_comparison_requires_equal_measured_durations(self):
+        with self.assertRaises(ValueError):
+            compare(self.windows(30), self.windows(40))
+        mixed = self.windows(30) + self.windows(40, 2)
+        with self.assertRaises(ValueError):
+            compare(mixed, mixed, control=True)
+
+    def test_energy_pair_requires_one_device(self):
+        rows = self.windows()
+        for row in rows:
+            if row["scenario"] == "stream-window":
+                row["device_key"] = "phone-b"
+        with self.assertRaises(ValueError):
+            compare(rows, rows, control=True)
+
+    def test_windows_cannot_cross_routes_or_power_states(self):
+        for field, value in (("route", "alternate"), ("power", "charging")):
+            rows = self.windows()
+            rows[0][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                compare(rows, rows, control=True)
+
+
 class ComparisonTests(unittest.TestCase):
     def test_failure_is_never_a_fast_sample(self):
         reference = samples(100, 120)

@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 
 COMPARATOR = runpy.run_path(str(Path(__file__).with_name("compare-performance.py")))
-FIXTURES = runpy.run_path(str(Path(__file__).with_name("performance-fixtures.py")))
+FIXTURES = COMPARATOR["FIXTURES"]
 measurement_json = COMPARATOR["measurement_json"]
 BUNDLE_ID = "com.goosemobile.app"
 RUNS = (
@@ -379,37 +379,6 @@ def check_intervals(intervals, required):
     return values
 
 
-def check_phone_observations(readings):
-    """Validate physical fields only when the calibrated inventory requests them."""
-    windows = {}
-    inventory = FIXTURES["phone_observations"]()
-    for (case, scenario), iteration, values, units in readings:
-        fields = inventory.get(case, {}).get(scenario, {})
-        if not fields.keys() & values.keys():
-            continue
-        for name, unit in fields.items():
-            if units.get(name) != unit:
-                raise ValueError("missing or mislabelled phone observation")
-            if unit in ("count", "bytes") and type(values[name]) is not int:
-                raise ValueError("expected whole counts and bytes")
-        if "scroll.duration" in fields:
-            duration = values["scroll.duration"]
-            hitch = values["scroll.hitch-time"]
-            if (duration <= 0 or hitch > duration or values["scroll.worst-stall"] > duration
-                    or bool(hitch) != bool(values["scroll.hitches"])):
-                raise ValueError("inconsistent scroll observations")
-        if "app.peak" in fields:
-            for process in ("app", "webcontent"):
-                if values[f"{process}.peak"] < max(values[f"{process}.before"], values[f"{process}.settled"]):
-                    raise ValueError("inconsistent process footprint")
-        if "energy" in fields:
-            windows.setdefault(iteration, {})[scenario] = values["duration"]
-    for pair in windows.values():
-        if (set(pair) != {"idle-window", "stream-window"} or pair["idle-window"] <= 0
-                or pair["idle-window"] != pair["stream-window"]):
-            raise ValueError("expected equal positive idle and streaming windows")
-
-
 class FailedCases(ValueError):
     def __init__(self, rows):
         super().__init__("unsuccessful case")
@@ -443,9 +412,7 @@ def check_cases(cases, expected, iterations, used, required=None):
                 values = check_intervals(row.get("intervals"), required[key])
                 readings.append((key, iteration, values, required[key]))
                 # A duplicated action invalidates recovery even if XCTest passed.
-                duplicates = values.get("duplicate-actions", 0)
-                if (case == "WorkloadTests/testRecovery" and scenario in ("resume", "close", "silent")
-                        and type(duplicates) is int and duplicates > 0):
+                if FIXTURES["duplicated_action"](case, scenario, values):
                     status = "failed"
         if not isinstance(row.get("invocation"), str):
             raise ValueError("missing invocation UUID")
@@ -464,7 +431,7 @@ def check_cases(cases, expected, iterations, used, required=None):
     if pending:
         raise ValueError("incomplete measurement set")
     if readings:
-        check_phone_observations(readings)
+        FIXTURES["check_phone_observations"](readings)
 
 
 def check_expected(expected):

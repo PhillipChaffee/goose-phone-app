@@ -91,6 +91,43 @@ def phone_observations():
     }
 
 
+def duplicated_action(case, scenario, values):
+    count = values.get("duplicate-actions", 0)
+    return (case == "WorkloadTests/testRecovery" and scenario in ("resume", "close", "silent")
+            and type(count) is int and count > 0)
+
+
+def check_phone_observations(readings):
+    """Validate physical fields only when the calibrated inventory requests them."""
+    windows = {}
+    inventory = phone_observations()
+    for (case, scenario), iteration, values, units in readings:
+        fields = inventory.get(case, {}).get(scenario, {})
+        if not fields.keys() & values.keys():
+            continue
+        for name, unit in fields.items():
+            if units.get(name) != unit:
+                raise ValueError("missing or mislabelled phone observation")
+            if unit in ("count", "bytes") and type(values[name]) is not int:
+                raise ValueError("expected whole counts and bytes")
+        if "scroll.duration" in fields:
+            duration = values["scroll.duration"]
+            hitch = values["scroll.hitch-time"]
+            if (duration <= 0 or hitch > duration or values["scroll.worst-stall"] > duration
+                    or bool(hitch) != bool(values["scroll.hitches"])):
+                raise ValueError("inconsistent scroll observations")
+        if "app.peak" in fields:
+            for process in ("app", "webcontent"):
+                if values[f"{process}.peak"] < max(values[f"{process}.before"], values[f"{process}.settled"]):
+                    raise ValueError("inconsistent process footprint")
+        if "energy" in fields:
+            windows.setdefault(iteration, {})[scenario] = values["duration"]
+    for pair in windows.values():
+        if (set(pair) != {"idle-window", "stream-window"} or pair["idle-window"] <= 0
+                or pair["idle-window"] != pair["stream-window"]):
+            raise ValueError("expected equal positive idle and streaming windows")
+
+
 def scenarios():
     seeded = "What files are in my project?shell: lsYour project contains **Cargo.toml**, a `src/` directory, and a README."
     stream = "".join(f"Line {i}\n\n" for i in range(1, 41))

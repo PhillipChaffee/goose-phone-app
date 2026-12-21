@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import runpy
 import sys
 from collections import defaultdict
 from fractions import Fraction
@@ -11,6 +12,7 @@ from statistics import median
 from uuid import UUID
 
 
+FIXTURES = runpy.run_path(str(Path(__file__).with_name("performance-fixtures.py")))
 IDENTITY = ("case", "scenario", "metric")
 BUILD = ("source_sha", "app_hash", "symbols")
 INVOCATION_CONDITIONS = (
@@ -66,12 +68,43 @@ def validate(row):
         raise ValueError("invalid failed interval")
 
 
+def check_phone_samples(samples, failed):
+    """Pair windows within one input before calculating any per-metric median."""
+    windows = defaultdict(dict)
+    readings = []
+    for invocation, rows in samples.items():
+        first = rows[0]
+        case, scenario = first["case"], first["scenario"]
+        slot = first["set"], first["warmup"], first["iteration"]
+        values = {row["metric"]: row["value"] for row in rows}
+        if FIXTURES["duplicated_action"](case, scenario, values):
+            failed.add(invocation)
+        if case == "WorkloadTests/testRecovery" and scenario in ("idle-window", "stream-window"):
+            windows[slot][scenario] = invocation
+        units = {row["metric"]: row["unit"] for row in rows}
+        readings.append((invocation, ((case, scenario), slot, values, units)))
+
+    for pair in windows.values():
+        if len(pair) != 2:
+            raise ValueError("missing paired energy window")
+        if failed.intersection(pair.values()):
+            failed.update(pair.values())
+            continue
+        shared = ("device_key", "device_model", "os", "build_mode", "route", "power")
+        conditions = {tuple(row[k] for k in shared) for uid in pair.values() for row in samples[uid]}
+        if len(conditions) != 1:
+            raise ValueError("inconsistent energy window conditions")
+    FIXTURES["check_phone_observations"](reading for uid, reading in readings if uid not in failed)
+
+
 def index(rows):
     if not rows:
         raise ValueError("empty input")
     groups = defaultdict(dict)
     runs, invocations, slots = {}, {}, {}
     failed = set()
+    phone = defaultdict(list)
+    inventory = FIXTURES["phone_observations"]()
     for row in rows:
         validate(row)
         run, invocation = UUID(row["run"]), UUID(row["invocation"])
@@ -86,6 +119,8 @@ def index(rows):
             raise ValueError("different invocations for the same measurement slot")
         if not row["pass"]:
             failed.add(invocation)
+        if row["scenario"] in inventory.get(row["case"], {}):
+            phone[invocation].append(row)
         group = groups[key(row)]
         if slot in group:
             raise ValueError("repeated interval")
@@ -94,6 +129,7 @@ def index(rows):
         raise ValueError("overlapping run identities")
     if len({tuple(row[field] for field in BUILD) for row in rows}) != 1:
         raise ValueError("mixed build identities")
+    check_phone_samples(phone, failed)
     by_scenario = {}
     for (case, scenario, _), group in groups.items():
         if by_scenario.setdefault((case, scenario), group.keys()) != group.keys():
@@ -191,6 +227,13 @@ def compare(reference, candidate, *, control=False, metrics=None):
     specs = metric_index(metrics) if metrics is not None else {}
     if left.keys() != right.keys() or (metrics is not None and specs.keys() != left.keys()):
         raise ValueError("missing or unexpected interval group")
+    # Energy and wakeups are totals. Pooling different window lengths
+    # would make a shorter run look cheaper at exactly the same rate.
+    duration = ("WorkloadTests/testRecovery", "idle-window", "duration")
+    lengths = {row["value"] for side in (left, right) for row in side.get(duration, {}).values()
+               if row["pass"] and not row["warmup"]}
+    if len(lengths) > 1:
+        raise ValueError("different measured energy window durations")
     groups = [compare_group(left[k], right[k], specs.get(k)) for k in sorted(left)]
     report = {"groups": groups}
     for side, rows in (("reference", reference), ("candidate", candidate)):
