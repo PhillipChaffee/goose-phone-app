@@ -137,3 +137,12 @@ Verify the clean detached SHA and ancestry. Build the changed debug Simulator ap
 Keep successful footage, paired request and timing logs, activities, receipts, bundle and capture digests locally. Inspect disposable copies. Check both opens for readable question, completed tool, full answer and composer loading versus ready in adjacent frames. Report relative frame bounds, ties and occlusion. Verify two distinct loads in order, no prompts and no new load on reopen. For the delayed target apply the documented count-to-tap and pre-send inequality only with an exact invocation match and justified uncertainty. Report accessibility, queue and visual findings separately. Missing anchors leave ordering unresolved. Never infer socket delivery or align separate attempts.
 
 Report environment, commands, timestamp with zone, extraction, first failures and remaining gaps. No full regression, signed devices, private traffic, baseline edits or persistent changes. Keep signed, LIVE, Android, accessibility and pinned checks open and iOS 27.2 UIScene for owner review.
+
+---
+
+# Phase 3 replay report publication only
+
+Request ID: phase-3-1b5bdd1-14
+Commit: 1b5bdd1791ddbda49999bad986cb2a0ffb86f97c
+
+Please publish the saved report for `phase-3-1b5bdd1-13` on this exact tested revision. Keep its original ID and SHA and note this publication request in the same report. Check for an existing report before appending to mac-verification-results.md on refactor/mobile. Publish only the sanitized report using normal signing. If the signing key remains locked, retain the local report and tell the owner in the existing Mac conversation. No rebuilds, installs, reruns, signing changes or baseline changes.
