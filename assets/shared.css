@@ -4130,7 +4130,8 @@ body.away-from-bottom .scroll-bottom {
 /* A refusal puts both Restore and the file back above the input. Give
  * the toast its own space before the phone composer or below the desktop
  * shell. A long server reason can scroll without displacing either. */
-.app:has(#chat-scroll) > .toast {
+.app:has(#chat-scroll) > .toast,
+.app > :is(#code-chat-scroll, .compose) ~ .toast {
   position: relative;
   bottom: auto;
   align-self: flex-start;
@@ -4140,6 +4141,12 @@ body.away-from-bottom .scroll-bottom {
   overflow-y: auto;
   overflow-wrap: anywhere;
   border-radius: var(--radius-lg);
+}
+
+/* Keep the Code notice above Jump and the draft controls. Creation
+ * recovery can add a refresh button or a scrollable list to the form. */
+.app:has(> .toast) > :is(#code-chat-scroll, .compose) ~ :is(.scroll-bottom-slot, .action-row, .composer) {
+  order: 1;
 }
 
 /* The status announces updates even when a sheet covers the keyboard

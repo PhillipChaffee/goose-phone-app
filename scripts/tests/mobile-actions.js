@@ -296,3 +296,67 @@ test('Tab from the last drawer item skips a notice behind the drawer', async t =
   await page.keyboard.press('Tab');
   assert.ok(await page.locator('.toast').evaluate(el => document.activeElement !== el));
 });
+
+// Both uncertain creation outcomes keep the draft on the new session form.
+// The list replaces Refresh sessions only after the manager responds.
+for (const [stage, message, controls] of [
+  ['refresh', 'Creation uncertain. Refresh the session list before trying again.',
+    ['.compose-field', '.composer .btn']],
+  ['listed', 'Creation uncertain. Check the session list before starting another session.',
+    ['.compose-field', '.composer .hint', '.send']],
+  ['workspace', 'Preparing workspace for goose-phone-app…',
+    ['.input', '.scroll-bottom', '.send']],
+]) {
+  test(`Code ${stage} notice leaves the draft and controls reachable`, async t => {
+    const browser = await launchBrowser();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const state = stage === 'workspace' ? 'code-chat' : 'code-new';
+    for (const theme of ['light', 'dark']) {
+      await mountPhone(page, state, { theme });
+      await page.evaluate(stage => {
+        if (stage === 'workspace') {
+          document.querySelector('.action-row').remove();
+          document.body.classList.add('away-from-bottom');
+          return;
+        }
+        document.querySelector('.compose-field').value = 'Rotate the certificate';
+        document.querySelector('.chip-model').textContent = 'Sonnet';
+        document.querySelector('.model').classList.remove('needed');
+        document.querySelector('.send').disabled = stage === 'refresh';
+        document.querySelector('.composer').insertAdjacentHTML('afterbegin', stage === 'refresh'
+          ? '<button class="btn secondary">Refresh sessions</button>'
+          : `<section class="hint" aria-label="Refreshed sessions" tabindex="0"
+              style="max-height:20vh; overflow-y:auto">
+              <p>Creation uncertain. Check these sessions before starting another.</p>
+              <p>No sessions found.</p></section>`);
+      }, stage);
+      await showNotice(page, message);
+      for (const [width, height, root] of [[402, 874, 17], [360, 800, 16], [320, 568, 23], [320, 568, 53]]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(root => { document.documentElement.style.fontSize = root + 'px'; }, root);
+        const cell = `${width}×${height} root ${root} ${theme}`;
+        const toast = page.locator('.toast');
+        const box = await toast.boundingBox();
+        assert.ok(box.y >= 0 && box.y + box.height <= height, `${cell} clipped notice`);
+        assert.equal(await hitCount(toast), 9, `${cell} notice`);
+        assert.ok(await page.locator('#toast-status').evaluate(el => el.scrollHeight <= el.clientHeight),
+          `${cell} status overflow`);
+        assert.ok(await toast.evaluate(el => {
+          el.scrollTop = el.scrollHeight;
+          const readable = el.scrollWidth <= el.clientWidth && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+          el.scrollTop = 0;
+          return readable;
+        }), `${cell} notice text is clipped`);
+        for (const selector of controls) {
+          const control = page.locator(selector);
+          assert.equal(await hitCount(control), 9, `${cell} ${selector}`);
+          const target = await control.boundingBox();
+          assert.ok(box.y + box.height <= target.y || target.y + target.height <= box.y
+            || box.x + box.width <= target.x || target.x + target.width <= box.x,
+            `${cell} notice overlaps ${selector}`);
+        }
+      }
+    }
+  });
+}
