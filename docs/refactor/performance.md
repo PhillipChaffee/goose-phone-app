@@ -162,6 +162,20 @@ Debug builds print elapsed milliseconds from one monotonic load start. For a fre
 
 For delayed replay, compare the session load and acknowledgement with observed display on the same timeline. Report first text, completed answer and readiness separately. A tied snapshot or a server-side delay alone cannot establish rendering order. Keep hitches unmeasured unless an actual scrolling trace contains samples.
 
+### Recheck a delayed replay without another Simulator run
+
+Use the original delayed capture directory, the independently retained SHA-256 of `capture.json`, the original controller directory and the XCTest activities JSON exported from a disposable copy of that result. The Mac needs Xcode for extraction. The checker reads the evidence without launching XCTest or installing an app.
+
+```sh
+python3 -B scripts/check-replay.py --out "$OUT" --simulator "$UDID" \
+  --capture-digest "$CAPTURE_SHA256" --activities "$ACTIVITIES_JSON" \
+  --reset-dir "$LOAD_TIMINGS"
+```
+
+The command rechecks the capture and extracts the initial answer interval from the original bundle via a temporary copy. It requires a single matching reset, two distinct successful loads in request order, no prompt, a delayed acknowledgement for each load and one matching count-to-tap activity. For the trial 13 revision (`1b5bdd1`) the reset receipt lives in XCTest alone. That revision requires exactly one pair of controller logs when the independent receipt is absent. Check the certificate and target identities and the count observations against the original test. The mock generates session IDs at runtime.
+
+The default verdict is `unresolved`. Only supply `--uncertainty-ns` after documenting an upper bound on clock drift and precision for an uninterrupted attempt. The command rounds the observed duration up to whole nanoseconds. It reports `before-enqueue` only when that duration plus the allowance is strictly below the target pre-send duration. Equality remains unresolved. Keep the video review and the clock justification alongside the result. Missing or mismatched records fail validation.
+
 ### Larger replay and completed stream workloads
 
 Use the same wrapper, one fresh install and invocation per mode. Set `TEST_RUNNER_GOOSE_PERF_SCENARIO` to the exact name. Keep the seeded and delay trials separate.
