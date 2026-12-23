@@ -67,7 +67,7 @@ The v1 digest covers ordered UTF-8 payload bytes without extra separators. The g
 
 - `seeded`, `recovery`, `answer-delay` and `load-delay` hash the seeded user text, tool title and last answer. The delay controls add 500 ms before the answer or before successful load acknowledgement, respectively.
 - `history-50`, `history-200` and `history-600` count each completed tool card once between user Markdown and a fenced answer.
-- `even` and `burst` hash the same 40 answer chunks. The first emits one every 40 ms and the second emits ten every 400 ms. `slow` retains 40 original slow chunks at 400 ms each.
+- `even` and `burst` hash the same 40 answer chunks. The first schedules one every 40 ms and the second schedules ten every 400 ms. Both use periodic deadlines. If the mock misses a period, it delays the next batch to avoid sending several batches together. `slow` retains 40 original slow chunks at 400 ms each.
 - `code-diff` hashes the added contents in filename order across 100 files of 20 lines each.
 
 The defaults failed the larger history and patch expectations with three visible items and two files respectively. Reusing mutated children retained a sent prompt. A stale binary with only a listening banner also incorrectly reported readiness. Negative timing controls detected changed thinking cadence and blocked concurrent requests. Keep these checks separate from app measurements. No signed reference, performance verdict or optimization follows from producer tests alone.
