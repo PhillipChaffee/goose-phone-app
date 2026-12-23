@@ -80,6 +80,21 @@ fn check_first_prompt(app: &mut Journey, create: crate::serverkit::ReplyGate) {
 }
 
 #[test]
+fn double_submitting_a_new_code_chat_sends_one_initial_prompt() {
+    let mut app = new_chat_form();
+    let mut create = app.hold(CREATE);
+    let submit = app.hold_click(START);
+    submit(&mut app);
+    submit(&mut app);
+    app.received(&mut create);
+    assert!(app.start_disabled(START));
+    check_first_prompt(&mut app, create);
+    assert!(app.wait_for_bubble("Other history"));
+    assert_eq!(app.calls(CREATE).len(), 1);
+    assert_eq!(prompt_routes(&app), [PROMPT]);
+}
+
+#[test]
 fn new_code_chat_reopens_blank() {
     let mut app = new_chat_form();
     let mut create = app.hold(CREATE);
