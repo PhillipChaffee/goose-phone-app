@@ -285,3 +285,68 @@ fn a_late_pick_cannot_enter_a_replacement_chat_with_the_same_id() {
         drop(app);
     }
 }
+
+#[test]
+fn confirming_a_new_chats_first_prompt_keeps_the_parked_follow_up() {
+    let mut app = connect(Journey::goose());
+    app.tap("", "New chat");
+    assert!(app.wait_for("Session"));
+    app.type_text(INPUT, "first");
+    let mut first = app.hold(PROMPT);
+    app.tap("", "Send");
+    assert_eq!(app.received(&mut first)["sessionId"], "created");
+    app.type_text(INPUT, "next");
+    pick(&mut app, "next.txt");
+    open(&mut app, "B");
+    assert_eq!(app.draft(), "");
+    assert_eq!(app.visible_count("", "Remove next.txt"), 0);
+    app.reply(first, Ok(json!({"stopReason":"end_turn"})));
+    app.open_chats();
+    app.refresh_goose();
+    assert_eq!(app.titles(), ["A", "B"]);
+    let mut list = app.hold("session/list");
+    app.refresh_feature("chats");
+    app.received(&mut list);
+    app.reply(
+        list,
+        Ok(json!({"sessions":[
+            {"sessionId":"created","title":"sent chat","cwd":"/demo"}
+        ]})),
+    );
+    open(&mut app, "sent chat");
+    assert_eq!(app.draft(), "next");
+    assert_eq!(app.visible_count("", "Remove next.txt"), 1);
+    assert_eq!(app.calls(PROMPT).len(), 1);
+}
+
+#[test]
+fn a_refused_first_prompt_survives_a_failed_load_of_its_unlisted_chat() {
+    let mut app = connect(Journey::goose());
+    app.tap("", "New chat");
+    assert!(app.wait_for("Session"));
+    app.type_text(INPUT, "first");
+    pick(&mut app, "first.txt");
+    let mut first = app.hold(PROMPT);
+    app.tap("", "Send");
+    assert_eq!(app.received(&mut first)["sessionId"], "created");
+    open(&mut app, "B");
+    app.type_text(INPUT, "other");
+    let unavailable = Err(json!({"code":-32000,"message":"session unavailable"}));
+    app.reply(first, unavailable.clone());
+    assert_eq!(app.draft(), "other");
+    assert_eq!(app.visible_count("", "Restore unsent message"), 0);
+    assert_eq!(app.visible_count("", "Remove first.txt"), 0);
+    app.open_chats();
+    app.refresh_goose();
+    let mut load = app.hold("session/load");
+    app.tap("", "Draft · created");
+    assert_eq!(app.received(&mut load)["sessionId"], "created");
+    app.reply(load, unavailable);
+    app.tap("", "Restore unsent message");
+    assert_eq!(app.draft(), "first");
+    assert_eq!(app.visible_count("", "Remove first.txt"), 1);
+    open(&mut app, "B");
+    assert_eq!(app.draft(), "other");
+    assert_eq!(app.visible_count("", "Remove first.txt"), 0);
+    assert_eq!(app.calls(PROMPT).len(), 1);
+}

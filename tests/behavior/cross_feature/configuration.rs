@@ -520,3 +520,40 @@ fn config_effort_choices_update_does_not_consume_a_delayed_mode_notification() {
     assert!(!app.visible("High"));
     assert_eq!(app.calls(SET_CONFIG).len(), 1);
 }
+
+#[test]
+fn a_new_chat_retires_the_previous_model_timeout_before_its_first_send() {
+    let mut app = feature_app();
+    load_config(&mut app, "B", "sonnet");
+    let model = choose_model(&mut app);
+    let mut read = app.hold("session/info");
+    app.advance_config_deadline();
+    assert_eq!(app.received(&mut read)["sessionId"], "B");
+    assert!(app.visible("Model change unconfirmed"));
+    let mut create = app.hold("session/new");
+    app.tap("", "New chat");
+    app.received(&mut create);
+    let mut options = config_options("sonnet", "auto");
+    options["sessionId"] = json!("fresh");
+    app.reply(create, Ok(options));
+    assert!(!app.visible("Model change unconfirmed"));
+    app.type_text("Message goose…", "first");
+    app.reply(
+        read,
+        Ok(json!({"session":{"sessionId":"B","cwd":"/demo/B",
+            "_meta":{"modelId":"opus"}}})),
+    );
+    app.reply(model, Ok(config_options("opus", "chat")));
+    assert!(app.visible("sonnet"));
+    assert!(app.visible("Auto"));
+    assert_eq!(app.draft(), "first");
+    assert!(app.calls("session/prompt").is_empty());
+    let mut prompt = app.hold("session/prompt");
+    app.tap("", "Send");
+    assert_eq!(
+        app.received(&mut prompt),
+        json!({"sessionId":"fresh","prompt":[{"type":"text","text":"first"}]})
+    );
+    app.reply(prompt, Ok(json!({"stopReason":"end_turn"})));
+    assert_eq!(app.calls("session/prompt").len(), 1);
+}
