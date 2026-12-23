@@ -33,3 +33,17 @@ The original [gallery](../gallery-states.json) contains 49 phone states and 21 k
 - [desktop-code-toast.js](../../scripts/tests/desktop-code-toast.js) checks three window layouts. Verify phone notices leave the composer, Jump and retry controls reachable before retiring those layouts.
 
 Record the final list of retirements against the last pre-removal SHA. Keep intentional deletions separate from renames in the migration ledger. Re-run discovery and the affected checks before choosing a signed candidate.
+
+## Checking the phone captures
+
+Use a disposable checkout with the browser dependencies installed. Save the original gallery outside that checkout. Generate the candidate from complete mock phone logs in one run, without merging or carrying over any states. Preserve the formatted response to an ordinary prompt after approving the mock shell action. Capture the permission dialog before answering as well. A later plain chat can overwrite the answer under the same key.
+
+```sh
+git show 6afb6065390a8716429f315bd14ade456b57400c:docs/gallery-states.json > "$RUN_DIR/original.json"
+python3 -B scripts/capture-gallery.py "$RUN_DIR/applog.txt"
+node scripts/check-phone-gallery.js "$RUN_DIR/original.json" docs/gallery-states.json
+```
+
+The checker reports new and missing keys and requires the mock Bash block and all four permission decisions in phone transcripts. The original 49 phone entries alone failed both content checks with no missing keys. The [synthetic controls](../../scripts/tests/phone-gallery.js) reject a missing Code review, missing answer, missing Reject button, desktop prefix and relabeled window. A passing structural check still needs the browser interactions, computed styles, both themes and review of each new state before replacing the gallery.
+
+At `1b085aa` three [phone cases](../../scripts/tests/mobile-actions.js) cover Code creation recovery and workspace notices. The original rules obscured the draft, refreshed sessions or input. All 24 size and theme combinations passed after reserving space for the notice. Blocking pointer events on Refresh sessions, the refreshed list and Jump separately reduced each control to zero of nine hits. Retain the window tests until removal.
