@@ -146,3 +146,19 @@ Request ID: phase-3-1b5bdd1-14
 Commit: 1b5bdd1791ddbda49999bad986cb2a0ffb86f97c
 
 Please publish the saved report for `phase-3-1b5bdd1-13` on this exact tested revision. Keep its original ID and SHA and note this publication request in the same report. Check for an existing report before appending to mac-verification-results.md on refactor/mobile. Publish only the sanitized report using normal signing. If the signing key remains locked, retain the local report and tell the owner in the existing Mac conversation. No rebuilds, installs, reruns, signing changes or baseline changes.
+
+---
+
+# Phase 3 Task 6a phone gallery prerequisites
+
+Request ID: phase-3-bf3621f-15
+Commit: bf3621f52776566a5e796b7ca8e4f1b74f98912a
+
+Preserve request 14 for publication of the saved trial 13 report. If publication remains blocked, report the signing hold locally first. Never repeat those replay attempts or change signing settings.
+
+Please verify the exact clean detached revision and ancestry. Linux found that the original 49 phone states lack the formatted Goose answer and permission dialog. The mobile Code notice tests also reproduced an obscured draft, list and input before the fix. Use only the disposable iPhone 17 iOS 26.5 Simulator, Large light, software keyboard and loopback mocks. Prefer headless execution. No physical device, private service, paid calls, baseline edits or full regression suite.
+
+1. Capture the phone chat permission dialog for the mock shell command before approving once. Retain the settled formatted reply with the Bash block. Keep the drawer and keyboard transitions separate. Check that all four decisions and the expected command are present. Keep complete mock-only logs local for gallery regeneration. If compatible phone logs already exist for unaffected states, compare their provenance and report any gaps. Use the [phone capture check](desktop-removal.md#checking-the-phone-captures) in a disposable copy only. Report missing keys without filling them from the checked-in gallery. Confirm the original phone subset fails both content controls.
+2. On the same build check Code uncertain creation with Refresh sessions and the refreshed list, then preparing-workspace with Jump. Use the existing local mock failure driver. Check the visible draft, reachability and absence of duplicate requests. Save first failures and skip dependent gestures if setup fails.
+
+Publish one sanitized report with ID and full SHA in mac-verification-results.md on refactor/mobile. Include environment, timestamps with zone, commands, counts, first outcomes and gaps. Keep raw artifacts private. Leave iOS 27.2 UIScene for owner review.
