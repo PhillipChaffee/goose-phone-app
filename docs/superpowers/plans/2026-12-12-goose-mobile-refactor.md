@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Goose is primary for now. iOS comes first. Code must work independently. Retain Android compatibility and the desktop shell in development.
+- Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
 - Run from the workspace root containing `Cargo.lock`. Keep the five package names and locked build. Preserve `missing_docs`, rustdoc denial and 95% workspace line coverage.
@@ -38,9 +38,17 @@
 - `scripts/test-inventory.py one` checks single-case execution. `docs/refactor/visual-reference.md` records the browser, fonts, gallery and composer evidence for later comparisons.
 - `.github/workflows/ci.yml`, `rust-toolchain.toml`, `docs/iphone-setup.md` and `Dioxus.toml` define current build inputs. No runtime change in Phase 0.
 
+## Mobile-only scope and restart point
+
+Resume on `refactor/mobile` at [Phase 3, Task 5](2026-12-12-protected-baselines.md#task-5-calibrate-launch-replay-and-streaming-on-ios). Phase 2A behavioral checks and Phase 2B automated and Simulator checks passed. Preserve their [evidence and outstanding device checks](../../refactor/results.md#current-status). Reconcile the Mac replay report by request ID and tested SHA. Continue independent Task 6 work while publication is pending.
+
+The owner chose to discontinue the desktop app. [Remove it completely](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) before selecting the signed reference or freezing the test inventory. Start the coverage inventory alongside calibration. Keep the removal in a separate change so any effect on phone builds can be measured. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
+
+Keep both mobile backends, all seven destinations, wire and storage compatibility, host Rust tests, loopback mocks, browser checks of mobile layouts, Xcode and the Mac verification worker. Future desktop features belong in Herdr. No Herdr changes are required here.
+
 ## How to execute
 
-Read the plan for the next unblocked row and the linked spec before work. Follow the 67 tasks below. See the [execution record](../../refactor/results.md) for verified results and gaps. A repeated migration or cleanup task represents one review cycle per unit, so the total number of commits will be larger. Use this sequence for execution. All examples refer to the checkout root. Complete the registration and test step before attempting to reproduce a defect. The [five-stage overview](../../review-findings.md#refactoring-sequence-and-full-lint) and [organization order](../../review-findings.md#refactoring-order) explain intent. Their overlapping work is scheduled once here. The original code is `06415837a9694b4267baf38b2a5d5a2e557c3716`. Resolve historical source citations with `git show 0641583:src/state.rs` and equivalent paths. Keep active references current as files move.
+Read the plan for the next unblocked row and the linked spec before work. Follow the task index below. See the [execution record](../../refactor/results.md) for verified results and gaps. A repeated migration or cleanup task represents one review cycle per unit, so the total number of commits will be larger. Use this sequence for execution. All examples refer to the checkout root. Complete the registration and test step before attempting to reproduce a defect. The [five-stage overview](../../review-findings.md#refactoring-sequence-and-full-lint) and [organization order](../../review-findings.md#refactoring-order) explain intent. Their overlapping work is scheduled once here. The original code is `06415837a9694b4267baf38b2a5d5a2e557c3716`. Resolve historical source citations with `git show 0641583:src/state.rs` and equivalent paths. Keep active references current as files move.
 
 | Phase | Work and task numbers | Depends on | Evidence to finish |
 | --- | --- | --- | --- |
@@ -48,16 +56,16 @@ Read the plan for the next unblocked row and the linked spec before work. Follow
 | 1 | [Test harness · 1–6](2026-12-12-test-harness.md#task-1-separate-local-validation-from-server-refusal) | 0 | One installed journey, a harmless move and a caught fault |
 | 2A | [Goose correctness · 1–10](2026-12-12-goose-correctness.md#task-1-apply-the-same-certificate-checks-on-both-connection-paths) | 1 | Trust, ownership, sending, replay and approvals proven |
 | 2B | [Code and phone behavior · 1–10](2026-12-12-code-and-mobile.md#task-1-validate-response-envelopes-before-replacing-history) | 1 and all of 2A, including Code test registration | Standalone Code, iOS matrix and separate private checks |
-| 3 | [Protected baselines · 1–8](2026-12-12-protected-baselines.md#task-1-enforce-test-separation-by-syntax) | 2A and 2B for the freeze | All test bodies separated, passing cases and comparable samples pinned |
+| 3 | [Protected baselines · 1–8 including 6a](2026-12-12-protected-baselines.md#task-1-enforce-test-separation-by-syntax) | 2A and 2B for the freeze | Desktop removed, test bodies separated, mobile cases and comparable samples pinned |
 | 4 | [Cleanup · 1–6](2026-12-12-cleanup-and-full-lint.md#task-1-isolate-decisions-that-require-the-owner) | 3 | Confirmed removals verified, owner choices kept separate |
 | 5 | [Advisory full-lint · 7](2026-12-12-cleanup-and-full-lint.md#task-7-trial-pinned-full-lint-on-the-reduced-tree) | 4 | Disposable trial and gate report |
 | 6 | [Feature contexts · 1–2](2026-12-12-feature-boundaries.md#task-1-split-context-providers-without-widening-subscriptions) | 3–5 | Narrow subscriptions and clear connection ownership |
 | 7 | [Functional splits · 3–9](2026-12-12-feature-boundaries.md#task-3-separate-goose-sessions-event-folding-and-permissions) | 6 | Goose, Code, clients and views split with protected checks unchanged |
-| 8 | [Shared UI · 1–5](2026-12-12-shared-ui-and-ci.md#task-1-reuse-one-transcript-renderer) | 7 | Both shells checked on affected paths |
+| 8 | [Shared UI · 1–4](2026-12-12-shared-ui-and-ci.md#task-1-reuse-one-transcript-renderer) | 7 | Mobile interactions checked on both backends |
 | 9 | [Consistency and CI · 6–8](2026-12-12-shared-ui-and-ci.md#task-6-finish-vocabulary-source-and-stylesheet-consistency) | 8 | Full-lint passes on a clean checkout with existing protections retained |
 | 10 | [Comparison and audits · 1–5](2026-12-12-post-refactor-audits.md#task-1-compare-the-same-cases-on-the-finished-build) | 9 | Unchanged rerun, test audit, performance audit and controlled optimization |
 
-Start with [Task 1](#task-1-preserve-the-reviewed-revision-and-all-planning-files). The table gives the default order. Complete Phase 2A Task 10 before starting 2B. Run private cases only after the trust checks pass. Begin Phase 3 inventory preparation after Phase 1 source checks. Move tests only after their Phase 2 tasks land. Finish both branches before capturing the baseline. Keep the Goose pilot first. Isolate any unproved server or account identity before working on persistence. Review proposed structural names and component boundaries with the plan. Scope and product changes stay with the owner. The proposed names and signatures describe the intended implementation once the plan is approved.
+The table gives the default order. Complete Phase 2A Task 10 before starting 2B. Run private cases only after the trust checks pass. Begin Phase 3 inventory preparation after Phase 1 source checks. Move tests only after their Phase 2 tasks land. Finish both branches before capturing the baseline. Keep the Goose pilot first. Isolate any unproved server or account identity before working on persistence. Review proposed structural names and component boundaries with the plan. Scope and product changes stay with the owner. The proposed names and signatures describe the intended implementation once the plan is approved.
 
 ### Finding and test index
 
@@ -101,6 +109,7 @@ Each link opens the task that owns the indicated review findings or acceptance c
 | 3 | [4. Provide repeatable mock workloads](2026-12-12-protected-baselines.md#task-4-provide-repeatable-mock-workloads) | PERF-02, PERF-03, PERF-05, PERF-06 |
 | 3 | [5. Calibrate launch, replay and streaming on iOS](2026-12-12-protected-baselines.md#task-5-calibrate-launch-replay-and-streaming-on-ios) | PERF-01, PERF-02, PERF-03 |
 | 3 | [6. Implement workload measurements and comparison](2026-12-12-protected-baselines.md#task-6-implement-workload-measurements-and-comparison) | PERF-04, PERF-05, PERF-06 |
+| 3 | [6a. Remove the desktop app](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) | CX-06, CX-10, NAME-21 |
 | 3 | [7. Capture the signed reference from a clean commit](2026-12-12-protected-baselines.md#task-7-capture-the-signed-reference-from-a-clean-commit) | PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06 |
 | 3 | [8. Freeze the reviewed artifacts and passing names](2026-12-12-protected-baselines.md#task-8-freeze-the-reviewed-artifacts-and-passing-names) | TEST-01, TEST-04, CORE-01, CROSS-01 |
 | 4 | [1. Isolate decisions that require the owner](2026-12-12-cleanup-and-full-lint.md#task-1-isolate-decisions-that-require-the-owner) | DEAD-02, CLEAN-15, CLEAN-16, CLEAN-17, CLEAN-18, CLEAN-19 |
@@ -123,7 +132,6 @@ Each link opens the task that owns the indicated review findings or acceptance c
 | 8 | [2. Share the schedule editor without positional rules](2026-12-12-shared-ui-and-ci.md#task-2-share-the-schedule-editor-without-positional-rules) | ORG-15, GOOSE-01, GOOSE-03 |
 | 8 | [3. Use the active backend for navigation and row actions](2026-12-12-shared-ui-and-ci.md#task-3-use-the-active-backend-for-navigation-and-row-actions) | ORG-12, IOS-01, CODE-03, CROSS-07 |
 | 8 | [4. Extract composer interactions after both backends stabilize](2026-12-12-shared-ui-and-ci.md#task-4-extract-composer-interactions-after-both-backends-stabilize) | ORG-13, CX-10, IOS-02, IOS-03, IOS-05 |
-| 8 | [5. Keep desktop working while simplifying the shell](2026-12-12-shared-ui-and-ci.md#task-5-keep-desktop-working-while-simplifying-the-shell) | CX-06, CX-10, NAME-21 |
 | 9 | [6. Finish vocabulary, source and stylesheet consistency](2026-12-12-shared-ui-and-ci.md#task-6-finish-vocabulary-source-and-stylesheet-consistency) | NAME-19, NAME-20, NAME-22, CLEAN-14 |
 | 9 | [7. Publish advisory replay benchmarks](2026-12-12-shared-ui-and-ci.md#task-7-publish-advisory-replay-benchmarks) | PERF-02 |
 | 9 | [8. Prove CI parity and require full-lint](2026-12-12-shared-ui-and-ci.md#task-8-prove-ci-parity-and-require-full-lint) | LINT-01, LINT-02, LINT-03, LINT-04, LINT-05, TEST-04 |
@@ -164,7 +172,7 @@ At phase sign-off for shell, composer or connection lifecycle changes, repeat ke
 - Record confirmed pre-existing visual issues as nonblocking follow-ups in [visual-reference.md](../../refactor/visual-reference.md) with the older revision, identical reproduction, raw audit status and interaction evidence. Preserve thresholds, samples and baselines. New or worsened findings, missed touches and functional failures block sign-off.
 - Reserve the full regression suite for phase sign-off. Record results on one final candidate including the installed suite, affected platform matrices and complete visual comparisons. After a failure return to focused checks, then repeat sign-off on the corrected candidate. Keep unavailable checks explicitly unrun. Targeted passes alone cannot close a phase.
 
-During visual debugging check affected states and interactions. At phase sign-off for visual changes exercise both shells. Read `docs/design.md`, refresh generated captures from the running builds with `python3 scripts/capture-gallery.py /tmp/applog.txt /tmp/desktop.log` after markup changes, then run `node docs/audit.js both`. Apply [Task 4](#task-4-establish-the-visual-reference) to compare against the pinned environment. Preserve the raw status of existing problems. Review and stage `docs/gallery-states.json` and `docs/style-gallery.html` together whenever regenerated, in addition to each task’s file list. Check VoiceOver, reachability and the affected gestures on the installed phone. Preserve all existing state keys, classes with dynamic consumers and the CSS order. Re-run the installed tests on the Mac using fresh output folders.
+During visual debugging check affected states and interactions. At visual sign-off cover the mobile states of both backends. Read `docs/design.md`. After Task 6a regenerate from a complete set of mobile logs with `python3 scripts/capture-gallery.py /tmp/applog.txt` after markup changes. Until the generator is migrated, keep the original gallery intact and compare phone captures in a disposable checkout. Run `node docs/audit.js both` for light and dark themes. Apply [Task 4](#task-4-establish-the-visual-reference) to compare against the pinned environment. Preserve the raw status of existing problems. Review and stage `docs/gallery-states.json` and `docs/style-gallery.html` together whenever regenerated, in addition to each task’s file list. Check VoiceOver, reachability and the affected gestures on the installed phone. Preserve all existing mobile state keys, classes with dynamic consumers and the CSS order. Re-run the installed tests on the Mac using fresh output folders.
 
 ```bash
 RUN_DIR=$(mktemp -d)
@@ -330,11 +338,10 @@ Expected — An empty dedicated simulator has no app. A desktop-only run changes
 
 Run `dx serve --ios` on the dedicated simulator, then Step 1. Verify the mobile drawer and disconnected Settings. Follow `docs/iphone-setup.md` for `dx serve --ios --device` on a signed iPhone. Record SDK and build versions without personal identifiers.
 
-- [ ] **Step 4: Prove the other targets**
-  - [x] Observe the fast-profile macOS desktop shell separately.
+- [ ] **Step 4: Verify Android**
   - [ ] Verify the Android targets on their runner.
 
-On an NDK-configured runner with target installed execute the Android check below and `dx serve --android` on an emulator. For an ARM64 emulator use the aarch64 target. Use `adb reverse tcp:3285 tcp:3285` on a single dedicated emulator to reach the host’s loopback mock. Start `cargo run --locked -p mock-goose-server -- 3285` separately. Verify drawer, connect, open and send against the local mock. Run `dx serve --desktop --profile fast` separately for the in-development shell.
+On an NDK-configured runner with target installed execute the Android check below and `dx serve --android` on an emulator. For an ARM64 emulator use the aarch64 target. Use `adb reverse tcp:3285 tcp:3285` on a single dedicated emulator to reach the host’s loopback mock. Start `cargo run --locked -p mock-goose-server -- 3285` separately. Verify drawer, connect, open and send against the local mock.
 
 - [ ] **Step 5: Verify the result**
 
@@ -346,7 +353,7 @@ Expected — Android check exits 0 with emulator observations recorded. Record a
 
 ```bash
 git add -- docs/refactor/platforms.md docs/refactor/results.md
-git commit -m "record reproducible mobile and desktop checks"
+git commit -m "record reproducible mobile checks"
 ```
 
 ### Task 4: Establish the visual reference
@@ -359,7 +366,7 @@ git commit -m "record reproducible mobile and desktop checks"
 
 **Interfaces:**
 - Consumes: Original app and gallery, Node 22, Playwright, Chromium, `docs/fonts/` and the [capture instructions](../../../AGENTS.md).
-- Produces: A reviewed environment record, both shell key sets and one row per composer failure with width, text size, control, measured value, cause, disposition and evidence path.
+- Produces: A reviewed environment record, the mobile state keys and one row per composer failure with width, text size, control, measured value, cause, disposition and evidence path.
 
 - [x] **Step 1: Establish the failure control**
 
@@ -382,7 +389,7 @@ fc-list | LC_ALL=C sort | sha256sum
   - [x] Compare [fresh iOS captures](../../refactor/visual-reference.md#fresh-ios-capture) to the 49 original phone keys.
   - [ ] Repeat the combined comparison on the pinned runner.
 
-Run individually and preserve exit status and raw output outside Git. Use the checked-in gallery first. Compare both state sets against fresh synthetic captures from the reference builds in a disposable checkout.
+Run individually and preserve exit status and raw output outside Git. Use the checked-in gallery first. Compare the phone state keys against fresh synthetic captures from the reference mobile build in a disposable checkout.
 
 ```bash
 node docs/audit.js both

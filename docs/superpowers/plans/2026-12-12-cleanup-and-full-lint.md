@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- Goose is primary for now. iOS comes first. Code must work independently. Retain Android compatibility and the desktop shell in development.
+- Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
-- Preserve `missing_docs`, public contracts, the empty `desktop` feature and both shells. Never edit generated gallery HTML by hand.
+- Preserve `missing_docs`, public contracts, mobile behavior and CLI compatibility. Never edit generated gallery HTML by hand.
 - Trial full-lint at `8b2d924b2381f85a6477b34df284528cc8d1b5c3`. Use a disposable Linux x86_64 checkout for the installer.
 
 ## Review Focus
@@ -98,7 +98,7 @@ git commit -m "track optional removals without changing product behavior"
 **Coverage** · DEAD-07 · DEAD-08 · DEAD-09 · CLEAN-05 · CLEAN-06 · CLEAN-07 · CLEAN-08
 
 **Files:**
-- Modify: `README.md`, `AGENTS.md`, `CONTEXT.md`, `docs/index.html`, `docs/design.md`, `docs/permission-durability.md`, `docs/where-state-lives.md`, `docs/agents`, `docs/approval-modes.md`, `docs/desktop-roadmap.md`, `docs/shared-artifacts.md`, `docs/code-plane-library.md`, `docs/corrected-findings.md`, `docs/review-findings.md`, `src/citations.rs`, `src/state.rs`, `src/views/chat.rs`
+- Modify: `README.md`, `AGENTS.md`, `CONTEXT.md`, `docs/index.html`, `docs/design.md`, `docs/permission-durability.md`, `docs/where-state-lives.md`, `docs/agents`, `docs/approval-modes.md`, `docs/shared-artifacts.md`, `docs/code-plane-library.md`, `docs/corrected-findings.md`, `docs/review-findings.md`, `src/citations.rs`, `src/state.rs`, `src/views/chat.rs`
 - Test: `docs/iphone-setup.md`
 
 **Interfaces:**
@@ -121,15 +121,15 @@ Expected — Old instructions point into docs/agents.
 
 - [ ] **Step 3: Preserve contracts**
 
-Read sections 4–6 and 8 of corrected-findings with its two companion reports. Migrate unique server/version constraints, unresolved questions, verified reproduction steps and approval mode semantics. Preserve build exceptions in design or AGENTS. Document settings, code_cache, inspector_open, lost_asks, server history, ephemeral credentials and drafts by owner, write and recovery.
+Read sections 4–6 and 8 of corrected-findings with its two companion reports. Migrate unique server/version constraints, unresolved questions, verified reproduction steps and approval mode semantics. Preserve build exceptions in design or AGENTS. Document settings, code_cache, lost_asks, server history, ephemeral credentials and drafts by owner, write and recovery.
 
 - [ ] **Step 4: Publish phone-first guidance**
 
-Lead with iPhone and private Goose. Explain optional Code and Android, seven destinations, shipped attachments and rename, all five packages and the actual workspace coverage command. Mention desktop briefly as “in development”. Link CONTEXT from the main guide. Preserve Dynamic Type, platform exceptions, visual checks and capture commands.
+Lead with iPhone and private Goose. Explain optional Code and Android, seven destinations, shipped attachments and rename, all five packages and the actual workspace coverage command. Link CONTEXT from the main guide. Preserve Dynamic Type, platform exceptions, visual checks and capture commands.
 
 - [ ] **Step 5: Retire superseded material**
 
-Remove the obsolete Agent skills section and three docs/agents files. Remove the three linked reports together, approval-modes after merging and desktop-roadmap after migration. Redirect active references and replace historical links with revision-qualified references. Keep implementation and Goose Skills intact.
+Remove the obsolete Agent skills section and three docs/agents files. Remove the three linked reports together and retire approval-modes after merging its guidance. Redirect active references and replace historical links with revision-qualified references. Keep implementation and Goose Skills intact.
 
 - [ ] **Step 6: Verify the result**
 
@@ -145,7 +145,7 @@ Expected — Step 1 returns no active hits. Check links and run the PHONE setup 
 - [ ] **Step 7: Commit the reviewed change**
 
 ```bash
-git add -- README.md AGENTS.md CONTEXT.md docs/index.html docs/design.md docs/permission-durability.md docs/where-state-lives.md docs/agents docs/approval-modes.md docs/desktop-roadmap.md docs/shared-artifacts.md docs/code-plane-library.md docs/corrected-findings.md docs/review-findings.md src/citations.rs src/state.rs src/views/chat.rs docs/iphone-setup.md
+git add -- README.md AGENTS.md CONTEXT.md docs/index.html docs/design.md docs/permission-durability.md docs/where-state-lives.md docs/agents docs/approval-modes.md docs/shared-artifacts.md docs/code-plane-library.md docs/corrected-findings.md docs/review-findings.md src/citations.rs src/state.rs src/views/chat.rs docs/iphone-setup.md
 git commit -m "consolidate iPhone setup and preserve live contracts from retired guides"
 ```
 
@@ -154,20 +154,20 @@ git commit -m "consolidate iPhone setup and preserve live contracts from retired
 **Coverage** · DEAD-01 · DEAD-05a · DEAD-05b · DEAD-06
 
 **Files:**
-- Modify: `src/state.rs`, `src/serverkit.rs`, `src/recipes.rs`, `src/scheduler.rs`, `src/code.rs`, `src/views/code.rs`, `src/shell/desktop/home.rs`, `src/voice.rs`, `Cargo.toml`, `crates/goose-acp-client/Cargo.toml`, `docs/refactor/test-moves.tsv`, `src/state/tests`, `src/recipes/tests`, `src/scheduler/tests`
-- Test: `src/views/code/tests`, `src/voice.rs`
+- Modify: `src/state.rs`, `src/serverkit.rs`, `src/recipes.rs`, `src/scheduler.rs`, `src/code.rs`, `src/views/code.rs`, `Cargo.toml`, `crates/goose-acp-client/Cargo.toml`, `docs/refactor/test-moves.tsv`, `src/state/tests`, `src/recipes/tests`, `src/scheduler/tests`
+- Test: `src/views/code/tests`
 
 **Interfaces:**
-- Consumes: Protected `new_code_chat_reopens_blank`, real New screen reopen, desktop Home submit, the source scanner and separate Cargo package builds.
+- Consumes: Protected `new_code_chat_reopens_blank`, real New screen reopen, the source scanner and separate Cargo package builds.
 - Produces: Keep `new_where`, `new_attachments` and `code_draft`. Use local `let mut task = use_signal(String::new);` in the new Code chat form.
 
 - [ ] **Step 1: Rerun the protected `new_code_chat_reopens_blank` case unchanged**
 
-Before cutting, type and submit, open the form again, then check an independently submitted desktop task. Use the previously protected UI test for these outcomes.
+Before cutting, type and submit, open the form again, then confirm the Code server received one initial prompt. Use the previously protected UI test for these outcomes.
 
 ```rust
 assert_eq!(reopened_task, "");
-assert_eq!(desktop_prompt_count, 1);
+assert_eq!(initial_prompt_count, 1);
 assert_eq!(submitted_files, ["a.txt"]);
 ```
 
@@ -181,9 +181,9 @@ Expected — Real flows must already pass. The synthetic carried-task unit test 
 
 Locate the moved initializers with `rg -n 'new_task|the_new_screen_opens_with_the_task_the_home_screen_carried' src`. Remove those and the artificial private test only. Record retirement and its protected replacement. Keep all other form state.
 
-- [ ] **Step 4: Simplify the wording check**
+- [ ] **Step 4: Check mobile copy**
 
-Remove ADDRESSING_A_PHONE, covers and empty exception bookkeeping. Assert empty sightings with file, line and wording. Check a shared violation fails and mobile-only copy passes.
+Check the phone instructions against the installed gestures on iOS and Android. Verify that removing window-specific wording did not change accessibility labels or recovery messages.
 
 - [ ] **Step 5: Trim dependency declarations separately**
 
@@ -194,7 +194,7 @@ Remove regular app futures-util only, preserving dev sink. In the ACP dev table 
 Run
 
 ```bash
-cargo build --locked -p goose-mobile
+cargo check --locked -p goose-mobile --target aarch64-apple-ios
 cargo test --locked -p goose-acp-client
 cargo test --locked -p goose-mobile --bin goose-mobile
 python3 scripts/check-baseline.py verify
@@ -205,7 +205,7 @@ Expected — No new_task references. App and client build and the frozen journey
 - [ ] **Step 7: Commit the reviewed change**
 
 ```bash
-git add -- src/state.rs src/serverkit.rs src/recipes.rs src/scheduler.rs src/code.rs src/views/code.rs src/shell/desktop/home.rs src/voice.rs Cargo.toml crates/goose-acp-client/Cargo.toml docs/refactor/test-moves.tsv src/state/tests src/recipes/tests src/scheduler/tests src/views/code/tests
+git add -- src/state.rs src/serverkit.rs src/recipes.rs src/scheduler.rs src/code.rs src/views/code.rs Cargo.toml crates/goose-acp-client/Cargo.toml docs/refactor/test-moves.tsv src/state/tests src/recipes/tests src/scheduler/tests src/views/code/tests
 git commit -m "remove obsolete draft transfer and redundant declarations"
 ```
 
@@ -214,16 +214,16 @@ git commit -m "remove obsolete draft transfer and redundant declarations"
 **Coverage** · DEAD-03 · DEAD-04a · DEAD-04b · CLEAN-14
 
 **Files:**
-- Modify: `src/icons.rs`, `assets/shared.css`, `assets/desktop/00-tokens.css`
+- Modify: `src/icons.rs`, `assets/shared.css`
 - Test: `src/icons/tests.rs`, `src/views/chrome/tests.rs`
 
 **Interfaces:**
-- Consumes: `path_for(name: &str) -> Option<&str>`, RowFace and the two-shell gallery.
+- Consumes: `path_for(name: &str) -> Option<&str>`, RowFace and the phone gallery.
 - Produces: Resolve every rendered icon and preserve known dynamic tool classes, adjacent grouped selectors and declarations.
 
 - [ ] **Step 1: Write `every_rendered_icon_resolves`**
 
-Collect shared, desktop and mobile names from production call sites and dynamic inputs. Replace the brittle >40 threshold. Verify unknown names remain empty.
+Collect shared and mobile names from production call sites and dynamic inputs. Replace the brittle >40 threshold. Verify unknown names remain empty.
 
 ```rust
 assert!(!rendered_names.is_empty());
@@ -254,12 +254,12 @@ cargo test --locked -p goose-mobile --bin goose-mobile icons::
 node docs/audit.js both
 ```
 
-Expected — No changed disabled-control appearance, spacing or typography. Audit and both shell checks pass with the same capture keys.
+Expected — No changed disabled-control appearance, spacing or typography. Audit and phone checks pass with the same capture keys.
 
 - [ ] **Step 6: Commit the reviewed change**
 
 ```bash
-git add -- src/icons.rs assets/shared.css assets/desktop/00-tokens.css src/icons/tests.rs src/views/chrome/tests.rs
+git add -- src/icons.rs assets/shared.css src/icons/tests.rs src/views/chrome/tests.rs
 git commit -m "remove unreferenced icon and style definitions"
 ```
 
@@ -268,7 +268,7 @@ git commit -m "remove unreferenced icon and style definitions"
 **Coverage** · CLEAN-01 · CLEAN-02 · CLEAN-03 · CLEAN-04
 
 **Files:**
-- Modify: `AGENTS.md`, `src/citations.rs`, `src/state.rs`, `src/views/code.rs`, `src/shell/desktop/home.rs`, `assets/shared.css`, `assets/desktop`, `docs/audit.js`
+- Modify: `AGENTS.md`, `src/citations.rs`, `src/state.rs`, `src/views/code.rs`, `assets/shared.css`, `docs/audit.js`
 - Test: `src/selfscan/tests.rs`
 
 **Interfaces:**
@@ -315,7 +315,7 @@ Expected — All Step 1 scripts still execute. Require zero new or worsened comp
 - [ ] **Step 6: Commit the reviewed change**
 
 ```bash
-git add -- AGENTS.md src/citations.rs src/state.rs src/views/code.rs src/shell/desktop/home.rs assets/shared.css assets/desktop docs/audit.js src/selfscan/tests.rs
+git add -- AGENTS.md src/citations.rs src/state.rs src/views/code.rs assets/shared.css docs/audit.js src/selfscan/tests.rs
 git commit -m "remove redundant commentary while preserving executable contracts"
 ```
 

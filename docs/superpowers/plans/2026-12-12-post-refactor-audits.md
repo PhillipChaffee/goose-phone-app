@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Goose is primary for now. iOS comes first. Code must work independently. Retain Android compatibility and the desktop shell in development.
+- Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
 - Start with Goose on iPhone. Keep private Goose results separate. Label incompatible runs as incomparable. Retain raw durations, failed attempts and both baselines.
@@ -68,7 +68,7 @@ python3 scripts/check-baseline.py verify
 cargo test --locked --workspace
 ```
 
-Expected — All protected files and passing names match. Preserve FINAL_SHA before any audit edits. Repeat the common functional Simulator checks, Android compatibility, desktop smoke and advisory client workloads.
+Expected — All protected files and passing names match. Preserve FINAL_SHA before any audit edits. Repeat the common functional Simulator checks, Android compatibility and advisory client workloads.
 
 - [ ] **Step 3: Measure the final signed build**
 
@@ -131,7 +131,7 @@ Expected — Clean reference passes. Each injected fault must fail its related a
 
 - [ ] **Step 3: Trace each suite**
 
-Start with Goose on iOS, then independent Code, native interactions, Android and shared desktop checks. Audit unit tests, integration, end-to-end and performance. Record missing cases, flaky or duplicated tests, weak assertions, overfitted mocks, test-only pass paths and implementation coupling.
+Start with Goose on iOS, then independent Code, native interactions, Android and shared mobile behavior. Audit unit tests, integration, end-to-end and performance. Record missing cases, flaky or duplicated tests, weak assertions, overfitted mocks, test-only pass paths and implementation coupling.
 
 - [ ] **Step 4: Rank follow-up work**
 

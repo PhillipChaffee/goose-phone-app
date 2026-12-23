@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Goose is primary for now. iOS comes first. Code must work independently. Retain Android compatibility and the desktop shell in development.
+- Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
 - Use the binary target `goose-mobile`, `tests/behavior/mod.rs` and the installed bundle `com.goosemobile.app`. Keep test-only imports behind `#[cfg(test)]`.

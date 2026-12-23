@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- Goose is primary for now. iOS comes first. Code must work independently. Retain Android compatibility and the desktop shell in development.
+- Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
-- Keep stylesheet order `STYLES`, `SHELL`, `PLATFORM`. `UNDECIDED` may only shrink. Regenerate from both running shells after markup changes.
+- Preserve the mobile stylesheet order. Regenerate from the running phone app after markup changes.
 - Full-lint thresholds are 1,000 effective lines, cognitive complexity ≤15, 95% each for lines, regions and functions and 85% mutation. Preserve history secret scanning.
 
 ## Review Focus
@@ -33,13 +33,13 @@
 ## File map
 
 - `src/views/{transcript,schedule_editor,chrome,composer}.rs` own shared rendering and interactions. `src/views/chat.rs` and `src/views/code/` still supply actions.
-- `src/shell/desktop/` retains in-development behavior. `assets/` owns tokens and styling. `docs/gallery-states.json` and `docs/style-gallery.html` are generated from both shells.
+- `assets/` owns tokens and styling. `docs/gallery-states.json` and `docs/style-gallery.html` are generated from mobile captures.
 - `Cargo.toml`, `rust-toolchain.toml`, `clippy.toml`, `gates` and `.github/workflows/` own lint enforcement.
 - `.github/workflows/replay-benchmark.yml` runs only the advisory, synthetic client replay comparison. This remains independent of the required functional and lint checks.
 
 ### UI checks for every task
 
-Use the [pinned visual reference](2026-12-12-goose-mobile-refactor.md#task-4-establish-the-visual-reference). Read [common checks](2026-12-12-goose-mobile-refactor.md) and run the functional scheme after every shared interaction change. Keep `docs/gallery-states.json` and `docs/style-gallery.html` together in the commit when regenerated. Compare original and candidate state keys, focused element, scroll position and text at all four font sizes. For CSS moves compare computed styles on every element across both themes, six phone sizes and the desktop grid. Preserve existing stylesheet ordering and all three ordering consumers. Keep pure renames separate from changed appearance or copy.
+Use the [pinned visual reference](2026-12-12-goose-mobile-refactor.md#task-4-establish-the-visual-reference). Read [common checks](2026-12-12-goose-mobile-refactor.md) and run the functional scheme after every shared interaction change. Keep `docs/gallery-states.json` and `docs/style-gallery.html` together in the commit when regenerated. Compare original and candidate state keys, focused element, scroll position and text at all four font sizes. For CSS moves compare computed styles on every element across both themes and six phone sizes. Preserve existing stylesheet ordering across every consumer. Keep pure renames separate from changed appearance or copy.
 
 ## Tasks
 
@@ -169,7 +169,7 @@ Expected — Existing gesture and selection semantics establish the reference. A
 
 - [ ] **Step 3: Consolidate chrome**
 
-Replace Code’s duplicated menu, badge and delete tray with TopBar and ListRow. Feed each badge its actual backend. Keep actions clear of the primary navigation hit area and preserve keyboard access, desktop row selection and mobile swipe.
+Replace Code’s duplicated menu, badge and delete tray with TopBar and ListRow. Feed each badge its actual backend. Keep actions clear of the primary navigation hit area and preserve keyboard access and mobile swipe.
 
 - [ ] **Step 4: Verify the result**
 
@@ -180,7 +180,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile
 node docs/audit.js both
 ```
 
-Expected — Both shells display independent statuses. Tapping approval or delete never navigates. IOS-01 passes after recapture.
+Expected — The phone displays independent Goose and Code statuses. Tapping approval or delete never navigates. IOS-01 passes after recapture.
 
 - [ ] **Step 5: Commit the reviewed change**
 
@@ -248,69 +248,15 @@ git add -- docs/gallery-states.json docs/style-gallery.html
 git commit -m "share composer interactions while preserving feature ownership"
 ```
 
-### Task 5: Keep desktop working while simplifying the shell
-
-**Coverage** · CX-06 · CX-10 · NAME-21
-
-**Files:**
-- Create: `src/shell/desktop/home/board.rs`, `src/shell/desktop/home/composition.rs`, `src/shell/desktop/home/schedule.rs`
-- Modify: `src/shell/desktop/home.rs`, `src/shell/desktop/mod.rs`, `src/shell/desktop/inspector.rs`, `assets/desktop/97-home-code.css`, `assets/desktop/40-home-chat.css`
-- Test: `src/shell/desktop/home/tests`
-
-**Interfaces:**
-- Consumes: Existing `Plane`, `BoardFilter`, inspector inputs and protected first-send coverage.
-- Produces: Preserve `code_board(ctx: &AppCtx, now: i64, filter: BoardFilter) -> Vec<RepoGroup>`, `compose_chips(ctx: &AppCtx, plane: Plane, picked: Option<&str>) -> Vec<Chip>`, `Inspector(plane: Plane, on_subject: bool) -> Element` and `band_after(ctx: &AppCtx, plane: Plane) -> Option<String>`.
-
-- [ ] **Step 1: Run `desktop_home_preserves_both_backends`**
-
-Use captured board ordering and chip choices for each plane, test shortcuts, disconnected states and draft restoration. Confirm only the selected plane submits.
-
-```bash
-cargo test --locked -p goose-mobile --bin goose-mobile shell::desktop::
-python3 scripts/test-inventory.py one first_send_keeps_the_created_session
-node docs/audit.js both
-```
-
-- [ ] **Step 2: Check the starting behavior**
-
-Run `cargo test --locked -p goose-mobile --bin goose-mobile shell::desktop::`
-
-Expected — Record ordered group keys, chip labels and available counts. No fabricated server values.
-
-- [ ] **Step 3: Split desktop decisions**
-
-Move board grouping and sorting, schedule summaries and composition choices into the named children. Keep stateful HomeCompose hooks mounted. Separate selection and connected counts from inspector and band rendering.
-
-- [ ] **Step 4: Rename desktop internals**
-
-Use Tree.diffstat and permission_title, .tree-permission-title, Sched.schedule_summary and other_active_job_count. Update producers, selectors and the actual desktop captures together. Retain “in development” in public material.
-
-- [ ] **Step 5: Verify the result**
-
-Run
-
-```bash
-cargo test --locked -p goose-mobile --bin goose-mobile
-node docs/audit.js both
-```
-
-Expected — Existing desktop suite, first-send test and shell grid pass. Device regression checks still pass for shared styles.
-
-- [ ] **Step 6: Commit the reviewed change**
-
-```bash
-git add -- src/shell/desktop/home/board.rs src/shell/desktop/home/composition.rs src/shell/desktop/home/schedule.rs src/shell/desktop/home.rs src/shell/desktop/mod.rs src/shell/desktop/inspector.rs assets/desktop/97-home-code.css assets/desktop/40-home-chat.css src/shell/desktop/home/tests
-git add -- docs/gallery-states.json docs/style-gallery.html
-git commit -m "simplify desktop decisions and preserve shared actions"
-```
+Task 5 moved to [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app). Phase 9 retains its original task numbers.
 
 ### Task 6: Finish vocabulary, source and stylesheet consistency
 
 **Coverage** · NAME-19 · NAME-20 · NAME-22 · CLEAN-14
 
 **Files:**
-- Create: `src/platform_copy.rs`, `src/desktop_style_coverage.rs`, `src/external_links.rs`, `docs/measure-pull-to-refresh.js`, `src/external_links/tests.rs`
-- Modify: `src/main.rs`, `src/voice.rs`, `src/inherit.rs`, `src/external.rs`, `src/views/code/new.rs`, `docs/measure-ptr.js`, `docs/measure-scroll-bottom.js`, `docs/audit.js`, `assets/shared.css`, `assets/desktop/70-overrides.css`, `assets/desktop/80-measure.css`, `CONTEXT.md`, `AGENTS.md`, `src/external/tests.rs`
+- Create: `src/external_links.rs`, `docs/measure-pull-to-refresh.js`, `src/external_links/tests.rs`
+- Modify: `src/main.rs`, `src/external.rs`, `src/views/code/new.rs`, `docs/measure-ptr.js`, `docs/measure-scroll-bottom.js`, `docs/audit.js`, `assets/shared.css`, `CONTEXT.md`, `AGENTS.md`, `src/external/tests.rs`
 - Test: `src/selfscan/tests.rs`
 
 **Interfaces:**
@@ -329,17 +275,17 @@ node docs/audit.js both
 
 - [ ] **Step 2: Check the starting behavior**
 
-Run `git grep -n -E "measure-ptr|tree-say|[.]compose([^a-zA-Z-]|$)|mod (voice|inherit|external)" -- src assets docs/*.js`
+Run `git grep -n -E "measure-ptr|[.]compose([^a-zA-Z-]|$)|mod external" -- src assets docs/*.js`
 
 Expected — Locate each current use, including dynamic names, exports, selectors and class inventories.
 
 - [ ] **Step 3: Rename by responsibility**
 
-Move voice, inherit and external to the new filenames, including any private test children. Update module declarations, source checks and citations. Rename measure-ptr and migrate look and act to readScrollState(page) and performScrollAction(page, action) in the scroll script. Preserve the three viewport extraction hooks.
+Rename external to external_links, including its private test children. Update module declarations, source checks and citations. Rename measure-ptr and migrate look and act to readScrollState(page) and performScrollAction(page, action) in the scroll script. Preserve the three viewport extraction hooks.
 
 - [ ] **Step 4: Verify naming as a whole**
 
-Apply approved form selectors consistently across both shells, captures and scripts. Search all 23 NAME IDs for remaining old spellings and list justified external exceptions. Recheck serialization fixtures, public imports, gallery keys and accessible names. Keep CONTEXT as the single vocabulary.
+Apply approved form selectors consistently across mobile views, captures and scripts. Search all 23 NAME IDs for remaining old spellings and list justified external exceptions. Recheck serialization fixtures, public imports, gallery keys and accessible names. Keep CONTEXT as the single vocabulary.
 
 - [ ] **Step 5: Verify the result**
 
@@ -355,7 +301,7 @@ Expected — Step 1 passes, old names remain only in documented compatibility or
 - [ ] **Step 6: Commit the reviewed change**
 
 ```bash
-git add -- src/platform_copy.rs src/desktop_style_coverage.rs src/external_links.rs docs/measure-pull-to-refresh.js src/external_links/tests.rs src/main.rs src/voice.rs src/inherit.rs src/external.rs src/views/code/new.rs docs/measure-ptr.js docs/measure-scroll-bottom.js docs/audit.js assets/shared.css assets/desktop/70-overrides.css assets/desktop/80-measure.css CONTEXT.md AGENTS.md src/external/tests.rs src/selfscan/tests.rs
+git add -- src/external_links.rs docs/measure-pull-to-refresh.js src/external_links/tests.rs src/main.rs src/external.rs src/views/code/new.rs docs/measure-ptr.js docs/measure-scroll-bottom.js docs/audit.js assets/shared.css CONTEXT.md AGENTS.md src/external/tests.rs src/selfscan/tests.rs
 git add -- docs/gallery-states.json docs/style-gallery.html
 git commit -m "finish source and presentation naming consistently"
 ```
@@ -480,4 +426,4 @@ git commit -m "adopt pinned full-lint checks with platform and coverage parity"
 
 ## Exit
 
-A fresh checkout runs the pinned checks and original coverage protections. Require the nightly evidence separately. The frozen scenarios, signed phone cases, visual checks and desktop smoke checks pass. Preserve explicit unrun records for unavailable hardware and block any dependent claims.
+A fresh checkout runs the pinned checks and original coverage protections. Require the nightly evidence separately. The frozen scenarios, signed phone cases, Android checks and phone visual checks pass. Preserve explicit unrun records for unavailable hardware and block any dependent claims.

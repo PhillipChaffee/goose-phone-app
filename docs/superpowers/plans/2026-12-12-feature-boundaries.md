@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- Goose is primary for now. iOS comes first. Code must work independently. Retain Android compatibility and the desktop shell in development.
+- Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
-- Keep `crates/` and the five package names. Use `src/chats/` for Goose and `src/code/` for Code. Retain `src/shell/mobile.rs` and `src/shell/desktop/`.
+- Keep `crates/` and the five package names. Use `src/chats/` for Goose and `src/code/` for Code. Retain `src/shell/mobile.rs`.
 - Keep Dioxus hooks unconditional. Run protected tests unchanged. Separate mechanical moves, renames, behavior fixes and dependency upgrades.
 
 ## Review Focus
@@ -136,7 +136,7 @@ Move validation, connect, default model lookup, disconnect, reconnect and pump s
 
 - [ ] **Step 4: Standardize connection names**
 
-Rename establish and code_connect after the move. Replace five “Code plane” errors with “Code server” where approved and keep `BRAIN_HOST` stable. Verify failure copy in both shells.
+Rename establish and code_connect after the move. Replace five “Code plane” errors with “Code server” where approved and keep `BRAIN_HOST` stable. Verify failure copy on both mobile platforms.
 
 - [ ] **Step 5: Verify the result**
 
@@ -259,7 +259,7 @@ git commit -m "split ACP transport and share mock input validation"
 
 **Files:**
 - Create: `src/code/catalogue.rs`, `src/code/chat_lifecycle.rs`
-- Modify: `src/code/mod.rs`, `src/code/target.rs`, `src/views/code.rs`, `src/shell/desktop/home.rs`
+- Modify: `src/code/mod.rs`, `src/code/target.rs`, `src/views/code.rs`
 - Test: `src/code/tests`
 
 **Interfaces:**
@@ -298,7 +298,7 @@ Expected — Both checks pass unchanged. Cold start with Goose unavailable and s
 - [ ] **Step 6: Commit the reviewed change**
 
 ```bash
-git add -- src/code/catalogue.rs src/code/chat_lifecycle.rs src/code/mod.rs src/code/target.rs src/views/code.rs src/shell/desktop/home.rs src/code/tests
+git add -- src/code/catalogue.rs src/code/chat_lifecycle.rs src/code/mod.rs src/code/target.rs src/views/code.rs src/code/tests
 git commit -m "isolate Code catalogue and chat lifecycle"
 ```
 
@@ -453,7 +453,7 @@ Where approved, migrate list and new to CodeChatListView and NewCodeChatView. Ke
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
-Expected — Both shells, pressing helpers, heading inventory and pull-to-refresh pass. Run IOS-01 and IOS-04 and regenerate captures only if markup changed.
+Expected — Mobile navigation, pressing helpers, heading inventory and pull-to-refresh pass. Run IOS-01 and IOS-04 and regenerate captures only if markup changed.
 
 - [ ] **Step 6: Commit the reviewed change**
 
@@ -519,4 +519,4 @@ git commit -m "separate manager and per-chat OpenCode operations"
 
 ## Exit
 
-Run all five packages, source checks, mobile and desktop checks and pinned file and cognitive measurements. No protected artifact differs. Both backends still work alone. Carry remaining UI complexity into the next plan with its observed score.
+Run all five packages, source checks, iOS and Android checks and pinned file and cognitive measurements. No protected artifact differs. Both backends still work alone. Carry remaining UI complexity into the next plan with its observed score.

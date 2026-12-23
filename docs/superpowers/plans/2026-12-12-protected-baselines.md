@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Goose is primary for now. iOS comes first. Code must work independently. Retain Android compatibility and the desktop shell in development.
+- Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
 - Include doctests. Fail on zero matches, skips, changed expectations or unexplained retries. No protected scenario edits to make a move pass.
@@ -315,6 +315,8 @@ Verified in `16f9dbd` with the [loopback controller procedure](../../refactor/pe
 
 **Coverage** · PERF-01 · PERF-02 · PERF-03
 
+**Resume here.** [Trial 12](../../refactor/mac-verification-results.md#phase-3-d34da19-12) lacked footage. The Mac worker reports that [request 13](../../refactor/mac-verification-request.md#phase-3-task-5-simulator-replay-sign-off) passed both replay cases and recorded the delayed answer during loading. Leave the completed attempts intact. Match the pending report to `phase-3-1b5bdd1-13` and `1b5bdd1791ddbda49999bad986cb2a0ffb86f97c` before marking the visual check complete. Keep launch, stream and signed-device evidence separate.
+
 **Files:**
 - Create: `tests/ios/Driver/Workloads.swift`, `tests/ios/Performance/CoreMeasurements.swift`, `tests/ios/GooseUITests.xcodeproj/xcshareddata/xcschemes/GoosePerformance.xcscheme`, `docs/refactor/performance.md`
 - Modify: `tests/ios/GooseUITests.xcodeproj/project.pbxproj`, `tests/ios/Driver/Phone.swift`
@@ -371,7 +373,7 @@ git commit -m "calibrate installed Goose performance journeys"
 
 ### Task 6: Implement workload measurements and comparison
 
-The independent synthetic controls passed at `73cc2a8` and `0a3501d`. The first unfiltered median incorrectly returned 55.5 ms instead of 110 ms. The initial collector accepted stale evidence. See the [capture and comparison checks](../../refactor/performance.md). Complete the remaining work after Task 5 calibration. The injected runner does not install an app on a device, parse native attachments or produce reference samples.
+The independent synthetic controls passed at `73cc2a8` and `0a3501d`. The first unfiltered median incorrectly returned 55.5 ms instead of 110 ms. The initial collector accepted stale evidence. See the [capture and comparison checks](../../refactor/performance.md). Continue independent implementation and synthetic checks during Task 5. Use the completed calibration for sign-off. The injected runner does not install an app on a device, parse native attachments or produce reference samples.
 
 **Coverage** · PERF-04 · PERF-05 · PERF-06
 
@@ -464,6 +466,18 @@ Expected — Both Python suites and Simulator-compatible journeys pass. Unsuppor
 git add -- scripts/measure-ios.py scripts/tests/test_measure_ios.py tests/fixtures/performance/photo.png tests/ios/GooseUITests.xcodeproj/xcshareddata/xcschemes/GoosePerformance.xcscheme tests/ios/Performance/WorkloadTests.swift tests/fixtures/performance/v1.json scripts/compare-performance.py scripts/tests/test_compare_performance.py docs/refactor/performance.md tests/ios/GooseUITests.xcodeproj/project.pbxproj
 git commit -m "implement repeatable measurement and build identity checks"
 ```
+
+### Task 6a: Remove the desktop app
+
+**Coverage** · CX-06 · CX-10 · NAME-21
+
+The owner moved desktop development to Herdr. Complete this scope change before Tasks 7 and 8. Preserve the old inventory and evidence by revision so the difference is reviewable.
+
+- [ ] **Inventory coverage before deletion.** Start with the [coverage inventory](../../refactor/desktop-removal.md). Record the clean SHA, discovered Rust names by target, browser cases and phone gallery keys. Classify each desktop test as window-only or covering a mobile contract. Port shared assertions first, including Goose draft recovery, first model selection, Stop ownership after a switch, exactly one initial Code prompt and failed creation recovery. Check `tests/behavior/goose.rs`, its desktop children, `tests/behavior/code/create.rs`, `tests/behavior/cross_feature/permissions/stop.rs` and `scripts/tests/desktop-code-toast.js`. Prove each replacement detects a broken phone action. List retired names and reasons separately from one-to-one test moves.
+- [ ] **Remove the executable desktop path.** Delete desktop window setup, `src/shell/desktop/`, desktop Home, sidebar, inspector, shortcuts, desktop navigation and target-specific branches in shared views. Remove desktop-only dependencies, bundle settings, commands and helpers. Keep host-side test and mock entry points usable without opening a window. Verify Dioxus 0.7.10 target detection on both phone builds before changing the empty Cargo feature. Document any required tooling stub and prove no host command launches the app.
+- [ ] **Remove desktop presentation and fixtures.** Delete `assets/desktop/`, `assets/platform/macos.css`, the desktop inheritance and wording checks in `src/inherit.rs` and `src/voice.rs`, and desktop-only snapshots. First migrate any shared scanner tests. Update `src/css.rs`, capture, audit, composer and browser scripts together. Preserve ordering of surviving sheets. Regenerate the gallery from complete phone logs and compare every phone key, computed style and interaction against the preceding revision in both themes. Require all 49 original phone keys and account for subsequent additions.
+- [ ] **Reconcile docs and automation.** Remove desktop run instructions, roadmap, screenshots, desktop-only jobs and selectors from CI, guides, site and scripts. Keep iOS tooling on macOS, Android checks, both mock servers, all five packages, coverage upload and the 95% workspace line floor. Preserve the pinned Goose server's platform option where needed for protocol compatibility.
+- [ ] **Verify the reduced tree.** Compare before and after inventories and resolve every unexplained deletion. Run the [common checks](2026-12-12-goose-mobile-refactor.md), phone audits, iOS functional and affected performance cases on the Mac and Android compile and emulator checks. Exercise Goose and Code independently. Record unrun checks in the results log. Select a clean mobile-only SHA for signed measurement only after the required checks pass. Keep the previous evidence immutable.
 
 ### Task 7: Capture the signed reference from a clean commit
 
