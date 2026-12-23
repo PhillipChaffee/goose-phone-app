@@ -369,7 +369,13 @@ The comparator checks matching iteration slots and rejects overlapping IDs excep
 
 ## Capture validation before native calibration
 
-Run `python3 -m unittest discover -s scripts/tests -p test_measure_ios.py` for the synthetic runner checks. The native command in Task 7 is not ready. The current Python module accepts only an injected runner. Running it as a command exits with an error to prevent an empty capture being mistaken for a valid run.
+Run `python3 -m unittest discover -s scripts/tests -p test_measure_ios.py` for the synthetic runner checks. On the Mac, check the retained release app and adjacent build record from a clean checkout before installation.
+
+```sh
+python3 -B scripts/measure-ios.py --check-app --revision "$MEASURED_SHA" --app "$APP_BUNDLE"
+```
+
+The preflight checks the revision, executable and fixture hashes, bundle identifier and iPhoneOS platform. It asks codesign to verify the signature against the Apple anchor and app identifier. Keep diagnostics local. It performs no installation and produces no samples. Provisioning for the selected phone and the declared release and signing modes still require independent verification. The Task 7 collection command remains unavailable. Collection uses an injected runner and repeats the preflight before installation.
 
 The runner installs the retained app once, checks its installed hash around each scheme and writes each result to a new bundle. The collector reads the summary from that bundle, verifies its digest before and after extraction, and checks the run, destination, start time and expected cases. The functional run must pass before either performance set. Each synthetic performance set requires one warm-up and ten measured iterations per case. Failed or incomplete captures keep their output directory for diagnosis. Use a new directory on the next attempt.
 

@@ -1,5 +1,6 @@
 """Validate iOS capture identity and discovery with an injected test runner."""
 
+import argparse
 import hashlib
 import json
 import math
@@ -102,6 +103,14 @@ def check_build(root, revision, app):
                     fixture_digest=hashlib.sha256(fixture).hexdigest())
     if any(build[k] != v for k, v in required.items()):
         raise ValueError("application or fixture does not match build record")
+    # A matching executable digest also identifies an ad hoc Simulator build.
+    info = plistlib.loads((app / "Info.plist").read_bytes())
+    if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]:
+        raise ValueError("expected an iPhoneOS device build")
+    requirement = f'anchor apple generic and identifier "{BUNDLE_ID}"'
+    if subprocess.call(["/usr/bin/codesign", "--verify", "--strict", "--deep",
+                        "-R", requirement, str(app.resolve())]) != 0:
+        raise ValueError("invalid application signature")
     return build, measurement_json(fixture)
 
 
@@ -923,5 +932,18 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
     return out
 
 
+def main(argv=None, *, root=Path(__file__).resolve().parents[1]):
+    parser = argparse.ArgumentParser(description="Verify a retained iOS build without installation.")
+    parser.add_argument("--check-app", action="store_true", required=True)
+    parser.add_argument("--app", required=True, type=Path)
+    parser.add_argument("--revision", required=True)
+    args = parser.parse_args(argv)
+    check_revision(root, args.revision)
+    check_build(root, args.revision, args.app)
+
+
 if __name__ == "__main__":
-    raise SystemExit("Native collection is not calibrated. Only injected runner tests are available.")
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error)) from error

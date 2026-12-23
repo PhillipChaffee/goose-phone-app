@@ -10,6 +10,7 @@ import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 SCRIPT = Path(__file__).resolve().parents[1] / "measure-ios.py"
@@ -119,7 +120,11 @@ class CaptureTests(unittest.TestCase):
         self.plist = self.app / "Info.plist"
         self.plist.write_bytes(plistlib.dumps(dict(
             CFBundleIdentifier="com.goosemobile.app", CFBundleExecutable=self.binary.name,
+            CFBundleSupportedPlatforms=["iPhoneOS"],
         )))
+        codesign = patch.object(measure_ios.subprocess, "call", return_value=0)
+        self.codesign = codesign.start()
+        self.addCleanup(codesign.stop)
         self.runner = FakeRunner()
         self.build = dict(
             source_sha=self.revision, bundle_id="com.goosemobile.app",
@@ -572,6 +577,40 @@ class CaptureTests(unittest.TestCase):
                     self.collect()
                 self.assertFalse(self.runner.installs)
                 self.build[key] = original
+
+    def test_preflight_validates_device_build_without_installing(self):
+        Path(f"{self.app}.build.json").write_text(json.dumps(self.build))
+        args = ["--check-app", "--revision", self.revision, "--app", str(self.app)]
+        measure_ios.main(args, root=self.root)
+        self.codesign.assert_called_once()
+        self.binary.write_bytes(b"replacement")
+        with self.assertRaisesRegex(ValueError, "build record"):
+            measure_ios.main(args, root=self.root)
+        (self.root / "dirty").touch()
+        with self.assertRaisesRegex(ValueError, "clean checkout"):
+            measure_ios.main(args, root=self.root)
+
+    def test_matching_hash_cannot_replace_a_valid_device_signature(self):
+        self.codesign.return_value = 1
+        with self.assertRaisesRegex(ValueError, "signature"):
+            self.collect()
+        self.assertFalse(self.runner.installs)
+        self.assertFalse(self.out.exists())
+
+    def test_signed_simulator_bundle_cannot_be_installed_for_measurement(self):
+        info = plistlib.loads(self.plist.read_bytes())
+        info["CFBundleSupportedPlatforms"] = ["iPhoneSimulator"]
+        self.plist.write_bytes(plistlib.dumps(info))
+        with self.assertRaisesRegex(ValueError, "iPhoneOS"):
+            self.collect()
+        self.assertFalse(self.runner.installs)
+
+    def test_device_signature_requires_apple_anchor_and_app_identifier(self):
+        self.collect()
+        self.codesign.assert_called_once_with([
+            "/usr/bin/codesign", "--verify", "--strict", "--deep", "-R",
+            'anchor apple generic and identifier "com.goosemobile.app"', str(self.app),
+        ])
 
     def test_capture_checks_app_identifier_in_plist(self):
         info = plistlib.loads(self.plist.read_bytes())
