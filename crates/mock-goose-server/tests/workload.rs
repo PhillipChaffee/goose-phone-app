@@ -200,9 +200,11 @@ async fn stream_schedules_deliver_the_same_ordered_answer() {
         for (index, &at) in times.iter().enumerate() {
             let scheduled =
                 Duration::from_millis(interval_ms * u64::try_from(index / batch).unwrap());
+            let elapsed = at.abs_diff(times[0]);
             assert!(
-                at.abs_diff(times[0]).abs_diff(scheduled) < Duration::from_millis(220),
-                "{scenario} {times:?}"
+                elapsed.abs_diff(scheduled) < Duration::from_millis(220),
+                "{scenario} chunk {} after first: {elapsed:?}, expected {scheduled:?}",
+                index + 1
             );
         }
     }

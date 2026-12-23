@@ -293,7 +293,7 @@ impl Turn {
         &mut self,
         answer: Answer,
         batch: usize,
-        interval: Duration,
+        interval: Option<Duration>,
     ) -> Result<(), Cancelled> {
         if self.attachments > 0 {
             let n = self.attachments;
@@ -318,9 +318,25 @@ impl Turn {
                 "Anything ~~broken~~ else you'd like me to look at?".into(),
             ],
         };
+        // Schedule the two measured profiles from a common origin. Relative
+        // sleeps accumulate scheduler latency across all forty chunks.
+        let mut cadence = interval.map(|period| {
+            let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            // A stall longer than a period must not produce a catch-up burst.
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            ticks
+        });
         for (index, chunk) in chunks.into_iter().enumerate() {
             if index % batch == 0 {
-                self.pause(interval).await?;
+                if let Some(ticks) = &mut cadence {
+                    tokio::select! {
+                        biased;
+                        () = self.cancel.notified() => return Err(Cancelled),
+                        _ = ticks.tick() => {}
+                    }
+                } else {
+                    self.step().await?;
+                }
             }
             self.emit(
                 json!({"sessionUpdate":"agent_message_chunk","messageId":"m_1",
@@ -342,13 +358,13 @@ impl Turn {
             }
         }
         let (answer, batch, interval) = match script.scenario {
-            Scenario::Even => (Answer::Paragraphs, 1, Duration::from_millis(40)),
-            Scenario::Burst => (Answer::Paragraphs, 10, Duration::from_millis(400)),
+            Scenario::Even => (Answer::Paragraphs, 1, Some(Duration::from_millis(40))),
+            Scenario::Burst => (Answer::Paragraphs, 10, Some(Duration::from_millis(400))),
             Scenario::AnswerDelay => {
                 self.pause(Duration::from_millis(500)).await?;
-                (script.answer, 1, self.delay)
+                (script.answer, 1, None)
             }
-            _ => (script.answer, 1, self.delay),
+            _ => (script.answer, 1, None),
         };
         self.answer(answer, batch, interval).await
     }

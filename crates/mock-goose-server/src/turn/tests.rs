@@ -60,3 +60,29 @@ async fn finishing_the_previous_turn_preserves_the_current_stop_target() {
     cancels.stop("chat");
     assert!(futures_util::poll!(&mut waiting).is_ready());
 }
+
+#[tokio::test]
+async fn stop_interrupts_the_pending_measured_batch() {
+    for batch in [1, 10] {
+        let (out, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        let cancel = Arc::new(Notify::new());
+        let mut turn = Turn {
+            out,
+            sid: "chat".into(),
+            cancel: Arc::clone(&cancel),
+            delay: Duration::ZERO,
+            record: Vec::new(),
+            attachments: 0,
+        };
+        let mut answer =
+            Box::pin(turn.answer(Answer::Paragraphs, batch, Some(Duration::from_secs(1))));
+        assert!(futures_util::poll!(&mut answer).is_pending());
+        cancel.notify_one();
+        assert!(matches!(
+            futures_util::poll!(&mut answer),
+            std::task::Poll::Ready(Err(_))
+        ));
+        drop(answer);
+        assert!(turn.record.is_empty());
+    }
+}
