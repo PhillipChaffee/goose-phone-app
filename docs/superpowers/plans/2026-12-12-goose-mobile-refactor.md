@@ -40,7 +40,7 @@
 
 ## Mobile-only scope and restart point
 
-Resume on `refactor/mobile` at [Phase 3, Task 5](2026-12-12-protected-baselines.md#task-5-calibrate-launch-replay-and-streaming-on-ios). Phase 2A behavioral checks and Phase 2B automated and Simulator checks passed. Preserve their [evidence and outstanding device checks](../../refactor/results.md#current-status). Reconcile the Mac replay report by request ID and tested SHA. Continue independent Task 6 work while publication is pending.
+Continue [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) on `refactor/mobile`. Phase 2A behavioral checks and Phase 2B automated and Simulator checks passed. Preserve their [evidence and outstanding device checks](../../refactor/results.md#current-status). The Mac replay report and phone gallery are available. Complete the remaining Task 5 and 6 calibration and collection work before signed measurement.
 
 The owner chose to discontinue the desktop app. [Remove it completely](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) before selecting the signed reference or freezing the test inventory. Start the coverage inventory alongside calibration. Keep the removal in a separate change so any effect on phone builds can be measured. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
 
