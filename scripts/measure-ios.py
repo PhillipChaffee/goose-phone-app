@@ -569,9 +569,11 @@ def check_case_names(names):
         raise ValueError("invalid expected cases")
 
 
-def check_expected(expected):
+def check_expected(expected, manifest):
     for scheme, _, _ in RUNS:
         check_case_names(expected.get(scheme))
+    if "simulator_intervals" in manifest and set(expected["GooseUITests"]) != FIXTURES["functional_cases"]().keys():
+        raise ValueError("unexpected functional inventory")
 
 
 def check_xctest_verdict(summary, tests, cases, udid):
@@ -790,12 +792,12 @@ def read_simulator_bundle(bundle, record, udid, fixture, cases, rows, used_callb
 
 def verify_capture(out, build, device, fixture, expected, read_summary):
     """Recheck retained results against independently supplied build and case evidence."""
-    check_expected(expected)
     build = build_identity(build)
     data = fixture.read_bytes()
     if hashlib.sha256(data).hexdigest() != build["fixture_digest"]:
         raise ValueError("fixture differs from measured build")
     manifest = measurement_json(data)
+    check_expected(expected, manifest)
     required = required_intervals(manifest, expected["GoosePerformance"])
     used = set()
     installed = None
@@ -927,7 +929,7 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
     check_revision(root, revision)
     build, manifest = check_build(root, revision, app)
     check_mocks(runner, build)
-    check_expected(expected)
+    check_expected(expected, manifest)
     required = required_intervals(manifest, expected["GoosePerformance"])
     if not device.strip() or out.exists() or out.is_symlink():
         raise ValueError("missing destination or reused output directory")

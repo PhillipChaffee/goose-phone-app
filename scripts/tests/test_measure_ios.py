@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import plistlib
+import runpy
 import subprocess
 import tempfile
 import time
@@ -18,6 +19,7 @@ SPEC = importlib.util.spec_from_file_location("measure_ios", SCRIPT)
 measure_ios = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(measure_ios)
 
+platform_cases = runpy.run_path(str(SCRIPT.with_name("check-baseline.py")))["platform_cases"]
 DEVICE = "synthetic-phone"
 FUNCTIONAL = "GooseUITests"
 PERFORMANCE = "GoosePerformance"
@@ -223,7 +225,7 @@ class CaptureTests(unittest.TestCase):
             observations, device_model="iPhone16,1", os_version="18.4", symbols=symbols,
         )
 
-    def test_complete_device_sets_replay_separate_xctest_and_phone_readings(self):
+    def calibrated_fixture(self):
         fixture = measure_ios.FIXTURES["scenarios"]()
         metrics = [
             dict(case=case, scenario=mode, metric=name, unit=unit, direction="lower", resolution=1)
@@ -237,6 +239,23 @@ class CaptureTests(unittest.TestCase):
                  "commit", "--no-gpg-sign", "-qm", "synthetic calibrated fixture")
         self.revision = self.git("rev-parse", "HEAD")
         self.build.update(source_sha=self.revision, fixture_digest=digest(self.fixture))
+        return fixture, metrics
+
+    def test_reduced_or_substituted_functional_inventory_cannot_authorize_device_capture(self):
+        _, metrics = self.calibrated_fixture()
+        inventory = platform_cases(SCRIPT.parents[1])
+        names = inventory[FUNCTIONAL]
+        for cases in (names[:-1], names[:-1] + ["Other/testWrong"], names + ["Other/testExtra"]):
+            with self.subTest(cases=cases), patch.dict(EXPECTED, inventory | {FUNCTIONAL: cases}), \
+                    patch(__name__ + ".METRICS", metrics):
+                with self.assertRaisesRegex(ValueError, "functional"):
+                    self.collect()
+                self.assertFalse(self.runner.installs)
+                with self.assertRaisesRegex(ValueError, "functional"):
+                    self.verify_capture()
+
+    def test_complete_device_sets_replay_separate_xctest_and_phone_readings(self):
+        fixture, metrics = self.calibrated_fixture()
         observations = {}
 
         def split(summary):
@@ -264,7 +283,7 @@ class CaptureTests(unittest.TestCase):
             summary["phone_observations"] = readings[::-1]
 
         self.runner.mutate = split
-        with patch.dict(EXPECTED, {PERFORMANCE: list(fixture["simulator_intervals"])}), \
+        with patch.dict(EXPECTED, platform_cases(SCRIPT.parents[1])), \
                 patch(__name__ + ".METRICS", metrics):
             self.collect()
             self.verify_capture()

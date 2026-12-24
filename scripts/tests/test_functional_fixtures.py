@@ -32,6 +32,7 @@ class FunctionalFixtureTests(unittest.TestCase):
                 else:
                     cases.add(f"{current}/{method}")
         self.assertEqual(cases, set(expected))
+        self.assertEqual(fixtures.functional_cases(), expected)
         for case, mocks in expected.items():
             with self.subTest(case=case):
                 self.assertEqual(fixtures.functional_mocks(case), mocks)

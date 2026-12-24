@@ -261,21 +261,26 @@ async def stop_mocks(children):
     children.clear()
 
 
+def functional_cases():
+    """Return fresh settings so per-trial observer paths never reach another run."""
+    return {
+        "MobileTests/testKeyboardAndFollow": {"goose": {}, "code": {}},
+        "MobileTests/testDrawerAndRefresh": {"goose": {"MOCK_FAIL_SESSION_REFRESH_ONCE": "1"}},
+        "MobileTests/testResumeDuringApproval": {"goose": {"MOCK_DIE_ON_CLOSE": "abort"}},
+        "MobileTests/testPickerCancellation": {"goose": {}},
+        "GooseTests/testConnectSendReplayAndSwipe": {"goose": {}},
+        "IndependentBackendTests/testGooseWithUnreachableCode": {"goose": {}},
+        "IndependentBackendTests/testCodeWithoutGoose": {"code": {}},
+        "IndependentBackendTests/testCodeWithFileWithoutGoose": {"code": {}},
+        "IndependentBackendTests/testCodeWithUnreachableGoose": {"code": {}},
+    }
+
+
 def functional_mocks(case):
-    if case == "MobileTests/testKeyboardAndFollow":
-        return {"goose": {}, "code": {}}
-    if case == "MobileTests/testDrawerAndRefresh":
-        return {"goose": {"MOCK_FAIL_SESSION_REFRESH_ONCE": "1"}}
-    if case == "MobileTests/testResumeDuringApproval":
-        return {"goose": {"MOCK_DIE_ON_CLOSE": "abort"}}
-    if case in ("GooseTests/testConnectSendReplayAndSwipe", "MobileTests/testPickerCancellation",
-                "IndependentBackendTests/testGooseWithUnreachableCode"):
-        return {"goose": {}}
-    if case in ("IndependentBackendTests/testCodeWithoutGoose",
-                "IndependentBackendTests/testCodeWithFileWithoutGoose",
-                "IndependentBackendTests/testCodeWithUnreachableGoose"):
-        return {"code": {}}
-    raise ValueError("unknown functional test")
+    cases = functional_cases()
+    if case not in cases:
+        raise ValueError("unknown functional test")
+    return cases[case]
 
 
 @asynccontextmanager

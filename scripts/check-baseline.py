@@ -177,8 +177,7 @@ def inventory(root, run_rust):
     cases = rust_cases(rows)
     platforms = platform_cases(root)
     fixture = measure["FIXTURES"]
-    for name in platforms["GooseUITests"]:
-        fixture["functional_mocks"](name)
+    verify([], platforms["GooseUITests"], sorted(fixture["functional_cases"]()))
     verify([], platforms["GoosePerformance"], sorted(fixture["simulator_intervals"]()))
     files = candidate_files(root, cases)
     if run_rust:
