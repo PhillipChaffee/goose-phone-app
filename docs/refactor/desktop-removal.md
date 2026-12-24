@@ -47,3 +47,22 @@ node scripts/check-phone-gallery.js "$RUN_DIR/original.json" docs/gallery-states
 The checker reports new and missing keys and requires the mock Bash block and all four permission decisions in phone transcripts. The original 49 phone entries alone failed both content checks with no missing keys. The [synthetic controls](../../scripts/tests/phone-gallery.js) reject a missing Code review, missing answer, missing Reject button, desktop prefix and relabeled window. A passing structural check still needs the browser interactions, computed styles, both themes and review of each new state before replacing the gallery.
 
 At `1b085aa` three [phone cases](../../scripts/tests/mobile-actions.js) cover Code creation recovery and workspace notices. The original rules obscured the draft, refreshed sessions or input. All 24 size and theme combinations passed after reserving space for the notice. Blocking pointer events on Refresh sessions, the refreshed list and Jump separately reduced each control to zero of nine hits. Retain the window tests until removal.
+
+## Phase 3 inventory comparison
+
+The starting tree at `6afb6065390a8716429f315bd14ade456b57400c` had 1,732 Rust names. The sorted four-column output of `python3 -B scripts/test-inventory.py` had SHA-256 `e90771f3a1b19ff3551458358b833d03baa70b48d4c3b3bd6a0af01c39067f39`. The app contributed 1,293 and the Goose mock 120. Counts for the other three packages match the original table. The 188 explicit desktop matches are unchanged.
+
+At `12536a6` discovery added exactly three [mobile behavior cases](mobile-behavior-coverage.md). Keep this addition separate from the one-to-one scanner moves in [test-moves.tsv](test-moves.tsv). At `fd60042`, `scripts/check-test-moves.py` matched all 1,735 names against the preceding inventory using only the three new rows. The final TSV SHA-256 was `395c72a3fc0b6b3fe57ceacdfad88f5d755cd6ae9f154117817cb7ba2112c5fa`. Class writer discovery still uses the desktop exclusions until the executable switch. The [target probes](mobile-targets.md) cover the Cargo feature question separately.
+
+The serial CI browser list passed 111 cases on an archive of the starting tree and 115 with the notice and gallery checks. Comparing every TAP subtest name with multiplicity found only the four additions. No window case has been retired.
+
+### Coverage to retain when retiring window tests
+
+| Location | Scope |
+| --- | --- |
+| `shell::desktop::home` (63) | The board, tiles and dock are window surfaces. Preserve the [mobile form](../../src/views/code/pressing/new_session.rs) repository and branch reset, [picker address](../../src/views/attach/tests.rs), model selection and [creation outcomes](../../tests/behavior/code/create.rs). |
+| `shell::desktop::inspector` (23) | Retire inspector layout and summaries. Keep the mobile [review actions](../../src/views/code/pressing/review.rs) and manager-specific review state. |
+| `shell::desktop::sidebar` (26) | Retire sidebar selection and layout. Keep phone row actions, independent Stop ownership and drawer navigation. |
+| `shell::desktop::tests` (48) | Window chrome, layout and shortcuts are desktop-only. Keep the [navigation registry](../../src/nav/tests.rs) checks for unique destinations, groups, root selection and stack restoration. |
+| Shared [shell](../../src/shell/tests.rs) and [transcript](../../src/views/chat/tests/transcript.rs) | Retain phone assertions for the active root, device wording and every tool glyph when separating the window branches. |
+| [Scheduler](../../src/views/scheduler/tests/list.rs) and [row controls](../../src/views/chrome/tests.rs) | Keep both phone poll sites and the mounted list epoch assertion. Preserve phone swipe labels, classes and captured markup. |
