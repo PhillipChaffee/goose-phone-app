@@ -14,6 +14,8 @@ a manager and per-chat OpenCode servers. Tailscale is one way to reach them.
 - `scripts/check-server.sh` — verifies a goose server is in the shape the app needs
 - `docs/iphone-setup.md` — end-to-end iPhone deployment walkthrough
 
+Use the [product vocabulary](CONTEXT.md) when naming code, tests, screens and documentation.
+
 Common commands:
 
 ```bash
@@ -123,17 +125,3 @@ Bumping the channel is a deliberate change: raise it, re-run the gate, and
 fix what the newer lints found in the same commit.
 
 This file is the canonical project guide.
-
-## Agent skills
-
-### Issue tracker
-
-Issues live in GitHub Issues on PhillipChaffee/goose-phone-app, driven with the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-The five canonical triage roles use their default label strings. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Read [Goose Mobile vocabulary and naming](CONTEXT.md) before naming code, tests, UI or documentation. Reuse the established term for each concept. See [domain documentation](docs/agents/domain.md) for how to check applicable decisions in `docs/adr/`.

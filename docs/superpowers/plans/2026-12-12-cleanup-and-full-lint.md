@@ -57,7 +57,7 @@ Apply the [common checks](2026-12-12-goose-mobile-refactor.md) to every batch. R
 - Consumes: Public fields and methods in both clients, `src/diff.rs`, `docs/push-notifications.md` and associated tests.
 - Produces: One record per candidate with current consumers, consequence, alternatives, owner decision, evidence and affected IDs. Default status **Open, preserve**.
 
-- [ ] **Step 1: Check `open_decisions_keep_their_contracts`**
+- [x] **Step 1: Check `open_decisions_keep_their_contracts`**
 
 Check every row exists. Exercise decoding with missing, malformed and extra fields, using existing client and diff tests.
 
@@ -68,17 +68,17 @@ do
 done
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `git status --short`
 
 Expected — Confirm no unrelated changes to the APIs under consideration.
 
-- [ ] **Step 3: Record separate choices**
+- [x] **Step 3: Record separate choices**
 
 Cover BranchRef.is_default and default_branch, explicit container wake and stop, recipes_encode and extensions_available separately, tool locations and initialization metadata separately, old-side diff numbering and the push proposal. Include any unresolved scope identity and UI-copy choices. Retain contracts, tests and proposal by default. Record external consumers or uncertainty. Schedule approved changes outside pure refactors.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run
 
@@ -89,7 +89,7 @@ git diff --check
 
 Expected — Step 1 finds each ID. Git diff for this commit contains only the decision record.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/decisions.md
@@ -108,7 +108,7 @@ git commit -m "track optional removals without changing product behavior"
 - Consumes: Current navigation registry, [obsolete file list](../../review-findings.md#obsolete-files-and-references), legacy fixtures and verified private setup constraints.
 - Produces: One active vocabulary, one permission guide, one storage ownership table and a phone-first public entry point.
 
-- [ ] **Step 1: Check `active_guides_resolve`**
+- [x] **Step 1: Check `active_guides_resolve`**
 
 Check active references separately from historical evidence. Use the search below as a failure check while old links exist.
 
@@ -116,17 +116,17 @@ Check active references separately from historical evidence. Use the search belo
 rg -n 'docs/agents/|approval-modes\.md|desktop-roadmap\.md|shared-artifacts\.md|corrected-findings\.md|code-plane-library\.md|CLAUDE\.md' README.md AGENTS.md CONTEXT.md docs/design.md docs/permission-durability.md docs/where-state-lives.md src scripts
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `rg -n "docs/agents/" AGENTS.md`
 
 Expected — Old instructions point into docs/agents.
 
-- [ ] **Step 3: Preserve contracts**
+- [x] **Step 3: Preserve contracts**
 
 Read sections 4–6 and 8 of corrected-findings with its two companion reports. Migrate unique server/version constraints, unresolved questions, verified reproduction steps and approval mode semantics. Preserve build exceptions in design or AGENTS. Document settings, code_cache, lost_asks, server history, ephemeral credentials and drafts by owner, write and recovery.
 
-- [ ] **Step 4: Publish phone-first guidance**
+- [x] **Step 4: Publish phone-first guidance**
 
 Lead with iPhone and private Goose. Explain optional Code and Android, seven destinations, shipped attachments and rename, all five packages and the actual workspace coverage command. Link CONTEXT from the main guide. Preserve Dynamic Type, platform exceptions, visual checks and capture commands.
 

@@ -4,6 +4,39 @@ What this app is trying to look like, and the rules that get it there. If you
 are about to change `assets/shared.css`, read this first — most of the values in
 that file are consequences of the rules below rather than free choices.
 
+## Goose and Code libraries
+
+The shipped Recipes, Skills, Scheduler and Extensions destinations operate
+on Goose. The Code destination is an independent client for the manager
+and each chat’s OpenCode server. A familiar label on both servers does
+not establish that their controls behave the same way.
+
+The library comparison used Goose 1.46.0 and OpenCode 1.18.20 and 1.18.25,
+with some source readings from OpenCode 1.18.5. Both engines could enumerate
+the shared skills directory. A common list can display the name, description,
+body and source. Treat the skill’s declared compatibility as a hint. The
+selected backend enforces its own permissions.
+
+If a Code library is added, keep browsing separate from execution. Show the
+source of each item in the list and explain its effects before offering to run
+it. Loading a command can also execute content or read referenced files.
+Keep Goose recipes, Code commands and their scheduling choices separate.
+OpenCode supported structured results on a session prompt, per-agent skill
+rules and scheduled invocations through GitHub Actions. None of these findings
+establishes a built-in Code scheduler or a shipped phone control.
+
+The phone declines ACP filesystem and terminal capabilities because the
+remote agent and the phone own different filesystems. Expose only integrations
+supported by the configured server and its runtime. In particular, local MCP
+availability depends on which runtime the container includes.
+
+Check server versions and advertised options after upgrades. The deployed
+Goose extension list, version-specific Web fetch settings, callback routing
+for MCP sign-in, the tools actually sent to a model and OpenCode’s newer
+integration APIs were left open. The historical comparison records which
+observations were measured and which need a new check.
+[Versioned library findings](https://github.com/PhillipChaffee/goose-phone-app/blob/06415837a9694b4267baf38b2a5d5a2e557c3716/docs/corrected-findings.md)
+
 ## Where the look comes from
 
 Three sources, doing different jobs.
@@ -819,282 +852,26 @@ and `large` to put it back. Rule 14 makes the root font-size the reader's
 choice, so a screen that only holds together at the default is a screen that
 has not been checked.
 
-Some things are easier to measure than to see, and `node docs/audit.js both`
-checks them: contrast against the first opaque background behind each element,
-icon contrast against 3:1 (icons carry no text, so the contrast walk skips
-them), geometry (overflow, clipped text, square corners, undersized tap
-targets, radius nesting), the scrim still being opaque where the title sits,
-and rows that render nothing and so measure nothing. It exits non-zero on a
-finding.
+The browser audit checks geometry at six viewports from 320×568 to 440×956
+and four root font sizes (16, 17, 23 and 53 pixels). It checks contrast at the
+reference size, clipping, tap targets, overlapping controls and the top scrim.
+Use the same pinned browser and fonts for a comparison. Review the exact
+findings alongside the [visual reference](refactor/visual-reference.md).
 
-It walks the geometry **at four text sizes** — 16px (Android), 17 (iOS at
-Large), 23 (xxxLarge, the largest non-accessibility size)
-and 53 (AX5) — by setting the root font-size directly on each captured state.
-That is the right simulation rather than a shortcut: Chromium cannot parse
-`-apple-system-body` at all and leaves the root at 16px, and the whole design
-of the opt-in is that the root's px *is* the body size, so stating it as a
-number is the same claim in the only form this browser can hear. It needs no
-re-capture, which is what makes it compatible with never hand-editing the
-gallery.
+Three diagnostics exercise behavior that a resting screenshot cannot show.
 
-It walks a second axis too — **six phone sizes**, width *and* height:
-320×568, 360×800, 375×667, 390×844, 402×874 and 440×956. Height travels with
-width because a phone is not a column, and that is not a detail. Both failures
-this axis found are "content taller than the space it was given", so holding
-the height at the reference 874 while narrowing invents a tall thin phone
-nobody owns and understates every one of them: at 375×874 the drawer reported
-24 findings, and at 375×667 — the size an SE 3rd gen actually is — it reported
-116. 402×874 stays as the **reference size**, because it is what the gallery is
-captured at and what every measurement in this document was made against;
-contrast runs there and at the smallest text size alone, since the 18.66px
-large-text threshold makes every larger one strictly more permissive and a
-wider phone moves boxes rather than colours. 320×568 is in the list because
-`docs/measure-composer.js` already gates 320 as a defensive floor, and an audit
-that gave up at 375 would gate a narrower band than the composer script does.
-360×800 is in it because this app ships to Android as well, WebView's CSS px is
-a dp, and 360dp is the width most Android phones report — a list of iPhones
-alone would gate half the codebase. It is the only entry here that is not an
-iPhone, and root 16px is the text size that goes with it, since the Dynamic
-Type opt-in is iOS-only.
+```sh
+node docs/measure-scroll-bottom.js
+node docs/measure-composer.js
+node docs/measure-ptr.js
+```
 
-The rest of the Android band is absent because it was measured rather than
-assumed: 393×852, 412×915 and 360×640 added to that list all report clean, and
-all three together would cost half again the runtime to restate what the six
-already say. 393×852 has a second reason — three points from 390 is a question
-about how many columns one elastic chip has, which is `measure-composer.js`'s
-subject, and that script does sweep 393. The two width lists are not the same
-list and are not meant to be: they share the 320 floor and the 360/375/390/402
-middle, and each holds one width the other does not (393 there, 440 here) for a
-reason stated where it is declared.
-
-Adding that axis turned the gate red with **308 findings**, every one of them
-at AX5 and none of them at 390, 402 or 440 — 148 at 320×568, 116 at 375×667 and
-24 at 360×800. They were six causes: five in the stylesheet, accounting for 288
-of them, and one in the check itself. Both of the real ones had been on screen
-the whole time the audit reported clean at one size.
-
-The first was the drawer, and it is the more instructive. `.drawer-nav` was
-given `flex: 1; min-height: 0; overflow-y: auto` precisely so the destinations
-would scroll at accessibility sizes — but a scroller only helps if its content
-keeps its size, and the rows are flex items of that column with the default
-`flex-shrink: 1`. Worse, `min-height: 48px` on `.drawer-item` is an *explicit*
-minimum, so it replaces the automatic content-based one and licenses flexbox to
-crush the row below its own line box before the scroller ever engages. The fix
-had been half-done and looked finished. Measured at 375×667 and AX5: every row
-squeezed to 48px, a two-line "Scheduler" label occupying 389..513 inside a
-427..475 box, painting 28px of real glyph across the "Skills" row above it —
-two destination names on top of each other. `flex-shrink: 0` is the whole fix,
-and it cannot regress the reference size because there is no crush there to
-undo: at 402×874 the rows already measure their natural 62px and the nav's
-scrollHeight equals its clientHeight. With it, the nav finally scrolls the way
-its own comment says it should — 724px of content in a 497px port.
-
-The second was four boxes where one word is wider than the column it was given,
-at 320×568: `streamable_http` 277px in a 256px `.banner`, `reviewed` 152px in a
-119px `.diff-progress-label`, `commands` 189px in a 153px `.choice-note`, and
-`Credentials` — uppercase with 0.06em of tracking, which is what makes it the
-worst of the four — 290px in a 254px card head, whose ink lands 3px past the
-right edge of the *screen* and is saved only by `.app`'s own overflow. All four
-are the second half of an idiom this stylesheet already states nine times (ten
-counting the feature sheets; the tenth line a grep for it finds in `shared.css`
-is a comment), and two of them already carried the first half (`min-width: 0`):
-the flex minimum had been lowered without the `overflow-wrap: anywhere` that
-lets the word actually break. `anywhere` rather than `break-word`, because only
-`anywhere` also lowers the min-content size the box is being sized from.
-
-The remaining 20 were the check being wrong, and are the one place this axis
-argued for *narrowing* a walk. All 20 were the same `<path>`, inside an
-`svg.icon`, inside an `.action-chip` scrolled off the end of `.action-row` —
-which is a deliberate sideways scroller. The chip and the svg root are both
-exempted correctly; the path was not, because `inHorizontalScroller` stops at
-the first ancestor that clips and from inside an icon that is always the icon's
-own root (`svg:root { overflow: hidden }` is a UA rule), so the walk could
-never reach the scroller. A path's bbox is not a box on screen. The exemption
-is conditioned on the root actually clipping rather than on being inside an
-`<svg>` at all, so an svg that states `overflow: visible` still reports its
-children; and the root is never exempted by it, so it goes on answering for
-itself. Verified both ways: with the CSS fixed but the tightening absent the
-residual is exactly those 20 findings and nothing else, and with `.action-row`
-forced to `overflow: visible` the svg root, both chips and the stat count all
-still fire.
-
-One implementation note worth keeping, because it looks like a no-op. The size
-loop resizes a live page rather than opening one per size — 196 navigations
-stay constant and only reflows multiply — and it follows every resize by
-touching every element's rect once. A closed `<details>` is a
-`content-visibility`-locked subtree, and Chromium does not re-lay it out when
-the viewport *narrows*: the first walk afterwards reads the previous size's
-numbers. Reading `document.body.offsetHeight` does not clear it, because a
-page-level reflow is precisely what a locked subtree skips. It does not bite in
-the order the list is actually in, since that list only ever widens — but
-against the stylesheet in the tree, which the audit reports clean, reverse the
-list with that line deleted and the run reports **16 findings against a true
-zero**: the code card's `<pre>` at 423 in a 402 viewport, stale from 440, and
-at 343 in a 320, stale from 360. Put the line back and the reversed list is
-clean again. It costs nothing measurable, because the walk was going to force
-that layout a moment later anyway.
-
-Two coverage claims are asserted rather than assumed, because both had already
-been demonstrated to fail quietly. The contrast walk runs at one cell of the
-grid — the reference size, the smallest text size — so the entry carrying that
-flag *is* the scope of one of the two walks: delete the flag and, against a
-deliberately broken stylesheet, 158 real contrast failures are reported as
-`Clean`. It is now a startup error to have anything but exactly one, and the
-summary line names the cell rather than folding contrast into the whole
-product. Separately, every stylesheet is checked non-empty at startup, because
-a zero-byte `<link>` fires the load event and `document.styleSheets` counts a
-link that 404s — so nothing inside the page can tell a styled document from an
-unstyled one. Emptying `assets/features/skills.css` and running the gate
-reports **Clean**; emptying `assets/shared.css` reports 73664 findings about
-`<textarea>`'s default 182×21 box and buttons at radius 0, which reads as a
-design regression rather than as a missing file.
-
-Three of its checks only mean something on the text-size axis. **`CLIPPED-Y`** is the
-vertical half of the clipped-text walk, with anything carrying a
-`-webkit-line-clamp` exempted, because four `.session-*` elements clip
-vertically on purpose. **`SPILL`** is ink outside a box that never clips —
-which is the entire class of failure the other walks are blind to, since a chip
-sets no overflow and so paints its text over the composer rather than cutting
-it; `docs/measure-composer.js` has had that check for the composer for a while
-and the audit did not have it at all. **`TITLE-TALLER`** is the bar's heading
-leaving the bar, which the `SCRIM` check could not see while `.topbar` had a
-pinned height: its bottom edge never moved, so the comparison could not go
-wrong and reported clean with the title painted outside the glass.
-
-`SCRIM` and `COLLAPSED` are counted with the geometry rather than the contrast
-walk, which is where they started. Both measure edges, not colours — `SCRIM`
-compares the solid band against the bar's *measured* bottom, and `COLLAPSED` is
-a height — so both belong on the phone-size axis, and `SCRIM` in particular is
-width-sensitive in a way nothing else covers: a title that wraps at a narrow
-width makes the bar taller and the scrim stops reaching it, which
-`TITLE-TALLER` cannot see because the heading is still inside the now-taller
-bar. Moving them is also what makes it honest to run the contrast walk at the
-reference size alone; what is left in that function is provably colour-only.
-
-Against the stylesheet as it stood before rule 14 landed (`22a91ca^`), that
-pass reports **6424 findings** — 240 at 16px, 240 at 17, 600 at 23 and 5344 at
-53 — and it is clean against the one in the tree. A check you cannot make fail
-is worth nothing. Those are the numbers the whole grid gives, and the grid is
-what has to be restated whenever it grows: this figure read 844 (36/36/84/688)
-when it was written, measured at 402×874 alone and over the 43 states captured
-then. Pinning today's pass back to 402×874 gives 980 (40/40/96/804) — the same
-walk, six more captured screens. Re-measure it when either axis changes; a
-calibration number is only worth its date.
-
-It also repeats every state with the server-supplied strings swapped for the
-longest plausible value, because a captured state only shows the one string the
-app happened to be holding. What belongs in that list is any text this app does
-not choose: a model name, a session title, the command a permission ask quotes
-— and a filename, which is the agent's to pick and sits opposite a fixed-width
-control on the review screen's file head.
-
-`node docs/measure-composer.js [width…]` is separate because the audit cannot
-see what it looks for: text spilling out of a chip is an anonymous text node
-with no box, and no chip sets `overflow-x`. It builds the composer rows the app
-actually assembles — both chat tabs and the new-session screen's two — at every
-width you give it, with the longest model names any server has offered and
-every effort tier that can reach a chip.
-
-The first thing it fails on is a chip block taking **more than one line**, which
-is the rule the stylesheet states. It is measured by clustering each row's chips
-on their vertical centres rather than their tops, because the attach button is
-36px tall and the chips 32, so grouping by `top` reports two lines for a row
-that is plainly one. It replaced the send-button-below-the-chips check, which a
-`nowrap` row can no longer fail; the send button is still held to its own row's
-centre, and judged against *that* row rather than every chip on the page —
-otherwise the new-session screen's context row reads as a wrap on every clean
-run.
-
-Then: the send button leaving the screen, any chip's own children painting past
-its pill (not just its label — a crushed pill pushes its chevron out through the
-side, which is a real 5px failure at 320pt), the composer growing wider than the
-screen, the tier being clipped away or ellipsised while the name still has
-width, the tier taking more than the 40px it is allowed, and a label clipped
-with no ellipsis — in the mode chip, in the model name, and in the tier. That
-last one is what the removed `min-width: 6ch` floor was silently failing: a
-parent narrower than the box inside it produces a hard cut mid-glyph and
-`text-overflow` never paints, so the floor measured as present while nothing of
-it was drawn. The tier had the same failure and it survived the floor's
-removal, because the question was asked *only where the name still had width* —
-and the label is narrowest, so the parent is likeliest to be the clipper,
-exactly where the name has none. 360 compositions were rendering `Xh` and `Ma`
-under a clean run. The hard-cut check is now asked of every composition
-regardless, and it is what the name's suppression rule was moved off: a tier
-that has given way may ellipsise once the name is at zero, but it may never be
-cut by a box that cannot say so.
-
-The width floor that remains is banded — 30px of name at 375pt and above, on a
-row that is not carrying the context readout — because below 375 one line costs
-the name everything and 320 is a defensive width rather than a device.
-
-It runs the **same four text sizes the audit does**, and three of its constants
-had to stop being pixels first, because at an accessibility size they failed on
-layouts doing exactly what the stylesheet says. The tier's 40px allowance is an
-assertion about a `5ch` cap, so at AX5 a correct tier measured ~100px against
-it; the 30px name floor is three characters, which no name can be at 53px; and
-the exemption that lets `.chip-row`'s valve engage was keyed to raw viewport
-px. All three are now per-rem, and the valve's exemption is in **effective
-width** — `width x 16 / root` — because what the chips divide is columns, and a
-402pt phone at AX5 has the columns of a 121pt one. At a 16px root every one of
-them is word for word the rule that was there.
-
-**Larger text genuinely cannot hold the row in pills that all fit, and the
-valve is what happens instead.** Measured at 402pt, this is where each row
-first needs to scroll: the four-chip goose row at **AX1** (root 28, 230
-effective points, 27px over), the two chat rows at **AX3** (root 40, 161
-points, 12px over), and the new-session context row at **AX4** (root 47, 137
-points, 31px over). Nothing overflows at xxxLarge at any width in the sweep.
-What still holds at every size, and is still asserted: the block is **one
-line**, send is on screen and centred on its own row, nothing paints outside a
-pill, and every cut says it was one.
-
-The row's overflow is `.chip-row`'s, not `.composer-row`'s, and it is now how far
-the scroller would have to scroll. It must be 0 everywhere except the one family
-that cannot fit — 320pt with four chips — so the valve cannot quietly absorb a
-fifth chip.
-
-And it fails on one thing no single width can show — a bigger phone rendering
-*less* of the model name than a smaller one. That was the shape of failure a
-wrapping row invited, because where a line breaks and what a chip gets
-afterwards are two decisions that can stop agreeing; it read `Claude Son…` at
-390pt and `Claude Sonnet 4.5` at 375pt while every number was in range at both.
-One line makes it true by construction, so it is a guard against the wrap coming
-back rather than the thing it was written to catch. The script takes a list of
-widths and defaults to 320/360/375/390/393/402 — 390 and 393 are in it because
-the old habit of running 360, 375 and 402 stepped straight over the two widths
-where it was worst.
-
-`node docs/measure-ptr.js both` and `node docs/measure-scroll-bottom.js both`
-cover the two controls no screenshot will ever catch. Against a local mock a
-refresh settles in about 120ms, so the pull indicator exists for two frames;
-and the scroll-to-bottom button is only on screen while a transcript is
-scrolled up, which is never a state the capture settles in. Both restate their
-markup instead of reading the gallery — that is exactly the drift the gallery
-exists to prevent, and it is accepted here only because the alternative is not
-checking them at all, so keep them in step with the views. The scroll-to-bottom
-fixture builds its composer with a `.chip-row`, and one of its cases fills that
-row with everything it can carry at once. That case used to prove the composer
-at its tallest — four chips wrapped, 34px the button had to move up by — and it
-proves the opposite now: the row is one line whatever is in it, so the button
-must sit at exactly the `top` the plain case puts it at, and the case asserts
-that rather than silently becoming a second copy of the first. Both measure what
-a screenshot would have shown: hidden when it should be, present and in the
-right place when it should be, in both themes.
-
-The audit's own `away-from-bottom` axis (#250) does not replace either of them
-and they do not overlap: this script drives the button's *rule* against markup
-it writes itself, and the audit drives one class against **captured** markup so
-that the disc is in the occlusion walk's hit test in the states the app really
-produces. The first found what makes the disc appear; the second found what it
-appears **on top of**.
-
-The scroll-to-bottom check goes one further and drives the button's *rule*,
-because placement was never the half that broke. It reads the three scripts
-out of `src/viewport.rs` — restating a script would let the copy drift while
-still passing — and walks a real scroller through streaming, reading back, the
-keyboard opening and closing under a reader in both positions, a draft growing
-to four lines, and a tap. One rule is checked at every step: the button is on
-screen precisely when the transcript is not at its bottom.
+The scroll diagnostic exercises the scripts shipped in the app. Check that
+Jump appears when the reader leaves the bottom and clears after a tap. Review
+both a growing draft and keyboard transitions. The composer diagnostic
+records existing font-sensitive clipping. Compare matching cases against
+the recorded reference. The pull-to-refresh check measures the gesture and
+resting position.
 
 **Refresh the phone gallery from complete mock captures.** The debug app
 prints the settled `.app` subtree to its console (`src/domdump.rs`). Save
@@ -1113,133 +890,18 @@ Pass any additional phone logs in the same capture invocation. It writes
 the changed keys and check the rendered gallery before committing. Never
 hand-edit either file.
 
-What the gallery still cannot tell you: safe-area insets are zero in a
-browser, so the floating chrome sits higher than it does on a device.
-Positions and material are what the simulator is for. Two more, both of them
-heights: the **keyboard-up viewport**
-is a real height this app renders at and no headless browser reports it, and
-every state is captured and measured **at rest** — `scripts/capture-gallery.py`
-records markup at the top of its scroller and no offset, so a screen scrolled
-under the chrome is a state that would have to be captured as one. One
-consequence of that has since been bought back rather than captured:
-`body.away-from-bottom` is a class about where a scroller is rather than what
-the app holds. The audit toggles it to include the jump-to-latest disc
-in hit tests at every phone size (#250). The rest of the sentence stands:
-a scrolled transcript is still a state nothing photographs. (Headless
-Chromium *does* composite `backdrop-filter` — a controlled test measured a
-stdev of 7.03 with the blur against 47.11 without, so a tint tuned as if the
-blur were absent comes out flat on a device.)
+The gallery captures a settled screen. The browser has different keyboard and
+safe-area geometry from an installed iPhone. Use the [Simulator milestones](refactor/device.md#phase-boundary-smoke-check)
+for installed checks. In a debug capture, allow WebKit to apply the safe-area
+insets after the first paint.
 
 ### The audit brings its own fonts
 
-**A gate that asks the host what a font is has no verdict.** For a while this
-list said the font stack "resolves to whatever is installed locally rather
-than to iOS's, so every text measurement is approximate" — and that was fine
-while the audit walked 402pt alone and nothing turned on a few pixels. Adding
-the 320pt column and the AX5 scale turned the caveat into a verdict: the same
-commit came out **Clean** on a Mac and **24 findings** on `ubuntu-latest`, all
-of them at 320x568 at root 53px.
+The browser uses bundled stand-ins for system fonts. Keep the licensed files
+and their metric overrides together. Run `node docs/audit.js fonts` to check
+which faces actually loaded. The short and maximum-size layouts depend on
+those metrics. See the [font licenses](fonts/README.md) and the
+[pinned comparison](refactor/visual-reference.md#completed-pinned-comparisons).
 
-Nobody was rendering the design's fonts. `-apple-system` / `ui-serif` /
-`ui-monospace` are San Francisco, New York and SF Mono on iOS — rule 1 above —
-but Chromium on macOS matches none of those first entries and lands on
-`.SF NS`, **Charter** and **Menlo**, and a Linux runner lands on Liberation
-Sans, Serif and Mono (Playwright's `--with-deps` installs `fonts-liberation`,
-and fontconfig answers `Arial` with it). Liberation Sans is ~5% wider than San
-Francisco and Liberation Serif ~8% narrower than New York, which is more than
-enough to decide a 3px question.
-
-So `docs/audit.js` ships three faces in `docs/fonts/` and repoints the three
-tokens at them for the duration of the run: **Inter** for the sans,
-**Literata** for the serif, **JetBrains Mono** for the mono, all OFL 1.1, plus
-796 bytes of Noto Sans Math for the one character (`⋯`) that none of them has.
-The header of that file is the full argument; the four things worth knowing
-here:
-
-- **They are stand-ins, chosen by measurement.** `node docs/audit.js fonts`
-  compares them against the real `/System/Library/Fonts` files over every
-  string this app puts on screen, at all four roots, and fails if a median
-  leaves ±5%. It is macOS-only, because only macOS has the files — Apple's
-  faces are not redistributable, which is the whole reason stand-ins exist.
-- **Vertical metrics are not the stand-in's.** `ascent-override` and
-  `descent-override` state San Francisco's and New York's own numbers, so
-  every line box is exactly as tall as iOS's and the only thing being
-  approximated is how wide a glyph is.
-- **Optical sizing is why the files are the big ones.** San Francisco tightens
-  as it grows; a wght-only Inter does not, and ran 1.15x SF at 53px against
-  1.01x at 16px — reporting spills at AX5 that no iPhone has.
-- **Pinning the file is only half of it.** Chromium on Linux hints through
-  FreeType and quantises advances; macOS does not. With every face pinned and
-  a bound taken off `.fab` on purpose, the two machines still disagreed — 176
-  findings against 152, `left=15` against `left=16`. `--font-render-hinting=none`
-  is what makes them print the same bytes, and it costs nothing here because
-  nothing in this walk reads a pixel.
-
-What is still unmeasured: size-specific tracking, Core Text's shaping, and the
-last few pixels of any text box — a single word can be 12% out either way. So
-a box that fits **by a few pixels** here is not proven to fit on a phone. That
-is a fact about the design rather than about the runner, and the answer to it
-is to stop having boxes that fit by a few pixels: see `.fab` below.
-
-Two guards keep the pinning honest, and both fail the run rather than adding a
-finding. One asks every element that lays out text what family it computed —
-which is how `.diff-seen` was found rendering "Viewed" in **Arial** (the UA
-stylesheet's `font` shorthand names a family, and overriding `font-size` left
-it behind) and a bare `<code>` outside `.md` rendering in the generic
-`monospace` (Courier on iOS, WenQuanYi Zen Hei Mono on a Linux runner, Menlo
-here). Both are fixed in `assets/shared.css`. The other renders the whole corpus
-and asks the browser which platform faces it reached for, so a character
-outside the shipped subsets cannot quietly bring a host font with it.
-
-### A pinned box needs two bounds, not one
-
-`.fab` is `position: absolute; right: var(--edge)` with `left: auto`, so its
-width is `clamp(min-content, viewport − gutter, max-content)` — an expression
-with no term for the gutter on the other side. Measured at AX5 before this was
-fixed: `left = 0.00` at 320, 360, 375, 390 **and 402** — the reference width —
-a "floating" action button 110px tall spanning the screen with a 16px margin
-on one side and none on the other. `--edge` calls itself "the gutter every
-floating thing shares"; this was the floating thing that did not.
-
-The audit could not say so, because a shrink-to-fit box only reports
-`OVERFLOW-X` once its *min-content* passes the viewport, and that cleared 320pt
-by 10px in San Francisco and missed by 3 in Liberation Sans. **That** is what
-CI's `button.fab left=-3` was: a real defect, reported by the machine whose
-font happened to be wide enough to tip it.
-
-The fix is two lines and a consequence. `max-width: calc(100% - 2 *
-var(--edge))` gives the pill its second bound; `overflow-wrap: anywhere` makes
-that bound safe, since at 320pt the cap is 7px narrower than the word
-"extension" is at AX5 and a min-content floor that cannot be met is text
-painted outside the pill. The consequence is that the label takes three lines
-at 320pt/AX5 instead of two, so `.scroll.has-fab` clears three: measured, the
-list now clears the pill at every size and scale this gates on, by 14px at the
-tightest.
-
-And the rule is now stated rather than waited for — `GUTTER` in
-`docs/audit.js` reports an out-of-flow box, positioned against a screen-wide
-containing block, with one inset at `--edge` and the other side nearer the
-screen edge than that. On the tree before the fix it reports 88 findings per
-theme, at scales and widths where `OVERFLOW-X` was silent.
-
-### The other eight findings were the font, and the thing behind them is not
-
-CI's other complaint was `CLIPPED-X div.session-title scroll=80 client=76` on
-the recipe list. Measured under the pinned faces, and under the real New York:
-`scrollWidth == clientWidth` on every row. It was Liberation Serif — or rather
-Liberation *Sans*, one element over, since `.session-age` shares the row and
-"Aug 18" is 6.7px wider in it — and there is no clip to fix.
-
-What is left when the font is taken out of it is worth writing down anyway.
-`.session-age` is `flex-shrink: 0` inside a 210px `.session-head`, so at AX5 an
-absolute date takes 118 of those 210 points and the title gets 84 — two lines
-of about three characters. That is a real legibility problem at 320pt and a
-smaller one at 402, no check reports it, and no font choice will: it is a
-question about how much of a row a timestamp deserves, and it is open.
-
-If you want numbers out of the real DOM rather than pixels, `document::eval`
-reaches into the live WKWebView and can send `getBoundingClientRect` and
-computed styles back to Rust — that is how the spacing in this design was
-measured, and how the keyboard bug was finally diagnosed after two wrong
-guesses. Give it ~1500ms: WebKit applies `env(safe-area-inset-*)` after first
-paint, and an earlier read reports every bar 62px too high.
+The [earlier design measurements](https://github.com/PhillipChaffee/goose-phone-app/blob/89b9fff4ed351269f0476c2d61e453bb1cedbfe3/docs/design.md#how-to-check-your-work)
+record the original test conditions and findings.

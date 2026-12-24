@@ -449,7 +449,7 @@ fn RestoreUnsentMessage(session_id: String) -> Element {
 ///
 /// The names and descriptions on that picker are the AGENT'S, all the way
 /// down; what the app supplies is CASE, and only where the agent supplied no
-/// name at all. `docs/approval-modes.md` is the trace from this predicate to
+/// name at all. `docs/permission-durability.md` traces this predicate to
 /// `session/set_config_option` and back, written down because a user asked
 /// whether a safety control was really wired, and it carries the exact
 /// boundary: every word on a mode row and on the chip is goose's, spelt as

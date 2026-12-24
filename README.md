@@ -4,14 +4,12 @@
 [![Coverage Status](https://coveralls.io/repos/github/PhillipChaffee/goose-phone-app/badge.svg?branch=main)](https://coveralls.io/github/PhillipChaffee/goose-phone-app?branch=main)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Talk to your own AI agents from your phone.**
+**Chat with your private Goose server from your iPhone.** Send messages and
+attachments, see tool results as they arrive, and answer permission requests.
+Follow the [iPhone setup guide](docs/iphone-setup.md) to connect over your tailnet.
 
-Goose Mobile is a Rust client built with [Dioxus](https://dioxuslabs.com)
-for **iOS and Android**. Connect to [goose](https://github.com/aaif-goose/goose)
-over the Agent Client Protocol on a WebSocket. The independent **Code**
-destination connects to a manager and a per-chat [OpenCode](https://opencode.ai)
-server over HTTP and SSE. You can reach either backend privately over
-[Tailscale](https://tailscale.com).
+Goose Mobile also runs on Android. If you use OpenCode, the **Code** destination
+connects independently to your code-agent manager. You can use either backend on its own.
 
 <p align="center">
   <img src="docs/images/code-list.png" alt="The Code screen: two session cards. The first is waiting on you, with an inset panel reading Approve or deny Run: git push origin HEAD and Deny and Approve buttons inside the card" width="32%">
@@ -27,7 +25,7 @@ for layout and contrast checks.</sub>
 
 - **Full agent chat** — streamed responses rendered as markdown (code blocks, tables, lists), with the agent's reasoning in collapsible sections.
 - **Tool visibility and control** — every tool call appears as a card with live status and output, and the agent's permission requests become an approval sheet: allow once, always allow, or reject. A run of two or more settled calls folds to one line, and stays open when anything in it failed or is still running. A code agent blocked on a permission says so on the list, and can be answered from there.
-- **Sessions** — browse, resume, and delete your server-side sessions; swipe a row left for its delete tray. History replays through the same rendering path as live output, so a resumed chat looks identical.
+- **Sessions** — browse and resume your server-side sessions. Swipe a saved Goose chat left to rename or delete it. History replays through the same rendering path as live output, so a resumed chat looks identical.
 - **Attachments** — send a photo, a screenshot or a file with your message, on either tab. The picker is iOS's own (photo library, camera, Files); images are downscaled on the phone so a 12-megapixel camera file does not become a multi-megabyte request over the tailnet, and anything too large or of a type neither agent can read is refused by name rather than dropped.
 - **Model, effort and mode, per session** — two chips on the composer, on one line with the send button. One opens a sheet holding whatever that backend can actually change (provider, model, thinking effort); the other picks the mode a turn runs in — goose's own, or an OpenCode agent. Both state a resolved value rather than naming themselves. What cannot change — the context window on either — is stated as a fact instead of being offered as a control that does nothing.
 - **Starting a code session** — a composer, not a form: you write the task and the placeholder names what it will run against. Repository, base branch, model and mode are pills above the keyboard, each opening a sheet that filters once the list is long enough to need it. The model is required.
@@ -191,11 +189,15 @@ permission request or `fail` for a failed turn.
 
 ## Development
 
+The workspace contains the mobile app, two protocol clients and two mock servers.
+See the [project guide](AGENTS.md) and the [product vocabulary](CONTEXT.md).
+
 ```bash
 cargo check --workspace          # must be warning-free
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --locked --workspace  # host tests, including mounted phone views
-cargo llvm-cov --workspace --fail-under-lines 95 --summary-only
+cargo llvm-cov --workspace --fail-under-lines 95 --lcov --output-path lcov.info
+cargo llvm-cov report --workspace --summary-only
 dx build --ios                  # on macOS with Xcode
 dx build --android              # with the Android SDK and NDK
 node docs/audit.js both         # UI geometry + contrast in both themes

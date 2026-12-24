@@ -41,10 +41,10 @@ Run shared cases on Goose first, then on Code wherever supported.
 | CORE-02 | Sessions | Create, list, page through, search, resume, rename and delete chats. The latest search wins. Cancelled or refused deletes leave the list unchanged. A confirmed delete removes only the selected chat after the server agrees. |
 | CORE-03 | Messaging | Send once, follow the streamed response and stop the active turn. A failed send leaves the message recoverable. Retrying must not duplicate a turn. |
 | CORE-04 | Transcript | Compare live output with replayed history. Markdown, code blocks, tables, lists, collapsible reasoning, tool status and output retain their order and meaning. Failed tools stay visible. |
-| CORE-05 | Permissions | Exercise Allow once, Always allow and Reject where offered. Only the intended request receives the selected decision, once. Recover interrupted requests without treating a [lost approval](permission-durability.md#L112) as granted or silently replaying it. |
+| CORE-05 | Permissions | Exercise Allow once, Always allow and Reject where offered. Only the intended request receives the selected decision, once. Recover interrupted requests without treating a [lost approval](permission-durability.md#what-happens-on-disconnect) as granted or silently replaying it. |
 | CORE-06 | Attachments | Send photos, screenshots and files. Verify content and destination on both servers. Test image resizing, unsupported formats and values at and above the [file count and size limits](../src/attach.rs#L37). Name rejected files and keep valid items intact. |
 | CORE-07 | Session settings | Change provider, model, thinking effort and mode where offered. Verify the next turn uses the chosen settings. Refused changes leave the effective selection clear. |
-| CORE-08 | Persistence | Restart and upgrade using sanitized [older saved data](where-state-lives.md#L35). Restore non-secret settings, cached Code history and interrupted approval records. Neither server credential should appear in local storage. |
+| CORE-08 | Persistence | Restart and upgrade using sanitized [older saved data](where-state-lives.md#what-survives-a-restart). Restore non-secret settings, cached Code history and interrupted approval records. Neither server credential should appear in local storage. |
 
 #### Goose features
 
@@ -561,11 +561,13 @@ Recheck each name on the revision being changed. For example, run `rg -n -w new_
 
 #### Obsolete files and references
 
+The [current library guidance](design.md#goose-and-code-libraries), [permission guide](permission-durability.md) and [storage table](where-state-lives.md#what-survives-a-restart) carry the maintained contracts. The historical [corrected comparison](https://github.com/PhillipChaffee/goose-phone-app/blob/06415837a9694b4267baf38b2a5d5a2e557c3716/docs/corrected-findings.md) includes the version-specific findings and open questions.
+
 These seven files total 2,247 lines at the reviewed revision. Retrieve historical evidence with `git show 0641583:docs/<filename>` after removal. Keep active decisions in the maintained guide for the subject.
 
 | ID | Delete | Before closing the item |
 | --- | --- | --- |
-| **DEAD-07** | All of `docs/agents/` — `domain.md`, `issue-tracker.md` and `triage-labels.md`. | Remove the associated [Agent skills section](../AGENTS.md#L250), including the obsolete ADR instructions. Move the instruction to read [CONTEXT.md](../CONTEXT.md) into the main guide. Confirm no active instructions link to the removed files. The [Goose Skills feature](../src/views/skills.rs) and server skill directories are unrelated. |
+| **DEAD-07** | All of `docs/agents/` — `domain.md`, `issue-tracker.md` and `triage-labels.md`. | Remove the associated [original Agent skills section](https://github.com/PhillipChaffee/goose-phone-app/blob/06415837a9694b4267baf38b2a5d5a2e557c3716/AGENTS.md#L250), including the obsolete ADR instructions. Move the instruction to read [CONTEXT.md](../CONTEXT.md) into the main guide. Confirm no active instructions link to the removed files. The [Goose Skills feature](../src/views/skills.rs) and server skill directories are unrelated. |
 | **DEAD-08** | `docs/code-plane-library.md`, `docs/shared-artifacts.md` and `docs/corrected-findings.md` together. | The first two report that 13 of 16 negative claims were refuted. The third corrects them against specific server versions. Read sections 4–6 and 8 of `corrected-findings.md` for unique permission, security or compatibility constraints that still affect the app. Preserve verified constraints in the relevant contract tests or maintained docs and record unresolved risks here. Remove the historical reference in `src/citations.rs`. |
 | **DEAD-09** | `docs/desktop-roadmap.md`. | Preserve any current build or platform constraint in [the design guide](design.md) or [AGENTS.md](../AGENTS.md). Remove its references in `docs/permission-durability.md` and `src/citations.rs`. Retain the desktop implementation, build and regression checks. Label the shell **in development** in the public docs. |
 

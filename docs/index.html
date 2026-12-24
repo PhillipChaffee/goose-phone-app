@@ -497,13 +497,12 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
     <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Rust · Dioxus 0.7 · MIT</p>
     <h1>Your own AI agents, on your phone</h1>
     <p class="lede">
-      Goose Mobile is a client for agents that run on <em>your</em> machine — reached
-      privately over Tailscale, with no hosted service in between.
+      Connect your iPhone to your own Goose server over Tailscale. Read replies,
+      attach files and answer tool permission requests from your phone.
     </p>
     <p class="sub">
-      It speaks to two kinds of backend: a <strong>goose</strong> server over the Agent
-      Client Protocol, and <strong>code agents</strong> — one OpenCode container per chat
-      — over HTTP and SSE. One Rust codebase, built with Dioxus, runs on iOS and Android.
+      The app also runs on Android. The optional <strong>Code</strong> destination
+      connects to a separate manager that runs an OpenCode container for each chat.
     </p>
     <p class="actions">
       <a class="btn primary" href="https://github.com/PhillipChaffee/goose-phone-app">View on GitHub</a>
@@ -614,7 +613,7 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
     <div class="wrap">
       <h2 id="what-h">What it does</h2>
       <p class="section-note">
-        Everything here works against both backends unless it says otherwise.
+        The drawer opens Chats, Code, Recipes, Skills, Scheduler, Extensions and Settings.
       </p>
       <dl class="features">
         <div>
@@ -695,9 +694,8 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
         <div>
           <dt>Sessions</dt>
           <dd>
-            Browse, resume and delete server-side sessions. Swipe a row left for its delete
-            tray; the confirm is a sheet. Pull a list down to refresh it — there is no
-            refresh button on any screen. History replays through the same renderer as live
+            Browse and resume server-side sessions. Swipe a saved Goose chat left to
+            rename or delete it. Pull the list down to refresh. History replays through the same renderer as live
             output, so a resumed chat looks identical.
           </dd>
         </div>
