@@ -1,6 +1,7 @@
-"""Inspect eligible baseline inputs before a reviewed signed reference is available."""
+"""Inspect baseline candidates or verify the frozen mobile reference."""
 
 import argparse
+import hashlib
 from collections import Counter, defaultdict
 import json
 import os
@@ -165,12 +166,105 @@ def candidate_files(root, cases):
     return sorted(set(files))
 
 
-def inventory(root, run_rust):
+MANIFEST = "docs/refactor/protected.json"
+REPORT = "docs/refactor/mac-verification-results.md"
+
+
+def git_bytes(root, *args):
+    result = subprocess.run(["git", *args], cwd=root, capture_output=True)
+    if result.returncode:
+        raise ValueError(f"cannot verify baseline history: {os.fsdecode(result.stderr).strip()}")
+    return result.stdout
+
+
+def commit(root, revision):
+    if not isinstance(revision, str) or not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("expected a full baseline commit SHA")
+    git_bytes(root, "cat-file", "-e", revision + "^{commit}")
+    return revision
+
+
+def check_reference(root, manifest):
+    base = commit(root, manifest["base"])
+    report = commit(root, manifest["report_commit"])
+    digest = manifest["simulator_summary_sha256"]
+    if base == report or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("expected separate source, report and Simulator summary identities")
+    git_bytes(root, "merge-base", "--is-ancestor", base, report)
+    git_bytes(root, "merge-base", "--is-ancestor", report, "HEAD")
+    evidence = git_bytes(root, "show", f"{report}:{REPORT}")
+    if (hashlib.sha256(evidence).hexdigest() != manifest["report_sha256"]
+            or base.encode() not in evidence or digest.encode() not in evidence
+            or not git_bytes(root, "show", f"HEAD:{REPORT}").startswith(evidence)
+            or not (root / REPORT).read_bytes().startswith(evidence)):
+        raise ValueError("changed or unrelated Simulator report")
+
+
+def unique_fields(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate baseline manifest field")
+    return dict(pairs)
+
+
+def read_manifest(root, trusted_revision=None):
+    path = root / MANIFEST
+    if not path.is_file() or path.is_symlink():
+        raise ValueError("Baseline uncalibrated. A reviewed Simulator manifest is required.")
+    # On the first pull request the base branch has no manifest yet. Pin
+    # the introduction in this history as well as any existing trusted copy.
+    if git_bytes(root, "rev-parse", "--is-shallow-repository").strip() != b"false":
+        raise ValueError("fetch full history to verify the baseline manifest")
+    additions = git_bytes(root, "log", "--reverse", "--format=%H", "--diff-filter=A",
+                          "HEAD", "--", MANIFEST).splitlines()
+    if len(additions) != 1:
+        raise ValueError("missing or reintroduced baseline manifest")
+    introduction = additions[0].decode()
+    if changed_paths(root, introduction, [MANIFEST]):
+        raise ValueError("changed baseline manifest")
+    data = path.read_bytes()
+    if trusted_revision is not None:
+        trusted = commit(root, trusted_revision)
+        if git_bytes(root, "ls-tree", trusted, "--", MANIFEST):
+            if data != git_bytes(root, "show", f"{trusted}:{MANIFEST}"):
+                raise ValueError("manifest differs from trusted branch")
+        elif git_bytes(root, "log", "-1", "--format=%H", trusted, "--", MANIFEST):
+            raise ValueError("missing trusted manifest")
+    manifest = json.loads(data, object_pairs_hook=unique_fields)
+    fields = {"files", "cases", "platforms", "base", "report_commit",
+              "simulator_summary_sha256", "report_sha256"}
+    if not isinstance(manifest, dict) or manifest.keys() != fields:
+        raise ValueError("invalid baseline manifest")
+    check_reference(root, manifest)
+    git_bytes(root, "merge-base", "--is-ancestor", manifest["report_commit"], introduction)
+    changes = changed_paths(root, manifest["base"], manifest["files"])
+    if changes:
+        raise ValueError(f"changed protected paths {changes}")
+    return manifest
+
+
+def compare_inventory(manifest, actual):
+    for field in ("files", "platforms", "cases"):
+        if not manifest[field] or actual[field] != manifest[field]:
+            raise ValueError(f"changed protected {field}")
+
+
+def verify_baseline(root, trusted_revision=None):
+    manifest = read_manifest(root, trusted_revision)
+    actual = inventory(root, True, manifest)
+    if read_manifest(root, trusted_revision) != manifest:
+        raise ValueError("manifest changed during verification")
+    return dict(base=manifest["base"], verified=actual["candidate_revision"],
+                rust=sum(len(case["names"]) for case in actual["cases"]),
+                schemes={name: len(cases) for name, cases in actual["platforms"].items()})
+
+
+def inventory(root, run_rust, manifest=None):
     """Print a review candidate only. Never infer a measured SHA or signed proof."""
     scripts = root / "scripts"
     measure = runpy.run_path(str(scripts / "measure-ios.py"))
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-    measure["check_revision"](root, revision)
+    if manifest is None:
+        measure["check_revision"](root, revision)
     output = subprocess.check_output([sys.executable, "-B", scripts / "test-inventory.py"],
                                      cwd=root, text=True)
     rows = [line.split("\t") for line in output.splitlines()]
@@ -180,10 +274,15 @@ def inventory(root, run_rust):
     verify([], platforms["GooseUITests"], sorted(fixture["functional_cases"]()))
     verify([], platforms["GoosePerformance"], sorted(fixture["simulator_intervals"]()))
     files = candidate_files(root, cases)
+    if manifest is not None:
+        compare_inventory(manifest, dict(files=files, platforms=platforms, cases=cases))
     if run_rust:
         runner = runpy.run_path(str(scripts / "baseline-rust.py"))
         check_rust_cases(cases, rows, runner["run_cases"])
-    measure["check_revision"](root, revision)
+    if manifest is None:
+        measure["check_revision"](root, revision)
+    elif git_bytes(root, "rev-parse", "HEAD").decode().strip() != revision:
+        raise ValueError("revision changed during verification")
     changes = changed_paths(root, revision, files)
     if changes:
         raise ValueError(f"changed candidate paths: {changes}")
@@ -195,13 +294,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("inventory").add_argument("--run-rust", action="store_true")
-    commands.add_parser("verify")
+    commands.add_parser("verify").add_argument("--trusted-revision")
     args = parser.parse_args()
-    if args.action == "verify":
-        sys.exit("Baseline uncalibrated. Verification requires a reviewed revision and passing cases.")
     try:
         root = Path(__file__).resolve().parents[1]
         os.chdir(root)
-        print(json.dumps(inventory(root, args.run_rust), indent=2))
+        result = (verify_baseline(root, args.trusted_revision) if args.action == "verify"
+                  else inventory(root, args.run_rust))
+        print(json.dumps(result, indent=2))
     except (ValueError, OSError, KeyError, ElementTree.ParseError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

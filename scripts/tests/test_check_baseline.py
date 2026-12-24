@@ -1,6 +1,9 @@
 """Exercise baseline comparisons without a reviewed app revision or signed samples."""
 
+import hashlib
 import importlib.util
+import json
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -26,8 +29,12 @@ class PassingCases(unittest.TestCase):
                 baseline.verify([], expected, expected)
 
     def test_cli_cannot_certify_an_uncalibrated_baseline(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        script = Path(directory) / "scripts/check-baseline.py"
+        script.parent.mkdir()
+        shutil.copyfile(SCRIPT, script)
         result = subprocess.run(
-            [sys.executable, SCRIPT, "verify"], capture_output=True, text=True
+            [sys.executable, script, "verify"], capture_output=True, text=True
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("uncalibrated", result.stderr)
@@ -107,6 +114,96 @@ class ProtectedPaths(unittest.TestCase):
                 baseline.changed_paths(Path(clone), self.base, ["fixtures"]),
                 ["fixtures/case[1]"],
             )
+
+
+class FrozenReference(unittest.TestCase):
+    git = ProtectedPaths.git
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.git("init")
+        (self.root / "cases").mkdir()
+        (self.root / "cases/test").write_text("original")
+        self.git("add", ".")
+        self.git("commit", "-m", "source")
+        self.base = self.git("rev-parse", "HEAD")
+        self.reference = "b" * 64
+        self.report = self.root / "docs/refactor/mac-verification-results.md"
+        self.report.parent.mkdir(parents=True)
+        self.report.write_text(f"Trial {self.base} summary {self.reference}\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "independent report")
+        self.evidence = self.git("rev-parse", "HEAD")
+        self.path = self.report.with_name("protected.json")
+        self.inventory = dict(files=["cases"], cases=[dict(names=["case"])],
+                              platforms=dict(GooseUITests=["pilot"], GoosePerformance=["launch"]))
+        self.manifest = dict(self.inventory, base=self.base, simulator_summary_sha256=self.reference,
+                             report_commit=self.evidence,
+                             report_sha256=hashlib.sha256(self.report.read_bytes()).hexdigest())
+        self.commit_manifest(self.manifest)
+        self.trusted = self.git("rev-parse", "HEAD")
+
+    def commit_manifest(self, manifest):
+        self.path.write_text(json.dumps(manifest))
+        self.git("add", ".")
+        self.git("commit", "-m", "manifest")
+
+    def check(self, trusted=None):
+        result = baseline.read_manifest(self.root, trusted)
+        baseline.compare_inventory(result, self.inventory)
+        return result
+
+    def test_first_review_and_later_reports_preserve_identity(self):
+        self.assertEqual(self.check(self.base), self.manifest)
+        self.report.write_text(self.report.read_text() + "additional report\n")
+        self.git("commit", "-am", "append")
+        self.assertEqual(self.check(self.trusted), self.manifest)
+        self.assertEqual(self.check(), self.manifest)
+
+    def test_committed_manifest_replacement_fails_locally_and_in_ci(self):
+        self.commit_manifest(self.manifest | dict(files=["cases/test"]))
+        for revision in (None, self.trusted):
+            with self.subTest(revision=revision), self.assertRaisesRegex(ValueError, "manifest"):
+                self.check(revision)
+
+    def test_unavailable_trusted_commit_cannot_bootstrap(self):
+        with self.assertRaises(ValueError):
+            self.check("c"*40)
+
+    def test_old_report_must_still_match_and_only_allow_appends(self):
+        self.report.write_text("altered")
+        self.git("commit", "-am", "replacement")
+        with self.assertRaisesRegex(ValueError, "report"):
+            self.check()
+
+    def test_reference_requires_exact_build_and_summary_in_published_report(self):
+        for field, value in dict(report_sha256="f"*64, simulator_summary_sha256="d"*64,
+                                 base=self.evidence, report_commit=self.base).items():
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                baseline.check_reference(self.root, self.manifest | {field: value})
+
+    def test_disposable_checkout_rejects_fixture_edits_but_accepts_an_adapter(self):
+        adapter = self.root / "adapter.py"
+        adapter.write_text("# trial adapter")
+        self.git("add", ".")
+        self.git("commit", "-m", "adapter")
+        self.assertEqual(self.check(self.trusted), self.manifest)
+        (self.root / "cases/test").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "changed protected paths"):
+            self.check(self.trusted)
+
+    def test_shallow_history_must_be_fetched_before_verification(self):
+        clone = Path(self.enterContext(tempfile.TemporaryDirectory())) / "clone"
+        self.git("clone", "--depth=1", self.root.as_uri(), str(clone))
+        with self.assertRaisesRegex(ValueError, "full history"):
+            baseline.read_manifest(clone, self.trusted)
+        self.git("-C", str(clone), "fetch", "--unshallow")
+        self.assertEqual(baseline.read_manifest(clone, self.trusted), self.manifest)
+
+    def test_manifest_cannot_narrow_inventory(self):
+        for key, change in dict(files=[], cases=[], platforms={"GooseUITests": ["pilot"]}).items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                baseline.compare_inventory(self.manifest | {key: change}, self.inventory)
 
 
 class CandidateInventory(unittest.TestCase):
