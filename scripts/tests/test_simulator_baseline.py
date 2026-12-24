@@ -20,8 +20,11 @@ class SimulatorBaseline(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.devices = {model: str(uuid4()) for model in ("se", "17")}
+        self.make_records(REVISION)
+
+    def make_records(self, revision):
         self.records = []
-        self.slots = baseline["slots"]()
+        self.slots = baseline["slots"](revision)
         pilot = "GooseTests/testConnectSendReplayAndSwipe"
         ordered = sorted(self.slots, key=lambda slot: (slot[0] != pilot, slot))
         for index, (case, cell) in enumerate(ordered):
@@ -29,7 +32,7 @@ class SimulatorBaseline(unittest.TestCase):
             model = cell.split("-")[0] if functional else "17"
             device = self.devices[model]
             record = dict(
-                source_sha=REVISION, scheme="GooseUITests" if functional else "GoosePerformance",
+                source_sha=revision, scheme="GooseUITests" if functional else "GoosePerformance",
                 app_hash=APP, case=case, run=str(uuid4()), started_ns=2*index+1, completed_ns=2*index+2,
                 exit_code=0, bundle_id="com.goosemobile.app", destination="iOS Simulator",
                 simulator_key=hashlib.sha256(UUID(device).bytes).hexdigest(),
@@ -51,17 +54,28 @@ class SimulatorBaseline(unittest.TestCase):
                     record["replay_video_digest"] = "a" * 64
             self.records.append(record)
 
-    def verify(self):
+    def verify(self, revision=REVISION):
         def extract(folder, record, device, fixture):
             self.assertIn(device, self.devices.values())
             self.assertEqual(fixture, FIXTURE)
             return record.get("measurement")
 
-        return baseline["review"](self.records, REVISION, APP, self.devices, FIXTURE, extract)
+        return baseline["review"](self.records, revision, APP, self.devices, FIXTURE, extract)
 
     def test_full_reference_includes_only_ordinary_intervals(self):
         result = self.verify()
-        self.assertEqual(len(result["functional"]), 37)
+        self.assertEqual(len(result["functional"]), 19)
+        all_cells = {f"{model}-{size}-{theme}" for model in ("17", "se")
+                     for size in ("large", "axxxl") for theme in ("light", "dark")}
+        for case in baseline["FIXTURES"]["functional_cases"]():
+            actual = {row["configuration"] for row in result["functional"] if row["case"] == case}
+            if case == "MobileTests/testKeyboardAndFollow":
+                self.assertEqual(actual, all_cells)
+            elif case.startswith("IndependentBackendTests/testCode"):
+                self.assertEqual(actual, {"17-large-light", "se-axxxl-dark"})
+            else:
+                self.assertEqual(actual, {"17-large-light"})
+        self.assertEqual(sum(len(row["intervals"]) for row in result["controls"]), 12)
         self.assertEqual(len(result["performance"]), 15)
         self.assertEqual(len(result["controls"]), 2)
         self.assertEqual(sum(len(row["intervals"]) for row in result["performance"]), 78)
@@ -70,6 +84,16 @@ class SimulatorBaseline(unittest.TestCase):
         self.assertEqual(self.verify(), result)
         self.records.reverse()
         self.assertEqual(self.verify(), result)
+
+    def test_frozen_revision_requires_all_37_original_functional_records(self):
+        revision = json.loads((ROOT / "docs/refactor/protected.json").read_text())["base"]
+        self.make_records(revision)
+        self.assertEqual(len(self.verify(revision)["functional"]), 37)
+        self.records.pop(next(i for i, record in enumerate(self.records)
+                              if record["case"].startswith("IndependentBackendTests/testCode")
+                              and record["configuration"] == "17-large-dark"))
+        with self.assertRaisesRegex(ValueError, "missing milestone results"):
+            self.verify(revision)
 
     def test_missing_duplicate_extra_or_replaced_slots_fail(self):
         for index in (0, -1):

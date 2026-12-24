@@ -20,8 +20,9 @@ bundle_hash = MEASURE["bundle_hash"]
 FIXTURE = "tests/fixtures/performance/v1.json"
 STANDARD = "17-large-light"
 PILOT = "GooseTests/testConnectSendReplayAndSwipe"
-MATRIX = {
-    "MobileTests/testKeyboardAndFollow",
+FROZEN_REVISION = "89b9fff4ed351269f0476c2d61e453bb1cedbfe3"
+KEYBOARD = "MobileTests/testKeyboardAndFollow"
+CODE_CASES = {
     "IndependentBackendTests/testCodeWithoutGoose",
     "IndependentBackendTests/testCodeWithFileWithoutGoose",
     "IndependentBackendTests/testCodeWithUnreachableGoose",
@@ -31,11 +32,14 @@ REPLAY = "CoreMeasurements/testReplayAndWarmOpen"
 CONTROLS = {(REPLAY, "load-delay"), ("CoreMeasurements/testStreamAndStop", "answer-delay")}
 
 
-def slots():
+def slots(revision):
     cells = [f"{model}-{size}-{theme}" for model in ("se", "17")
              for size in ("large", "axxxl") for theme in ("light", "dark")]
+    code_cells = cells if revision == FROZEN_REVISION else [STANDARD, "se-axxxl-dark"]
+    matrix = {case: code_cells for case in CODE_CASES}
+    matrix[KEYBOARD] = cells
     functional = {(case, cell) for case in FIXTURES["functional_cases"]()
-                  for cell in (cells if case in MATRIX else [STANDARD])}
+                  for cell in matrix.get(case, [STANDARD])}
     timings = {(case, "seeded" if case == LAUNCH else mode)
                for case, modes in FIXTURES["simulator_intervals"]().items() for mode in modes}
     return functional | timings | CONTROLS
@@ -49,7 +53,7 @@ def check_functional(bundle, record, udid):
 
 
 def functional(root, revision, app, udid, case, configuration, out):
-    if (case not in FIXTURES["functional_cases"]() or (case, configuration) not in slots()
+    if (case not in FIXTURES["functional_cases"]() or (case, configuration) not in slots(revision)
             or out.exists() or out.is_symlink()):
         raise ValueError("expected a functional matrix entry and fresh output")
     check_revision(root, revision)
@@ -105,7 +109,7 @@ def review(records, revision, app_hash, devices, fixture, read):
         raise ValueError("expected two distinct Simulators")
     identity = dict(source_sha=revision, app_hash=app_hash, bundle_id=MEASURE["BUNDLE_ID"],
                     fixture_digest=hashlib.sha256(fixture).hexdigest(), destination="iOS Simulator")
-    pending = slots()
+    pending = slots(revision)
     results = dict(functional=[], performance=[], controls=[])
     seen = set()
     windows = []

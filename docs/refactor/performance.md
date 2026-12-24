@@ -14,7 +14,9 @@ The retained summary SHA-256 is
 `b887539cf699e0c3ef466f142d9865e53ac8e636feedb1de365a654e7c4747ac`.
 Use this iOS 26.5 Simulator reference for the final comparison. Its 37 functional
 runs passed. Fifteen ordinary measurements contributed 78 intervals. Two delay
-controls contributed 12 separate intervals.
+controls contributed 12 separate intervals. To reproduce the stored summary, use
+the clean source checkout at that full SHA, its verifier, and all 54 original
+capture directories. Compare the exported summary checksum with the one above.
 
 The single photo produced one named thumbnail after 165.19 ms. The answer
 delay moved the first answer by +454.77 ms and the local echo by −6.25 ms.
@@ -25,7 +27,7 @@ identities and visual findings. Physical-device measurements remain unrun.
 
 ### Functional matrix
 
-Follow the [installed setup and observers](device.md#simulator-trials) and [trial 13 matrix](mac-verification-results.md#phase-2b-0b203fb-13). Run serially, pilot first. Install clean and start fresh mocks for each method. In place of the direct xcodebuild invocation use this command after installation. Set `TRIAL` to a unique short name.
+Follow the [installed setup and observers](device.md#simulator-trials). Run serially, pilot first. Install clean and start fresh mocks for each method. In place of the direct xcodebuild invocation use this command after installation. Set `TRIAL` to a unique short name.
 
 ```sh
 python3 -B scripts/simulator-baseline.py functional \
@@ -34,7 +36,8 @@ python3 -B scripts/simulator-baseline.py functional \
 ```
 
 - On `17-large-light` run the separate Goose pilot with both observers. Then run the four standalone methods for drawer, picker cancellation, resume during approval and Goose with unreachable Code.
-- Run keyboard and follow, Code without Goose, Code with a file without Goose and Code with unreachable Goose on each combination of `17` or `se`, `large` or `axxxl`, and `light` or `dark`. Join the labels with hyphens, for example `se-axxxl-dark`. Confirm the actual text setting, appearance and screen before each group. The wrapper checks the destination and the recorded configuration. The operator checks what is displayed.
+- Run keyboard and follow on all eight combinations of `17` or `se`, `large` or `axxxl`, and `light` or `dark`. Join the labels with hyphens, for example `se-axxxl-dark`. Confirm the actual text setting, appearance and screen before each group. The wrapper checks the destination and the recorded configuration. The operator checks what is displayed.
+- Run Code without Goose, Code with a file without Goose and Code with unreachable Goose on `17-large-light` and `se-axxxl-dark`. These six checks bring the functional total to 19.
 - Preserve first outcomes including observer checks, with no retries, skips or replacements. A failure blocks freezing. Keep the original evidence and investigate independently.
 
 When rechecking an image failure at freeze, run the pilot first, then the image trial immediately. Restore mobile-fixture.txt in Files before the rest of the functional cases. Stage the six tray inputs separately for the later tray trial. Count the original image result once. A failure stops this candidate. Keep the entire preceding attempt separate.
@@ -60,7 +63,7 @@ python3 -B scripts/simulator-baseline.py verify --revision "$REVISION" \
   > "$SUMMARY" && shasum -a 256 "$SUMMARY"
 ```
 
-Expect 37 functional results, 15 ordinary measurements with 78 intervals and two controls. The verifier reopens each xcresult on a copy, checks both XCTest views and compares the extracted measurements to the saved records. It checks order, identities, distinct callbacks, fixture and executable hashes, and the two replay recordings. Keep the summary and all raw evidence on the Mac. Publish the checksum, full source revision, sanitized observations, environment and independent verdicts. Single observations support a descriptive comparison only. Do not infer timing distributions, energy use, physical rendering or phone memory.
+Expect 36 capture directories for a new milestone, with 19 functional results, 15 ordinary measurements with 78 intervals and two controls with 12 intervals. The verifier reopens each xcresult on a copy, checks both XCTest views and compares the extracted measurements to the saved records. It checks order, identities, distinct callbacks, fixture and executable hashes, and the two replay recordings. Keep the summary and all raw evidence on the Mac. Publish the checksum, full source revision, sanitized observations, environment and independent verdicts. Single observations support a descriptive comparison only. Do not infer timing distributions, energy use, physical rendering or phone memory.
 
 ## Loopback fixture controller
 

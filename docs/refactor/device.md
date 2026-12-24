@@ -13,6 +13,11 @@ Use [fresh mocks](#fresh-mocks-for-one-method) and the [installed test command](
 
 ## Simulator trials
 
+Use the [functional matrix](performance.md#functional-matrix) for installed
+milestones. It assigns the pilot and four standalone methods to iPhone 17 Large
+light, keyboard and follow to eight configurations, and each of the three
+Code keyboard methods to iPhone 17 Large light and SE Accessibility XXXL dark.
+
 Use a dedicated English Simulator and an unseeded build of `com.goosemobile.app`.
 Enable the software keyboard, finish the slide-to-type tutorial in a setup
 launch and check Done. Disable host pasteboard sharing on the disposable
@@ -121,7 +126,7 @@ swiftc -warnings-as-errors tests/ios/Driver/MockRoutes.swift scripts/tests/mock-
 
 ## Device matrix
 
-Use a small SE and a large Simulator, light and dark, Large and Accessibility
+For the manual observations below, use a small SE and a large Simulator, light and dark, Large and Accessibility
 XXXL. Repeat on a separately provisioned development iPhone with a private
 route to disposable fixtures. Preserve the production install. See [device mock routes](#device-mock-routes) for the XCTest cases.
 Keep manual hardware checks for observations unavailable to XCTest.
