@@ -87,6 +87,10 @@ class CalibratedManifestTests(unittest.TestCase):
             with self.subTest(name=name, source="controller"), self.assertRaises(ValueError):
                 measure_ios.FIXTURES["validate"](fixture)
 
+    def test_complete_scheme_cannot_replace_v1_with_a_standalone_metric_list(self):
+        with self.assertRaises(ValueError):
+            measure_ios.required_intervals({"metrics": self.metrics}, self.cases)
+
     def test_collector_rechecks_underlying_workload(self):
         self.fixture["scenarios"]["seeded"]["bytes"] += 1
         with self.assertRaises(ValueError):
@@ -218,6 +222,55 @@ class CaptureTests(unittest.TestCase):
             self.out, self.build, DEVICE, self.fixture, EXPECTED, self.runner.read_summary,
             observations, device_model="iPhone16,1", os_version="18.4", symbols=symbols,
         )
+
+    def test_complete_device_sets_replay_separate_xctest_and_phone_readings(self):
+        fixture = measure_ios.FIXTURES["scenarios"]()
+        metrics = [
+            dict(case=case, scenario=mode, metric=name, unit=unit, direction="lower", resolution=1)
+            for key in ("simulator_intervals", "phone_observations")
+            for case, modes in fixture[key].items() for mode, fields in modes.items()
+            for name, unit in fields.items() if mode != "first-install"
+        ]
+        self.fixture.write_text(json.dumps(fixture | {"metrics": metrics}))
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--no-gpg-sign", "-qm", "synthetic calibrated fixture")
+        self.revision = self.git("rev-parse", "HEAD")
+        self.build.update(source_sha=self.revision, fixture_digest=digest(self.fixture))
+        observations = {}
+
+        def split(summary):
+            if summary["scheme"] == FUNCTIONAL:
+                return
+            readings = []
+            for row in summary["cases"]:
+                fields = fixture["phone_observations"].get(row["case"], {}).get(row["scenario"], {})
+                methods = {}
+                phone = []
+                for interval in row["intervals"]:
+                    name = interval["metric"]
+                    methods[name] = "Instruments" if name in fields else "XCTest"
+                    if name in fields:
+                        if name in ("duration", "scroll.duration"):
+                            interval["value"] = 10
+                        phone.append(interval)
+                observations[row["invocation"]] = dict(
+                    cadence="steady", route="private", cache="cold", power="battery",
+                    thermal="nominal", brightness=0.5, methods=methods)
+                if fields:
+                    row["intervals"] = [i for i in row["intervals"] if i["metric"] not in fields]
+                    identity = {k: row[k] for k in ("case", "scenario", "iteration", "warmup", "invocation")}
+                    readings.append(dict(identity, run=summary["run"], intervals=phone))
+            summary["phone_observations"] = readings[::-1]
+
+        self.runner.mutate = split
+        with patch.dict(EXPECTED, {PERFORMANCE: list(fixture["simulator_intervals"])}), \
+                patch(__name__ + ".METRICS", metrics):
+            self.collect()
+            self.verify_capture()
+            rows = measure_ios.COMPARATOR["read_samples"](self.export(observations))
+            self.assertEqual(len(rows), 120 * 22)
+            self.assertEqual(sum(row["method"] == "Instruments" for row in rows), 33 * 22)
 
     def test_verify_retained_samples_against_digest_and_capture(self):
         observations = self.observations()
@@ -1005,3 +1058,46 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.collect()
         self.assertFalse((self.out / "functional.json").exists())
+
+
+class CompanionReadings(unittest.TestCase):
+    def setUp(self):
+        self.fixture = measure_ios.FIXTURES["scenarios"]()
+        self.case = "CoreMeasurements/testLaunchAndConnect"
+        mode = "process-relaunch"
+        identity = dict(case=self.case, scenario=mode, warmup=False, iteration=1, invocation=str(uuid4()))
+        seconds = self.fixture["simulator_intervals"][self.case][mode]
+        self.row = dict(identity, status="passed", intervals=[
+            dict(metric=name, value=1, unit=unit) for name, unit in seconds.items()
+        ])
+        self.reading = dict(identity, run=str(uuid4()), intervals=[dict(metric="os.launch", unit="s", value=2)])
+        self.summary = dict(run=self.reading["run"], scheme=PERFORMANCE, cases=[self.row],
+                            phone_observations=[self.reading])
+
+    def test_wrong_run_or_invocation_cannot_supply_device_fields(self):
+        for change in (dict(run=str(uuid4())), dict(invocation=str(uuid4())),
+                       dict(case="Other"), dict(scenario="first-install"), dict(iteration=True),
+                       dict(warmup=0), dict(iteration=2), dict(warmup=True),
+                       dict(intervals=[dict(metric="os.launch", unit="ms", value=2)])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                measure_ios.capture_cases(self.summary | dict(phone_observations=[self.reading | change]),
+                                          self.fixture)
+
+    def test_device_fields_must_come_from_one_independent_record(self):
+        for changes in (dict(phone_observations=[]), dict(phone_observations=[self.reading] * 2),
+                        dict(cases=[]), dict(scheme=FUNCTIONAL), dict(phone_observations=None)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                measure_ios.capture_cases(self.summary | changes, self.fixture)
+        self.row["intervals"].extend(self.reading["intervals"])
+        with self.assertRaises(ValueError):
+            measure_ios.capture_cases(self.summary, self.fixture)
+
+    def test_missing_trace_preserves_failure_without_inventing_a_zero(self):
+        self.reading.update(intervals=[], unavailable={"os.launch": "missing-trace"})
+        row, = measure_ios.capture_cases(self.summary, self.fixture)
+        self.assertEqual(row["intervals"], self.row["intervals"])
+        self.assertEqual(row["unavailable"], self.reading["unavailable"])
+        self.assertNotIn("unavailable", self.row)
+        self.reading["intervals"].append(dict(metric="os.launch", unit="s", value=0))
+        with self.assertRaises(ValueError):
+            measure_ios.capture_cases(self.summary, self.fixture)

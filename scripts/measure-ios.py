@@ -400,6 +400,8 @@ def simulator_cases(rows, groups, manifest, used_callbacks):
 
 def required_intervals(manifest, expected):
     metrics = FIXTURES["calibrated_metrics"](manifest)
+    if manifest.keys() == {"metrics"} and set(expected) == FIXTURES["simulator_intervals"]().keys():
+        raise ValueError("full device collection requires the calibrated v1 fixture")
     required = {}
     for (case, scenario, metric), spec in FIXTURES["metric_index"](metrics).items():
         required.setdefault((case, scenario), {})[metric] = spec["unit"]
@@ -447,6 +449,58 @@ def unavailable_readings(row, metrics):
                    or item["metric"] in missing for item in intervals)):
         raise ValueError("conflicting unavailable observations")
     return missing
+
+
+def capture_cases(summary, manifest):
+    """Join separately measured phone fields to this bundle's successful invocations."""
+    cases = summary.get("cases")
+    if summary["scheme"] != "GoosePerformance" or "phone_observations" not in manifest:
+        if "phone_observations" in summary:
+            raise ValueError("unexpected phone observations")
+        return cases
+    readings = summary.get("phone_observations", [])
+    if not isinstance(readings, list) or not isinstance(cases, list):
+        raise ValueError("missing case or phone inventory")
+    pending = {}
+    for reading in readings:
+        if not isinstance(reading, dict) or not isinstance(reading.get("invocation"), str):
+            raise ValueError("missing phone observation identity")
+        uid = UUID(reading["invocation"])
+        if uid in pending or reading.get("run") != summary["run"]:
+            raise ValueError("repeated or unrelated phone observation")
+        pending[uid] = reading
+
+    results = []
+    for case in cases:
+        if not isinstance(case, dict) or not isinstance(case.get("invocation"), str):
+            raise ValueError("missing case identity")
+        name, mode = case.get("case"), case.get("scenario")
+        if not isinstance(name, str) or not isinstance(mode, str):
+            raise ValueError("missing case or scenario")
+        fields = manifest["phone_observations"].get(name, {}).get(mode)
+        if not fields or case.get("status") != "passed":
+            results.append(case)
+            continue
+        reading = pending.pop(UUID(case["invocation"]), None)
+        if (reading is None or type(reading.get("iteration")) is not int
+                or type(reading.get("warmup")) is not bool
+                or any(reading.get(k) != case.get(k) for k in ("case", "scenario", "iteration", "warmup"))):
+            raise ValueError("missing or mismatched phone observation")
+        # Companion measurements cannot stand in for XCTest intervals or vice versa.
+        native = manifest["simulator_intervals"][name].get(mode, {})
+        check_intervals(case.get("intervals"), native)
+        if "unavailable" in case:
+            raise ValueError("unexpected unavailable field in XCTest data")
+        missing = unavailable_readings(reading, fields)
+        measured = reading.get("intervals", [])
+        check_intervals(measured, {k: unit for k, unit in fields.items() if k not in missing})
+        result = dict(case, intervals=case["intervals"] + measured)
+        if missing:
+            result["unavailable"] = missing
+        results.append(result)
+    if pending:
+        raise ValueError("unmatched phone observations")
+    return results
 
 
 def check_cases(cases, expected, iterations, used, required=None):
@@ -741,7 +795,8 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
     data = fixture.read_bytes()
     if hashlib.sha256(data).hexdigest() != build["fixture_digest"]:
         raise ValueError("fixture differs from measured build")
-    required = required_intervals(measurement_json(data), expected["GoosePerformance"])
+    manifest = measurement_json(data)
+    required = required_intervals(manifest, expected["GoosePerformance"])
     used = set()
     installed = None
     previous_end = 0
@@ -776,13 +831,14 @@ def verify_capture(out, build, device, fixture, expected, read_summary):
         if run in used:
             raise ValueError("repeated run")
         used.add(run)
-        check_cases(summary.get("cases"), expected[scheme], iterations, used,
+        cases = capture_cases(summary, manifest)
+        check_cases(cases, expected[scheme], iterations, used,
                     required if scheme == "GoosePerformance" else None)
         check_xctest_verdict(summary.get("xctest_summary"), summary.get("xctest_tests"),
                              expected[scheme], device)
         check_xctest_times(summary["xctest_summary"], record["started_ns"], record["completed_ns"])
         if scheme == "GoosePerformance":
-            sets.append((record, summary["cases"]))
+            sets.append((record, cases))
     return len(data), sets
 
 
@@ -906,7 +962,7 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
             raise ValueError("runner replaced the measured application")
         check_revision(root, revision)
         try:
-            check_cases(summary.get("cases"), expected[scheme], iterations, used,
+            check_cases(capture_cases(summary, manifest), expected[scheme], iterations, used,
                         required if scheme == "GoosePerformance" else None)
         except FailedCases as error:
             with (out / f"{label}.failures.jsonl").open("x", encoding="utf-8") as target:
