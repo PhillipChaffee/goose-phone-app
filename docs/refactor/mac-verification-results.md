@@ -1200,3 +1200,26 @@ Times are accessibility observations relative to each phase's own tap, rounded t
 The diagnostic added a wall-clock sample before the tap timer and mock queue timestamps. Its acknowledgement enqueue at +0.6622 s cannot bound the first readable frame or establish socket delivery. No cross-attempt alignment was used.
 
 Defer the visual check to sign-off with synchronized video retained for successful runs. No builds, installs, Simulator actions, XCTest reruns or baseline changes.
+
+## phase-3-1b5bdd1-13
+
+**PASS for Task 5 Simulator replay** at `1b5bdd1791ddbda49999bad986cb2a0ffb86f97c`, completed 2026-12-23 03:16 UTC. Both first attempts passed native checks and extraction. Delayed replay was readable while the composer was still loading. The count-to-tap activity survived both runs.
+
+Verified ancestry and clean detached HEAD. Used macOS 26.6.1 arm64, Xcode 27.2, Rust 1.98.0, dx 0.7.10, Python 3.13.3 and disposable iPhone 17 Simulator on iOS 26.5, Large text, light appearance and software keyboard. Built once with `dx build --ios` and `cargo build --locked -p mock-goose-server`, reusing the checksum-verified Code mock. Window-based keyboard preparation was interrupted before testing. Resumed with the approved headless DeviceSetup helper and removed the setup install.
+
+Each fresh unseeded install used a new loopback `python3 -B scripts/performance-fixtures.py serve --manifest tests/fixtures/performance/v1.json --bin-dir <mocks> --load-timings <new-directory>`. Set TEST_RUNNER_GOOSE_PERF_SCENARIO to seeded then load-delay and ran `python3 -B scripts/run-simulator-measurement.py --case CoreMeasurements/testReplayAndWarmOpen --replay-video` with exact revision, app, Simulator and fresh output. No replay retries or other workloads.
+
+| Scenario and open | Accessibility text / ready from tap (s) | Last list frame → first readable frame (ms) |
+| --- | --- | --- |
+| Seeded server | 0.3833 / 0.3833 | −16.7 → 0 |
+| Seeded reopen | 0.3880 / 0.3880 | −16.7 → 0 |
+| Delayed server | 0.3683 / 0.7561 | −18.3 → 0 |
+| Delayed reopen | 0.3746 / 0.3746 | −20.0 → 0 |
+
+**Video.** Each open has its own zero at the first readable recorded frame. Adjacent FFmpeg presentation timestamps bound the transitions. The question, completed shell tool and full answer through README appeared together without occlusion. Their individual order is unresolved. On the delayed server open the Session selector and gray arrow persisted through +440 ms. Model and Auto controls appeared by +495 ms, followed by Send darkening. The seeded server already showed those controls at zero with the arrow fading in. Both reopens showed a dark Send arrow at zero. Pixels alone cannot time enablement. Recording overhead and variable frame gaps limit precision.
+
+**Controller and queue.** Each receipt matched exactly one activity and both timing rows by invocation. Independent requests showed certificate then target, zero prompts and no third load. Counts advanced from one to two and stayed at two on reopen. Delayed count-to-tap plus full-answer observation was 0.021654 + 0.368298 = 0.389952 s. Target dispatch to acknowledgement send start took 0.504827 s. Even adding 0.020 s gives 0.409952 s, strictly earlier. This engineering allowance assumes comparable same-host monotonic rates for Simulator uptime and Rust Instant. It exceeds the 2 ms discrepancy between the delayed XCTest activity span and rounded elapsed time over 28.83 s, allowing additional rounding and drift. No interruption appeared during the run. This supports accessibility before enqueue under that assumption. Video has no shared clock anchor and socket delivery remains unknown.
+
+Verified the original bundle, capture and video digests and inspected copies of footage and results. Keep these paired observations for Simulator sign-off. Signed performance, LIVE, Android, accessibility and pinned checks remain open. Leave iOS 27.2 UIScene for owner review.
+
+Publication request `phase-3-1b5bdd1-14` uses the saved results above. No builds, installs or tests were repeated.
