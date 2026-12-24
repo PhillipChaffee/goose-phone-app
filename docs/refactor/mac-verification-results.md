@@ -1348,3 +1348,33 @@ On iPhone 17 Large light, pass the Goose pilot, then install the same unseeded a
 - Clean detached ancestor, Apple silicon, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10 and Python 3.13.3. Battery, lid open and temporary idle-sleep assertion. Fresh headless English iPhone 17 and SE (third generation), iOS 26.5. Confirmed software keyboard, Done and the 24-byte Files fixture during setup.
 - Used `xcodebuild build-for-testing` and `test-without-building -enumerate-tests` for both schemes (9 functional and 6 performance methods), `cargo build --locked` for both mocks and the ios_sessions example, and one `dx build --ios`. Rechecked executable SHA-256 `f22b7921df1482e2c236753c93e2b7ba934aae8128418c391d707d6ea232029c`, fixture `3fcfb6e9904681ade331b12473400061a36e3dc51359f2cc4408b00e3499bea5`, mock, observer and both original result bundle digests. Manual XCTest inspection used a disposable copy.
 - `python3 -B scripts/simulator-baseline.py functional` passed the Goose pilot. Both ios_sessions observations passed with 12 lists, 3 loads, 1 prompt and 1 deletion. The stop condition skipped 36 functional cases, 14 ordinary timings, two delay controls and full summary verification. Large-text and Code visuals, replay videos and control shifts remain unverified for this candidate. Both original attempts and their evidence are retained locally. Baseline freeze remains blocked.
+
+## phase-3-ac67347-22
+
+**Offline review complete.** Reviewed evidence at `ac6734700ec7fa43b738240d109144c414e67a5e` on 2026-12-24 at 05:38:26 UTC. Open eight succeeded in all three stock runs with the **longest** first-to-eighth intervals (63.20–63.74 s). All four failures occurred at 60.04–61.30 s. This argues against a simple 60-second expiry measured from the first Open. Elapsed time separates these seven observations retrospectively, but the small sample, different builds, debugger exposure and similar gesture cadence prevent a causal conclusion.
+
+### Stock image captures
+
+Seconds from each test’s own XCTest start, rounded to hundredths. Attach and Open are starts of tap activities. The last column is Open 8 minus Open 1 within that run. A dash means the failure stopped the method before Open 9.
+
+| Source trial | Native outcome | First Attach | Open 1 | Open 7 | Open 8 | Open 9 | 8 minus 1 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 05 initial, `11ade4c` | Pass | 46.58 | 52.83 | 107.16 | 116.33 | 125.49 | 63.50 |
+| 05 restored, `11ade4c` | Fail at 8 | 30.63 | 36.46 | 88.88 | 97.76 | — | 61.30 |
+| 06 initial, `29317a2` | Pass | 46.44 | 52.64 | 106.79 | 115.84 | 124.73 | 63.20 |
+| 06 restored, `29317a2` | Pass | 44.50 | 50.69 | 105.32 | 114.43 | 123.54 | 63.74 |
+| 19, `3803aab` | Fail at 8 | 30.38 | 36.37 | 88.31 | 97.04 | — | 60.67 |
+| 20, `b648703` | Fail at 8 | 44.71 | 50.72 | 102.08 | 110.76 | — | 60.04 |
+| 21, `2fad85a` | Fail at 8 | 44.88 | 50.93 | 103.25 | 111.87 | — | 60.94 |
+
+Selecting an item precedes tapping Open to confirm. XCTest then synthesizes the button event, checks picker dismissal and queries for the thumbnail. In 21 the eighth Open activity started at 111.87 s, event synthesis began at 111.97 s and the first image query began at 112.85 s. Those checks bound the driver sequence. The retained video showed the reading indicator and rejection after returning to the composer. Its onset and the exact dismissal frame have no common measured timestamp in this table. First-query hits do not establish render onset.
+
+### Evidence at the handoff
+
+- In the retained Files coordination logs, successful selections seven and eight in all three passing runs had write options 8 then 2 for the picked file. In failed runs 05 restored, 20 and 21, selection seven showed the same sequence, while eight showed **8, 1, 2**. The installed Foundation header defines these as replacing, deleting and moving, respectively. In 20 and 21 the extra deletion request concerned the same inbox URL as the move request. ImageIO then reported that the inbox file did not exist. Coordination records show requested operations. They do not identify who completed a deletion or why. Comparable per-URL coordination evidence was unavailable for 19.
+- In 21, a seventh full-size copy appeared about 0.40 s after Open seven. Its inode subsequently appeared at a different path. After Open eight the approximately 250 ms samples showed seven matching copies throughout. All seven matched the staged file’s digest. A copy could have appeared and disappeared between samples. Other runs lack comparable app-container polling.
+- **Follow-up.** investigate the extra deletion request and ownership of the imported copy during handoff. It distinguishes the observed successful and failed eighth Opens wherever comparable logs exist. The evidence cannot establish whether cadence contributes to that sequence.
+
+### Provenance and limits
+
+Verified the review revision’s ancestry and all seven stock records against the original source revisions, image case, native outcomes, fixture bytes and recorded result-bundle hashes on pristine disposable copies. All three passing captures also matched the saved capture checksums. Used `xcrun xcresulttool get test-results activities` on separate inspection copies and compared the ordered Open activities with the retained XCTest console clock. The first inspection-copy digest check failed after xcresulttool had opened it. Fresh pristine copies matched all seven recorded digests. The comparison excluded intentional controls. No new native result or baseline checksum was produced. Review host used macOS 26.6.1, Xcode 27.2 (27B52) and Python 3.13.3.
