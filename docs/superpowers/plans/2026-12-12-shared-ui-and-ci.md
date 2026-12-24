@@ -429,4 +429,4 @@ git commit -m "adopt pinned full-lint checks with platform and coverage parity"
 
 ## Exit
 
-A fresh checkout runs the pinned checks and original coverage protections. Require the nightly evidence separately. The frozen scenarios, signed phone cases, Android checks and phone visual checks pass. Preserve explicit unrun records for unavailable hardware and block any dependent claims.
+A fresh checkout runs the pinned checks and original coverage protections. Require the nightly evidence separately. The frozen scenarios, Simulator milestone cases, Android checks and phone visual checks pass. Preserve explicit unrun records for unavailable hardware and block any dependent claims.

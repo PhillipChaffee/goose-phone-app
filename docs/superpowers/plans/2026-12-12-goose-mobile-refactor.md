@@ -40,9 +40,9 @@
 
 ## Mobile-only scope and restart point
 
-Continue [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) on `refactor/mobile`. Phase 2A behavioral checks and Phase 2B automated and Simulator checks passed. Preserve their [evidence and outstanding device checks](../../refactor/results.md#current-status). The Mac replay report and phone gallery are available. Complete the remaining Task 5 and 6 calibration and collection work before signed measurement.
+Continue [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) on `refactor/mobile`. Phase 2A behavioral checks and Phase 2B automated and Simulator checks passed. Preserve their [evidence and outstanding device checks](../../refactor/results.md#current-status). The Mac replay report and phone gallery are available. Complete the remaining Task 5 and 6 calibration and collection work before the Simulator freeze.
 
-The desktop app was removed in `41e18b3`. Review [the coverage and replacement ledger](../../refactor/desktop-removal.md#mobile-only-change) and [remaining phone checks](../../refactor/mobile-targets.md) before selecting a signed reference. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
+The desktop app was removed in `41e18b3`. Review [the coverage and replacement ledger](../../refactor/desktop-removal.md#mobile-only-change) and [remaining phone checks](../../refactor/mobile-targets.md) before selecting a Simulator reference. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
 
 Keep both mobile backends, all seven destinations, wire and storage compatibility, host Rust tests, loopback mocks, browser checks of mobile layouts, Xcode and the Mac verification worker. Future desktop features belong in Herdr. No Herdr changes are required here.
 
@@ -110,7 +110,7 @@ Each link opens the task that owns the indicated review findings or acceptance c
 | 3 | [5. Calibrate launch, replay and streaming on iOS](2026-12-12-protected-baselines.md#task-5-calibrate-launch-replay-and-streaming-on-ios) | PERF-01, PERF-02, PERF-03 |
 | 3 | [6. Implement workload measurements and comparison](2026-12-12-protected-baselines.md#task-6-implement-workload-measurements-and-comparison) | PERF-04, PERF-05, PERF-06 |
 | 3 | [6a. Remove the desktop app](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) | CX-06, CX-10, NAME-21 |
-| 3 | [7. Capture the signed reference from a clean commit](2026-12-12-protected-baselines.md#task-7-capture-the-signed-reference-from-a-clean-commit) | PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06 |
+| 3 | [7. Capture the Simulator reference from a clean commit](2026-12-12-protected-baselines.md#task-7-capture-the-simulator-reference-from-a-clean-commit) | PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06 |
 | 3 | [8. Freeze the reviewed artifacts and passing names](2026-12-12-protected-baselines.md#task-8-freeze-the-reviewed-artifacts-and-passing-names) | TEST-01, TEST-04, CORE-01, CROSS-01 |
 | 4 | [1. Isolate decisions that require the owner](2026-12-12-cleanup-and-full-lint.md#task-1-isolate-decisions-that-require-the-owner) | DEAD-02, CLEAN-15, CLEAN-16, CLEAN-17, CLEAN-18, CLEAN-19 |
 | 4 | [2. Consolidate guides and remove obsolete research](2026-12-12-cleanup-and-full-lint.md#task-2-consolidate-guides-and-remove-obsolete-research) | DEAD-07, DEAD-08, DEAD-09, CLEAN-05, CLEAN-06, CLEAN-07, CLEAN-08 |
@@ -161,9 +161,13 @@ cargo test --locked --workspace
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --no-deps
 ```
 
-After Phase 3 run `python3 scripts/check-baseline.py verify`. For a measured batch, repeat affected performance cases once using the [signed measurement procedure](2026-12-12-protected-baselines.md#task-7-capture-the-signed-reference-from-a-clean-commit) on the same hardware. During collection run only the functional prerequisites from this section to avoid a recursive measurement. CI must retain `cargo llvm-cov --workspace --fail-under-lines 95 --lcov --output-path lcov.info` and its upload until replacement parity. For shared changes run both platform checks in Task 3. After trust succeeds, repeat LIVE-01, LIVE-02 and LIVE-03 independently for trust, messaging or recovery changes. Follow the isolated usage limits in [real Goose checks](../../review-findings.md#real-goose-server-checks).
+After Phase 3 run `python3 scripts/check-baseline.py verify`. Use the [Simulator reference](2026-12-12-protected-baselines.md#task-7-capture-the-simulator-reference-from-a-clean-commit) at baseline freeze and release. Intermediate phases need only the boundary smoke.
 
-At phase sign-off for shell, composer or connection lifecycle changes, repeat keyboard show/dismiss, picking and cancelling an attachment, large text and background/resume on a signed iPhone over a private route to isolated mocks. Require reachable actions, the expected draft and session, and no duplicate sends. Log the revision and device outcome. Unavailable hardware is **Unrun** and leaves that batch’s device proof open.
+CI must retain `cargo llvm-cov --workspace --fail-under-lines 95 --lcov --output-path lcov.info` and its upload until replacement parity. For shared changes run both platform checks in Task 3. After trust succeeds, repeat LIVE-01, LIVE-02 and LIVE-03 independently for trust, messaging or recovery changes. Follow the isolated usage limits in [real Goose checks](../../review-findings.md#real-goose-server-checks).
+
+### Simulator baseline decision
+
+On 2026-12-24 the owner selected Simulator evidence for the refactor and skipped signed iPhone measurement. This replaces physical iPhone prerequisites throughout all phases, including subsequent comparisons and phase sign-offs. Use synthetic fixtures and loopback only. Keep device-only results such as energy, memory, hitches, cellular, camera and hardware accessibility **Unrun**. Never infer those values from a Simulator. Retain the older device procedures for a separately authorized future study. This decision grants no private service or hardware access.
 
 ### Simulator milestones
 
@@ -177,7 +181,7 @@ The owner chose milestone-only Simulator testing on 2026-12-24. This policy supe
 
 Phase 10 alone does not trigger the release suite. Run the ordinary smoke there if release is later. At a failed milestone, retain the failure and diagnose with host checks. Recheck the failing journey on the corrected milestone candidate and complete the required scope on that candidate. Do not restart a full matrix for an ordinary boundary. Unavailable checks stay unrun. Do not request a new native run for report-only changes.
 
-Signed-device measurement, hardware accessibility, Android, security, baseline integrity and CI obligations remain separate. A smoke pass covers only the two selected journeys. Regressions in other native flows may surface later, so preserve small commits and record the last passing candidate.
+Android, security, baseline integrity and CI obligations remain separate. A smoke pass covers only the two selected journeys. Regressions in other native flows may surface later, so preserve small commits and record the last passing candidate.
 
 ### Mac checks and parallel work
 
@@ -185,7 +189,7 @@ Signed-device measurement, hardware accessibility, Android, security, baseline i
 - While waiting, run independent tasks in parallel with separate file ownership. Continue fixture preparation and other work without unmet prerequisites. Preserve the active request. Recheck dependencies before integrating and never freeze a baseline on pending evidence.
 - Record confirmed pre-existing visual issues as nonblocking follow-ups in [visual-reference.md](../../refactor/visual-reference.md) with the older revision, identical reproduction, raw audit status and interaction evidence. Preserve thresholds, samples and baselines. New or worsened findings, missed touches and functional failures block sign-off.
 
-During visual debugging check affected states and interactions. At baseline freeze and release cover the mobile states of both backends. Read `docs/design.md`. At those milestones regenerate from a complete set of mobile logs with `python3 scripts/capture-gallery.py /tmp/applog.txt` after markup changes. Run `node docs/audit.js both` for light and dark themes. Apply [Task 4](#task-4-establish-the-visual-reference) to compare against the pinned environment. Preserve the raw status of existing problems. Review and stage `docs/gallery-states.json` and `docs/style-gallery.html` together whenever regenerated, in addition to each task’s file list. Check VoiceOver, reachability and the affected gestures on the installed phone. Preserve all existing mobile state keys, classes with dynamic consumers and the CSS order. Re-run the installed tests on the Mac using fresh output folders.
+During visual debugging check affected states and interactions. At baseline freeze and release cover the mobile states of both backends. Read `docs/design.md`. At those milestones regenerate from a complete set of mobile logs with `python3 scripts/capture-gallery.py /tmp/applog.txt` after markup changes. Run `node docs/audit.js both` for light and dark themes. Apply [Task 4](#task-4-establish-the-visual-reference) to compare against the pinned environment. Preserve the raw status of existing problems. Review and stage `docs/gallery-states.json` and `docs/style-gallery.html` together whenever regenerated, in addition to each task’s file list. Check available accessibility, reachability and affected gestures on the Simulator. Keep hardware VoiceOver separate. Preserve all existing mobile state keys, classes with dynamic consumers and the CSS order. Re-run the installed tests on the Mac using fresh output folders.
 
 ```bash
 RUN_DIR=$(mktemp -d)
@@ -347,9 +351,9 @@ Expected — An empty dedicated simulator has no app. A desktop-only run changes
 
 - [ ] **Step 3: Prove iOS first**
   - [x] [Verify the installed Simulator shell on iOS 26.5](../../refactor/platforms.md#mac-verification-2026-12-13) with explicit bundle targeting. The same build failed to launch on 27.2.
-  - [ ] Repeat the signed iPhone check in an isolated installation.
+  - Signed iPhone testing was waived by the owner.
 
-Run `dx serve --ios` on the dedicated simulator, then Step 1. Verify the mobile drawer and disconnected Settings. Follow `docs/iphone-setup.md` for `dx serve --ios --device` on a signed iPhone. Record SDK and build versions without personal identifiers.
+Run `dx serve --ios` on the dedicated simulator, then Step 1. Verify the mobile drawer and disconnected Settings. Record SDK and build versions without personal identifiers.
 
 - [ ] **Step 4: Verify Android**
   - [ ] Verify the Android targets on their runner.

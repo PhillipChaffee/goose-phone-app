@@ -211,3 +211,22 @@ xcrun --sdk iphoneos swiftc -typecheck -swift-version 5 -target arm64-apple-ios1
 ```
 
 Append one sanitized report in mac-verification-results.md on refactor/mobile with ID, full tested SHA, timestamp with zone, Xcode and Swift versions, commands, verdicts and first diagnostics. Keep normal Git signing. Do not repeat earlier requests. Message the originating cloud conversation if available.
+
+---
+
+[Request 18](mac-verification-results.md#phase-3-02bb7c9-18) is complete. Do not repeat it.
+
+# Phase 3 Simulator baseline freeze candidate
+
+Request ID: phase-3-3803aab-19
+Commit: 3803aab7499797a998526fca6fc477a77177bdcf
+
+The owner selected Simulator-only verification for the refactor. This is the baseline freeze milestone. Read [the new procedure](performance.md#simulator-reference) from the request commit before switching to the published target above. Use that exact clean detached target for builds, fixtures and both wrappers. Confirm ancestry. If possible message the originating cloud chat **Continue Goose mobile refactor** on completion or blockage. Publish one normally signed sanitized report in docs/refactor/mac-verification-results.md on refactor/mobile with this ID and full tested SHA. No other tracked edits. Never duplicate an active or completed request.
+
+Use only disposable iOS 26.5 Simulators, synthetic loopback mocks and local evidence. No physical devices, private services, spending, production data, persistent settings, signing changes or installation on personal devices. Keep iOS 27.2 UIScene separate. Check power and prevent sleep temporarily as in [the last successful matrix](mac-verification-results.md#phase-2b-0b203fb-13). Retain the original first attempts. Pause safely between cases if needed. Preserve all timeouts and gestures. No retries or substitute runs.
+
+Build both schemes, unseeded debug Simulator app, locked mocks and observer. Confirm 9 functional and 6 performance methods. Use the [functional matrix](performance.md#functional-matrix) wrapper for the Goose pilot first with both observers, then 4 standalone and 32 keyboard/Code trials. Verify fresh installs, matching hashes, independent observer counts and file bytes. Stop on a failed prerequisite. Keep all 37 original result folders. The matrix covers the boundary smoke.
+
+On success run [timings and controls](performance.md#timings-and-controls) serially on the same build with fresh mock resets, 15 ordinary scenarios and 2 delay controls. Check picker inputs, independent receipts, visible responses and the two replay videos. Verify all 54 retained captures with the documented command. Record the local summary checksum, executable and fixture digests, launch mode, interval totals, control shifts, observer and verification verdicts. Keep the original summary, app and captures for release comparison. If extraction fails preserve the evidence for offline diagnosis. No retests. Check both backend visuals on installed screens during these journeys. Cloud handles the independent Linux, inventory and pinned visual comparisons.
+
+Include timestamp with zone, environment, commands, first failures, counts and gaps. Publish a partial or blocked report if needed. Keep identifiers, raw bundles, videos, receipts and logs local. Do not freeze or change the baseline yourself.

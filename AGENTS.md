@@ -27,7 +27,7 @@ dx build --ios                       # on a Mac with Xcode
 dx build --android                   # with Android SDK and NDK
 ```
 
-**Simulator schedule.** During the refactor, use [milestones only](docs/superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones). Run the [two smoke cases](docs/refactor/device.md#phase-boundary-smoke-check) at each phase boundary and reserve the full suite for baseline freeze and release.
+**Simulator schedule.** During the refactor, use [milestones only](docs/superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones). The owner waived physical iPhone measurements. Use the [Simulator reference](docs/refactor/performance.md#simulator-reference) for this refactor. Run the [two smoke cases](docs/refactor/device.md#phase-boundary-smoke-check) at each phase boundary and reserve the full suite for baseline freeze and release.
 
 **Testing on iOS Simulator.** Run the mock servers in separate terminals on
 the Mac. These debug seeds supply defaults on a fresh install. A saved URL or

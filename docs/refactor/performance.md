@@ -1,5 +1,48 @@
 # Repeatable mobile workload checks
 
+## Simulator reference
+
+The owner chose a [Simulator baseline](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-baseline-decision) for the refactor. Run this complete procedure once before the baseline freeze and once on the release candidate. Use the [two-method smoke](device.md#phase-boundary-smoke-check) at other boundaries. All physical-device procedures later in this document are deferred. They establish no prerequisites for the Simulator run.
+
+Use a clean detached checkout, one unseeded debug Simulator app, the same build of both loopback mocks and a new private work directory outside Git. Set `REVISION` to the requested full SHA, `APP_BUNDLE` to the retained .app, and `LARGE` and `SE` to the two local Simulator UUIDs. Use the disposable English iPhone 17 and SE third generation on iOS 26.5. Record the model, OS, tools, profile, fixture and app hashes. Set `CAPTURES` to an empty directory. Keep only one subdirectory per original trial there. Keep all other files, controller directories, optional diagnostics, manual checks and summaries elsewhere. Inspect copies of raw xcresults only.
+
+### Functional matrix
+
+Follow the [installed setup and observers](device.md#simulator-trials) and [trial 13 matrix](mac-verification-results.md#phase-2b-0b203fb-13). Run serially, pilot first. Install clean and start fresh mocks for each method. In place of the direct xcodebuild invocation use this command after installation. Set `TRIAL` to a unique short name.
+
+```sh
+python3 -B scripts/simulator-baseline.py functional \
+  --revision "$REVISION" --app "$APP_BUNDLE" --simulator "$UDID" \
+  --case "$CASE" --configuration "$CELL" --out "$CAPTURES/$TRIAL"
+```
+
+- On `17-large-light` run the separate Goose pilot with both observers. Then run the four standalone methods for drawer, picker cancellation, resume during approval and Goose with unreachable Code.
+- Run keyboard and follow, Code without Goose, Code with a file without Goose and Code with unreachable Goose on each combination of `17` or `se`, `large` or `axxxl`, and `light` or `dark`. Join the labels with hyphens, for example `se-axxxl-dark`. Confirm the actual text setting, appearance and screen before each group. The wrapper checks the destination and the recorded configuration. The operator checks what is displayed.
+- Preserve first outcomes including observer checks, with no retries, skips or replacements. A failure blocks freezing. Keep the original evidence and investigate independently.
+
+### Timings and controls
+
+On iPhone 17 Large light, follow [the single-method procedure](#record-one-simulator-calibration-run) for each row below. Reinstall the same clean app, use a new loopback controller with `--load-timings` and pass its directory with `--reset-dir` on every run. Set `--out "$CAPTURES/$TRIAL"`. Unset unused scenario overrides. Keep replay video for the two indicated cases. Stage and verify the respective picker inputs before their trials.
+
+| Method | Test runner variable | Separate trial values |
+| --- | --- | --- |
+| CoreMeasurements/testLaunchAndConnect | None | Seeded, retain the actual launch mode |
+| CoreMeasurements/testReplayAndWarmOpen | TEST_RUNNER_GOOSE_PERF_SCENARIO | seeded with video, history-50, history-200, history-600, load-delay with video |
+| CoreMeasurements/testStreamAndStop | TEST_RUNNER_GOOSE_PERF_SCENARIO | seeded, even, burst, slow, answer-delay |
+| WorkloadTests/testRecovery | TEST_RUNNER_GOOSE_PERF_RECOVERY | resume, close, silent |
+| WorkloadTests/testAttachments | TEST_RUNNER_GOOSE_PERF_PICKER | image, tray |
+| WorkloadTests/testCode | None | code-diff |
+
+Review the two delay controls separately against their seeded runs. Keep the observed answer, echo, replay and readiness shifts and any ambiguity in visible ordering. Reopen the retained results from the same clean revision. Redirect to a new file outside the captures directory.
+
+```sh
+python3 -B scripts/simulator-baseline.py verify --revision "$REVISION" \
+  --app "$APP_BUNDLE" --large "$LARGE" --se "$SE" --captures "$CAPTURES" \
+  > "$SUMMARY" && shasum -a 256 "$SUMMARY"
+```
+
+Expect 37 functional results, 15 ordinary measurements with 87 intervals and two controls. The verifier reopens each xcresult on a copy, checks both XCTest views and compares the extracted measurements to the saved records. It checks order, identities, distinct callbacks, fixture and executable hashes, and the two replay recordings. Keep the summary and all raw evidence on the Mac. Publish the checksum, full source revision, sanitized observations, environment and independent verdicts. Single observations support a descriptive comparison only. Do not infer timing distributions, energy use, physical rendering or phone memory.
+
 ## Loopback fixture controller
 
 Run from the repository root on an isolated development machine. Use Python 3.11 or later and the checked-in lockfile.

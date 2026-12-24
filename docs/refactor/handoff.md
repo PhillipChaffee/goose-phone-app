@@ -41,7 +41,7 @@ The master plan links to the remaining implementation plans.
 
 I have decided to completely remove the desktop application from this repository. I will handle desktop functionality separately through Herdr.
 
-The previous cloud agent updated the master plan and all eight related implementation plans to reflect this decision. Phase 3 Task 6a covers complete desktop removal before collecting the signed performance reference and freezing the baseline. The implementation was removed in `41e18b3`. Preserve the host-side test harness and the empty Cargo feature until the phone build checks are complete.
+The previous cloud agent updated the master plan and all eight related implementation plans to reflect this decision. Phase 3 Task 6a covers complete desktop removal before collecting the Simulator reference and freezing the baseline. The implementation was removed in `41e18b3`. Preserve the host-side test harness and the empty Cargo feature until the phone build checks are complete.
 
 Preserve the following capabilities.
 
@@ -59,7 +59,7 @@ Identify and migrate meaningful mobile coverage currently exercised through desk
 
 Phase 0 established the reference and inventory. Phase 1 established the test harness. Phase 2A behavioral verification passed. Phase 2B automated and Simulator verification passed, including the 36/36 installed interaction matrix. **Phase 3 is in progress.**
 
-The milestone schedule landed at `60be329`. The [desktop removal](desktop-removal.md#mobile-only-change) and guide updates landed at `41e18b3` and `95169c9`. The [calibration checks](performance.md#fixture-definitions) at `df4908d` cover both measurement inventories. The current v1 fixture still lacks measured resolutions. No signed baseline is frozen.
+The milestone schedule landed at `60be329`. The [desktop removal](desktop-removal.md#mobile-only-change) and guide updates landed at `41e18b3` and `95169c9`. The [calibration checks](performance.md#fixture-definitions) at `df4908d` cover both measurement inventories. The current v1 fixture still lacks measured resolutions. No baseline is frozen. The owner selected a [Simulator reference](performance.md#simulator-reference) and waived physical-device measurements. This supersedes all earlier requirements for signed iPhone measurements.
 
 ## Current Simulator policy
 
@@ -93,10 +93,10 @@ Resume Phase 3 from the latest verified checkpoint.
 2. Review Task 5 calibration and Task 6 measurement implementation.
 3. Continue outstanding implementation and verification work.
 4. Finish the [remaining phone checks](mobile-targets.md) on the mobile-only tree. Group Simulator work at the next milestone.
-5. Complete the signed reference and baseline freeze only when their actual prerequisites are satisfied.
+5. Complete the Simulator reference and baseline freeze only when their actual prerequisites are satisfied.
 6. Proceed through the remaining master plan phases in order.
 
-At handoff, the signed physical-device performance baseline, private live-server checks, Android verification, accessibility verification and pinned visual comparisons still had outstanding work. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
+At handoff, private live-server checks, Android verification, accessibility verification and pinned visual comparisons still had outstanding work. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
 
 ## Development expectations
 

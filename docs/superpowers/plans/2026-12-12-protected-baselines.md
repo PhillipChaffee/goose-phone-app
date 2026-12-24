@@ -7,7 +7,7 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 
 **Goal:** Finish moving tests into dedicated files and protect a passing, measurable pre-refactor build.
 
-**Architecture:** Use Cargo discovery to compare each mechanical migration. Keep a versioned manifest of protected scenarios, names and fixtures separate from their adapters. Collect reference samples on unchanged hardware.
+**Architecture:** Use Cargo discovery to compare each mechanical migration. Keep a versioned manifest of protected scenarios, names and fixtures separate from their adapters. Collect the [Simulator reference](#task-7-capture-the-simulator-reference-from-a-clean-commit) on a fixed configuration.
 
 **Tech Stack:** Rust 1.98.0, Dioxus 0.7.10, Cargo, syn, Python 3, XCTest metrics, GitHub Actions.
 
@@ -19,7 +19,8 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
 - Include doctests. Fail on zero matches, skips, changed expectations or unexplained retries. No protected scenario edits to make a move pass.
-- Start with two sets of ten measured repetitions on one unchanged optimized build per core mock case. Keep raw durations and separate private server results.
+- The [owner’s Simulator decision](2026-12-12-goose-mobile-refactor.md#simulator-baseline-decision) supersedes the physical portions of Tasks 5–8. Collect one full Simulator pass at freeze and release. Use a clean unseeded build. Report each native interval as a single observation. No statistical or physical-device performance verdict.
+- Keep the older two sets of ten, physical calibration, signed runner, hardware traces, measured resolutions and phone-only metrics out of this freeze. All remain unrun. Preserve their controls and comparison tooling for separately authorized work. Never fill missing readings with zero.
 
 ## Review Focus
 
@@ -428,30 +429,19 @@ Expected — An unfiltered median includes the failed result or mixes incompatib
 
 - [ ] **Step 4: Version the input set**
 
-The [picker inputs](../../refactor/performance.md#picker-inputs) landed in `45043ed`. Run `python3 -B -m unittest discover -s scripts/tests -p 'test_performance_*.py'` for the versioned inputs, changed-digest controls and reset behavior. At `df4908d`, the mock controller, collector and comparator validate [the same v1 inventories](../../refactor/performance.md#fixture-definitions). Keep this step open for measured resolutions, directions and native validation.
+The [picker inputs](../../refactor/performance.md#picker-inputs) landed in `45043ed`. Run `python3 -B -m unittest discover -s scripts/tests -p 'test_performance_*.py'` for the versioned inputs, changed-digest controls and reset behavior. At `df4908d`, the mock controller, collector and comparator validate [the same v1 inventories](../../refactor/performance.md#fixture-definitions). Keep this step open for native Simulator validation. Measured device resolutions and directions are deferred.
 
 Use Task 4’s controller and manifest for the histories, stream cadences, transport states and Code. In the test driver reset the default seeded stores between standalone functional cases, preserving each intentional interruption or replay within its own case. Stop ordinary mock processes before starting the controller on the same ports. Add a fixed synthetic 4,096 × 3,072 image, dimension and byte digest and a near-limit tray set. Register every required case, scenario, interval and unit in v1.json. Define the six test IDs from Tasks 5 and 6 and include each under the performance scheme only. Keep control variants and phone-only metrics separate from the ordinary Simulator smoke run.
 
 - [ ] **Step 5: Implement the remaining cases**
 
-Device registration and [mock route selection](../../refactor/device.md#device-mock-routes) landed in `02bb7c9`. Both the standalone controls and [device SDK type-check](../../refactor/mac-verification-results.md#phase-3-02bb7c9-18) passed on the Mac. Native execution, physical observations and the signed runner remain open.
+Device registration and [mock route selection](../../refactor/device.md#device-mock-routes) landed in `02bb7c9`. Both the standalone controls and [device SDK type-check](../../refactor/mac-verification-results.md#phase-3-02bb7c9-18) passed on the Mac. Native Simulator execution remains open. Physical observations and the signed runner are deferred.
 
 First demonstrate a missing thumbnail, stale recovery and wrong Code file each fail in independent test fixtures. Track selection return to thumbnail and peak and settled memory over ten add/remove cycles. Compare resume, silent loss and close through detection and usable recovery. Measure equal idle and stream windows at fixed brightness on phone. Record reconnects, wakeups and duplicate actions. Separate cached, fresh and ready Code history, active stream and large diff.
 
-- [ ] **Step 6: Implement clean-build collection**
+- [x] **Step 6: Implement clean-build collection**
 
-The [device build preflight](../../refactor/performance.md#capture-validation-before-native-calibration) at `b751894` runs before installation and independently with `--check-app`. Synthetic signing controls passed. The [separate physical observations](../../refactor/performance.md#joining-device-observations) passed synthetic collection, replay and export at `0d85a99`. Retain this open step for real Mac verification, installation and collection.
-
-Validate the clean Git SHA against the build record from Task 7. Verify the signed app’s binary hash and bundle ID. Install that exact .app with `xcrun devicectl device install app --device "$PHONE_UDID" "$APP_BUNDLE"`. Record successful install, device, build identity and start time locally. Disable debugger, sanitizers, coverage and hot reload. Prevent Xcode from rebuilding or replacing the app. Use an independent runner and confirm the installed identity before each scheme. Record the digest and successful install of the app, independently of the runner build number. For Simulator-only checks capture the test start and the executable digest at `xcrun simctl get_app_container "$UDID" com.goosemobile.app app` in a local run record, and pair it with the result bundle and source revision at completion.
-
-Run the following command once with `SCHEME=GooseUITests` and once per set with `SCHEME=GoosePerformance`. Set BUNDLE to the matching new output path. Reset mocks and app between functional cases and performance invocations. Schedule two sets of ten measured repetitions per core mock case, plus fresh warm-ups, preserving deliberate warm states only within each invocation. Use the manual signed companion procedure for energy or picker observations unavailable to XCTest. Flag unavailable observations individually.
-
-```bash
-xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme "$SCHEME" -destination "platform=iOS,id=$PHONE_UDID" -parallel-testing-enabled NO -resultBundlePath "$BUNDLE"
-xcrun xcresulttool get test-results tests --path "$BUNDLE"
-```
-
-Parse results and interval attachments with the pinned Xcode toolchain. Bind each sidecar to its bundle digest, start time, unique run ID, source SHA, installed binary hash, scheme, expected cases and destination. Reject existing outputs, missing intervals and repeated measurement IDs. Report timeouts and incorrect outcomes explicitly. Exclude warm-up and failed timings from latency summaries.
+Use the [Simulator milestone wrappers](../../refactor/performance.md#simulator-reference) from `3803aab`. Eight offline controls cover collection, matrix integrity and replay. Require independent native evidence in Step 8. The [device build preflight](../../refactor/performance.md#capture-validation-before-native-calibration) and [physical observation parser](../../refactor/performance.md#joining-device-observations) remain available separately.
 
 - [x] **Step 7: Summarize compatible samples**
 
@@ -461,15 +451,7 @@ Group by case, scenario, metric and unit. Match measurement conditions and build
 
 - [ ] **Step 8: Verify the result**
 
-Run
-
-```bash
-python3 -m unittest discover -s scripts/tests -p test_compare_performance.py
-python3 -m unittest discover -s scripts/tests -p test_measure_ios.py
-xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO
-```
-
-Expected — Both Python suites and Simulator-compatible journeys pass. Unsupported phone observations remain Unrun here. Collect the signed baseline only after the following commit.
+Run `python3 -B -m unittest discover -s scripts/tests`. Verify all six Simulator journeys and controls through Task 7 at the same freeze milestone. Preserve every first failure. A passing smoke cannot replace this evidence.
 
 - [ ] **Step 9: Commit the reviewed change**
 
@@ -495,9 +477,9 @@ The owner moved desktop development to Herdr. Complete this scope change before 
 - [x] **Remove desktop presentation and fixtures.** Delete `assets/desktop/`, `assets/platform/macos.css`, the desktop inheritance and wording checks in `src/inherit.rs` and `src/voice.rs`, and desktop-only snapshots. First migrate any shared scanner tests. Update `src/css.rs`, capture, audit, composer and browser scripts together. Preserve ordering of surviving sheets. Regenerate the gallery from complete phone logs and compare every phone key, computed style and interaction against the preceding revision in both themes. Require all 49 original phone keys and account for subsequent additions.
 - [x] **Reconcile docs and automation.** Remove desktop run instructions, roadmap, screenshots, desktop-only jobs and selectors from CI, guides, site and scripts. Keep iOS tooling on macOS, Android checks, both mock servers, all five packages, coverage upload and the 95% workspace line floor. Preserve the pinned Goose server's platform option where needed for protocol compatibility.
 - [x] Build and inspect the [ARM64 debug APK](../../refactor/mobile-targets.md#arm64-debug-apk). Confirm both native and Gradle minimums are API 24.
-- [ ] **Verify the reduced tree.** Compare before and after inventories and resolve every unexplained deletion. Run the [common checks](2026-12-12-goose-mobile-refactor.md#common-checks), phone audits and Android compile and emulator checks. Include the iOS functional and performance cases in the [pre-freeze milestone](2026-12-12-goose-mobile-refactor.md#simulator-milestones). Exercise Goose and Code independently. Record unrun checks in the results log. Select a clean mobile-only SHA for signed measurement only after the required checks pass. Keep the previous evidence immutable.
+- [ ] **Verify the reduced tree.** Compare before and after inventories and resolve every unexplained deletion. Run the [common checks](2026-12-12-goose-mobile-refactor.md#common-checks), phone audits and Android compile and emulator checks. Include the iOS functional and performance cases in the [pre-freeze milestone](2026-12-12-goose-mobile-refactor.md#simulator-milestones). Exercise Goose and Code independently. Record unrun checks in the results log. Use one clean mobile-only SHA for the Simulator reference. Keep an unavailable emulator explicit and require the Android compile and package checks. Keep the previous evidence immutable.
 
-### Task 7: Capture the signed reference from a clean commit
+### Task 7: Capture the Simulator reference from a clean commit
 
 **Coverage** · PERF-01 · PERF-02 · PERF-03 · PERF-04 · PERF-05 · PERF-06
 
@@ -506,8 +488,8 @@ The owner moved desktop development to Herdr. Complete this scope change before 
 - Test: `scripts/measure-ios.py`, `tests/fixtures/performance/v1.json`, `tests/ios/Performance/CoreMeasurements.swift`, `tests/ios/Performance/WorkloadTests.swift`
 
 **Interfaces:**
-- Consumes: A clean passing SHA including all test bodies, v1 fixture bytes and the collector from Task 6. Use a private authenticated route to the isolated mocks. On iPhone, loopback refers to the phone.
-- Produces: `MEASURED_SHA` and `REFERENCE` pointing to immutable, sanitized JSONL outside Git. Preserve the full build record, symbols, raw bundles and traces locally. For later runs repeat Steps 2–4 on the selected clean revision with a new output directory. Never overwrite a previous set.
+- Consumes one clean passing mobile-only SHA, v1 fixture and both Simulator wrappers.
+- Produces a reviewed source SHA, local immutable summary and its SHA-256, native report and independent functional and calibration verdicts. Keep private logs, bundles and video on the Mac.
 
 - [x] **Step 1: Prove stale evidence is rejected**
 
@@ -517,41 +499,23 @@ Run `python3 -m unittest discover -s scripts/tests -p test_measure_ios.py`. Expe
 
 - [ ] **Step 2: Select a passing build**
 
-On the Mac run the functional common checks, repeat the workspace suite, isolate races and run the functional pilot. For the original freeze also perform the harmless move, wrong target, duplicate send and lost decision controls in disposable copies. Only the harmless move stays green. Require a clean, passing tree before recording the tested SHA.
+Use one clean, published SHA. Run the common checks and workspace suite, recount the protected cases and validate the pilot with independent observers before the matrix. Preserve the harmless move, wrong target, duplicate send and lost decision controls in disposable fixtures.
 
-```bash
-test -z "$(git status --porcelain --untracked-files=all)" || exit 1
-MEASURED_SHA=$(git rev-parse HEAD)
-shasum -a 256 tests/fixtures/performance/v1.json
-xcrun devicectl list devices
-```
+- [ ] **Step 3: Identify the app**
 
-- [ ] **Step 3: Build and identify the signed app**
-
-Set PHONE_UDID locally. Run `dx serve --ios --device --release` using the [signed setup](../../iphone-setup.md), then stop the development session. Retain the optimized signed .app as APP_BUNDLE outside the checkout. In `$APP_BUNDLE.build.json` next to the retained app record the build-time SHA, app identifier, executable SHA-256, signing mode, release configuration, toolchains, fixture digest and mock revision. Inspect `CFBundleExecutable` from Info.plist and hash that file. Verify HEAD and clean status again. Keep local signing details private. Launch the installed app independently.
+Use one unseeded `dx build --ios` Simulator build with local mocks. Record the source, executable and fixture digests, SDK, OS, model, environment and build profile. Check the installed executable around each run.
 
 - [ ] **Step 4: Collect fresh results**
 
-Use a new RUN_DIR. Build `cargo build --locked --release -p mock-goose-server -p mock-opencode-server` and start the Task 4 controller with `--bin-dir target/release` in another terminal at the same revision. Verify the test runner can reach it. Supply the selected destination as OUT. Use `OUT="$RUN_DIR/reference"` on this first run.
-
-```bash
-python3 scripts/measure-ios.py --revision "$MEASURED_SHA" --app "$APP_BUNDLE" --device "$PHONE_UDID" --out "$OUT"
-test -s "$OUT/samples.jsonl"
-python3 scripts/compare-performance.py --control "$OUT/samples.jsonl" "$OUT/samples.jsonl"
-```
-
-Expected — Functional and both measurement bundles have independent fresh identities. All six cases have validated observations. Control deltas are zero for valid metrics. Record two sets of ten measured samples per core case, variation and correctness outcomes. Incomplete hardware evidence blocks the dependent comparison. Keep live runs separate.
+Follow the [Simulator reference procedure](../../refactor/performance.md#simulator-reference). Run the pilot, 36 functional checks, 15 ordinary performance scenarios and two delay controls once on the same build. Keep 87 ordinary intervals separate from the delay controls. Record actual launch mode. Reject partial sets, mismatched identities, skipped cases, retries and failed outcomes.
 
 - [ ] **Step 5: Seal the reference**
 
-Set `REFERENCE="$OUT/samples.jsonl"` only for the original run. Record the full measured SHA, immutable reference identifier, SHA-256 of samples and sanitized summary, including failure counts. Confirm the source and test bytes still match. Keep the original values available for all later reruns. If code, fixtures or measurement tooling changed, rebuild and remeasure before sealing.
+Verify all retained bundles against the original SHA and build. Review the first outcomes, observer counts and calibration evidence. Keep the summary and full evidence locally. Record the summary checksum and revision in a separate evidence commit. A failed candidate stays failed. Keep prior results immutable.
 
 - [ ] **Step 6: Commit evidence separately**
 
-```bash
-git add -- docs/refactor/performance.md docs/refactor/results.md
-git commit -m "record signed reference against the measured revision"
-```
+Update `docs/refactor/performance.md` and `docs/refactor/results.md` with the exact measured SHA and report. The evidence commit cannot become BASE.
 
 ### Task 8: Freeze the reviewed artifacts and passing names
 
@@ -563,8 +527,8 @@ git commit -m "record signed reference against the measured revision"
 - Test: `scripts/tests/test_check_baseline.py`
 
 **Interfaces:**
-- Consumes: Task 7’s measured SHA, passing names, immutable reference and three fresh signed bundles. The evidence-only commit points back to the measured source. Use the Task 2 inventory plus approved translations.
-- Produces: `python3 scripts/check-baseline.py verify` reads `docs/refactor/protected.json` with `base`, `files`, Rust `cases` grouped by package and target, and `platforms` keyed by scheme. `verify(files: list[str], passed: list[str], expected: list[str]) -> None` raises ValueError for changed paths, empty expectations or mismatched passing names. The default Linux run executes locked Rust tests and checks protected bytes. On Mac use `verify --scheme NAME --xcresult PATH --revision SHA` for an individual scheme or `verify --signed-dir DIR --revision SHA` for a complete signed run. The latter requires all three bundles and matching sidecars.
+- Consumes Task 7’s Simulator report, summary digest and measured SHA, plus the migration inventory.
+- Produces `docs/refactor/protected.json` with base, summary digest, protected files, Rust cases by target and platform names by scheme. Use `python3 -B scripts/check-baseline.py verify` for the locked Linux comparison and `scripts/simulator-baseline.py verify` on the Mac for the retained milestone.
 
 - [x] Prepare a review candidate with `python3 -B scripts/check-baseline.py inventory --run-rust`. [The first run](../../refactor/results.md#current-status) covered 397 cases on 18 targets. Recreate this list at the measured revision before review.
 - [x] **Step 1: Write `test_protected_case_cannot_disappear`**
@@ -582,7 +546,7 @@ with self.assertRaises(ValueError):
     verify([], [], [])
 for invalid in (missing_scheme, skipped_case, duplicate_bundle, reused_run_id, stale_sha, wrong_device, wrong_app):
     with self.assertRaises(ValueError):
-        invalid.check_signed_directory()
+        invalid.check_simulator_directory()
 ```
 
 - [x] **Step 2: Check the starting behavior**
@@ -601,7 +565,7 @@ Include scenario modules under `tests/behavior/`, `tests/ios/Cases/` and `tests/
 
 - [ ] **Step 5: Enforce the comparison**
 
-Explicitly fetch the trusted SHA in CI or use full checkout history. Fail if unavailable. Load the manifest’s protected paths into the Bash array `files` and the trusted SHA into `BASE`. Compare `git diff --exit-code "$BASE" HEAD -- "${files[@]}"` and the index and working copy against BASE, detect untracked additions and missing paths. Compare actual passing test names as multisets by package and target. Reject zero, skips, retries and altered expectations. Keep the reviewed manifest protected from silent replacement by comparing with the trusted branch copy. Parse each bundle’s leaf test IDs and statuses with `xcrun xcresulttool get test-results tests --path "$BUNDLE"`. Compare each scheme against only its own expected IDs, including each performance set separately. Require both schemes for signed evidence and check bundle digest, run ID, revision, installed app and device consistently. Never combine two partial runs. Label a Simulator functional check separately. Exclude unrelated private unit cases from the frozen Rust comparison while retaining workspace and migration checks.
+Explicitly fetch the trusted SHA in CI or use full checkout history. Fail if unavailable. Load the manifest’s protected paths into the Bash array `files` and the trusted SHA into `BASE`. Compare `git diff --exit-code "$BASE" HEAD -- "${files[@]}"` and the index and working copy against BASE, detect untracked additions and missing paths. Compare actual passing test names as multisets by package and target. Reject zero, skips, retries and altered expectations. Keep the reviewed manifest protected from silent replacement by comparing with the trusted branch copy. Parse each bundle’s leaf test IDs and statuses with `xcrun xcresulttool get test-results tests --path "$BUNDLE"`. Check functional IDs per configuration and each performance method per scenario. Verify run IDs, receipts, source, installed binary, destination and result digests. Reject incomplete or combined partial results. Preserve workspace checks separately from the protected Rust targets.
 
 - [ ] **Step 6: Verify the result**
 
@@ -614,7 +578,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::
 python3 scripts/check-baseline.py verify
 ```
 
-On the Mac set `REFERENCE_DIR` to the directory containing the Task 7 samples and run `python3 scripts/check-baseline.py verify --signed-dir "$REFERENCE_DIR" --revision "$MEASURED_SHA"`. Test the Simulator bundle independently with `python3 scripts/check-baseline.py verify --scheme GooseUITests --xcresult "$RUN_DIR/Goose.xcresult" --revision "$(git rev-parse HEAD)"` against a fresh install from that checkout. For single-bundle verification require the recorded source and target from the current invocation. A passing Simulator run never substitutes for signed results.
+On the Mac verify the retained [Simulator reference](../../refactor/performance.md#simulator-reference) and compare the summary digest. Do not repeat native tests for evidence or enforcement commits.
 
 Expected — Unchanged tests run and pass. All negative controls fail and adapter-only changes leave the protected diff empty. Confirm against a clean shallow checkout before touching production structure.
 
@@ -627,4 +591,4 @@ git commit -m "enforce the reviewed behavioral baseline in CI"
 
 ## Exit
 
-A fresh checkout fetches the exact protected commit and passes the nonempty fixed suite. A changed fixture, missing test or wrong chat fails. Block the cut until the clean measured baseline and separate enforcement commit are verified. The original inventory, move map, known defect fixes, phone sample sets and live gaps are traceable. No performance audit has begun.
+A fresh checkout fetches the exact protected commit and passes the nonempty fixed suite. A changed fixture, missing test or wrong chat fails. Block the cut until the clean measured baseline and separate enforcement commit are verified. The original inventory, move map, known defect fixes, Simulator observations and live gaps are traceable. No performance audit has begun.

@@ -40,7 +40,7 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 
 ### Required inputs
 
-Read the [signed measurement procedure](2026-12-12-protected-baselines.md#task-7-capture-the-signed-reference-from-a-clean-commit) and [common checks](2026-12-12-goose-mobile-refactor.md#common-checks). Resolve only REFERENCE from the original evidence, verify its checksum and source SHA against BASE. Generate FINAL in Task 1. Use fresh comparison pairs in Task 4. Keep raw bundles, traces, signed builds and private logs outside Git. Only sanitized observations belong in evidence commits.
+Read the [Simulator measurement procedure](2026-12-12-protected-baselines.md#task-7-capture-the-simulator-reference-from-a-clean-commit) and [common checks](2026-12-12-goose-mobile-refactor.md#common-checks). Resolve only REFERENCE from the original evidence, verify its checksum and source SHA against BASE. Generate FINAL in Task 1. Use fresh comparison pairs in Task 4. Keep raw bundles, traces, signed builds and private logs outside Git. Only sanitized observations belong in evidence commits.
 
 ## Tasks
 
@@ -59,7 +59,7 @@ Read the [signed measurement procedure](2026-12-12-protected-baselines.md#task-7
 
 - [ ] **Step 1: Check `same_cases_same_conditions`**
 
-Run the negative controls in `python3 -m unittest discover -s scripts/tests -p test_check_baseline.py`. In disposable copies feed an incomplete signed result directory, a stale source SHA, or two functional bundles in place of measurements. Each must fail before any timing comparison.
+Run the negative controls in `python3 -m unittest discover -s scripts/tests -p test_check_baseline.py`. In disposable copies feed an incomplete Simulator result directory, a stale source SHA, or two functional bundles in place of measurements. Each must fail before any timing comparison.
 
 - [ ] **Step 2: Verify the finished checkout**
 
@@ -73,18 +73,9 @@ cargo test --locked --workspace
 
 Expected — All protected files and passing names match. Preserve FINAL_SHA before any audit edits. Repeat Android compatibility and advisory client workloads. Apply the Simulator milestone policy to the final candidate.
 
-- [ ] **Step 3: Measure the final signed build**
+- [ ] **Step 3: Compare the release Simulator build**
 
-Repeat Phase 3 Task 7 Steps 2–4 from FINAL_SHA using a newly built signed app, the same hardware and fixture versions, a fresh RUN_DIR and `OUT="$RUN_DIR/final"`. Check the measured SHA equals FINAL_SHA. Run both functional and performance schemes through the collector. Use the resulting paths below. Run LIVE-01 through LIVE-03 separately with the agreed private test restrictions.
-
-```bash
-test "$MEASURED_SHA" = "$FINAL_SHA" || exit 1
-FINAL="$OUT/samples.jsonl"
-python3 scripts/check-baseline.py verify --signed-dir "$OUT" --revision "$FINAL_SHA"
-python3 scripts/compare-performance.py "$REFERENCE" "$FINAL"
-```
-
-Expected — Both inputs match the recorded build identities, have independent run IDs and contain every required interval. Reject reused samples and incorrect results. Preserve final samples and their checksum alongside the original reference. Report incompatible conditions or unavailable devices explicitly. Repeat suspected regressions on matching hardware before ranking them.
+Use the [milestone schedule](2026-12-12-goose-mobile-refactor.md#simulator-milestones). If Phase 10 precedes release, run only the ordinary smoke and defer the full comparison until release. At release repeat Phase 3 Task 7 on FINAL_SHA with matching fixture, tools, mock behavior, OS, configurations and profile. Verify both local summaries and their independent run IDs. Compare matching scenario and metric names, launch mode, units, observed values and correctness. Show incompatible conditions explicitly. No single-run performance classification. Preserve the final checksum. Keep private services and physical-only observations unrun without separate authorization.
 
 - [ ] **Step 4: Reconcile the record**
 
@@ -223,6 +214,8 @@ Run `python3 scripts/compare-performance.py --control "$FINAL" "$FINAL"`. Expect
 Start with `ACCEPTED_SHA="$FINAL_SHA"` for the first experiment only. Record the selected interval, owner, hypothesis, comparison SHA, threshold based on measured variation, acceptable tradeoffs and stopping rule before editing. Stop when no bottleneck reproduces. Preserve the original and final baseline files.
 
 - [ ] **Step 3: Measure independent pairs**
+
+**Deferred hardware study.** The owner waived physical measurements. Use host evidence for candidate work and the milestone policy for Simulator checks. The following signed procedure is inactive unless the owner separately authorizes hardware.
 
 Prepare a single candidate commit with targeted tests and set CANDIDATE_SHA. Using Phase 3 Task 7, install and measure the clean accepted and candidate builds alternately on the same phone. Collect two independent comparisons, reversing the starting build on the second. For each pair set ACCEPTED and CANDIDATE to its two fresh JSONL paths, then run the following.
 
