@@ -261,7 +261,7 @@ const PICK_FILES: &str = r#"
   // can defer access to a picker-owned file. Share one deadline across
   // the snapshot, decoding and any fallback. Never buffer a large original.
   const decode = async (img, file) => {
-    let timer, reader;
+    let timer, retryTimer, reader;
     const urls = [];
     const deadline = new Promise(resolve => {
       timer = setTimeout(() => resolve({ stage: reader ? 'read-timeout' : 'decode-timeout' }), 15000);
@@ -311,9 +311,16 @@ const PICK_FILES: &str = r#"
     const direct = async readFailure => {
       const { stage } = await load(file);
       if (!stage || stage === 'decode-timeout') return stage;
-      // After a transient read error and a failed file URL, make one
-      // bounded read of this selection. Never reuse an earlier image.
-      if (readFailure === 'not-readable' || readFailure === 'file-read') {
+      // Files can hand back a temporary copy. Give a missing copy a
+      // moment to become readable, keeping the original input and deadline.
+      if (readFailure === 'read-missing') {
+        const wait = new Promise(resolve => {
+          retryTimer = setTimeout(() => resolve({}), 250);
+        });
+        if ((await Promise.race([deadline, wait])).stage) return 'read-timeout';
+      }
+      // A previous pick with identical metadata can have different bytes.
+      if (['read-missing', 'not-readable', 'file-read'].includes(readFailure)) {
         const retry = await dataURL(file);
         if (!retry || retry.endsWith('-timeout')) return retry;
       }
@@ -343,6 +350,7 @@ const PICK_FILES: &str = r#"
       return await direct();
     } finally {
       clearTimeout(timer);
+      clearTimeout(retryTimer);
       img.onload = img.onerror = null;
       if (reader) {
         reader.onload = reader.onerror = reader.onabort = null;

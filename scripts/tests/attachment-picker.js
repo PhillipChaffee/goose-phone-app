@@ -35,6 +35,14 @@ async function mountedPicker(t) {
       document.querySelector('.attach').click();
       return window.pickerInput;
     };
+    window.photo = async color => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve));
+      return new File([blob], 'same.png', { type: 'image/png', lastModified: 1 });
+    };
     window.pick = files => new Promise(resolve => {
       window.dioxus = { send(raw) {
         const message = JSON.parse(raw);
@@ -267,14 +275,6 @@ test('a failed memory URL on pick eight can still decode the selected bytes', { 
 test('a transient read and URL failure can still deliver the current selection', async t => {
   const page = await mountedPicker(t);
   const result = await page.evaluate(async () => {
-    const photo = async color => {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = color;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const blob = await new Promise(resolve => canvas.toBlob(resolve));
-      return new File([blob], 'same.png', { type: 'image/png', lastModified: 1 });
-    };
     const first = await photo('red'), next = await photo('blue');
     const before = (await pick([first])).files[0];
     const expected = (await pick([next])).files[0];
@@ -572,4 +572,66 @@ test('single selections keep the first six files and enforce the byte limits', {
       { name: 'extra.pdf', reason: 'too-heavy' },
     ],
   });
+});
+
+test('a missing picker copy can recover only from this selection while its input is live', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const earlier = await photo('red'), selected = await photo('blue');
+    const expected = (await pick([selected])).files[0];
+    const prior = (await pick([earlier])).files[0];
+    const missing = reader => {
+      Object.defineProperty(reader, 'error', { value: new DOMException('private', 'NotFoundError') });
+      reader.dispatchEvent(new Event('error'));
+    };
+    const create = URL.createObjectURL;
+    const read = FileReader.prototype.readAsDataURL;
+    let available = false, restored = false;
+    const attempts = [];
+    FileReader.prototype.readAsArrayBuffer = function () { missing(this); };
+    URL.createObjectURL = () => {
+      if (!restored) setTimeout(() => { restored = available = true; }, 40);
+      return create(new Blob(['unavailable']));
+    };
+    FileReader.prototype.readAsDataURL = function (source) {
+      attempts.push([source === selected, window.pickerInput.isConnected, available]);
+      if (available) return read.call(this, source);
+      missing(this);
+    };
+    const recovered = (await pick([selected])).files[0];
+    available = false;
+    const lost = await pick([selected]);
+    return {
+      changed: prior.data !== expected.data,
+      correct: recovered?.data === expected.data && recovered?.thumb === expected.thumb,
+      attempts, files: lost.files, rejected: lost.rejected,
+      released: !document.querySelector('input[type=file]'),
+    };
+  });
+  assert.deepEqual(result, {
+    changed: true, correct: true, attempts: [[true, true, true], [true, true, false]],
+    files: [], rejected: [{ name: 'same.png', reason: 'unreadable', stage: 'read-missing' }],
+    released: true,
+  });
+});
+
+test('a missing picker copy cannot start another read after the deadline', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const schedule = window.setTimeout;
+    let expire, attempts = 0;
+    window.setTimeout = (fn, ms) => {
+      if (ms === 15000) expire = fn;
+      return schedule(fn, ms);
+    };
+    FileReader.prototype.readAsArrayBuffer = function () {
+      Object.defineProperty(this, 'error', { value: new DOMException('private', 'NotFoundError') });
+      this.dispatchEvent(new Event('error'));
+    };
+    FileReader.prototype.readAsDataURL = () => { attempts++; };
+    URL.createObjectURL = () => { schedule(expire, 25); throw new Error('unavailable'); };
+    const { rejected } = await pick([new File(['broken'], 'missing.png', { type: 'image/png' })]);
+    return { attempts, stage: rejected[0].stage, released: !window.pickerInput.isConnected };
+  });
+  assert.deepEqual(result, { attempts: 0, stage: 'read-timeout', released: true });
 });
