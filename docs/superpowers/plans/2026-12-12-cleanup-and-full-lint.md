@@ -164,7 +164,7 @@ git commit -m "consolidate iPhone setup and preserve live contracts from retired
 - Consumes: Protected `new_code_chat_reopens_blank`, real New screen reopen, the source scanner and separate Cargo package builds.
 - Produces: Keep `new_where`, `new_attachments` and `code_draft`. Use local `let mut task = use_signal(String::new);` in the new Code chat form.
 
-- [ ] **Step 1: Rerun the protected `new_code_chat_reopens_blank` case unchanged**
+- [x] **Step 1: Rerun the protected `new_code_chat_reopens_blank` case unchanged**
 
 Before cutting, type and submit, open the form again, then confirm the Code server received one initial prompt. Use the previously protected UI test for these outcomes.
 
@@ -174,13 +174,13 @@ assert_eq!(initial_prompt_count, 1);
 assert_eq!(submitted_files, ["a.txt"]);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one new_code_chat_reopens_blank`
 
 Expected — Real flows must already pass. The synthetic carried-task unit test is the only writer of new_task.
 
-- [ ] **Step 3: Remove the unused state**
+- [x] **Step 3: Remove the unused state**
 
 Locate the moved initializers with `rg -n 'new_task|the_new_screen_opens_with_the_task_the_home_screen_carried' src`. Remove those and the artificial private test only. Record retirement and its protected replacement. Keep all other form state.
 
@@ -188,7 +188,7 @@ Locate the moved initializers with `rg -n 'new_task|the_new_screen_opens_with_th
 
 Check the phone instructions against the installed gestures on iOS and Android. Verify that removing window-specific wording did not change accessibility labels or recovery messages.
 
-- [ ] **Step 5: Trim dependency declarations separately**
+- [x] **Step 5: Trim dependency declarations separately**
 
 Remove regular app futures-util only, preserving dev sink. In the ACP dev table remove redundant tokio-tungstenite, futures-util and serde_json. Keep regular features and dev tokio full. Test each package separately to catch feature unification.
 
@@ -205,7 +205,7 @@ python3 scripts/check-baseline.py verify
 
 Expected — No new_task references. App and client build and the frozen journeys remain unchanged.
 
-- [ ] **Step 7: Commit the reviewed change**
+- [x] **Step 7: Commit the reviewed change**
 
 ```bash
 git add -- src/state.rs src/serverkit.rs src/recipes.rs src/scheduler.rs src/code.rs src/views/code.rs Cargo.toml crates/goose-acp-client/Cargo.toml docs/refactor/test-moves.tsv src/state/tests src/recipes/tests src/scheduler/tests src/views/code/tests
@@ -224,7 +224,7 @@ git commit -m "remove obsolete draft transfer and redundant declarations"
 - Consumes: `path_for(name: &str) -> Option<&str>`, RowFace and the phone gallery.
 - Produces: Resolve every rendered icon and preserve known dynamic tool classes, adjacent grouped selectors and declarations.
 
-- [ ] **Step 1: Write `every_rendered_icon_resolves`**
+- [x] **Step 1: Write `every_rendered_icon_resolves`**
 
 Collect shared and mobile names from production call sites and dynamic inputs. Replace the brittle >40 threshold. Verify unknown names remain empty.
 
@@ -234,17 +234,17 @@ assert!(rendered_names.iter().all(|name| path_for(name).is_some()));
 assert!(path_for("not-an-icon").is_none());
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one every_rendered_icon_resolves` and `cargo test --locked -p goose-mobile --bin goose-mobile icons::`.
 
 Expected — A known missing icon must fail the replacement check even when the inventory is large.
 
-- [ ] **Step 3: Trim verified icons**
+- [x] **Step 3: Trim verified icons**
 
 Change the two ordinary row fixtures to `RowFace::plain("Rename", "pencil")`. Remove only refresh, home, cloud and archive after rechecking uses. Preserve destructive styling.
 
-- [ ] **Step 4: Trim CSS independently**
+- [x] **Step 4: Trim CSS independently**
 
 Remove .session-snippet, .glass, .list-actions and its last-child variant, --bg-disabled, --text-disabled, --lh-2xl and --shell-gap. Check CSS, JS, inline styles and all themes. Retain visual tools, fonts and licenses, generated JSON and HTML in docs.
 
@@ -335,7 +335,7 @@ git commit -m "remove redundant commentary while preserving executable contracts
 - Consumes: Mobile debug seeds, saved-settings reader and mock permission and event-stream diagnostics.
 - Produces: Task 6a retired the desktop launcher. Keep mobile build seeds. Document configurable host, working directory, independent Code endpoint, saved values and fresh-start precedence. Retain probes without proved replacements.
 
-- [ ] **Step 1: Write `test_saved_settings_never_export_credentials`**
+- [x] **Step 1: Write `test_saved_settings_never_export_credentials`**
 
 Feed a temporary settings fixture through the reader with synthetic values. Record variable names and sanitized output only. Check saved and fresh startup on Mac.
 
@@ -345,7 +345,7 @@ self.assertNotIn("mock-code-secret", output)
 self.assertNotEqual(goose_url, code_url)
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 -m unittest discover -s scripts/tests -p test_saved_settings.py`
 
@@ -355,7 +355,7 @@ Expected — An accidental credential export fails. Preserve pin and saved-setti
 
 Retain pin checking and the reader while used. Use stub processes for tests. Compare permission interruption and side-effect counters with mock tests and SSE order, reconnect and timing with stream tests. Split complex scenario setup from observation in retained examples. Keep any unique diagnostic. Do not run destructive probes against a live host.
 
-- [ ] **Step 4: Resolve the example collision separately**
+- [x] **Step 4: Resolve the example collision separately**
 
 If workspace builds still warn, rename `crates/goose-acp-client/examples/smoke.rs` to `goose_smoke.rs` and `crates/opencode-client/examples/smoke.rs` to `code_smoke.rs` in their current directories. Update example commands and references together in a separate commit. Update `docs/refactor/mock-compatibility.md` and rerun the no-prompt smoke pair with the new name. Stage the affected references plus the four example paths with `git add -- crates/goose-acp-client/examples/{smoke,goose_smoke}.rs crates/opencode-client/examples/{smoke,code_smoke}.rs` and commit with `git commit -m "distinguish the client smoke examples"` after building both examples.
 

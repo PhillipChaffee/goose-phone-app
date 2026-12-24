@@ -6,6 +6,20 @@
 
 **Phase 4 · Decisions and guides.** [The decisions register](decisions.md) preserves ten public API and product choices across six findings. The complete locked host suite passed all 1,522 tests in `e33a4b7`'s documentation-only task. The updated [project guide](../../AGENTS.md), [permission guide](../permission-durability.md), [storage table](../where-state-lives.md#what-survives-a-restart) and [design guide](../design.md#goose-and-code-libraries) retain the active phone contracts. Retired research is linked at its original revision. Link checks passed for the changed main guides and project page. The protected comparison passed all 397 Rust cases and both XCTest method inventories. An obsolete historical link in a test module's documentation is awaiting the owner's decision about mechanical edits to test files. Hardware setup and private servers remain unrun.
 
+**Phase 4 · Dependencies and diagnostics.** `47306f3` removed four redundant
+Cargo declarations. The independent ACP suite passed and the mobile binary
+passed 1,083 tests. The protected inventory verified 397 Rust cases, nine
+functional iOS methods and six performance methods. The blank new Code chat
+case passed. Desktop removal had already retired the unused draft-transfer
+field. The mobile Apple build awaits the boundary check.
+
+The [diagnostic guide](diagnostics.md) and one synthetic saved-settings check
+landed in `af1f82c`. Both renamed example binaries built without a collision
+in `1862a4a`. The [no-prompt comparison](mock-compatibility.md#phase-4-example-rename)
+passed against both the standalone pinned Goose release and its mock.
+The guide consolidations are in `a167da0`. One historical comment in the
+test-only citations module still names two retired local guides.
+
 **Task 8 · Freeze verification.** The CI-style check against the prior evidence commit and the independent clean clone both passed all 397 protected Rust cases and found nine functional and six performance XCTest methods. The depth-one clone was rejected until full history was available. The 26 focused baseline-verifier tests passed, as did a separate 240-case app behavior run. The [ARM64 debug APK](mobile-targets.md#frozen-simulator-source) also built from the exact measured source. Android runtime remains unrun.
 
 **Task 7 · Verified Simulator reference.** [Request 24](mac-verification-results.md#phase-3-89b9fff-24) passed all 54 original trials on the clean source `89b9fff4ed351269f0476c2d61e453bb1cedbfe3`. GitHub verified the signature on report commit `0e96d3f14f554180c77a23c793a1fb5105e928cd`. The Mac verified all bundle digests and exit codes and produced summary SHA-256 `b887539cf699e0c3ef466f142d9865e53ac8e636feedb1de365a654e7c4747ac`. The cloud checkout independently matched the fixture digest. The pilot passed with both observers. The image appeared once in the draft after one selection. All 37 functional checks, 15 ordinary measurements and two delay controls passed without retries or skips. The [reference](performance.md#verified-reference-for-the-refactor) keeps 78 ordinary intervals separate from 12 control intervals.
