@@ -177,7 +177,7 @@ pub fn SessionsView() -> Element {
 /// an ACP session was opened by another client, but it is still a chat with a
 /// transcript you can read, and its "Agent" word carries the difference
 /// without a second glyph having to be learned.
-const fn session_icon(kind: Option<SessionKind>) -> &'static str {
+pub(crate) const fn session_icon(kind: Option<SessionKind>) -> &'static str {
     match kind {
         Some(SessionKind::Scheduled) => "clock",
         _ => "message",

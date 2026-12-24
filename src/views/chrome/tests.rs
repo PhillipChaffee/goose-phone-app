@@ -9,11 +9,10 @@ fn mobile_delete_action_uses_delete_label_trash_icon_and_danger_class() {
     assert_eq!(face.class(), "swipe-action danger");
 }
 
-/// The saturated fill is the destructive exemption, not the default: a
-/// tray button that only archives must not wear it.
+/// Renaming a session uses the ordinary tray style.
 #[test]
 fn an_ordinary_tray_button_is_not_painted_as_a_danger() {
-    let face = RowFace::plain("Archive", "archive");
+    let face = RowFace::plain("Rename", "pencil");
     assert!(!face.danger);
     assert_eq!(face.class(), "swipe-action");
 }

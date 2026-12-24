@@ -431,7 +431,10 @@ pub(crate) fn writer_sources_cached() -> &'static BTreeMap<String, String> {
 
 /// Visit sibling tokens together so a comma in a nested call or quoted text
 /// cannot terminate an attribute on its parent element.
-fn groups(stream: proc_macro2::TokenStream, inspect: &mut impl FnMut(&[proc_macro2::TokenTree])) {
+pub(crate) fn groups(
+    stream: proc_macro2::TokenStream,
+    inspect: &mut impl FnMut(&[proc_macro2::TokenTree]),
+) {
     let tokens = stream.into_iter().collect::<Vec<_>>();
     inspect(&tokens);
     for token in tokens {
@@ -445,7 +448,7 @@ fn punctuation(token: &proc_macro2::TokenTree, ch: char) -> bool {
     matches!(token, proc_macro2::TokenTree::Punct(p) if p.as_char() == ch)
 }
 
-fn literal(token: &proc_macro2::TokenTree) -> Option<String> {
+pub(crate) fn literal(token: &proc_macro2::TokenTree) -> Option<String> {
     let proc_macro2::TokenTree::Literal(value) = token else {
         return None;
     };

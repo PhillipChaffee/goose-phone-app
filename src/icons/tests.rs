@@ -1,42 +1,88 @@
 use super::{path_for, Icon, STROKE};
 use dioxus::prelude::*;
 
-/// Every arm of the parent module's icon table, read out of the source rather than
-/// repeated here.
-///
-/// A second copy of the list is a list that goes stale, and the question
-/// below is "is every arm in the table reachable" — which only the table
-/// can answer. An arm is a line whose first non-space character is a quote
-/// and whose name is followed by `=>`, which is how all 43 are written.
-fn arms() -> Vec<String> {
-    include_str!("../icons.rs")
-        .lines()
-        .filter_map(|line| {
-            let (name, tail) = line.trim_start().strip_prefix('"')?.split_once('"')?;
-            tail.trim_start().starts_with("=>").then(|| name.to_owned())
-        })
-        .collect()
+use crate::selfscan::{groups, literal, writer_sources_cached};
+use crate::views::{chat::tool_icon, session_settings::mode_icon, sessions::session_icon};
+use goose_acp_client::SessionKind;
+use proc_macro2::TokenTree;
+use std::collections::BTreeSet;
+
+fn literal_icon(token: Option<&TokenTree>, names: &mut BTreeSet<String>) {
+    if let Some(name) = token.and_then(literal).filter(|s| !s.contains(['{', '}'])) {
+        names.insert(name);
+    }
 }
 
-/// The parse above is a guess about Rust source, so it is checked before
-/// anything is concluded from it: a scan that matched nothing would make
-/// every assertion in this module vacuously true, which is the failure
-/// mode a source-reading test exists to avoid rather than to have.
+fn collect_literal_icons(source: &str, names: &mut BTreeSet<String>) {
+    let stream = source.parse();
+    assert!(stream.is_ok(), "invalid Rust tokens in a phone view");
+    groups(stream.unwrap_or_default(), &mut |tokens| {
+        for (index, token) in tokens.iter().enumerate() {
+            let TokenTree::Ident(key) = token else {
+                continue;
+            };
+            let rest = &tokens[index + 1..];
+            if key == "icon"
+                && matches!(rest.first(), Some(TokenTree::Punct(p)) if p.as_char() == ':')
+            {
+                literal_icon(rest.get(1), names);
+            }
+            if key == "Icon" {
+                if let Some(TokenTree::Group(props)) = rest.first() {
+                    let fields: Vec<_> = props.stream().into_iter().collect();
+                    for field in fields.windows(3) {
+                        if matches!(&field[0], TokenTree::Ident(k) if k == "name") {
+                            literal_icon(field.get(2), names);
+                        }
+                    }
+                }
+            }
+            if key == "RowFace" && matches!(rest.get(2), Some(TokenTree::Ident(f)) if f == "plain")
+            {
+                if let Some(TokenTree::Group(args)) = rest.get(3) {
+                    literal_icon(args.stream().into_iter().nth(2).as_ref(), names);
+                }
+            }
+        }
+    });
+}
+
 #[test]
-fn every_arm_in_the_table_resolves_to_a_path() {
-    let arms = arms();
+fn every_rendered_icon_resolves() {
+    let mut names = BTreeSet::new();
+    for source in writer_sources_cached().values() {
+        if source.contains("Icon") || source.contains("icon:") || source.contains("RowFace") {
+            collect_literal_icons(source, &mut names);
+        }
+    }
     assert!(
-        arms.len() > 40,
-        "parsed only {} arms out of this file's table",
-        arms.len()
+        names.contains("menu") && names.contains("pencil"),
+        "missing phone icon call sites"
     );
-    for name in &arms {
-        let d = path_for(name).unwrap_or_default();
-        assert!(!d.is_empty(), "{name} resolves to nothing");
-        // Every glyph is one stroked path, so it opens with a move.
+    names.extend(
+        [
+            "execute", "read", "edit", "delete", "move", "search", "fetch", "think", "unknown",
+        ]
+        .map(|kind| tool_icon(kind).to_owned()),
+    );
+    names.extend(
+        ["plan", "chat", "approve", "build", "explore", "auto"]
+            .map(|mode| mode_icon(mode).to_owned()),
+    );
+    names.extend(SessionKind::ALL.map(|kind| session_icon(Some(kind)).to_owned()));
+    names.insert(session_icon(None).to_owned());
+
+    for name in names {
+        let path = path_for(&name).unwrap_or_default();
         assert!(
-            d.starts_with(['M', 'm']),
-            "{name} does not begin with a move: {d}"
+            path.starts_with(['M', 'm']),
+            "missing drawing for phone icon {name}"
+        );
+        let mut dom = VirtualDom::new_with_props(Icon, super::IconProps { name: name.clone() });
+        dom.rebuild_in_place();
+        assert!(
+            dioxus_ssr::render(&dom).contains(&format!("d=\"{path}\"")),
+            "phone icon {name} did not render its path"
         );
     }
     assert!(path_for("no-such-icon").is_none());

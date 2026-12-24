@@ -1203,7 +1203,7 @@ pub(crate) fn tool_status_label(status: &str) -> String {
 
 /// Icon name for a tool kind. These were emoji; see `crate::icons` for why
 /// they are not any more.
-fn tool_icon(kind: &str) -> &'static str {
+pub(crate) fn tool_icon(kind: &str) -> &'static str {
     match kind {
         "execute" => "terminal",
         "read" => "file",
