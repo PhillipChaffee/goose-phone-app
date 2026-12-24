@@ -162,3 +162,18 @@ Please verify the exact clean detached revision and ancestry. Linux found that t
 2. On the same build check Code uncertain creation with Refresh sessions and the refreshed list, then preparing-workspace with Jump. Use the existing local mock failure driver. Check the visible draft, reachability and absence of duplicate requests. Save first failures and skip dependent gestures if setup fails.
 
 Publish one sanitized report with ID and full SHA in mac-verification-results.md on refactor/mobile. Include environment, timestamps with zone, commands, counts, first outcomes and gaps. Keep raw artifacts private. Leave iOS 27.2 UIScene for owner review.
+
+---
+
+# Phase 3 Task 6a remaining phone states
+
+Request ID: phase-3-bf3621f-16
+Commit: bf3621f52776566a5e796b7ca8e4f1b74f98912a
+
+Preserve the saved reports for requests 14 and 15. Do not repeat the replay pair, completed Code notice checks or captured Goose permission and answer cases. Keep normal signing. If publication remains blocked, retain the evidence and wait for the owner to unlock the key before publication.
+
+Only fill the 42 original phone keys reported missing in request 15. Verify the same clean detached SHA, app and mock identities before reusing that build and its compatible mock-only logs. Use the same disposable iPhone 17 Simulator on iOS 26.5, Large light, software keyboard, loopback mocks and existing gallery driver. Prefer headless execution. Avoid unrelated builds and regression suites. No physical devices, private traffic, paid calls, signing changes or baseline edits.
+
+Regenerate in a disposable checkout from the complete set of logs for this SHA. Keep request 15's formatted chat and permission dialog in the final states. Run the [phone capture check](desktop-removal.md#checking-the-phone-captures) against the original gallery. Do not merge in checked-in entries, patch DOM or silently drop failures. Preserve local logs and the generated pair for the eventual migration. Record any state that cannot be reached and the first failure.
+
+Publish only one sanitized report in mac-verification-results.md on refactor/mobile with ID, tested SHA, environment, timestamp with zone, commands, key counts, additions, remaining gaps and content verdicts. Leave iOS 27.2 UIScene and signed-device evidence separate.
