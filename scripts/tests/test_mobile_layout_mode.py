@@ -53,3 +53,21 @@ class MobileLayoutMode(unittest.TestCase):
         self.git("mv", "assets/styles/large text.css", "docs/old style.txt")
         self.git("commit", "-qm", "move out of assets")
         self.assertEqual(self.mode("push", "refs/heads/main", self.base, "HEAD"), "full")
+
+    def test_layout_fixture_creation_rename_and_deletion(self):
+        html = "scripts/tests/fixtures/phone layout.html"
+        css = "scripts/tests/fixtures/phone styles.css"
+        moved = "old layout.txt"
+        created = self.commit(html)
+        self.git("mv", html, moved)
+        self.git("commit", "-qm", "move fixture out")
+        removed = self.git("rev-parse", "HEAD")
+        self.git("mv", moved, css)
+        self.git("commit", "-qm", "move stylesheet in")
+        styled = self.git("rev-parse", "HEAD")
+        self.git("rm", "-q", css)
+        self.git("commit", "-qm", "delete stylesheet")
+
+        for before, after in [(self.base, created), (created, removed), (removed, styled), (styled, "HEAD")]:
+            with self.subTest(before=before, after=after):
+                self.assertEqual(self.mode("push", "refs/heads/main", before, after), "full")
