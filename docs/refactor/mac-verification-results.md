@@ -1251,3 +1251,14 @@ Initial setup issues included an incomplete cached browser package, a newer unav
 - **Gallery.** Ran `python3 -B scripts/capture-gallery.py` once in a disposable copy with both new logs followed by all three request 15 logs. No merge, DOM edits or checked-in values carried over. Ran `node scripts/check-phone-gallery.js original.json docs/gallery-states.json` against the original from `6afb6065390a8716429f315bd14ade456b57400c`. All 92 dumps were complete (65 new, 27 retained). All 52 generated phone entries matched the last logged markup for their key. **49/49 original, zero missing, zero desktop.** Additions were chat-confirm, code-list-ask and code-new-toast. The formatted Bash reply and all four permission choices passed. Both chat and chat-confirm matched request 15 exactly.
 
 Retained the logs, generated JSON and HTML and checksums locally. Removed the disposable Simulator and stopped mocks. No baseline changes. Review the three additions and check browser interactions and computed styles in both themes before migration. Signed-device evidence and iOS 27.2 UIScene review remain separate.
+
+## phase-3-bf3621f-17
+
+**Inspection passed. Fixture transfer blocked pending owner authorization.** Reviewed retained output for `bf3621f52776566a5e796b7ca8e4f1b74f98912a` on 2026-12-24 at 00:58 UTC (macOS 26.6.1, Python 3.13.3, system shasum). Fixture commit SHA unavailable. No fixture branch created and neither shared gallery file changed.
+
+- Verified ancestry, clean worktree HEAD and request 16 provenance. Used `cmp` on the generator and manifests and `shasum -a 256 -c` on both retained copies. All five source logs and both outputs matched. The JSON contains 52 phone states and no desktop states.
+- Inspected parsed JSON and decoded HTML for routes, account data, credentials, tokens, paths and device identifiers. Path-like examples and endpoint placeholders traced to the checked-in source or mock fixtures. Password inputs had no populated values. No private endpoint, real credential, user data or device identifier identified.
+- SHA-256 for `docs/gallery-states.json` is `b9b1b83f4f4fa2c7f5b2b2b969ee655ff1b9ebef1619f01917183d28776b8baf`.
+- SHA-256 for `docs/style-gallery.html` is `6bb067ec8c81a603d6ad3459cf22243aa4cc03f46b691e2406934f7474801d6c`.
+
+The standing publication permission covers verification reports only. Preserved both originals locally. Request owner approval for the two generated files on the separate review branch. No recapture, builds, installs, device checks or test reruns.
