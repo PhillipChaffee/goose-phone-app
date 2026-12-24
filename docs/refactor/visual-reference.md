@@ -504,3 +504,9 @@ At `c49540b` the desktop toast also reserves space below the home dock. The reco
 [Mac trial 05](mac-verification-results.md#phase-2b-f0fbbd4-05) cleared the desktop creation notices in the fresh captures. All 70 original and 82 fresh keys passed. The 131-key expanded audit repeated eight Thinking findings across two runs, with six of nine hits before scrolling, nine afterward and 24/24 successful touchscreen taps. Keep both samples and the original threshold pending resolution.
 
 [Trial 06](mac-verification-results.md#phase-2b-0c79ca3-06) passed 80 browser cases, 15,552 composer measurements, all 70 original keys and 81 fresh keys. The 139-key expanded audit failed twice only on the eight known Thinking samples. All 24 taps opened Thinking, with 9/9 hits after scrolling. This matches the documented follow-up.
+
+## Large-text Code attachments
+
+[Simulator request 19](mac-verification-results.md#phase-3-3803aab-19) showed partially clipped labels. The [Chromium touch test](../../scripts/tests/code-jump.js) uses a synthetic 24-byte mobile-fixture.txt, a 53 px root and both themes. With 481 px visible at 402 px wide, a horizontal swipe exposed Remove. With 332 px visible at 375 px wide, the same swipe left only six of nine probes on the button. Scrolling the composer vertically brought the whole button into view. In all four configurations Remove received nine of nine hits, a tap dismissed the fixture and Send was reachable again with nine of nine hits. Disabling horizontal scrolling on the tray broke the test.
+
+This checks gesture reachability in a captured layout with simulated keyboard insets and a test click handler. Confirm native controls separately at the freeze milestone. The label observation remains open.

@@ -235,3 +235,72 @@ test('Code keeps the draft and Send above the keyboard at maximum text size', as
     });
   }
 });
+
+test('touch scrolling reveals Remove and Send for a large-text Code attachment', async t => {
+  const browser = await launchBrowser();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ hasTouch: true });
+  const session = await page.context().newCDPSession(page);
+
+  async function drag(x, y, dx, dy) {
+    const scroller = page.locator(dx ? '.attach-tray' : '.composer');
+    await scroller.evaluate(el => {
+      el.removeAttribute('data-settled');
+      el.addEventListener('scrollend', () => el.dataset.settled = 'true', { once: true });
+    });
+    for (let step = 0; step <= 8; step++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: step ? 'touchMove' : 'touchStart',
+        touchPoints: [{ x: x + dx * step / 8, y: y + dy * step / 8 }],
+      });
+    }
+    // Hold the last position before lifting the finger to avoid a fling.
+    await page.waitForTimeout(150);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.locator('[data-settled="true"]').and(scroller).waitFor({ timeout: 5000 });
+  }
+
+  for (const [width, height, visible, safe] of [[375, 667, 332, 20], [402, 874, 481, 62]]) {
+    for (const theme of ['light', 'dark']) {
+      await mountChipRowSession(page, { width, height, root: 53, theme }, true);
+      await page.evaluate(addPendingFile, 24);
+      await page.evaluate(({ safe, visible }) => {
+        const style = document.documentElement.style;
+        style.setProperty('--safe-top', safe + 'px');
+        style.setProperty('--vv-height', visible + 'px');
+        document.querySelector('.attach-name').textContent = 'mobile-fixture.txt';
+        const button = document.querySelector('.attach-remove');
+        button.setAttribute('aria-label', 'Remove mobile-fixture.txt');
+        button.addEventListener('click', () => button.closest('.attach-tray').remove());
+      }, { safe, visible });
+      const remove = page.getByRole('button', { name: 'Remove mobile-fixture.txt' });
+      const tray = page.locator('.attach-tray');
+      const send = page.locator('.send');
+      assert.equal(await hitCount(send), 9);
+      const bounds = await tray.boundingBox();
+      const y = Math.min(visible - 16, bounds.y + bounds.height / 2);
+      assert.ok(y > bounds.y && y > safe);
+      // At maximum text the tray may scroll horizontally and the
+      // short composer may also need its own vertical gesture.
+      if (await tray.evaluate(el => el.scrollWidth > el.clientWidth)) {
+        await drag(bounds.x + bounds.width - 8, y, 16 - bounds.width, 0);
+      }
+
+      if (bounds.y + bounds.height > visible) {
+        await drag(bounds.x + 20, y, 0, -60);
+      }
+      const box = await remove.boundingBox();
+      assert.equal(await hitCount(remove), 9);
+      assert.ok(box.y >= safe && box.y + box.height <= visible);
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await tray.waitFor({ state: 'detached', timeout: 5000 });
+      if (await hitCount(send) < 9) {
+        const composer = await page.locator('.composer').boundingBox();
+        await drag(composer.x + 20, composer.y + 18, 0, composer.height - 32);
+        await page.waitForFunction(() => !document.querySelector('.composer').scrollTop,
+          null, { timeout: 5000 });
+      }
+      assert.equal(await hitCount(send), 9);
+    }
+  }
+});
