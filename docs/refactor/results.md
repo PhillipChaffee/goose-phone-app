@@ -4,6 +4,20 @@
 
 **Phase 3 complete. Phase 4 cleanup is in progress.** The [protected manifest](protected.json) in `e4a8c3e` pins the mobile-only source, the [signed Mac report](mac-verification-results.md#phase-3-89b9fff-24) and its verified Simulator summary. The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) calls for two short installed smoke checks at the next phase boundary.
 
+**Phase 4 · Boundary checks.** The [signed Mac report](mac-verification-results.md#phase-4-db90c49-25)
+for `db90c49` passed the iOS SDK build and both installed smoke checks on the
+first attempt. Goose completed its prompt with Code unreachable in 61.812 s.
+Code sent and received a reply with Goose unavailable in 42.220 s. The report
+records two keyboard setup errors before the checks ran. Neither case needed
+a repeat.
+
+The complete host suite passed 1,522 Rust tests with serial scheduling and
+separate browser CPU affinity. The original concurrent run missed two mock
+stream timing limits. Both passed unchanged on the serial run. Strict rustdoc,
+372 Python tests, and the protected inventory (397 Rust cases and 9 + 6 iOS
+methods) passed. The pinned browser audit and both scroll checks passed.
+The full composer comparison is still running.
+
 **Phase 4 · Decisions and guides.** [The decisions register](decisions.md) preserves ten public API and product choices across six findings. The complete locked host suite passed all 1,522 tests in `e33a4b7`'s documentation-only task. The updated [project guide](../../AGENTS.md), [permission guide](../permission-durability.md), [storage table](../where-state-lives.md#what-survives-a-restart) and [design guide](../design.md#goose-and-code-libraries) retain the active phone contracts. Retired research is linked at its original revision. Link checks passed for the changed main guides and project page. The protected comparison passed all 397 Rust cases and both XCTest method inventories. An obsolete historical link in a test module's documentation is awaiting the owner's decision about mechanical edits to test files. Hardware setup and private servers remain unrun.
 
 **Phase 4 · Dependencies and diagnostics.** `47306f3` removed four redundant
@@ -11,7 +25,7 @@ Cargo declarations. The independent ACP suite passed and the mobile binary
 passed 1,083 tests. The protected inventory verified 397 Rust cases, nine
 functional iOS methods and six performance methods. The blank new Code chat
 case passed. Desktop removal had already retired the unused draft-transfer
-field. The mobile Apple build awaits the boundary check.
+field. The iOS SDK build passed at the boundary.
 
 The [diagnostic guide](diagnostics.md) and one synthetic saved-settings check
 landed in `af1f82c`. Both renamed example binaries built without a collision
