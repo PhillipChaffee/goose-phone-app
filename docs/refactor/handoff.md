@@ -1,4 +1,4 @@
-# Continue Goose Mobile Refactor — Phase 3
+# Continue Goose Mobile Refactor — Phase 4
 
 We're continuing a substantial Goose Phone App refactor from a previous Codex cloud conversation. You are taking over as the primary cloud development agent.
 
@@ -57,13 +57,13 @@ Identify and migrate meaningful mobile coverage currently exercised through desk
 
 ## Progress at handoff
 
-Phase 0 established the reference and inventory. Phase 1 established the test harness. Phase 2A behavioral verification passed. Phase 2B automated and Simulator verification passed, including the 36/36 installed interaction matrix. **Phase 3 is in progress.**
+Phase 0 established the reference and inventory. Phase 1 established the test harness. Phase 2A behavioral verification passed. Phase 2B automated and Simulator verification passed, including the 36/36 installed interaction matrix. **Phase 3 has a frozen Simulator reference. Continue with Phase 4 cleanup.**
 
-The milestone schedule landed at `60be329`. The [desktop removal](desktop-removal.md#mobile-only-change) and guide updates landed at `41e18b3` and `95169c9`. The [calibration checks](performance.md#fixture-definitions) at `df4908d` cover both measurement inventories. The current v1 fixture still lacks measured resolutions. No baseline is frozen. The owner selected a [Simulator reference](performance.md#simulator-reference) and waived physical-device measurements. This supersedes all earlier requirements for signed iPhone measurements.
+The milestone schedule landed at `60be329`. The [desktop removal](desktop-removal.md#mobile-only-change) and guide updates landed at `41e18b3` and `95169c9`. The [calibration checks](performance.md#fixture-definitions) at `df4908d` cover both measurement inventories. The [immutable manifest](protected.json) pins the reference to the clean mobile build verified in [request 24](mac-verification-results.md#phase-3-89b9fff-24). The v1 fixture contains Simulator intervals. Physical-device metric resolutions were deferred. The owner selected a [Simulator reference](performance.md#simulator-reference) and waived physical-device measurements. This supersedes all earlier requirements for signed iPhone measurements.
 
 ## Current Simulator policy
 
-The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests 13 through 23 are closed. [Request 21](mac-verification-results.md#phase-3-2fad85a-21) found seven imported copies after eight Opens. [Request 22](mac-verification-results.md#phase-3-ac67347-22) found an extra deletion request before the move in three failures. This comparison used retained evidence only. [Request 23](mac-verification-results.md#phase-3-a0bcbd4-23) attributed the deletion to scheduled UIKit cleanup at the reused inbox name. The owner chose one photo attachment. Request 24 verifies the new baseline candidate. Consult the owner before changing any other tests. Never combine different builds or repeat completed requests.
+The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests through 24 are closed. [Request 21](mac-verification-results.md#phase-3-2fad85a-21) found seven imported copies after eight Opens. [Request 22](mac-verification-results.md#phase-3-ac67347-22) found an extra deletion request before the move in three failures. This comparison used retained evidence only. [Request 23](mac-verification-results.md#phase-3-a0bcbd4-23) attributed the deletion to scheduled UIKit cleanup at the reused inbox name. The owner chose one photo attachment. Request 24 passed all 54 trials. The owner also approved the Phase 4 icon check and the ordinary Rename row example. Consult the owner before changing other tests. See the [test review and decisions](test-scope-review.md). Never combine different builds or repeat completed requests.
 
 ## Local Mac verification worker
 
@@ -87,14 +87,11 @@ Prefer headless Simulator execution where supported. Continue independent cloud 
 
 ## Remaining work
 
-Resume Phase 3 from the latest verified checkpoint.
+Continue [Phase 4 cleanup](../superpowers/plans/2026-12-12-cleanup-and-full-lint.md). Use the [master phase sequence](../superpowers/plans/2026-12-12-goose-mobile-refactor.md) and the [execution record](results.md#current-status).
 
-1. Reconcile the current GitHub state and the Mac worker's latest results.
-2. Review Task 5 calibration and Task 6 measurement implementation.
-3. Continue outstanding implementation and verification work.
-4. Finish the [remaining phone checks](mobile-targets.md) on the mobile-only tree. Group Simulator work at the next milestone.
-5. Complete the Simulator reference and baseline freeze only when their actual prerequisites are satisfied.
-6. Proceed through the remaining master plan phases in order.
+1. Run `python3 -B scripts/check-baseline.py verify` from a checkout with full history.
+2. Preserve optional public contracts and product decisions in Task 1. Clean up guides, proven dead material and duplicate declarations in the remaining Phase 4 tasks.
+3. Request the [two-case smoke](device.md#phase-boundary-smoke-check) at the Phase 4 boundary. Continue through Phases 5–10 in sequence.
 
 The [pinned comparison](visual-reference.md#completed-pinned-comparisons) reproduced all 84 existing Min clipping findings. Private live-server checks, Android emulator verification and accessibility verification remain open. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
 

@@ -40,7 +40,7 @@
 
 ## Mobile-only scope and restart point
 
-Continue [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) on `refactor/mobile`. Phase 2A behavioral checks and Phase 2B automated and Simulator checks passed. Preserve their [evidence and outstanding device checks](../../refactor/results.md#current-status). The Mac replay report and phone gallery are available. Complete the remaining Task 5 and 6 calibration and collection work before the Simulator freeze.
+Continue with [Phase 4 cleanup](2026-12-12-cleanup-and-full-lint.md#task-1-isolate-decisions-that-require-the-owner) on `refactor/mobile`. The [protected reference](../../refactor/protected.json) pins the clean mobile-only build measured in [request 24](../../refactor/mac-verification-results.md#phase-3-89b9fff-24). The signed report covers 37 functional trials, 15 ordinary performance scenarios and two delay controls. Use the [current results](../../refactor/results.md#current-status) for outstanding platform gaps and the next milestone.
 
 The desktop app was removed in `41e18b3`. Review [the coverage and replacement ledger](../../refactor/desktop-removal.md#mobile-only-change) and [remaining phone checks](../../refactor/mobile-targets.md) before selecting a Simulator reference. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
 

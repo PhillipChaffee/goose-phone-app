@@ -70,3 +70,13 @@ The APK declared `com.goosemobile.app`, ARM64, minimum 24 and target 34. The pac
 ### Corrected attachment candidate
 
 On 2026-12-24 UTC, a fresh source archive of `b6487036b41ed351756cb1f106d763b85e294bc5` passed the frozen build with an empty target directory and the same SDK and NDK versions. All 533 Rust build steps completed. The ARM64 debug APK SHA-256 was `1cfc1ad33e44c98b71b9274caa5209c5dba90007d2196a96c69391e719a9a0cb`. The packaged `libmain.so` contained the new data URL picker helper. Its Android note still reported API 24. The manifest retained minimum 24 and target 34. The v2 debug signature and four-byte alignment passed. Neither an emulator nor KVM was available to exercise the picker.
+
+### Frozen Simulator source
+
+A clean checkout of `89b9fff4ed351269f0476c2d61e453bb1cedbfe3` passed the
+frozen ARM64 debug build on Linux with an empty Android target directory.
+All 533 Rust build steps and Gradle packaging succeeded. The APK SHA-256
+was `3e15f4833711259285ff8aa52b30d0d3e77df35cba749f1b715923f0badf9bb3`.
+Its manifest declared minimum API 24, target 34 and ARM64. The packaged
+library's ELF note declared API 24. The v2 debug signature and four-byte
+alignment checks passed. Android runtime remains unrun on this worker.
