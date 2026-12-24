@@ -1407,3 +1407,43 @@ All three XCTest cases ended with the expected image absent at the original time
 The observed race is between cleanup at the shared inbox name and transfer of the current selection. The controls rule out a fixed eighth presentation or eighth use of a basename as a necessary trigger. The longer pause brought the same failure forward, and the naming run continued well past 60 s before failing. Because naming also changed picker cadence, its eighth success alone cannot establish a protective effect. The exact rule UIKit uses to schedule cleanup, and which prior selection registered the callback, remain unknown. For implementation review, evaluate ownership of the selected bytes during native handoff. Re-reading the same missing file after deletion failed on stock.
 
 Apple silicon, macOS 26.6.1, Xcode 27.2 (27B52), Python 3.13.3, headless English iPhone 17, Large light, AC and temporary idle-sleep prevention. Built unseeded debug with `dx build --ios` and both mocks with `cargo build --locked`. Used isolated loopback controllers, fresh installs and one focused `WorkloadTests/testAttachments` per condition. Stock used `scripts/run-simulator-measurement.py`. Controls used the same selector via `xcodebuild test` in disposable driver copies. Only the experimental selection or wait changed. The stock stdout debugger detached before the first Open. Named-run stdout redirection timed out during setup, leaving its failure-stage warning unavailable. The timed control used an attached client stack observer, which can affect timing. Reviewed copies with `xcresulttool`, per-Simulator `log show`, app-container metadata and digest checks. Retained original evidence locally. Full regression, physical-device behavior and freeze verification remain open.
+
+## phase-3-89b9fff-24
+
+**Pass for the single-photo Simulator reference.** Tested `89b9fff4ed351269f0476c2d61e453bb1cedbfe3`. Verification completed 2026-12-24 at 22:23 UTC. The original runner and the baseline verifier both exited zero. Verified summary SHA-256 `b887539cf699e0c3ef466f142d9865e53ac8e636feedb1de365a654e7c4747ac`.
+
+### Build and checks
+
+- Apple silicon Mac on AC, macOS 26.6.1, Xcode 27.2 (27B52), Python 3.13.3, Rust 1.98.0 and Dioxus CLI 0.7.10. Used two dedicated English headless iOS 26.5 Simulators, iPhone 17 and iPhone SE (3rd generation).
+- From the clean detached revision, cleared developer seed overrides and ran `dx build --ios` for the debug app. Built both loopback mocks and the sessions observer with `cargo build --locked`. Used `xcodebuild build-for-testing` and `test-without-building -enumerate-tests` for GooseUITests and GoosePerformance. Enumerated nine functional methods and six performance methods. Used the approved setup helper for the software keyboard.
+- Installed executable SHA-256 `68a0015d7da6b24a41b7850596ea26ab6320a1a16c11b05310fea65caea74c8e`. Fixture `tests/fixtures/performance/v1.json` SHA-256 `c306c226d17b7caee9f1ba8a4032716744c209d49571c84e02cc843ed0d483c1`.
+- Ran the documented single-method functional and timing commands with fresh installs and fresh loopback mocks. Ran `python3 -B scripts/simulator-baseline.py verify` over all 54 original capture folders and saved stdout and stderr separately. Stderr was empty. Independently checked the JSON counts, source and executable identity, every result-bundle digest and every exit code. Retained the app, original results, observers, both replay videos and the summary privately on the Mac.
+
+### First outcomes
+
+| Check | Result |
+| --- | --- |
+| Goose pilot | Passed first with both observers. Recorded 12 lists, three loads, one prompt and one deletion. |
+| Single-photo gate | Passed immediately after the pilot on a fresh install with the sole 4,096 × 3,072 PNG. Its 3,149,108 bytes matched before and after selection. One native Files Open produced one named thumbnail and exactly one attachment. The first thumbnail query missed, then it appeared at 165.19 ms. Observer recorded one load and zero prompts. |
+| Remaining functional matrix | Restored the 24-byte Files input. All four standalone cases and all 32 combinations of four methods across two screen sizes, two text sizes and two appearances passed. First outcomes retained, including independent mock traffic, attached bytes and cancellation checks where applicable. |
+| Performance and controls | 15 ordinary measurements with 78 intervals and two separate controls with 12 intervals. All passed. All 18 reset receipts, including the launch warm-up, were distinct and matched controller evidence. Replay traces showed two distinct loads and zero prompts per trial. Retained reopen added zero loads. |
+| Failures, blocks and skips | None in the assigned 54 trials. No trial was replaced or rerun. |
+
+### Observed intervals
+
+Times below are milliseconds unless marked otherwise. Values describe single Simulator trials.
+
+| Scenario | Observations |
+| --- | --- |
+| Process relaunch | Settings 3,016, connect 1,434, resume 1,157. Excludes the first-install warm-up. |
+| Replay | Seeded load and reopen readiness 373 and 379. For histories of 50, 200 and 600, load readiness was 421, 544 and 935. Reopen readiness was 423, 547 and 898. |
+| Load-delay control | Relative to seeded, question, completed tool and answer moved −8.72 each. Ready moved +371.15. All four reopen endpoints moved −10.13. In both recordings the question, completed tool and answer appeared together on the first visible chat frame. The send arrow was initially dim and darkened, with the longer transition on the delayed load. On retained reopen the content and dark arrow were already visible together. The recordings cannot resolve finer ordering within a frame. |
+| Streaming | Seeded echo 634, first answer 691, completion 1,444, Stop recovery 2,940. Even, burst and slow completion took 2,195, 2,202 and 17,067. The answer-delay control shifted echo −6.25, first answer +454.77, completion +524.78 and Stop recovery −13.89. |
+| Recovery | For resume, close and silent loss, ready took 126, 2,124 and 145. Probe took 2,808, 2,815 and 2,852. First observed retry after close was 4.25 ms and after silent loss was 88.21 seconds. Observer recovery requests matched in all three. |
+| Picker and Code | The six verified tray inputs returned in order at 56.24, 21.62, 21.50, 68.23, 25.27 and 25.88. Code cold content and ready tied at 382, cached was 394, echo 617, first answer 787, complete 2,111, fresh and ready 2,226, and diff 2,986. |
+
+### Visual evidence and follow-up
+
+Reviewed installed captures from both screen sizes. All 88 recorded geometry checks (11 per configuration) placed the draft field and action button above both Done and the keyboard. At accessibility XXXL the retained light-appearance images show the draft, send or stop control, and file attachment. The filename and some secondary toolbar labels clip in the compact composer, particularly on SE. To inspect, open the Code chat on SE at accessibility XXXL, attach the 24-byte file and focus the multiline draft. Review that layout before drawing a conclusion about label readability.
+
+This request measured one successful photo import. The previously reproduced repeated-import issue remains open. Track it separately and retain the earlier evidence. These measurements establish a Simulator reference for the assigned scenarios. Physical-device performance and frame-level ordering within tied observations remain unmeasured.
