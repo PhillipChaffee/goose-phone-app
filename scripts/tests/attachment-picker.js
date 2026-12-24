@@ -610,7 +610,9 @@ test('a missing picker copy can recover only from this selection while its input
   });
   assert.deepEqual(result, {
     changed: true, correct: true, attempts: [[true, true, true], [true, true, false]],
-    files: [], rejected: [{ name: 'same.png', reason: 'unreadable', stage: 'read-missing' }],
+    files: [], rejected: [{
+      name: 'same.png', reason: 'unreadable', stage: 'read-missing', retry: 'read-missing',
+    }],
     released: true,
   });
 });
@@ -634,4 +636,22 @@ test('a missing picker copy cannot start another read after the deadline', async
     return { attempts, stage: rejected[0].stage, released: !window.pickerInput.isConnected };
   });
   assert.deepEqual(result, { attempts: 0, stage: 'read-timeout', released: true });
+});
+
+test('the image rejection distinguishes an absent selection from failure on the final read', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const fail = (reader, name) => {
+      Object.defineProperty(reader, 'error', { value: new DOMException('private', name) });
+      reader.dispatchEvent(new Event('error'));
+    };
+    FileReader.prototype.readAsArrayBuffer = function () { fail(this, 'NotFoundError'); };
+    FileReader.prototype.readAsDataURL = function () { fail(this, 'SecurityError'); };
+    URL.createObjectURL = () => { throw new Error('private'); };
+    const { rejected } = await pick([new File(['missing'], 'photo.png', { type: 'image/png' })]);
+    return rejected;
+  });
+  assert.deepEqual(result, [{
+    name: 'photo.png', reason: 'unreadable', stage: 'read-missing', retry: 'read-denied',
+  }]);
 });

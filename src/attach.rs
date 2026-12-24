@@ -309,28 +309,29 @@ const PICK_FILES: &str = r#"
     };
 
     const direct = async readFailure => {
-      const { stage } = await load(file);
-      if (!stage || stage === 'decode-timeout') return stage;
+      const result = await load(file);
+      if (!result.stage || result.stage === 'decode-timeout') return result;
       // Files can hand back a temporary copy. Give a missing copy a
       // moment to become readable, keeping the original input and deadline.
       if (readFailure === 'read-missing') {
         const wait = new Promise(resolve => {
           retryTimer = setTimeout(() => resolve({}), 250);
         });
-        if ((await Promise.race([deadline, wait])).stage) return 'read-timeout';
+        if ((await Promise.race([deadline, wait])).stage) return { stage: 'read-timeout' };
       }
       // A previous pick with identical metadata can have different bytes.
       if (['read-missing', 'not-readable', 'file-read'].includes(readFailure)) {
         const retry = await dataURL(file);
-        if (!retry || retry.endsWith('-timeout')) return retry;
+        if (!retry || retry.endsWith('-timeout')) return { stage: retry };
+        return { stage: readFailure, retry };
       }
-      return readFailure || stage;
+      return { stage: readFailure || result.stage };
     };
 
     try {
       if (file.size > MAX_BYTES) return await direct();
       const snapshot = await read(file, false);
-      if (snapshot.stage === 'read-timeout') return snapshot.stage;
+      if (snapshot.stage === 'read-timeout') return snapshot;
       reader = null;
       if (snapshot.stage) return await direct(snapshot.stage);
 
@@ -342,11 +343,11 @@ const PICK_FILES: &str = r#"
       }
       const result = await load(blob);
       if (result.stage === 'file-access') return await direct();
-      if (result.stage !== 'decode') return result.stage;
+      if (result.stage !== 'decode') return result;
 
       // A failed URL need not reopen the original picker file.
       const retry = await dataURL(blob);
-      if (!retry || retry.endsWith('-timeout')) return retry;
+      if (!retry || retry.endsWith('-timeout')) return { stage: retry };
       return await direct();
     } finally {
       clearTimeout(timer);
@@ -386,16 +387,18 @@ const PICK_FILES: &str = r#"
   };
 
   const readImage = async (file) => {
-    const unreadable = stage => ({ rejected: { name: file.name, reason: 'unreadable', stage } });
+    const unreadable = ({ stage, retry }) => ({
+      rejected: { name: file.name, reason: 'unreadable', stage, retry },
+    });
     const img = new Image();
     try {
-      const failure = await decode(img, file);
-      if (failure) return unreadable(failure);
+      const decoded = await decode(img, file);
+      if (decoded.stage) return unreadable(decoded);
       let rendered = render(img, EDGE, QUALITY);
       if (rendered.data && bytesOf(rendered.data) > MAX_BYTES) {
         rendered = render(img, RETRY_EDGE, RETRY_QUALITY);
       }
-      if (rendered.stage) return unreadable(rendered.stage);
+      if (rendered.stage) return unreadable(rendered);
       const { data } = rendered;
       if (bytesOf(data) > MAX_BYTES) {
         return { rejected: { name: file.name, reason: 'too-big', bytes: bytesOf(data) } };
@@ -667,6 +670,7 @@ enum ImageFailure {
 #[serde(default)]
 struct PickedRejection {
     stage: Option<ImageFailure>,
+    retry: Option<ImageFailure>,
     name: String,
     reason: String,
     bytes: u64,
@@ -866,7 +870,11 @@ fn refusal(rejection: &PickedRejection) -> String {
         }
         "unreadable" => {
             if let (true, Some(stage)) = (cfg!(debug_assertions), &rejection.stage) {
-                warn!("Attachment image failed at {stage:?}");
+                if let Some(retry) = &rejection.retry {
+                    warn!("Attachment image failed at {stage:?}, retry failed at {retry:?}");
+                } else {
+                    warn!("Attachment image failed at {stage:?}");
+                }
             }
             format!("{name} could not be read")
         }
