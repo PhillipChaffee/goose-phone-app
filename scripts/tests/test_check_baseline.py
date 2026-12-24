@@ -107,3 +107,101 @@ class ProtectedPaths(unittest.TestCase):
                 baseline.changed_paths(Path(clone), self.base, ["fixtures"]),
                 ["fixtures/case[1]"],
             )
+
+
+class CandidateInventory(unittest.TestCase):
+    def setUp(self):
+        import shutil
+
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.ios = self.root / "tests/ios"
+        shutil.copytree(SCRIPT.parents[1] / "tests/ios", self.ios)
+
+    def test_platforms_are_separate_and_complete(self):
+        platforms = baseline.platform_cases(self.root)
+        self.assertEqual(len(platforms["GooseUITests"]), 9)
+        self.assertEqual(len(platforms["GoosePerformance"]), 6)
+        self.assertIn("MobileTests/testDrawerAndRefresh", platforms["GooseUITests"])
+        self.assertIn("WorkloadTests/testRecovery", platforms["GoosePerformance"])
+
+    def test_empty_or_duplicate_method_and_conditional_suite_are_rejected(self):
+        source = self.ios / "Cases/GooseTests.swift"
+        original = source.read_text()
+        for change in ("", original + original, "#if targetEnvironment(simulator)\n" + original + "#endif\n"):
+            with self.subTest(length=len(change)), self.assertRaises(ValueError):
+                source.write_text(change)
+                baseline.platform_cases(self.root)
+
+    def test_omitted_source_is_rejected(self):
+        project = self.ios / "GooseUITests.xcodeproj/project.pbxproj"
+        project.write_text(project.read_text().replace("Cases/GooseTests.swift", "Driver/Other.swift"))
+        with self.assertRaises(ValueError):
+            baseline.platform_cases(self.root)
+
+    def test_swapped_repeated_or_disabled_scheme_selection_is_rejected(self):
+        schemes = self.ios / "GooseUITests.xcodeproj/xcshareddata/xcschemes"
+        for path in schemes.glob("*.xcscheme"):
+            original = path.read_text()
+            for old, new in [('skipped="NO"', 'skipped="YES"'),
+                             ("WorkloadTests", "MobileTests"),
+                             ("WorkloadTests", "CoreMeasurements")]:
+                with self.subTest(path=path.name, change=new), self.assertRaises(ValueError):
+                    path.write_text(original.replace(old, new))
+                    baseline.platform_cases(self.root)
+            path.write_text(original)
+
+    def test_rust_scope_keeps_same_name_in_distinct_packages(self):
+        app = ("goose-mobile", "bin", "goose-mobile", "behavior::send")
+        private = (*app[:3], "views::send")
+        goose = ("mock-goose-server", "test", "workload", "reset")
+        code = ("mock-opencode-server", "test", "workload", "reset")
+        cases = baseline.rust_cases([app, private, goose, code])
+        self.assertEqual(cases, baseline.rust_cases([code, goose, app]))
+        self.assertEqual([entry["names"] for entry in cases], [["behavior::send"], ["reset"], ["reset"]])
+        for bad in ([], [private, goose], [app], [app, goose, goose], [app, (*goose[:3], "")]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                baseline.rust_cases(bad)
+
+    def test_coverage_cannot_move_between_targets_with_the_same_total(self):
+        app = ("goose-mobile", "bin", "goose-mobile", "behavior::send")
+        original = ("mock-goose-server", "test", "workload", "reset")
+        moved = ("mock-opencode-server", "test", "workload", "reset")
+        expected = baseline.rust_cases([app, original])
+        with self.assertRaises(ValueError):
+            baseline.check_rust_cases(expected, [app, moved], self.fail)
+
+    def test_candidates_protect_scenarios_and_data_without_freezing_adapters(self):
+        root = SCRIPT.parents[1]
+        cases = baseline.rust_cases([
+            ("goose-mobile", "bin", "goose-mobile", "behavior::send"),
+            ("mock-goose-server", "test", "workload", "reset"),
+            ("mock-opencode-server", "test", "workload", "reset"),
+            ("goose-acp-client", "test", "integration", "request"),
+        ])
+        paths = baseline.candidate_files(root, cases)
+        for name in ("tests/behavior", "tests/fixtures", "tests/ios/Performance",
+                     "crates/goose-acp-client/tests/integration",
+                     "crates/goose-acp-client/tests/fixtures",
+                     "crates/mock-goose-server/tests/workload.rs",
+                     "crates/mock-opencode-server/tests/workload.rs",
+                     "crates/mock-goose-server/examples/ios_sessions.rs"):
+            self.assertIn(name, paths)
+        for adapter in ("tests/support", "tests/ios/Driver", "crates/mock-goose-server/tests/common"):
+            self.assertFalse(any(Path(adapter).is_relative_to(path) for path in paths))
+
+    def test_each_target_must_pass_its_own_cases(self):
+        rows = [("goose-mobile", "bin", "goose-mobile", "behavior::send"),
+                ("mock-goose-server", "test", "workload", "reset")]
+        cases = baseline.rust_cases(rows)
+        calls = []
+
+        def passing(**kwargs):
+            calls.append(kwargs["prefix"])
+            return kwargs["names"]
+
+        baseline.check_rust_cases(cases, rows, passing)
+        self.assertEqual(calls, ["behavior::", None])
+        with self.assertRaises(ValueError):
+            baseline.check_rust_cases(cases, rows, lambda **kwargs: [])
