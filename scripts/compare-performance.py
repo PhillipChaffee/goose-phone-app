@@ -1,6 +1,7 @@
 """Compare sanitized iOS interval records from independent runs."""
 
 import argparse
+import hashlib
 import json
 import re
 import runpy
@@ -13,7 +14,10 @@ from uuid import UUID
 
 
 FIXTURES = runpy.run_path(str(Path(__file__).with_name("performance-fixtures.py")))
-IDENTITY = ("case", "scenario", "metric")
+IDENTITY = FIXTURES["IDENTITY"]
+key = FIXTURES["key"]
+number = FIXTURES["number"]
+metric_index = FIXTURES["metric_index"]
 BUILD = ("source_sha", "app_hash", "symbols")
 INVOCATION_CONDITIONS = (
     "build_mode", "scheme", "device_model", "device_key", "os", "xcode", "rust",
@@ -33,14 +37,6 @@ def _unique_object(pairs):
 
 def measurement_json(data):
     return json.loads(data, object_pairs_hook=_unique_object)
-
-
-def key(row):
-    return tuple(row[name] for name in IDENTITY)
-
-
-def number(value):
-    return type(value) in (float, int) and 0 <= value <= sys.float_info.max
 
 
 def check_build_hashes(row):
@@ -213,22 +209,6 @@ def compare_group(left, right, spec):
     return report | dict(status=status, absolute_change=float(delta), percent_change=percent)
 
 
-def metric_index(metrics):
-    specs = {}
-    for metric in metrics:
-        if not isinstance(metric, dict) or any(
-            not isinstance(metric.get(field), str) or not metric[field].strip()
-            for field in (*IDENTITY, "unit")
-        ):
-            raise ValueError("incomplete metric definition")
-        if metric.get("direction") not in ("lower", "higher") or not number(metric.get("resolution")):
-            raise ValueError("invalid direction or resolution")
-        if key(metric) in specs:
-            raise ValueError("duplicate metric definition")
-        specs[key(metric)] = metric
-    return specs
-
-
 def scroll_hitch_ratios(groups):
     """Derive a diagnostic only after validating both metrics and their shared slots."""
     scope = ("CoreMeasurements/testStreamAndStop", "seeded")
@@ -296,13 +276,20 @@ def main():
     args = parser.parse_args()
     metrics = None
     default = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
-    manifest = measurement_json((args.manifest or default).read_bytes())
+    data = (args.manifest or default).read_bytes()
+    manifest = measurement_json(data)
+    if not isinstance(manifest, dict):
+        raise ValueError("expected a fixture or metrics manifest")
     if args.manifest or "metrics" in manifest:
-        if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
-            raise ValueError("manifest requires a metrics array")
-        metrics = manifest["metrics"]
-    report = compare(read_samples(args.reference), read_samples(args.candidate),
-                     control=args.control, metrics=metrics)
+        metrics = FIXTURES["calibrated_metrics"](manifest)
+    reference, candidate = read_samples(args.reference), read_samples(args.candidate)
+    if metrics is not None and "version" in manifest:
+        digest = hashlib.sha256(data).hexdigest()
+        for rows in (reference, candidate):
+            if any(not isinstance(row, dict) or row.get("fixture_digest") != digest
+                   or row.get("fixture_bytes") != len(data) for row in rows):
+                raise ValueError("samples do not match the calibrated fixture")
+    report = compare(reference, candidate, control=args.control, metrics=metrics)
     print(json.dumps(report, allow_nan=False, indent=2))
 
 

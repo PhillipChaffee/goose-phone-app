@@ -40,6 +40,59 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+class CalibratedManifestTests(unittest.TestCase):
+    def setUp(self):
+        path = SCRIPT.parents[1] / "tests/fixtures/performance/v1.json"
+        self.fixture = json.loads(path.read_bytes())
+        self.cases = list(self.fixture["simulator_intervals"])
+        self.metrics = [
+            dict(case=case, scenario=scenario, metric=name, unit=unit,
+                 direction="lower", resolution=1)
+            for inventory in ("simulator_intervals", "phone_observations")
+            for case, scenarios in self.fixture[inventory].items()
+            for scenario, fields in scenarios.items()
+            for name, unit in fields.items()
+        ]
+
+    def test_uncalibrated_fixture_only_supports_mock_and_simulator(self):
+        measure_ios.FIXTURES["validate"](self.fixture)
+        with self.assertRaisesRegex(ValueError, "metrics"):
+            measure_ios.required_intervals(self.fixture, self.cases)
+
+    def test_controller_and_collector_accept_complete_retained_launch_modes(self):
+        for omit in (None, "first-install", "process-relaunch"):
+            with self.subTest(omit=omit):
+                metrics = [m for m in self.metrics if m["scenario"] != omit]
+                fixture = self.fixture | dict(metrics=metrics)
+                measure_ios.FIXTURES["validate"](fixture)
+                required = measure_ios.required_intervals(fixture, self.cases)
+                self.assertEqual(sum(map(len, required.values())), 120 if omit else 124)
+
+    def test_both_paths_reject_partial_or_changed_calibrations(self):
+        first, *rest = self.metrics
+        for name, metrics in {
+            "scenario": [m for m in self.metrics if m["scenario"] != "silent"],
+            "launch": [m for m in self.metrics if m["case"] != "CoreMeasurements/testLaunchAndConnect"],
+            "partial-launch": rest,
+            "phone": self.metrics[:-1],
+            "unit": [first | dict(unit="ms"), *rest],
+            "unknown": [first | dict(metric="unexpected"), *rest],
+            "duplicate": [first, *self.metrics],
+            "direction": [first | dict(direction="other"), *rest],
+            "resolution": [first | dict(resolution=True), *rest],
+        }.items():
+            fixture = self.fixture | dict(metrics=metrics)
+            with self.subTest(name=name, source="collector"), self.assertRaises(ValueError):
+                measure_ios.required_intervals(fixture, self.cases)
+            with self.subTest(name=name, source="controller"), self.assertRaises(ValueError):
+                measure_ios.FIXTURES["validate"](fixture)
+
+    def test_collector_rechecks_underlying_workload(self):
+        self.fixture["scenarios"]["seeded"]["bytes"] += 1
+        with self.assertRaises(ValueError):
+            measure_ios.required_intervals(self.fixture | dict(metrics=self.metrics), self.cases)
+
+
 class FakeRunner:
     def __init__(self):
         self.install_exit = 0

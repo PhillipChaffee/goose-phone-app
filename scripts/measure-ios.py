@@ -399,10 +399,9 @@ def simulator_cases(rows, groups, manifest, used_callbacks):
 
 
 def required_intervals(manifest, expected):
-    if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
-        raise ValueError("manifest requires a metrics array")
+    metrics = FIXTURES["calibrated_metrics"](manifest)
     required = {}
-    for (case, scenario, metric), spec in COMPARATOR["metric_index"](manifest["metrics"]).items():
+    for (case, scenario, metric), spec in FIXTURES["metric_index"](metrics).items():
         required.setdefault((case, scenario), {})[metric] = spec["unit"]
     if {case for case, _ in required} != set(expected):
         raise ValueError("manifest metrics do not match performance cases")

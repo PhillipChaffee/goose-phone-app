@@ -9,6 +9,7 @@ import os
 import re
 import runpy
 import socket
+import sys
 import tempfile
 from contextlib import asynccontextmanager
 from copy import deepcopy
@@ -17,6 +18,7 @@ from pathlib import Path
 from uuid import UUID
 
 HOST = "127.0.0.1"
+IDENTITY = ("case", "scenario", "metric")
 HISTORIES = ("history-50", "history-200", "history-600")
 CADENCES = ("even", "burst", "slow")
 IMAGES = runpy.run_path(str(Path(__file__).with_name("performance-images.py")))
@@ -157,9 +159,64 @@ def scenarios():
             "simulator_intervals": simulator_intervals(), "phone_observations": phone_observations()}
 
 
+def key(row):
+    return tuple(row[name] for name in IDENTITY)
+
+
+def number(value):
+    return type(value) in (float, int) and 0 <= value <= sys.float_info.max
+
+
+def metric_index(metrics):
+    specs = {}
+    for metric in metrics:
+        if not isinstance(metric, dict) or any(
+            not isinstance(metric.get(field), str) or not metric[field].strip()
+            for field in (*IDENTITY, "unit")
+        ):
+            raise ValueError("incomplete metric definition")
+        if metric.get("direction") not in ("lower", "higher") or not number(metric.get("resolution")):
+            raise ValueError("invalid direction or resolution")
+        if key(metric) in specs:
+            raise ValueError("duplicate metric definition")
+        specs[key(metric)] = metric
+    return specs
+
+
 def validate(manifest):
-    if not IMAGES["matches_fixture"](manifest, scenarios()):
+    fixture = scenarios()
+    if not isinstance(manifest, dict) or not IMAGES["matches_fixture"](
+        {k: v for k, v in manifest.items() if k != "metrics"}, fixture
+    ):
         raise ValueError("invalid fixture version, counts or digest")
+    if "metrics" not in manifest:
+        return
+    if not isinstance(manifest["metrics"], list):
+        raise ValueError("manifest requires a metrics array")
+    actual = {k: spec["unit"] for k, spec in metric_index(manifest["metrics"]).items()}
+    # A retained launch can be either mode. Every selected mode needs both
+    # the XCTest intervals and the independent OS observation.
+    launch = "CoreMeasurements/testLaunchAndConnect"
+    modes = {scenario for case, scenario, _ in actual if case == launch}
+    expected = {
+        (case, scenario, name): unit
+        for inventory in ("simulator_intervals", "phone_observations")
+        for case, variants in fixture[inventory].items()
+        for scenario, fields in variants.items()
+        if case != launch or scenario in modes
+        for name, unit in fields.items()
+    }
+    if not modes or actual != expected:
+        raise ValueError("calibrated metrics do not match fixture scenarios, fields or units")
+
+
+def calibrated_metrics(manifest):
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
+        raise ValueError("manifest requires a metrics array")
+    # Standalone metric lists support independent comparisons and injected tests.
+    if manifest.keys() != {"metrics"}:
+        validate(manifest)
+    return manifest["metrics"]
 
 
 async def launch_mock(children, binary, port, overrides, profile=None, expected=None):

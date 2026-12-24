@@ -492,6 +492,52 @@ class ComparisonTests(unittest.TestCase):
             self.assertNotIn("local-path", output)
             self.assertNotIn("fixture-route", output)
 
+    def test_cli_binds_full_calibration_to_each_input(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+
+        fixture = json.loads((SCRIPT.parents[1] / "tests/fixtures/performance/v1.json").read_bytes())
+        fixture["metrics"] = [
+            dict(case=case, scenario=scenario, metric=name, unit=unit,
+                 direction="lower", resolution=1)
+            for inventory in ("simulator_intervals", "phone_observations")
+            for case, scenarios in fixture[inventory].items()
+            for scenario, fields in scenarios.items()
+            for name, unit in fields.items()
+            if scenario != "first-install"
+        ]
+        data = json.dumps(fixture).encode()
+
+        def capture():
+            base, = samples(1, fixture_digest=hashlib.sha256(data).hexdigest(),
+                            fixture_bytes=len(data), brightness=0.5)
+            ids = {}
+            rows = []
+            for metric in fixture["metrics"]:
+                identity = metric["case"], metric["scenario"]
+                invocation = ids.setdefault(identity, str(uuid4()))
+                reading = {k: metric[k] for k in INTERVAL}
+                rows.append(base | reading | dict(invocation=invocation, value=int(
+                    metric["metric"] != "duplicate-actions")))
+            return rows
+
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "v1.json"
+            manifest.write_bytes(data)
+            paths = [Path(folder) / name for name in ("reference", "candidate")]
+            command = [sys.executable, str(SCRIPT), "--manifest", manifest, *paths]
+            for path in paths:
+                path.write_text("".join(json.dumps(row) + "\n" for row in capture()))
+            self.assertEqual(len(json.loads(subprocess.check_output(command))["groups"]), 120)
+            for changed in (data + b" ", data.replace(b'"resolution": 1', b'"resolution": 2')):
+                manifest.write_bytes(changed)
+                error = subprocess.run(command, capture_output=True, text=True)
+                self.assertNotEqual(error.returncode, 0)
+                self.assertIn("fixture", error.stderr)
+
     def test_cli_checks_groups_missing_on_both_sides_against_manifest(self):
         import json
         import subprocess
@@ -507,3 +553,6 @@ class ComparisonTests(unittest.TestCase):
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
             manifest.write_text(json.dumps({"metrics": [METRIC]}))
             self.assertEqual(json.loads(subprocess.check_output(command))["absolute_change"], 0)
+            fixture = SCRIPT.parents[1] / "tests/fixtures/performance/v1.json"
+            manifest.write_text(json.dumps(json.loads(fixture.read_bytes()) | {"metrics": [METRIC]}))
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
