@@ -248,7 +248,7 @@ Change the two ordinary row fixtures to `RowFace::plain("Rename", "pencil")`. Re
 
 Remove .session-snippet, .glass, .list-actions and its last-child variant, --bg-disabled, --text-disabled, --lh-2xl and --shell-gap. Check CSS, JS, inline styles and all themes. Retain visual tools, fonts and licenses, generated JSON and HTML in docs.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -259,7 +259,7 @@ node docs/audit.js both
 
 Expected — No changed disabled-control appearance, spacing or typography. Audit and phone checks pass with the same capture keys.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/icons.rs assets/shared.css src/icons/tests.rs src/views/chrome/tests.rs
