@@ -11,3 +11,12 @@ The owner approved one photo attachment for the installed Simulator test. The fo
 The [composer comparison](visual-reference.md#completed-pinned-comparisons) ran 15,552 layouts three times to calibrate a pinned browser. It is outside routine CI. The recorded timings above describe entire tests. The potential time savings have not been measured.
 
 The read-only review covered nine browser modules, 32 Python modules, all 15 iOS methods, workspace and standalone Rust tests, CI, and manual visual and device procedures at `178755e`. It inspected drivers and representative assertions and used retained runs. The six-file tray exercises placement, order and byte limits. The different replay sizes, connection failures and stream speeds also exercise distinct behavior. The reviewer found no basis for a broad Rust or Python reduction. Some Swift source checks in Python depend on helper names. Revisit those checks when the helpers change.
+
+## Icon cleanup decision
+
+The owner approved the icon-test change for Phase 4 on 2026-12-24. Removing
+four unused icons will take the table from 41 entries to 37. Replace the
+minimum-count assertion with a check that the icons used by the phone render.
+Use the shipped Rename row and pencil icon in the ordinary-action example.
+Preserve the unknown-icon and destructive-action checks. The three reductions
+listed above still require an owner decision.
