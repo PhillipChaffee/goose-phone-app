@@ -8,6 +8,12 @@
 remain the before-picture. The owner subsequently approved [three targeted
 workload reductions](test-scope-review.md).
 
+**Phase 5 · Boundary checks.** The [signed Mac report](mac-verification-results.md#phase-5-68847b5-26)
+for `68847b5` records two first-attempt passes on iPhone 17 Simulator.
+Goose completed a turn with Code unreachable in 61.727 seconds. Code sent
+and received a reply with Goose unavailable in 42.453 seconds. There were zero
+failures or skips. Phase 6 is next.
+
 **Phase 5 · Advisory findings.** The app passed the pinned 95% threshold for
 lines, regions and functions. Four Rust files exceed 1,000 effective lines,
 and 37 functions exceed the complexity limit of 15. The [report](lint.md)

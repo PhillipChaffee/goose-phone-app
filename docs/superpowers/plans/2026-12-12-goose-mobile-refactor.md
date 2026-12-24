@@ -40,7 +40,7 @@
 
 ## Mobile-only scope and restart point
 
-Continue with [Phase 4 cleanup](2026-12-12-cleanup-and-full-lint.md#task-1-isolate-decisions-that-require-the-owner) on `refactor/mobile`. The [protected reference](../../refactor/protected.json) pins the clean mobile-only build measured in [request 24](../../refactor/mac-verification-results.md#phase-3-89b9fff-24). The signed report covers 37 functional trials, 15 ordinary performance scenarios and two delay controls. Use the [current results](../../refactor/results.md#current-status) for outstanding platform gaps and the next milestone.
+Continue with [Phase 6 feature contexts](2026-12-12-feature-boundaries.md#task-1-split-context-providers-without-widening-subscriptions) on `refactor/mobile`. Phase 4 cleanup and the Phase 5 [advisory trial](../../refactor/lint.md) have completed their installed checks through [request 26](../../refactor/mac-verification-results.md#phase-5-68847b5-26). The [protected reference](../../refactor/protected.json) pins the clean mobile-only build measured in [request 24](../../refactor/mac-verification-results.md#phase-3-89b9fff-24). The signed report covers 37 functional trials, 15 ordinary performance scenarios and two delay controls. Use the [current results](../../refactor/results.md#current-status) for outstanding platform gaps and the next milestone.
 
 The desktop app was removed in `41e18b3`. Review [the coverage and replacement ledger](../../refactor/desktop-removal.md#mobile-only-change) and [remaining phone checks](../../refactor/mobile-targets.md) before selecting a Simulator reference. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
 
