@@ -1,6 +1,6 @@
 # Mobile target detection and build checks
 
-[Phase 3, Task 6a](../superpowers/plans/2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) requires checking both phone builds before changing Cargo's empty `desktop` feature. The original probes cover CLI selection. The [mobile-only debug APK](#arm64-debug-apk) also passed packaging checks. The mobile-only iOS build awaits the Mac milestone.
+[Phase 3, Task 6a](../superpowers/plans/2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) requires checking both phone builds before changing Cargo's empty `desktop` feature. The original probes cover CLI selection. The [mobile-only debug APK](#arm64-debug-apk) also passed packaging checks. The [mobile-only iOS build](mac-verification-results.md#phase-3-3803aab-19) passed compilation and all 37 functional journeys. Its eighth image selection failed. Keep the discovery marker unchanged while verifying the corrected candidate.
 
 ## Dioxus CLI probes
 
@@ -66,3 +66,7 @@ readelf -n "$RUN_DIR/packed-main.so"
 ```
 
 The APK declared `com.goosemobile.app`, ARM64, minimum 24 and target 34. The packaged library reported API 24 (`18 00 00 00`) in `.note.android.ident`. Debug signature verification (v2) and four-byte alignment passed. This does not establish runtime behavior on API 24. No Android install or emulator journey was possible here.
+
+### Corrected attachment candidate
+
+On 2026-12-24 UTC, a fresh source archive of `b6487036b41ed351756cb1f106d763b85e294bc5` passed the frozen build with an empty target directory and the same SDK and NDK versions. All 533 Rust build steps completed. The ARM64 debug APK SHA-256 was `1cfc1ad33e44c98b71b9274caa5209c5dba90007d2196a96c69391e719a9a0cb`. The packaged `libmain.so` contained the new data URL picker helper. Its Android note still reported API 24. The manifest retained minimum 24 and target 34. The v2 debug signature and four-byte alignment passed. Neither an emulator nor KVM was available to exercise the picker.
