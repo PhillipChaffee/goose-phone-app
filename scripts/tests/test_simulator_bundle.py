@@ -45,7 +45,8 @@ class SimulatorBundle(unittest.TestCase):
         (copy / "database.sqlite3").touch()
         return json.dumps({"summary": self.summary, "tests": self.tests}[command[4]]).encode()
 
-    def export(self, command, check):
+    def export(self, command, check, stdout=None):
+        self.assertEqual(stdout, subprocess.DEVNULL)
         self.assertTrue(check)
         copy = Path(command[command.index("--path") + 1])
         self.assertTrue((copy / "database.sqlite3").exists())
@@ -108,8 +109,8 @@ class SimulatorBundle(unittest.TestCase):
     def test_changed_copy_does_not_consume_callbacks(self):
         export = self.export
 
-        def mutate(command, check):
-            export(command, check)
+        def mutate(command, check, stdout):
+            export(command, check, stdout)
             (Path(command[command.index("--path") + 1]) / "result").write_bytes(b"changed")
 
         self.export = mutate

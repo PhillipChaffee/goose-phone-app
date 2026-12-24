@@ -66,7 +66,8 @@ class SimulatorCommand(unittest.TestCase):
         export = self.script["MEASURE"]["export_attachment_groups"]
         folders = []
 
-        def extract(command, check):
+        def extract(command, check, stdout=None):
+            self.assertEqual(stdout, subprocess.DEVNULL)
             self.assertTrue(check)
             self.assertEqual(command[:-1], ["xcrun", "xcresulttool", "export", "attachments",
                                             "--path", str(bundle), "--output-path"])
@@ -96,7 +97,8 @@ class SimulatorCommand(unittest.TestCase):
         bundle = Path("/tmp/output with spaces/result.xcresult")
         case = "WorkloadTests/testCode"
         export = self.script["export_pairs"]
-        def extract(command, check):
+        def extract(command, check, stdout=None):
+            self.assertEqual(stdout, subprocess.DEVNULL)
             self.assertTrue(check)
             self.assertEqual(command[:-1], ["xcrun", "xcresulttool", "export", "attachments",
                                             "--path", str(bundle), "--output-path"])

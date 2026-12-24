@@ -708,8 +708,10 @@ def _attachment_pairs(folder, case, entries, paths):
 def export_attachment_groups(bundle, cases):
     with tempfile.TemporaryDirectory() as parent:
         folder = Path(parent) / "attachments"
+        # Xcode prints local paths here. Keep stdout reserved for the JSON summary.
         subprocess.run(["xcrun", "xcresulttool", "export", "attachments",
-                        "--path", str(bundle), "--output-path", str(folder)], check=True)
+                        "--path", str(bundle), "--output-path", str(folder)],
+                       check=True, stdout=subprocess.DEVNULL)
         return exported_attachment_groups(folder, cases)
 
 
