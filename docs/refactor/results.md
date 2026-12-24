@@ -2,7 +2,19 @@
 
 ## Current status
 
-**Phase 3 complete. Phase 4 cleanup is in progress.** The [protected manifest](protected.json) in `e4a8c3e` pins the mobile-only source, the [signed Mac report](mac-verification-results.md#phase-3-89b9fff-24) and its verified Simulator summary. The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) calls for two short installed smoke checks at the next phase boundary.
+**Phase 4's mobile cleanup and boundary checks are verified. The Phase 5
+[advisory lint trial](lint.md) has results for all 24 gates.** The original
+[protected reference](protected.json) and [signed Simulator report](mac-verification-results.md#phase-3-89b9fff-24)
+remain the before-picture. The owner subsequently approved [three targeted
+workload reductions](test-scope-review.md).
+
+**Phase 5 · Advisory findings.** The app passed the pinned 95% threshold for
+lines, regions and functions. Four Rust files exceed 1,000 effective lines,
+and 37 functions exceed the complexity limit of 15. The [report](lint.md)
+lists the failures, the initial coverage output-path error and its verified
+recovery. Existing CI gates remain active. Source-only moves in Phase 6
+need mechanical updates to existing test references and fixtures. Consult the
+owner before changing them.
 
 **Phase 4 · Boundary checks.** The [signed Mac report](mac-verification-results.md#phase-4-db90c49-25)
 for `db90c49` passed the iOS SDK build and both installed smoke checks on the
@@ -16,7 +28,7 @@ separate browser CPU affinity. The original concurrent run missed two mock
 stream timing limits. Both passed unchanged on the serial run. Strict rustdoc,
 372 Python tests, and the protected inventory (397 Rust cases and 9 + 6 iOS
 methods) passed. The pinned browser audit and both scroll checks passed.
-The full composer comparison is still running.
+All 15,552 composer layouts matched the previous log byte for byte. It retained the same 84 previously recorded findings and exit status 1.
 
 **Phase 4 · Decisions and guides.** [The decisions register](decisions.md) preserves ten public API and product choices across six findings. The complete locked host suite passed all 1,522 tests in `e33a4b7`'s documentation-only task. The updated [project guide](../../AGENTS.md), [permission guide](../permission-durability.md), [storage table](../where-state-lives.md#what-survives-a-restart) and [design guide](../design.md#goose-and-code-libraries) retain the active phone contracts. Retired research is linked at its original revision. Link checks passed for the changed main guides and project page. The protected comparison passed all 397 Rust cases and both XCTest method inventories. An obsolete historical link in a test module's documentation is awaiting the owner's decision about mechanical edits to test files. Hardware setup and private servers remain unrun.
 

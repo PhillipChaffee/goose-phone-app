@@ -1,0 +1,83 @@
+# Full-lint advisory trial
+
+The [pinned rules](https://github.com/PhillipChaffee/full-lint/tree/8b2d924b2381f85a6477b34df284528cc8d1b5c3) ran on a disposable Linux x86_64 checkout of the Phase 4 app at `db90c49871e3e7574dd48f1ade8bb928d5ab5d63`. The existing CI checks remain authoritative. The trial identified work for Phases 6–9.
+
+## Reproducing the trial
+
+Start with a clean checkout. Wrap the existing workspace lint tables with the exact [managed block markers](https://github.com/PhillipChaffee/full-lint/blob/8b2d924b2381f85a6477b34df284528cc8d1b5c3/lib/drift.sh). Add reasoned exception comments to the existing Clippy settings for duplicate transitive versions, Dioxus single-threaded futures, explicit Option matches, crate-private visibility and process exits. Inspect the pinned installer and invoke `bash install.sh rust --ref 8b2d924b2381f85a6477b34df284528cc8d1b5c3 --github` from the disposable checkout. The trial used `FULL_LINT_DIR` pointing at the verified pin.
+
+The installer changed the managed Cargo tables and toolchain and generated the gates launcher and two GitHub workflows inside the clone. All five packages retained workspace lint inheritance. Rust 1.98.0, denied missing docs and denied rustdoc warnings were preserved. The pin added llvm-tools-preview. The local and upstream Clippy identifier lists were identical.
+
+Run `./gates tools`, `./gates list`, `./gates sync --check`, and `./gates --serial`. The trial used the shared host build cache, two Cargo jobs and one Rust test thread. If the Cargo target directory is external, create the checkout's local `target/` for the LCOV output. Link checking was limited to local files and public documentation hosts. Private routes were excluded.
+
+## Results
+
+The serial command exited 1. Its coverage invocation ran the tests but could not write `target/lcov.info` because the checkout's local output directory was missing. After creating it, `cargo llvm-cov report` exported the same recorded data and exited 0 with all three 95% thresholds. The JSON summary independently reported the following.
+
+| Coverage | Covered / measured | Result |
+| --- | ---: | ---: |
+| Lines | 13,489 / 13,985 | 96.45% |
+| Regions | 21,327 / 22,162 | 96.23% |
+| Functions | 2,039 / 2,094 | 97.37% |
+
+| Gate | Observed result | Follow-up |
+| --- | --- | --- |
+| Format, documentation, tests, sync-check | Passed all four. The synced config reported the five documented exceptions. | Preserve these settings during integration. |
+| Clippy | Failed on two missing reasons in `crates/mock-goose-server/tests/common/mod.rs` and two doc punctuation diagnostics in the Code mock. This parallel compile stopped at the first failing targets. | Fix scoped reasons and doc text in Phase 9 and rerun all targets. Consult the owner before editing existing tests. |
+| Cognitive | 37 functions scored above 15 under Arborist 0.2.1. | Use the feature splits in Phases 6–8 and inspect remaining mocks, tests and diagnostics in Phase 9. |
+| File length | Four Rust files exceeded 1,000 effective lines. `src/state.rs` had 2,584, `src/code.rs` 2,085, `src/views/code.rs` 1,671 and `crates/opencode-client/src/lib.rs` 1,281. The original scan reported 19 over the limit. | Follow the feature and protocol splits in Phases 6 and 7. |
+| Spelling | 200 diagnostics, including Apple's UDID being flagged as a misspelling of UUID. | Register verified domain terms and fix genuine misspellings in Phase 9. |
+| Markdown | 194 issues in 18 files. | Fix formatting in retained guides and distinguish versioned evidence from current instructions. |
+| Links | 38 errors across `docs/refactor/results.md` and `docs/review-findings.md`. The checker reported 18 exclusions and three unsupported entries. | Qualify historical paths with their source revision and repair active links. |
+| Secret scan, duplication | Passed both. The duplication scan found 251 clones and 3.23% duplicated tokens against a 5% limit. | Preserve history scanning. Use the functional splits to remove meaningful duplication. |
+| Advisories, license check | Both OSV gates failed. The snapshot listed 33 known advisories across 20 packages, including six high-severity records. The license scan also reported license expressions outside its allowlist. | Triage reachability and compatible updates. Review licensing before enabling enforcement. |
+| Shell lint, shell format | ShellCheck passed. shfmt proposed changes in `scripts/check-server.sh` and the two scripts in `scripts/verify/`. | Apply formatting separately and verify the diagnostic commands. |
+| Workflow YAML, workflow lint | Both passed. YAML lint emitted spacing warnings in the secret-scan workflow. | Keep the existing scan and tidy the warnings in Phase 9. |
+| Cargo deny advisories | Reported 13 vulnerability errors, five yanked-version errors and one unsoundness error. | Reconcile with the OSV list by package and pinned version. |
+| Cargo deny licenses, bans | Eight rejected-license errors. The bans check reported 41 duplicate-version errors and two banned dependencies. | Review the dependency chains before changing versions or proposing exceptions. |
+| Unused dependencies | Cargo Shear flagged `base64`, `dioxus-html` and `tokio-rustls` from the app manifest. | Verify test-only, platform and feature consumers first. Preserve any used dependency. |
+| Task markers | 37 matches contained `TODOIST`. Separate disposable fixtures confirmed the rule rejects both the real extension key and a standalone task comment. | Correct marker boundaries upstream before changing the shared pin. Preserve the extension key. |
+
+Phase 9 owns the remaining integration decisions. The upstream gate counts all tracked Rust files outside vendor directories. Some findings are in immutable reference files, including the trust test and the iOS sessions fixture. Meeting the limit there requires an explicit policy decision about the frozen source before Phase 9.
+
+## Cognitive complexity above 15
+
+| File at the measured revision | Function | Score |
+| --- | --- | ---: |
+| `crates/goose-acp-client/examples/goose_smoke.rs:34` | `main` | 17 |
+| `crates/goose-acp-client/examples/perm_loss.rs:339` | `side_effect` | 16 |
+| `crates/goose-acp-client/tests/trust.rs:26` | `start` | 20 |
+| `crates/mock-goose-server/examples/ios_sessions.rs:22` | `verify_replay` | 17 |
+| `crates/mock-goose-server/examples/ios_sessions.rs:60` | `sessions` | 20 |
+| `crates/mock-goose-server/src/main.rs:370` | `serve_ws` | 18 |
+| `crates/mock-opencode-server/src/routes.rs:158` | `chat_server` | 22 |
+| `src/attach.rs:1073` | `restore_thumbnails` | 16 |
+| `src/citations.rs:140` | `scanned_files` | 23 |
+| `src/code.rs:1602` | `pump_events` | 18 |
+| `src/code.rs:1810` | `fold_text_part` | 19 |
+| `src/code.rs:2386` | `merge_pull` | 22 |
+| `src/code/target.rs:286` | `submit` | 16 |
+| `src/code/target.rs:398` | `failed` | 20 |
+| `src/diff.rs:122` | `parse` | 17 |
+| `src/diff.rs:317` | `pair` | 18 |
+| `src/icons/tests.rs:16` | `collect_literal_icons` | 32 |
+| `src/selfscan.rs:202` | `production_exclusions` | 16 |
+| `src/selfscan.rs:651` | `lex` | 42 |
+| `src/selfscan/stylesheet.rs:93` | `subject_of` | 17 |
+| `src/selfscan/stylesheet.rs:244` | `missing_writers` | 17 |
+| `src/serverkit.rs:629` | `session_loop` | 27 |
+| `src/state.rs:976` | `dial` | 16 |
+| `src/state.rs:1151` | `pump_for` | 39 |
+| `src/state.rs:1491` | `apply_update` | 19 |
+| `src/state.rs:1683` | `apply_tool_update` | 23 |
+| `src/state.rs:3300` | `confirm` | 22 |
+| `src/views/chat.rs:699` | `transcript_with_delivery` | 18 |
+| `src/views/session_settings.rs:93` | `mode_icon` | 23 |
+| `src/views/settings.rs:96` | `SettingsView` | 37 |
+| `tests/behavior/cross_feature/standalone.rs:12` | `standalone_backends_keep_credentials_separate` | 28 |
+| `tests/support/code.rs:50` | `handle` | 18 |
+| `tests/support/goose.rs:84` | `account` | 23 |
+| `tests/support/goose.rs:187` | `probe_b` | 17 |
+| `tests/support/trust.rs:44` | `respond` | 29 |
+| `tools/test-layout/src/main.rs:19` | `possible` | 20 |
+| `tools/test-layout/src/main.rs:178` | `use_default_path` | 17 |

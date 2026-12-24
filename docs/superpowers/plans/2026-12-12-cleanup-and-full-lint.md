@@ -33,6 +33,8 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 
 [Sequence and common checks](2026-12-12-goose-mobile-refactor.md) · **Entry.** Phases 4–5. Requires the passing freeze and reference measurements. Keep unrelated owner decisions out of the critical path.
 
+**Executed scope.** See the [Phase 4 results](../../refactor/results.md#current-status) and [Phase 5 advisory report](../../refactor/lint.md). The owner limited native runs to milestone smoke tests and waived hardware. The physical setup, Android gesture walkthrough and private-route checks remain unrun. Source comments in other tests, including a historical citation, remain pending consultation. The existing app checks cover saved settings on the host. The two-method installed smoke covers fresh installs. A separate saved-seed Mac walkthrough was outside that scope. Open boxes below retain these gaps.
+
 ## File map
 
 - `docs/refactor/decisions.md` records conditional work. `README.md`, `docs/index.html`, `AGENTS.md`, `CONTEXT.md` and retained guides carry active constraints.
@@ -130,7 +132,7 @@ Read sections 4–6 and 8 of corrected-findings with its two companion reports. 
 
 Lead with iPhone and private Goose. Explain optional Code and Android, seven destinations, shipped attachments and rename, all five packages and the actual workspace coverage command. Link CONTEXT from the main guide. Preserve Dynamic Type, platform exceptions, visual checks and capture commands.
 
-- [ ] **Step 5: Retire superseded material**
+- [x] **Step 5: Retire superseded material**
 
 Remove the obsolete Agent skills section and three docs/agents files. Remove the three linked reports together and retire approval-modes after merging its guidance. Redirect active references and replace historical links with revision-qualified references. Keep implementation and Goose Skills intact.
 
@@ -145,7 +147,7 @@ python3 scripts/check-baseline.py verify
 
 Expected — Step 1 returns no active hits. Check links and run the PHONE setup walkthrough plus CORE-05, CORE-07, CORE-08, IOS-06 and CROSS-05. Loss dismissal never grants permission.
 
-- [ ] **Step 7: Commit the reviewed change**
+- [x] **Step 7: Commit the reviewed change**
 
 ```bash
 git add -- README.md AGENTS.md CONTEXT.md docs/index.html docs/design.md docs/permission-durability.md docs/where-state-lives.md docs/agents docs/approval-modes.md docs/shared-artifacts.md docs/code-plane-library.md docs/corrected-findings.md docs/review-findings.md src/citations.rs src/state.rs src/views/chat.rs docs/iphone-setup.md
@@ -192,7 +194,7 @@ Check the phone instructions against the installed gestures on iOS and Android. 
 
 Remove regular app futures-util only, preserving dev sink. In the ACP dev table remove redundant tokio-tungstenite, futures-util and serde_json. Keep regular features and dev tokio full. Test each package separately to catch feature unification.
 
-- [ ] **Step 6: Verify the result**
+- [x] **Step 6: Verify the result**
 
 Run
 
@@ -278,7 +280,7 @@ git commit -m "remove unreferenced icon and style definitions"
 - Consumes: Source scanner fixtures, rustdoc gates and existing visual measurement scripts.
 - Produces: Short comment policy in AGENTS and unchanged public docs contracts, examples, directives, raw strings, JS and CSS token boundaries.
 
-- [ ] **Step 1: Run `embedded_source_stays_executable`**
+- [x] **Step 1: Run `embedded_source_stays_executable`**
 
 Use the pinned [visual reference](2026-12-12-goose-mobile-refactor.md#task-4-establish-the-visual-reference) and record each script’s exit status independently. Check extraction and the measured rendered controls. Run `node docs/measure-ptr.js` under its new name `node docs/measure-pull-to-refresh.js` after Phase 9. Compare fixtures with escaped literals, URLs, CSS separators and JS comments inside Rust raw strings.
 
@@ -289,13 +291,13 @@ node docs/measure-composer.js
 node docs/measure-ptr.js
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile selfscan`
 
 Expected — Source-reader fixtures pass before any deletion. Preserve a copy of baseline measurements.
 
-- [ ] **Step 3: Replace obsolete policy**
+- [x] **Step 3: Replace obsolete policy**
 
 Prefer clear names and small functions. Remove issue narratives, repeated signatures, banners, commented-out implementations and measurement diaries. Keep brief safety or protocol constraints that code cannot express, required API docs, license notices, shebangs and tool directives. Shrink ANOTHER_REPO and DELIBERATELY_GONE when references vanish.
 
@@ -303,7 +305,7 @@ Prefer clear names and small functions. Remove issue narratives, repeated signat
 
 Use `git ls-files '*.rs' '*.css' '*.js' '*.py' '*.sh' '*.toml' '*.yml'`. Start with files above and repeat one syntax-aware batch per remaining source family, including mocks and tests outside the protected manifest. Skip generated data and protected cases. Preserve TRANSCRIPT_BOTTOM, pin_script and jump_script extraction. Re-run common checks per batch.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -315,7 +317,7 @@ node docs/audit.js both
 
 Expected — All Step 1 scripts still execute. Require zero new or worsened composer failures and preserve any previously classified failure status. No broken public docs or changed behavior. Only intentional prose changes in the current file group are staged.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- AGENTS.md src/citations.rs src/state.rs src/views/code.rs assets/shared.css docs/audit.js src/selfscan/tests.rs
@@ -359,7 +361,7 @@ Retain pin checking and the reader while used. Use stub processes for tests. Com
 
 If workspace builds still warn, rename `crates/goose-acp-client/examples/smoke.rs` to `goose_smoke.rs` and `crates/opencode-client/examples/smoke.rs` to `code_smoke.rs` in their current directories. Update example commands and references together in a separate commit. Update `docs/refactor/mock-compatibility.md` and rerun the no-prompt smoke pair with the new name. Stage the affected references plus the four example paths with `git add -- crates/goose-acp-client/examples/{smoke,goose_smoke}.rs crates/opencode-client/examples/{smoke,code_smoke}.rs` and commit with `git commit -m "distinguish the client smoke examples"` after building both examples.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -370,7 +372,7 @@ cargo build --locked --workspace --examples
 
 Expected — No credential output, both launches behave as recorded and both client example binaries build without a collision. Record distinct evidence for every retained probe.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/diagnostics.md scripts/tests/test_saved_settings.py scripts/read-saved-settings.py
@@ -390,7 +392,7 @@ git commit -m "make local launch settings reproducible and document probe covera
 - Consumes: [Pinned installation procedure](../../review-findings.md#adopting-full-lint), clean disposable Linux x86_64 checkout, Git, curl, rustup, Node/npm, Python 3, GTK, WebKitGTK and libxdo.
 - Produces: `docs/refactor/lint.md` contains the full pin, runner, tool versions and per-gate exit status, file, limit, observed value, proposed correction and phase. Only the report lands here.
 
-- [ ] **Step 1: Run `upstream_policies_are_measurable`**
+- [x] **Step 1: Run `upstream_policies_are_measurable`**
 
 These are verification commands for Step 4. Run only in the prepared disposable checkout after inspecting and invoking the installer. There, run each command and preserve each exit separately. Test the task marker policy with the real extension key and a synthetic standalone marker in separate temporary copies.
 
@@ -401,25 +403,25 @@ These are verification commands for Step 4. Run only in the prepared disposable 
 ./gates --serial
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `git status --short`
 
 Expected — The trial starts clean. Reference counts were 19 of 95 files over 1,000 effective lines and 31 functions above 15. Remeasure after cuts.
 
-- [ ] **Step 3: Reconcile configuration**
+- [x] **Step 3: Reconcile configuration**
 
 Inside the trial only, follow LINT-02 exactly. Wrap existing workspace lint tables with the upstream markers before sync. Keep all five opt-ins, Rust 1.98.0, llvm-tools-preview, missing_docs, rustdoc denial and justified project exceptions. Compare clippy.toml and the five local Clippy keys to the pinned defaults.
 
-- [ ] **Step 4: Inspect then trial the installer**
+- [x] **Step 4: Inspect then trial the installer**
 
 Use the LINT-03 commands from the tracker at `8b2d924b2381f85a6477b34df284528cc8d1b5c3`. Inspect the fetched file before invoking `bash "$installer" rust --ref "$pin" --github`. Review generated files, diffs and untracked paths. Run Step 1 in the trial only.
 
-- [ ] **Step 5: Record integration blockers**
+- [x] **Step 5: Record integration blockers**
 
 Measure 95% thresholds separately for lines, regions and functions. Record duplication, licenses, dependency rules, links, spelling, secrets, shell and workflow failures. Check the 37 original TODOIST matches against a real task marker. Seek an upstream boundary correction before repinning every consumer. Never rename TODOIST_API_KEY or silently weaken a rule.
 
-- [ ] **Step 6: Verify the result**
+- [x] **Step 6: Verify the result**
 
 Run
 
@@ -430,7 +432,7 @@ git diff --check
 
 Expected — The live checkout has only the advisory report. Every failing gate has a remediation task or an explicit blocker. A red trial is acceptable here and blocks enforcement later.
 
-- [ ] **Step 7: Commit the reviewed change**
+- [x] **Step 7: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/lint.md
