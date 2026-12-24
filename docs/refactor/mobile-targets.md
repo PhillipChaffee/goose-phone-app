@@ -1,4 +1,4 @@
-# Mobile target detection before desktop removal
+# Mobile target detection and build checks
 
 [Phase 3, Task 6a](../superpowers/plans/2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) requires checking both phone builds before changing Cargo's empty `desktop` feature. These probes cover CLI selection only. The Cargo results below cover Android type checking. Neither packaged phone build has been verified here.
 
@@ -37,7 +37,7 @@ export AR_aarch64_linux_android=llvm-ar
 CARGO_BUILD_JOBS=2 cargo check --locked -p goose-mobile --target aarch64-linux-android
 ```
 
-The locked check passed on the original source and again without the marker and host renderer in a disposable copy. Both emitted two unfulfilled lint expectations in `src/nav.rs`. Settings used the desktop plane lookup and the root action for Code after a successful Code-only account change. With Settings opening the Code destination directly and the stale root-action expectation removed, the same check passed without warnings on the updated source. The shipping marker and host dependency remain unchanged pending native verification.
+The locked check passed on the original source and again without the marker and host renderer in a disposable copy. Both emitted two unfulfilled lint expectations in `src/nav.rs`. Settings used the desktop plane lookup and the root action for Code after a successful Code-only account change. With Settings opening the Code destination directly and the stale root-action expectation removed, the same check passed without warnings on the updated source. At that checkpoint the shipping marker and host dependency were unchanged.
 
 The [Android emulator journey](platforms.md) remains unrun. The runner has no emulator or KVM device. No installation, signed measurement or baseline change.
 
@@ -46,3 +46,5 @@ The [Android emulator journey](platforms.md) remains unrun. The runner has no em
 The mobile dependency is target-specific. Host tests enable serialized HTML events directly through the Dioxus HTML development dependency. Removing the host renderer initially exposed nine unresolved import sites for synthetic mouse, keyboard, focus and form events. No host UI implementation is needed for event dispatch. The Linux normal and development dependency tree contains no Dioxus desktop renderer, Wry, Tao or GTK. The mobile renderer still uses the underlying Dioxus WebView implementation on phone targets.
 
 The empty marker remains for Dioxus CLI 0.7.10. With the reduced source, the frozen iOS client argument probe selected `aarch64-apple-ios` and `desktop dioxus/mobile`. The locked ARM64 Android check passed with the NDK compiler listed above. Neither command verifies installation or emulator interaction. The Linux environment has no KVM device.
+
+The reduced host build exited 1 from `cargo run --locked -p goose-mobile` and printed both phone build commands. There was no window. The Rust test entry point separately passed 1,083 app cases. The locked all-target check and strict Clippy covered both mocks and both clients.

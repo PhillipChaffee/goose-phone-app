@@ -69,7 +69,7 @@ The serial CI browser list passed 111 cases on an archive of the starting tree a
 
 ## Mobile-only change
 
-The last pre-removal checkout was `f89a91d`. Its product and test sources match `fd60042`. Preserve that 1,735-case inventory and its evidence by revision. The [retirement ledger](mobile-retirements.tsv) records 223 names and the reason for each. The [addition ledger](mobile-additions.tsv) lists ten new checks. The final 20 rows for Task 6a in [test moves](test-moves.tsv) are one-to-one replacements. They include the class-writer inventory, new Code attachment ownership, 14 mobile view contracts and four composer or protocol checks. No other package changes test identity.
+The comparison starts at `f89a91d`. The subsequent cadence commit `60be329` changed only guidance. Its product and test sources match `fd60042`. Preserve that 1,735-case inventory and its evidence by revision. The [retirement ledger](mobile-retirements.tsv) records 223 names and the reason for each. The [addition ledger](mobile-additions.tsv) lists ten new checks. The final 20 rows for Task 6a in [test moves](test-moves.tsv) are one-to-one replacements. They include the class-writer inventory, new Code attachment ownership, 14 mobile view contracts and four composer or protocol checks. No other package changes test identity.
 
 For an independent comparison, write the old and new inventories to separate files with `python3 -B scripts/test-inventory.py` at each revision. From the repository root with those files in `$RUN_DIR`, use the following commands.
 
@@ -107,3 +107,5 @@ node docs/audit.js both
 ```
 
 The computed-style comparison holds the DOM constant, measures the old and new browser stylesheets at 402×874 in both themes and checks pseudo-elements. It cannot establish that a new installed build emits the same DOM. Use the Simulator and Android journeys for that. The original 49 phone states passed separately with 8,752 element visits and 28,438 style records. The original audit passed the six sizes and four text scales with both known ledger entries reproduced.
+
+On the reduced tree, the comparison against `c6c56d5` covered all 52 captured states, 10,722 element visits and 34,770 style records across both themes with zero differences. The 115 earlier browser cases became 110. Only the two window refusal variants and three desktop Code notice cases retired. The phone notices cover the corresponding controls. The chat follow fixture isolates the opening exchange so later messages in the longer capture cannot move the simulated stream away from the tail.

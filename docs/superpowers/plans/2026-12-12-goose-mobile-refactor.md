@@ -42,7 +42,7 @@
 
 Continue [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) on `refactor/mobile`. Phase 2A behavioral checks and Phase 2B automated and Simulator checks passed. Preserve their [evidence and outstanding device checks](../../refactor/results.md#current-status). The Mac replay report and phone gallery are available. Complete the remaining Task 5 and 6 calibration and collection work before signed measurement.
 
-The owner chose to discontinue the desktop app. [Remove it completely](2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) before selecting the signed reference or freezing the test inventory. Start the coverage inventory alongside calibration. Keep the removal in a separate change so any effect on phone builds can be measured. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
+The desktop app was removed in `41e18b3`. Review [the coverage and replacement ledger](../../refactor/desktop-removal.md#mobile-only-change) and [remaining phone checks](../../refactor/mobile-targets.md) before selecting a signed reference. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
 
 Keep both mobile backends, all seven destinations, wire and storage compatibility, host Rust tests, loopback mocks, browser checks of mobile layouts, Xcode and the Mac verification worker. Future desktop features belong in Herdr. No Herdr changes are required here.
 

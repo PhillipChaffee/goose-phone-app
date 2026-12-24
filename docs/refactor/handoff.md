@@ -10,7 +10,7 @@ The cloud environment has three repositories.
 - `/workspace/goose` — Goose server and upstream reference
 - `/workspace/goose-mobile` — additional reference implementation
 
-Work on [PhillipChaffee/goose-phone-app, branch refactor/mobile](https://github.com/PhillipChaffee/goose-phone-app/tree/refactor/mobile). The last known checkpoint before this handoff was `ee11d9150468150f65922a7d5332832bc0ff544e`.
+Work on [PhillipChaffee/goose-phone-app, branch refactor/mobile](https://github.com/PhillipChaffee/goose-phone-app/tree/refactor/mobile). See the [current checkpoint](results.md#current-status) and fetch any later verification reports.
 
 Check the current checkout, preserve existing work, and fetch the latest branch before starting. Check for newer commits, particularly verification reports from the Mac worker. A fresh cloud checkout may start on `work` at an older revision of `main`. Fetch `refs/heads/refactor/mobile` explicitly if needed. Continue on `refactor/mobile`.
 
@@ -41,7 +41,7 @@ The master plan links to the remaining implementation plans.
 
 I have decided to completely remove the desktop application from this repository. I will handle desktop functionality separately through Herdr.
 
-The previous cloud agent updated the master plan and all eight related implementation plans to reflect this decision. Phase 3 Task 6a covers complete desktop removal before collecting the signed performance reference and freezing the baseline. At the handoff checkpoint, the desktop implementation was still present.
+The previous cloud agent updated the master plan and all eight related implementation plans to reflect this decision. Phase 3 Task 6a covers complete desktop removal before collecting the signed performance reference and freezing the baseline. The implementation was removed in `41e18b3`. Preserve the host-side test harness and the empty Cargo feature until the phone build checks are complete.
 
 Preserve the following capabilities.
 
@@ -59,17 +59,7 @@ Identify and migrate meaningful mobile coverage currently exercised through desk
 
 Phase 0 established the reference and inventory. Phase 1 established the test harness. Phase 2A behavioral verification passed. Phase 2B automated and Simulator verification passed, including the 36/36 installed interaction matrix. **Phase 3 is in progress.**
 
-The previous cloud session pushed five commits.
-
-- `b603165` — Mobile-only master plan and desktop removal inventory
-- `b98e738` — Retained Simulator replay evidence checker
-- `d39700a` — Mobile Code double-submission regression coverage
-- `9824ff4` — Corrected mock streaming cadence and cancellation coverage
-- `ee11d91` — Recorded Phase 3 results and remaining verification
-
-The latest successful cloud verification covered 1,732 Rust tests, 327 Python tests, 111 browser tests, Cargo formatting, workspace checks, Clippy and rustdoc.
-
-An initial Rust workspace run exposed accumulated scheduling drift in the mock streaming workload. The fix uses periodic deadlines and preserves the timing tolerances. The complete rerun passed. Read the results log for the outstanding limitations.
+The milestone schedule landed at `60be329`. The [desktop removal](desktop-removal.md#mobile-only-change) and guide updates landed at `41e18b3` and `95169c9`. The [calibration checks](performance.md#fixture-definitions) at `df4908d` cover both measurement inventories. The current v1 fixture still lacks measured resolutions. No signed baseline is frozen.
 
 ## Current Simulator policy
 
@@ -85,22 +75,15 @@ Reuse the existing Codex desktop conversation on my Mac for testing that require
 - Host `local`
 - Direct URI `codex://threads/01a27d1d-808d-79e0-a8c2-ecf1af95493b`
 
-Use the Codex app thread-reading tools to inspect its latest status when available. The worker has an existing monitoring automation for verification requests published on the shared GitHub branch.
+Use the Codex app thread-reading tools to inspect its latest status when available. Do not assume the worker is polling GitHub. Confirm receipt at the next milestone.
 
 Follow the established handoff protocol in the master plan. Publish focused requests in `docs/refactor/mac-verification-request.md` using unique request IDs and full, already-pushed commit SHAs. Have the Mac worker verify the exact revision and publish its sanitized results to `docs/refactor/mac-verification-results.md` on `refactor/mobile`.
 
 Prefer headless Simulator execution where supported. Continue independent cloud work while awaiting Mac verification. Avoid repeating completed checks.
 
-### Outstanding Mac report at handoff
+### Published Mac evidence
 
-- Request ID `phase-3-1b5bdd1-13`
-- Tested SHA `1b5bdd1791ddbda49999bad986cb2a0ffb86f97c`
-
-The Mac worker reported that both seeded and delayed replay tests passed. Video confirmed that the delayed response was readable while the composer was still loading.
-
-The report was saved locally, but publication was blocked by a locked SSH signing key. Check whether the report has since been published. If it is still pending, coordinate publication without repeating those tests. Do not bypass signing requirements or change signing settings.
-
-Keep the iOS 27.2 UIScene launch issue separate for owner review.
+[Request 13](mac-verification-results.md#phase-3-1b5bdd1-13) resolved the replay hold. [Request 17](mac-verification-results.md#phase-3-bf3621f-17) supplied the approved phone captures. Both are reconciled. Keep the iOS 27.2 UIScene launch issue separate for owner review.
 
 ## Remaining work
 
@@ -109,7 +92,7 @@ Resume Phase 3 from the latest verified checkpoint.
 1. Reconcile the current GitHub state and the Mac worker's latest results.
 2. Review Task 5 calibration and Task 6 measurement implementation.
 3. Continue outstanding implementation and verification work.
-4. Execute Task 6a desktop removal with appropriate regression protection.
+4. Finish the [remaining phone checks](mobile-targets.md) on the mobile-only tree. Group Simulator work at the next milestone.
 5. Complete the signed reference and baseline freeze only when their actual prerequisites are satisfied.
 6. Proceed through the remaining master plan phases in order.
 
