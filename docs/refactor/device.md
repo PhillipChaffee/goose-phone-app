@@ -1,6 +1,15 @@
 # Installed phone checks
 
-**Status** — [Trial 09](mac-verification-results.md#phase-2b-d34da19-09) passed the corrected SE follow check including the trial 08 interleaving on Accessibility XXXL light. The full matrix and separate pilot remain required for sign-off.
+## Phase boundary smoke check
+
+Follow the [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones). Use one clean revision, one unseeded debug build and a disposable English iPhone 17 Simulator on iOS 26.5, Large text, light appearance, software keyboard. No Photos or Files setup, video, performance collection, negative-control build, full pilot or configuration sweep for this check.
+
+| CASE | Only mock to start | Pass condition |
+| --- | --- | --- |
+| `IndependentBackendTests/testGooseWithUnreachableCode` | G | Code is unavailable. Goose opens the seeded chat, sends one `notool` prompt and finishes the answer with one transcript copy. |
+| `IndependentBackendTests/testCodeWithoutGoose` | C | Code connects independently and sends a single text-only message with keyboard and action controls available. |
+
+Use [fresh mocks](#fresh-mocks-for-one-method) and the [installed test command](#installed-test-command) below once per row. Stop the other backend and reinstall the same build between methods. Record the SHA, environment, two results and first failure in one report. Require two executed cases with no failures or skips. Keep any blocked result explicit. The full setup and additional observations below apply at baseline freeze and release.
 
 ## Simulator trials
 

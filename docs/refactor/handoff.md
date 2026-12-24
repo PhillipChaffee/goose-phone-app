@@ -71,6 +71,10 @@ The latest successful cloud verification covered 1,732 Rust tests, 327 Python te
 
 An initial Rust workspace run exposed accumulated scheduling drift in the mock streaming workload. The fix uses periodic deadlines and preserves the timing tolerances. The complete rerun passed. Read the results log for the outstanding limitations.
 
+## Current Simulator policy
+
+The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests 13 through 17 are resolved in the published reports. Do not repeat those checks.
+
 ## Local Mac verification worker
 
 Reuse the existing Codex desktop conversation on my Mac for testing that requires macOS, Xcode and the iOS Simulator.

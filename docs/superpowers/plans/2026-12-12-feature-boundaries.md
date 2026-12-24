@@ -1,5 +1,8 @@
 # Feature Boundaries Implementation Plan
 
+Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-milestones) for every task in this plan. Routine steps use host checks. Each phase ends with one Goose and Code smoke check. Reserve full Simulator runs for baseline freeze and release.
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Separate feature state, transport and views in independently verifiable moves.
@@ -15,7 +18,7 @@
 - Goose Mobile targets iOS and Android only. Prioritize Goose on iOS and keep Code independently usable. Desktop work belongs in Herdr.
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
-- Keep `crates/` and the five package names. Use `src/chats/` for Goose and `src/code/` for Code. Retain `src/shell/mobile.rs`.
+- Keep `crates/` and the five package names. Use `src/chats/` for Goose and `src/code/` for Code. Retain the phone drawer in `src/shell/mod.rs`.
 - Keep Dioxus hooks unconditional. Run protected tests unchanged. Separate mechanical moves, renames, behavior fixes and dependency upgrades.
 
 ## Review Focus

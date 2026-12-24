@@ -1,5 +1,8 @@
 # Post-refactor Validation and Audits Implementation Plan
 
+Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-milestones) for every task in this plan. Routine steps use host checks. Each phase ends with one Goose and Code smoke check. Reserve full Simulator runs for baseline freeze and release.
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Compare the finished refactor with the original protected baseline before auditing tests or optimizing performance.
@@ -68,7 +71,7 @@ python3 scripts/check-baseline.py verify
 cargo test --locked --workspace
 ```
 
-Expected — All protected files and passing names match. Preserve FINAL_SHA before any audit edits. Repeat the common functional Simulator checks, Android compatibility and advisory client workloads.
+Expected — All protected files and passing names match. Preserve FINAL_SHA before any audit edits. Repeat Android compatibility and advisory client workloads. Apply the Simulator milestone policy to the final candidate.
 
 - [ ] **Step 3: Measure the final signed build**
 

@@ -165,14 +165,27 @@ After Phase 3 run `python3 scripts/check-baseline.py verify`. For a measured bat
 
 At phase sign-off for shell, composer or connection lifecycle changes, repeat keyboard show/dismiss, picking and cancelling an attachment, large text and background/resume on a signed iPhone over a private route to isolated mocks. Require reachable actions, the expected draft and session, and no duplicate sends. Log the revision and device outcome. Unavailable hardware is **Unrun** and leaves that batch’s device proof open.
 
+### Simulator milestones
+
+The owner chose milestone-only Simulator testing on 2026-12-24. This policy supersedes earlier instructions about when to run installed Simulator cases, including tasks that refer to the common checks. Keep completed evidence as recorded. Do not reopen past phases.
+
+| Point in the refactor | Simulator work |
+| --- | --- |
+| Task, extraction, commit, or ordinary fix | None. Use Rust tests, loopback mocks, browser checks and relevant build checks. Record any native question for the next milestone. |
+| Each phase boundary | One short [Goose and Code smoke check](../../refactor/device.md#phase-boundary-smoke-check) on the phase candidate. Submit both methods in one Mac request. |
+| Before the Phase 3 baseline freeze and on the release candidate | Run the complete functional matrix and pilot on the candidate. Include the applicable native calibration and visual evidence. The full run covers the boundary smoke if the candidates coincide. |
+
+Phase 10 alone does not trigger the release suite. Run the ordinary smoke there if release is later. At a failed milestone, retain the failure and diagnose with host checks. Recheck the failing journey on the corrected milestone candidate and complete the required scope on that candidate. Do not restart a full matrix for an ordinary boundary. Unavailable checks stay unrun. Do not request a new native run for report-only changes.
+
+Signed-device measurement, hardware accessibility, Android, security, baseline integrity and CI obligations remain separate. A smoke pass covers only the two selected journeys. Regressions in other native flows may surface later, so preserve small commits and record the last passing candidate.
+
 ### Mac checks and parallel work
 
-- During debugging reproduce the failure first. Request the affected method on the smallest reproducing configuration with its independent observers and negative control. Include additional configurations only for distinct failure modes. Use a unique request ID and a previously published full SHA in `docs/refactor/mac-verification-request.md`. Match both in `docs/refactor/mac-verification-results.md` before recording a result. Keep first attempts separate from retries.
+- At a Simulator milestone, follow the scope above. Use a unique request ID and a previously published full SHA in `docs/refactor/mac-verification-request.md`. Match both in `docs/refactor/mac-verification-results.md` before recording a result. Keep first attempts separate from retries.
 - While waiting, run independent tasks in parallel with separate file ownership. Continue fixture preparation and other work without unmet prerequisites. Preserve the active request. Recheck dependencies before integrating and never freeze a baseline on pending evidence.
 - Record confirmed pre-existing visual issues as nonblocking follow-ups in [visual-reference.md](../../refactor/visual-reference.md) with the older revision, identical reproduction, raw audit status and interaction evidence. Preserve thresholds, samples and baselines. New or worsened findings, missed touches and functional failures block sign-off.
-- Reserve the full regression suite for phase sign-off. Record results on one final candidate including the installed suite, affected platform matrices and complete visual comparisons. After a failure return to focused checks, then repeat sign-off on the corrected candidate. Keep unavailable checks explicitly unrun. Targeted passes alone cannot close a phase.
 
-During visual debugging check affected states and interactions. At visual sign-off cover the mobile states of both backends. Read `docs/design.md`. After Task 6a regenerate from a complete set of mobile logs with `python3 scripts/capture-gallery.py /tmp/applog.txt` after markup changes. Until the generator is migrated, keep the original gallery intact and compare phone captures in a disposable checkout. Run `node docs/audit.js both` for light and dark themes. Apply [Task 4](#task-4-establish-the-visual-reference) to compare against the pinned environment. Preserve the raw status of existing problems. Review and stage `docs/gallery-states.json` and `docs/style-gallery.html` together whenever regenerated, in addition to each task’s file list. Check VoiceOver, reachability and the affected gestures on the installed phone. Preserve all existing mobile state keys, classes with dynamic consumers and the CSS order. Re-run the installed tests on the Mac using fresh output folders.
+During visual debugging check affected states and interactions. At baseline freeze and release cover the mobile states of both backends. Read `docs/design.md`. At those milestones regenerate from a complete set of mobile logs with `python3 scripts/capture-gallery.py /tmp/applog.txt` after markup changes. Run `node docs/audit.js both` for light and dark themes. Apply [Task 4](#task-4-establish-the-visual-reference) to compare against the pinned environment. Preserve the raw status of existing problems. Review and stage `docs/gallery-states.json` and `docs/style-gallery.html` together whenever regenerated, in addition to each task’s file list. Check VoiceOver, reachability and the affected gestures on the installed phone. Preserve all existing mobile state keys, classes with dynamic consumers and the CSS order. Re-run the installed tests on the Mac using fresh output folders.
 
 ```bash
 RUN_DIR=$(mktemp -d)
@@ -181,7 +194,7 @@ xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GooseUITests \
   "-only-testing:GooseUITests/${CASE:?}" -resultBundlePath "$RUN_DIR/Goose.xcresult"
 ```
 
-`UDID` identifies a dedicated simulator from `xcrun simctl list devices available`. Before Phase 1 Task 6 use the manual walkthrough. From then on set `CASE` to the affected selector such as `MobileTests/testKeyboardAndFollow` during debugging. At sign-off run the pilot separately and repeat per method on a clean install with the matching mocks from [device.md](../../refactor/device.md). Use the shared scheme’s functional configuration and start fresh isolated mocks. After Phase 3 check the bundle using the matching functional manifest in [Phase 3 Task 8](2026-12-12-protected-baselines.md#task-8-freeze-the-reviewed-artifacts-and-passing-names). Expect every selected case once with zero skips. Keep associated sanitized results outside the repository.
+`UDID` identifies a dedicated simulator from `xcrun simctl list devices available`. At a phase boundary use only the two smoke selectors. For baseline freeze and release run the pilot separately and repeat per method on a clean install with the matching mocks from [device.md](../../refactor/device.md). Use the shared scheme’s functional configuration and start fresh isolated mocks. After Phase 3 check the bundle using the matching functional manifest in [Phase 3 Task 8](2026-12-12-protected-baselines.md#task-8-freeze-the-reviewed-artifacts-and-passing-names). Expect every selected case once with zero skips. Keep associated sanitized results outside the repository.
 
 ## Tasks
 

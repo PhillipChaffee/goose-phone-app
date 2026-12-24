@@ -1,5 +1,8 @@
 # Codebase Cleanup and Advisory Linting Implementation Plan
 
+Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-milestones) for every task in this plan. Routine steps use host checks. Each phase ends with one Goose and Code smoke check. Reserve full Simulator runs for baseline freeze and release.
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Cut verified dead material and quantify the remaining work for full-lint.
@@ -325,16 +328,16 @@ git commit -m "remove redundant commentary while preserving executable contracts
 
 **Files:**
 - Create: `docs/refactor/diagnostics.md`, `scripts/tests/test_saved_settings.py`, `crates/goose-acp-client/examples/goose_smoke.rs`, `crates/opencode-client/examples/code_smoke.rs`
-- Modify: `scripts/serve-real.sh`, `scripts/read-saved-settings.py`, `crates/goose-acp-client/examples/perm_loss.rs`, `crates/opencode-client/examples/sse_probe.rs`, `scripts/verify/permission-loss-experiment.sh`, `scripts/verify/side-effect-experiment.sh`, `crates/goose-acp-client/examples/smoke.rs`, `crates/opencode-client/examples/smoke.rs`
+- Modify: `scripts/read-saved-settings.py`, `crates/goose-acp-client/examples/perm_loss.rs`, `crates/opencode-client/examples/sse_probe.rs`, `scripts/verify/permission-loss-experiment.sh`, `scripts/verify/side-effect-experiment.sh`, `crates/goose-acp-client/examples/smoke.rs`, `crates/opencode-client/examples/smoke.rs`
 - Test: `scripts/tests/test_saved_settings.py`
 
 **Interfaces:**
-- Consumes: Current Mac Keychain lookup, saved-settings reader and mock permission and event-stream diagnostics.
-- Produces: Keep existing launcher arguments and `BRAIN_HOST`. Document configurable host, working directory, independent Code endpoint, saved values and fresh-start precedence. Retain probes without proved replacements.
+- Consumes: Mobile debug seeds, saved-settings reader and mock permission and event-stream diagnostics.
+- Produces: Task 6a retired the desktop launcher. Keep mobile build seeds. Document configurable host, working directory, independent Code endpoint, saved values and fresh-start precedence. Retain probes without proved replacements.
 
 - [ ] **Step 1: Write `test_saved_settings_never_export_credentials`**
 
-Feed a temporary settings fixture through the reader with synthetic values and a stubbed launcher. Record variable names and sanitized output only. Check saved and fresh startup on Mac.
+Feed a temporary settings fixture through the reader with synthetic values. Record variable names and sanitized output only. Check saved and fresh startup on Mac.
 
 ```python
 self.assertNotIn("mock-secret", output)
@@ -346,11 +349,11 @@ self.assertNotEqual(goose_url, code_url)
 
 Run `python3 -m unittest discover -s scripts/tests -p test_saved_settings.py`
 
-Expected — An accidental credential export fails. Preserve keychain, pin and saved-setting precedence.
+Expected — An accidental credential export fails. Preserve pin and saved-setting precedence.
 
 - [ ] **Step 3: Separate configuration from machine defaults**
 
-Retain pin checking, Keychain lookup and the reader while used. Use stub processes for tests. Compare permission interruption and side-effect counters with mock tests and SSE order, reconnect and timing with stream tests. Split complex scenario setup from observation in retained examples. Keep any unique diagnostic. Do not run destructive probes against a live host.
+Retain pin checking and the reader while used. Use stub processes for tests. Compare permission interruption and side-effect counters with mock tests and SSE order, reconnect and timing with stream tests. Split complex scenario setup from observation in retained examples. Keep any unique diagnostic. Do not run destructive probes against a live host.
 
 - [ ] **Step 4: Resolve the example collision separately**
 
@@ -362,7 +365,6 @@ Run
 
 ```bash
 python3 -m unittest discover -s scripts/tests -p test_saved_settings.py
-bash -n scripts/serve-real.sh
 cargo build --locked --workspace --examples
 ```
 
@@ -371,7 +373,7 @@ Expected — No credential output, both launches behave as recorded and both cli
 - [ ] **Step 6: Commit the reviewed change**
 
 ```bash
-git add -- docs/refactor/diagnostics.md scripts/tests/test_saved_settings.py scripts/serve-real.sh scripts/read-saved-settings.py
+git add -- docs/refactor/diagnostics.md scripts/tests/test_saved_settings.py scripts/read-saved-settings.py
 git add -p -- crates/goose-acp-client/examples/perm_loss.rs crates/opencode-client/examples/sse_probe.rs scripts/verify
 git commit -m "make local launch settings reproducible and document probe coverage"
 ```

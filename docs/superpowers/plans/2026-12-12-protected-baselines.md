@@ -1,5 +1,8 @@
 # Test Migration and Protected Baselines Implementation Plan
 
+Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-milestones) for every task in this plan. Routine steps use host checks. Each phase ends with one Goose and Code smoke check. Reserve full Simulator runs for baseline freeze and release.
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Finish moving tests into dedicated files and protect a passing, measurable pre-refactor build.
@@ -329,7 +332,7 @@ Verified in `16f9dbd` with the [loopback controller procedure](../../refactor/pe
 
 - [x] **Step 1: Write `testReplayAndWarmOpen`**
 
-[Trial 07](../../refactor/mac-verification-results.md#phase-2b-639d2d4-07) passed scheme enumeration, the seeded replay, missing-answer negative control and clean restoration. Keep Step 2 open for visible rendering comparison. The accessibility observations tied.
+[Trial 07](../../refactor/mac-verification-results.md#phase-2b-639d2d4-07) passed scheme enumeration, the seeded replay, missing-answer negative control and clean restoration. The accessibility observations tied. Trial 13 supplied the missing video evidence.
 
 Restore the starting state manually first. Create the shared scheme, register CoreMeasurements.swift and the driver in the existing target, and select only performance cases in GoosePerformance. Exclude them from GooseUITests. Implement reset before the first run. Use a disposable fixture missing the final answer as the negative control. Verify the seeded question, completed shell: ls and final answer in order. Observe first readable text, complete answer and enabled Send as independent intervals. Count each semantic event.
 
@@ -342,7 +345,7 @@ XCTAssertTrue(answerLabel.contains("Your project contains"))
 
 - [ ] **Step 2: Check the starting behavior**
 
-Run each method separately on a fresh unseeded install with its own output directory. Start with `METHOD=testReplayAndWarmOpen`. For Step 3 repeat with `METHOD=testLaunchAndConnect` and for Step 4 add `METHOD=testStreamAndStop` after registration. Follow the [Simulator procedure](../../refactor/performance.md#replay-calibration-on-the-simulator).
+At the pre-freeze milestone run each required method separately on a fresh unseeded install with its own output directory. Start with `METHOD=testReplayAndWarmOpen`. For Step 3 repeat with `METHOD=testLaunchAndConnect` and for Step 4 add `METHOD=testStreamAndStop` after registration. Follow the [Simulator procedure](../../refactor/performance.md#replay-calibration-on-the-simulator).
 
 ```sh
 xcodebuild test -project tests/ios/GooseUITests.xcodeproj -scheme GoosePerformance \
