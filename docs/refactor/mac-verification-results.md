@@ -1264,3 +1264,20 @@ Retained the logs, generated JSON and HTML and checksums locally. Removed the di
 The standing publication permission covers verification reports only. Preserved both originals locally. Request owner approval for the two generated files on the separate review branch. No recapture, builds, installs, device checks or test reruns.
 
 **Transfer completed after owner approval on 2026-12-24 at 01:06 UTC.** GitHub verified the signature on [fixture commit df9f3aca1f3ba8ea1902020fbebbfd58af929b25](https://github.com/PhillipChaffee/goose-phone-app/commit/df9f3aca1f3ba8ea1902020fbebbfd58af929b25) on `refactor/phone-gallery-bf3621f-17`. Its parent is the tested revision above. Only the two listed gallery files changed and both remote files matched the reviewed copies. The shared gallery is unchanged.
+
+## phase-3-02bb7c9-18
+
+**PASS for the offline route controls and device SDK type-check.** Tested `02bb7c925861cd21e8bb8dcd7d92f90ea984f49f`, completed 2026-12-24 02:28:48 UTC. Apple silicon, macOS 26.6.1, Xcode 27.2 (27B52), Apple Swift 6.4.2, iPhoneOS SDK 27.2. Verified branch ancestry with `git merge-base --is-ancestor` and clean detached HEAD before and after the checks. Outputs stayed outside Git.
+
+From the repository root with RUN_DIR pointing to private temporary storage, ran:
+
+```sh
+xcrun swiftc -warnings-as-errors tests/ios/Driver/MockRoutes.swift scripts/tests/mock-routes.swift -o "$RUN_DIR/mock-routes" && "$RUN_DIR/mock-routes"
+SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+PLATFORM=$(xcrun --sdk iphoneos --show-sdk-platform-path)
+xcrun --sdk iphoneos swiftc -typecheck -swift-version 5 -target arm64-apple-ios16.0 -sdk "$SDK" \
+  -F "$PLATFORM/Developer/Library/Frameworks" -I "$PLATFORM/Developer/usr/lib" \
+  -module-name GooseUITests tests/ios/Driver/*.swift tests/ios/Cases/*.swift tests/ios/Performance/*.swift
+```
+
+Both first attempts exited 0 without diagnostics. The standalone controls exercised four services and invalid configurations offline. Swift checked all seven files together (three driver, two functional and two performance sources). No failures, retries or blockers. No Simulator, XCTest execution, discovery, installation, endpoint configuration, mock traffic or signing changes. Keep linking, runtime behavior, phase smoke and native measurement as separate checks.
