@@ -63,7 +63,7 @@ The milestone schedule landed at `60be329`. The [desktop removal](desktop-remova
 
 ## Current Simulator policy
 
-The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests 13 through 20 are closed. [Request 20](mac-verification-results.md#phase-3-b648703-20) confirmed ReadMissing on the eighth image selection. Check request 21 for the corrected freeze candidate. Never combine different builds or repeat completed requests.
+The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests 13 through 21 are closed. [Request 21](mac-verification-results.md#phase-3-2fad85a-21) found seven imported copies after eight Opens. Request 22 compares retained evidence only. Never combine different builds or repeat completed requests.
 
 ## Local Mac verification worker
 
