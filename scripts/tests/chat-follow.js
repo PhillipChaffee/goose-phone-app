@@ -178,6 +178,18 @@ for (const theme of ['light', 'dark']) {
 
 const sync = source.match(/const SYNC: &str = r"([\s\S]*?)";/)[1];
 
+// These scenarios stream into the opening reply. Later turns below that
+// reply would exercise browser scroll anchoring above an existing answer.
+async function openingExchange(page) {
+  const chat = page.locator('#chat-scroll');
+  await chat.evaluate(el => {
+    const reply = el.querySelector('.bubble.assistant');
+    while (reply.nextElementSibling) reply.nextElementSibling.remove();
+  });
+  assert.equal(await chat.locator('.md').count(), 1);
+  return chat;
+}
+
 for (const [reading, before, after, afterResize = false] of [
   ['following', false, false],
   ['reading history before Done', true, false],
@@ -192,7 +204,7 @@ for (const [reading, before, after, afterResize = false] of [
     t.after(() => browser.close());
     const page = await browser.newPage();
     await mountPhone(page, 'chat', { width: 375, height: 667, root: 53 });
-    const chat = page.locator('#chat-scroll');
+    const chat = await openingExchange(page);
     await chat.evaluate(el => {
       document.documentElement.style.setProperty('--safe-top', '20px');
       Object.defineProperty(window.visualViewport, 'height', { value: 339, configurable: true });
@@ -264,7 +276,7 @@ for (const scenario of ['burst', 'slow']) for (const mode of ['follow', 'read-ba
     t.after(() => browser.close());
     const page = await browser.newPage();
     await mountPhone(page, 'chat', { width: 375, height: 667, root: 17 });
-    const chat = page.locator('#chat-scroll');
+    const chat = await openingExchange(page);
     // A short opening exchange emits no scroll event. The first pin establishes follow.
     await page.evaluate(pin);
     await watchTranscript(page, chat);

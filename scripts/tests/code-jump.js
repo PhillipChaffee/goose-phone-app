@@ -2,23 +2,23 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { launchBrowser, mountPhone, watchTranscript, hitCount } = require('./phone-fixture');
 
-// The mock chip-row session has one completed read and no diff or pull requests.
-function showChipRowSession(withActions = false) {
-  const chat = document.querySelector('#code-chat-scroll');
-  const user = chat.querySelector('.bubble.user');
-  const assistant = chat.querySelector('.bubble.assistant');
-  const tool = chat.querySelector('.tool.status-completed');
-  const reply = chat.lastElementChild;
-  user.querySelector('.bubble-text').textContent =
-    "Tighten the composer's chip row so the model name stops being cut at 360pt.";
-  assistant.querySelector('p').textContent = "Reading the composer's stylesheet first.";
-  tool.querySelector('.tool-title').textContent = 'assets/shared.css';
-  tool.querySelector('pre').textContent = '3140 lines';
-  reply.querySelector('p').innerHTML = 'The chip row is a flex line with no <code>min-width: 0</code>, '
-    + 'so the model name cannot shrink below its content and the whole row overflows instead. '
-    + 'I want to push the branch and let CI measure it.';
-  chat.replaceChildren(user, assistant, tool, reply);
-  if (!withActions) document.querySelector('.action-row').remove();
+// The phone capture at c6c56d5 (docs/gallery-states.json, code-chat)
+// includes both action chips. Omit only the transient Dioxus node IDs.
+const actionRow = `<div class="action-row">
+  <button class="action-chip" title="Review the session's changes"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v10M7 10h10M7 19h10"></path></svg>Diff<span class="stat add">+10</span><span class="stat del">−7</span></button>
+  <button class="action-chip" title="Pull requests from this branch"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v12M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 15V9a3 3 0 0 0-3-3h-4m0 0 3-3m-3 3 3 3"></path></svg>Pull requests<span class="stat count">5</span></button>
+</div>`;
+
+// The menu capture contains the completed read and the stop reply.
+// Dismiss the menu before measuring the underlying transcript.
+async function mountChipRowSession(page, options, withActions) {
+  await mountPhone(page, 'code-chat-menu', options);
+  await page.locator('.modal-backdrop').evaluate(overlay => overlay.remove());
+  if (withActions) {
+    await page.locator('.composer').evaluate((composer, row) => {
+      composer.insertAdjacentHTML('beforebegin', row);
+    }, actionRow);
+  }
 }
 
 async function readBack(page, chat) {
@@ -41,19 +41,16 @@ for (const theme of ['light', 'dark']) {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage({ hasTouch: true });
-    await mountPhone(page, 'code-chat', { width: 360, height: 800, root: 16, theme });
-    await page.evaluate(showChipRowSession, true);
+    await mountChipRowSession(page, { width: 360, height: 800, root: 16, theme }, true);
     await page.evaluate(() => {
       const chat = document.querySelector('#code-chat-scroll');
-      const stopped = chat.querySelector('.assistant').cloneNode(true);
-      stopped.querySelector('p').textContent = 'Stopped — I will leave the branch unpushed.';
       const prompt = chat.querySelector('.user').cloneNode(true);
       prompt.querySelector('.bubble-text').textContent = 'pnlc\ngo';
       const tool = chat.querySelector('.tool').cloneNode(true);
-      tool.querySelector('.tool-title').textContent = 'src/shell/desktop/home.rs';
+      tool.querySelector('.tool-title').textContent = 'src/views/code/pressing.rs';
       tool.querySelector('pre').textContent = '1793 lines';
       chat.querySelector('.tool-output').open = true;
-      chat.append(stopped, prompt);
+      chat.append(prompt);
       chat.insertAdjacentHTML('beforeend', `<details class="thought"><summary>Thinking</summary>
         <div class="md"><p>Reading the tree before I touch anything.</p></div></details>`);
       chat.append(tool);
@@ -111,8 +108,7 @@ for (const theme of ['light', 'dark']) {
     const jump = page.locator('.scroll-bottom');
     const send = page.locator('.send');
     for (const actions of [false, true]) {
-      await mountPhone(page, 'code-chat', { width: 320, height: 568, root: 23, theme });
-      if (!actions) await page.evaluate(showChipRowSession);
+      await mountChipRowSession(page, { width: 320, height: 568, root: 23, theme }, actions);
       const sendBox = await send.boundingBox();
       await readBack(page, chat);
       assert.deepEqual(await send.boundingBox(), sendBox);
@@ -139,8 +135,7 @@ test('Code Jump stays reachable at large text and above the keyboard', async t =
   const page = await browser.newPage();
   for (const actions of [false, true]) {
     for (const [root, height] of [[53, 568], [23, 280], [53, 280]]) {
-      await mountPhone(page, 'code-chat', { width: 320, height: 568, root });
-      if (!actions) await page.evaluate(showChipRowSession);
+      await mountChipRowSession(page, { width: 320, height: 568, root }, actions);
       await page.evaluate(height => {
         document.documentElement.style.setProperty('--vv-height', height + 'px');
         document.body.classList.add('away-from-bottom');
@@ -171,7 +166,7 @@ test('Code Jump preserves Send and transcript space with actions and a pending f
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage();
-  await mountPhone(page, 'code-chat', { width: 320, height: 568, root: 53 });
+  await mountChipRowSession(page, { width: 320, height: 568, root: 53 }, true);
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--safe-top', '20px');
   });
@@ -201,8 +196,7 @@ test('Code keeps the draft and Send above the keyboard at maximum text size', as
     [402, 874, 481, 62, true, true],
   ]) {
     await t.test(`${width} × ${visible}, inset ${safe}, actions ${actions}, file ${file}`, async () => {
-      await mountPhone(page, 'code-chat', { width, height, root: 53 });
-      if (!actions) await page.evaluate(showChipRowSession);
+      await mountChipRowSession(page, { width, height, root: 53 }, actions);
       if (file) await page.evaluate(addPendingFile, 24);
       const chat = page.locator('#code-chat-scroll');
       const input = page.locator('.input');

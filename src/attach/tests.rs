@@ -21,55 +21,12 @@ fn pending(name: &str, mime: &str, size: u64) -> PendingAttachment {
     }
 }
 
-/// WHICH COMPOSER A PICK BELONGS TO IS NOW A QUESTION ABOUT THE SHELL —
-/// #281.
-///
-/// The desktop's Code home creates the session in place, so
-/// `CodeScreen::New` is a phone screen there and the composer for a
-/// session that does not exist yet is on the plane's ROOT. Both arms run
-/// here, which is the whole reason [`new_code_composer`] takes the shell
-/// rather than reading it: `cargo test` builds for a desktop target, so
-/// the phone's arm has no other check anywhere.
-///
-/// The row that matters most is the last one. Answering `true` for the
-/// phone's Code list would send a pick made in the code CHAT into a tray
-/// belonging to nothing — that list has no composer on it at all.
-///
-/// REPRODUCED: drop the `Shell` match and both shells take the desktop's
-/// answer; the last assertion fails.
 #[test]
-fn the_new_session_tray_belongs_to_whichever_composer_this_shell_puts_it_on() {
+fn only_the_new_code_screen_has_a_new_session_tray() {
     use crate::code::CodeScreen;
-    use crate::shell::Shell;
-    use crate::state::Tab;
-
-    for shell in [Shell::Mobile, Shell::Desktop] {
-        assert!(
-            new_code_composer(shell, CodeScreen::New, Tab::Code),
-            "{shell:?}: the new-session screen is the new-session composer \
-             on both shells — the phone reaches it from two places"
-        );
-        assert!(
-            !new_code_composer(shell, CodeScreen::Chat, Tab::Code),
-            "{shell:?}: a pick made in an open code chat belongs to that \
-             chat, not to a session about to exist"
-        );
-        assert!(
-            !new_code_composer(shell, CodeScreen::List, Tab::Home),
-            "{shell:?}: the Code plane is not even on screen"
-        );
-    }
-    assert!(
-        new_code_composer(Shell::Desktop, CodeScreen::List, Tab::Code),
-        "the desktop's Code home is where its new-session composer lives \
-         now, and a photo picked there would otherwise land in whichever \
-         chat was last open"
-    );
-    assert!(
-        !new_code_composer(Shell::Mobile, CodeScreen::List, Tab::Code),
-        "the phone's Code list has no composer on it, so this would be \
-         naming a tray for a screen that cannot fill one"
-    );
+    assert!(new_code_composer(CodeScreen::New));
+    assert!(!new_code_composer(CodeScreen::Chat));
+    assert!(!new_code_composer(CodeScreen::List));
 }
 
 /// The limits the browser enforces are the limits the messages quote, and

@@ -40,3 +40,9 @@ CARGO_BUILD_JOBS=2 cargo check --locked -p goose-mobile --target aarch64-linux-a
 The locked check passed on the original source and again without the marker and host renderer in a disposable copy. Both emitted two unfulfilled lint expectations in `src/nav.rs`. Settings used the desktop plane lookup and the root action for Code after a successful Code-only account change. With Settings opening the Code destination directly and the stale root-action expectation removed, the same check passed without warnings on the updated source. The shipping marker and host dependency remain unchanged pending native verification.
 
 The [Android emulator journey](platforms.md) remains unrun. The runner has no emulator or KVM device. No installation, signed measurement or baseline change.
+
+## Renderer-free host
+
+The mobile dependency is target-specific. Host tests enable serialized HTML events directly through the Dioxus HTML development dependency. Removing the host renderer initially exposed nine unresolved import sites for synthetic mouse, keyboard, focus and form events. No host UI implementation is needed for event dispatch. The Linux normal and development dependency tree contains no Dioxus desktop renderer, Wry, Tao or GTK. The mobile renderer still uses the underlying Dioxus WebView implementation on phone targets.
+
+The empty marker remains for Dioxus CLI 0.7.10. With the reduced source, the frozen iOS client argument probe selected `aarch64-apple-ios` and `desktop dioxus/mobile`. The locked ARM64 Android check passed with the NDK compiler listed above. Neither command verifies installation or emulator interaction. The Linux environment has no KVM device.

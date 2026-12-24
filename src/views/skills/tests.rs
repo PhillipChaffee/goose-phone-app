@@ -245,38 +245,14 @@ fn a_list_taken_without_a_project_says_what_is_not_in_it() {
     );
 }
 
-/// On the desktop the list stays beside the pane, so the row it opened
-/// wears the highlight — and only while the pane is actually showing
-/// something.
 #[test]
-fn the_row_is_marked_only_while_the_pane_beside_it_is_open() {
-    fn opened(ctx: &AppCtx) {
-        listed(ctx);
-        open_deploy(ctx);
-        let mut tab = ctx.tab;
-        tab.set(Tab::Skills);
-        let mut screen = ctx.skills.screen;
-        screen.set(skills::Screen::Detail);
-    }
-    // The open skill outlives the screen that set it, which is the whole
-    // reason the mark cannot be read off it alone.
+fn returning_to_skills_leaves_no_selected_row() {
     fn back_at_the_list(ctx: &AppCtx) {
         listed(ctx);
         open_deploy(ctx);
         let mut tab = ctx.tab;
         tab.set(Tab::Skills);
     }
-    let showing = render_seeded(opened, list_view);
-    assert!(
-        showing.contains("class=\"session-item on\""),
-        "the row the detail pane is showing is not marked, so the \
-             desktop's two columns give no clue which one they are about"
-    );
-    assert_eq!(
-        showing.matches("session-item on").count(),
-        1,
-        "more than one row is marked as the one the pane is showing"
-    );
     let closed = render_seeded(back_at_the_list, list_view);
     assert!(
         !closed.contains("session-item on"),
@@ -416,24 +392,21 @@ fn the_chevron_over_a_cleared_skill_really_goes_back() {
     );
 }
 
-/// `crumb` is read by two things that are never on screen together — this
-/// pane's own header and, on the desktop, the window's bar — so a skill
-/// cannot be called one thing in the pane and another in the chrome.
 #[test]
-fn the_name_the_window_bar_reads_is_the_name_the_pane_reads() {
+fn the_detail_heading_keeps_its_title_and_optional_subtitle() {
     fn probe() -> Element {
         let ctx = crate::state::use_app_ctx();
-        let crumb = crumb(&ctx);
-        let subtitle = crumb.subtitle.unwrap_or_default();
-        rsx! { p { "[{crumb.title}][{subtitle}]" } }
+        let heading = heading(&ctx);
+        let subtitle = heading.subtitle.unwrap_or_default();
+        rsx! { p { "[{heading.title}][{subtitle}]" } }
     }
     assert!(
         render_seeded(open_deploy, probe).contains("<p>[deploy][This project]</p>"),
-        "an open skill's crumb lost either its name or where it came from"
+        "an open skill's heading lost either its name or where it came from"
     );
     assert!(
         render(probe).contains("<p>[Skill][]</p>"),
-        "with no skill open the window's bar has no word in it at all"
+        "a missing skill needs a fallback heading"
     );
 }
 
@@ -628,13 +601,7 @@ fn wire(method: &str, params: &Value) -> Value {
     json!({ "sources": sources })
 }
 
-/// THE EFFECT IS THE ONLY FETCH THIS SCREEN HAS. There is no refresh
-/// button, no timer and — on the desktop — no pull, so a screen that is
-/// already up when the connection comes back has to notice: the effect
-/// reads `conn` and only *peeks* at the list, so it re-runs on connect and
-/// not on the answer it started. Break that and Skills stays permanently
-/// empty for anyone who opened it before typing a server URL, with no
-/// control anywhere on the phone to make it try again.
+/// A connection change must refresh the list without waiting for a pull.
 #[test]
 fn a_screen_opened_before_connecting_fills_itself_in_when_the_socket_comes_up() {
     let mut live = Harness::screen(|| rsx! { super::SkillsView {} });

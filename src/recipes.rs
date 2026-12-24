@@ -26,7 +26,6 @@ use goose_acp_client::RecipeListEntry;
 use serde_json::{json, Value};
 
 use crate::cron::{self, Repeat, Schedule};
-use crate::shell::{this_device, Shell};
 use crate::state::{load_remote, show_toast, start_chat_with_metadata, AppCtx, RemoteList, Tab};
 use crate::views::session_settings::{SettingChoice, SettingRow};
 
@@ -359,10 +358,7 @@ pub(crate) const SCHEDULE_OFF: &str = "off";
 /// `views/scheduler.rs`. One sentence, because two copies of a sentence are
 /// two sentences to correct, and the second one is the one that is missed.
 ///
-/// "this app" and not a shell branch, because the sentence is not about
-/// hardware. What cannot express a `0 3 */2 * *` is this client's five-row
-/// form (`crate::cron`), which is the same five rows in a 1440pt window as on a
-/// phone.
+/// The five-row schedule form cannot edit arbitrary cron expressions.
 pub(crate) const CRON_SET_ELSEWHERE: &str =
     "Set on another client, in a form this app cannot edit — change it there.";
 
@@ -373,19 +369,8 @@ pub(crate) const CRON_SET_ELSEWHERE: &str =
 /// — because two copies of a sentence are two sentences to correct, and the
 /// second one is the one that is missed.
 ///
-/// It takes the shell rather than dropping the noun, because the sentence IS
-/// about hardware: the whole point of a server-side timer is that your own
-/// machine does not have to be awake for it.
-///
-/// Takes the shell rather than reading `Shell::CURRENT`, for
-/// [`crate::shell::this_device`]'s reason: `cargo test` runs on a host, where
-/// `CURRENT` is always `Shell::Desktop`, so an ambient read would leave the
-/// phone's arm asserted by nothing.
-pub(crate) fn runs_without_you(shell: Shell) -> String {
-    format!(
-        "goose runs this on the server, whether or not {} is on.",
-        this_device(shell)
-    )
+pub(crate) fn runs_without_you() -> String {
+    "goose runs this on the server, whether or not this phone is on.".to_owned()
 }
 
 /// The schedule sheet, as rows.
@@ -562,12 +547,7 @@ pub(crate) fn facts(entry: &RecipeListEntry) -> Vec<SettingRow> {
 /// and a missing button with no explanation is design rule 11 failed rather
 /// than followed.
 ///
-/// The sentence says "this app" and names goose Desktop. What has no
-/// parameter form is this client — the same client in a 1440pt window.
-/// "your desktop" was worse than wrong: it means the goose
-/// Desktop APPLICATION, and a reader in a macOS window is at a desktop already
-/// and has just been told to go to it. Naming the product is right on both
-/// shells and needs no branch.
+/// Name the client that supports interactive recipe parameters.
 pub(crate) fn inputs_fact(count: usize, needs_input: bool) -> Option<(String, String)> {
     if count == 0 {
         return None;

@@ -2,20 +2,6 @@ use super::*;
 
 // -------------------------------------------------------- the chat screen
 
-/// The heading, the subtitle and the window bar's crumb are three readings
-/// of one chat, and the pane's own heading is literally `chat_crumb`'s
-/// title. This mounts the crumb beside the pane so a change to either half
-/// shows up as a disagreement between them.
-fn chat_crumb_probe() -> Element {
-    let ctx = use_app_ctx();
-    let crumb = chat_crumb(&ctx);
-    let subtitle = crumb.subtitle.clone().unwrap_or_default();
-    rsx! {
-        span { class: "probe", "{crumb.title}|{subtitle}" }
-        CodeChatView {}
-    }
-}
-
 fn seed_open_chat(ctx: &AppCtx) {
     let mut chat = ctx.code_chat;
     chat.set(CodeChatState {
@@ -37,20 +23,12 @@ fn seed_open_chat(ctx: &AppCtx) {
     });
 }
 
-/// A code chat names itself and says where it is, in the pane and in the
-/// window's bar, from one expression — and the transcript under it is the
-/// conversation, not a placeholder.
 #[test]
 fn an_open_code_chat_names_itself_and_where_it_is() {
-    let html = render_seeded(seed_open_chat, chat_crumb_probe);
-    assert!(
-        html.contains("probe\">Rotate the Tailscale cert|acme/infra \u{b7} agent/c1<"),
-        "the window's bar has stopped describing the chat the pane has \
-             open: {html:.400}"
-    );
+    let html = render_seeded(seed_open_chat, || rsx! { CodeChatView {} });
     assert!(
         html.contains("<h1 class=\"title ellipsis\">Rotate the Tailscale cert</h1>"),
-        "the pane's own heading is the crumb's title: {html:.400}"
+        "the heading lost the session title: {html:.400}"
     );
     assert!(
         html.contains("acme/infra") && html.contains("agent/c1"),
@@ -250,10 +228,7 @@ fn a_half_that_answered_empty_loses_its_chip_and_an_unanswered_one_never_does() 
 /// only a diff, only the diff. If there are only pull requests and no
 /// current diff, then only pull requests."*
 ///
-/// The empty case checks for the ROW and not just the chips, because
-/// `.action-row` carries `--measure`'s gutter and 2px of its own padding
-/// (`assets/desktop/80-measure.css`): left behind empty it is 12px of
-/// nothing holding the composer off the transcript.
+/// Check the row as well as its chips because an empty row still occupies space.
 #[test]
 fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
     let nothing = render_seeded(

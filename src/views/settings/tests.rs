@@ -6,7 +6,6 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
-use super::{crumb, this_device, Shell};
 use crate::state::{AppCtx, ConnState, Screen, Settings};
 use crate::testkit::render_seeded;
 use crate::views::sessions::pressing::{every_element, taps_that, Mounted};
@@ -235,49 +234,20 @@ fn a_failed_connection_puts_the_servers_own_words_on_screen() {
     );
 }
 
-/// The screen is named once, and the header is what shows the name. On the
-/// desktop the window's bar reads the same expression, so a header that
-/// went its own way would put two different names on one screen.
-/// The Tailscale hint names a device, and this screen is shared, so it has
-/// to name the device the reader is actually holding.
-///
-/// Both arms asserted here rather than through the render, because only one
-/// of them can ever be rendered in a `cargo test`: the host build is
-/// `Shell::Desktop`, so a render-only check would leave the phone's
-/// wording — the one that shipped, and the one `assets/shared.css` states
-/// nothing about — verified by nothing at all. The render half below is
-/// then the other question: that the screen consumes the function rather
-/// than carrying a second, frozen copy of the sentence.
 #[test]
 fn the_tailscale_hint_names_the_machine_the_reader_is_holding() {
-    assert_eq!(this_device(Shell::Mobile), "this phone");
-    assert_eq!(this_device(Shell::Desktop), "this computer");
-
     let html = render_seeded(a_saved_server, settings_view);
     assert!(
-        html.contains(&format!(
-            "Tailscale app enabled on {}.",
-            this_device(Shell::CURRENT)
-        )),
-        "the hint is not the one this shell selects, so the sentence has \
-             been frozen somewhere the shell cannot reach it: {html}"
-    );
-    assert!(
-        !html.contains("this phone"),
-        "a 1440x860 window is telling the reader they are holding a \
-             phone: {html}"
+        html.contains("Tailscale app enabled on this phone."),
+        "missing phone hint: {html}"
     );
 }
 
 #[test]
 fn the_screen_is_named_once() {
-    assert_eq!(crumb().title, "Settings");
     let html = render_seeded(a_saved_server, settings_view);
     assert!(
-        html.contains(&format!(
-            "<h1 class=\"title ellipsis\">{}</h1>",
-            crumb().title
-        )),
+        html.contains(r#"<h1 class="title ellipsis">Settings</h1>"#),
         "the header is not showing the one name this screen has: {}",
         head(&html)
     );

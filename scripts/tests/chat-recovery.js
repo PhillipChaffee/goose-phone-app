@@ -1,11 +1,7 @@
 // Synthetic states missing from the captured gallery. Run with node --test.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
 const { launchBrowser, mountPhone, watchTranscript, hitCount, showNotice, showModelChoices } = require('./phone-fixture');
-const gallery = require('../../docs/gallery-states.json');
-const { FONT_CSS, STYLESHEETS, AT_REST_CSS } = require('../../docs/audit');
 
 const small = { width: 320, height: 568, root: 53 };
 const common = { width: 402, height: 874, root: 16 };
@@ -49,14 +45,13 @@ async function openModels(page) {
 }
 
 async function interrupted(page) {
-  await page.evaluate(code => {
-    const source = new DOMParser().parseFromString(code, 'text/html');
-    const card = source.querySelector('.tool.status-completed').outerHTML;
+  await page.evaluate(() => {
     const chat = document.querySelector('#chat-scroll');
+    const card = chat.querySelector('.tool.status-completed').outerHTML;
     chat.insertAdjacentHTML('beforeend', `<details class="tool-run"><summary>Used 2 tools</summary>${card}${card}</details>
       <div class="error-box warn"><div class="lost-ask">Review project files was waiting on your answer when the connection dropped. Review the chat before trying again.
         <button class="btn small secondary">Dismiss</button></div></div>`);
-  }, gallery['code-chat']);
+  });
 }
 
 // scrollIntoView can move even an overflow:hidden ancestor. Check real
@@ -122,30 +117,6 @@ for (const theme of ['light', 'dark']) {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage();
-    await t.test('desktop refusal leaves the tray and composer unobstructed', async () => {
-      await page.setViewportSize({ width: 480, height: 560 });
-      await page.emulateMedia({ colorScheme: theme });
-      await page.setContent(`<!doctype html><body>${gallery['desktop-chat']}</body>`);
-      await page.locator('.shell').evaluate(el => { el.dataset.nav = 'closed'; });
-      const desktop = path.join(__dirname, '../../assets/desktop');
-      const sheets = fs.readdirSync(desktop).filter(file => file.endsWith('.css')).sort();
-      for (const file of STYLESHEETS) await page.addStyleTag({ path: file });
-      for (const file of sheets) await page.addStyleTag({ path: path.join(desktop, file) });
-      await page.addStyleTag({ path: path.join(desktop, '../platform/macos.css') });
-      await page.addStyleTag({ content: AT_REST_CSS + FONT_CSS });
-      await refused(page, { toast: true });
-      await page.evaluate(() => document.fonts.ready);
-      const toast = await page.locator('.toast').boundingBox();
-      const composer = await page.locator('.composer').boundingBox();
-      assert.ok(toast.y >= composer.y + composer.height || toast.y + toast.height <= composer.y);
-      for (const selector of ['.toast', '.composer > .btn', '.input', '.send']) {
-        assert.equal(await hitCount(page.locator(selector)), 9, selector);
-      }
-      // The bottom-right sample can land outside the circular remove button.
-      assert.ok(await hitCount(page.locator('.attach-remove')) >= 8);
-      await fits(page);
-    });
-
     for (const [height, safe, toast] of [
       [280, 62, true], [320, 20, true], [320, 20, false], [320, 62, true], [450, 62, false],
     ]) {

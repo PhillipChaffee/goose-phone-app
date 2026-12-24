@@ -1,5 +1,3 @@
-// The reference gallery lacks the Goose permission dialog and Code list panel.
-// Reuse its shells and the mock servers' synthetic rows without replacing it.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const gallery = require('../../docs/gallery-states.json');
@@ -14,7 +12,7 @@ function phoneTest(name, state, mount, check) {
     const page = await browser.newPage();
     for (const theme of ['light', 'dark']) {
       await mountPhone(page, state, { theme });
-      await mount(page);
+      if (mount) await mount(page);
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         for (const root of [16, 17, 23, 53]) {
@@ -31,21 +29,20 @@ function phoneTest(name, state, mount, check) {
 }
 
 async function permission(page) {
-  // PermissionModal is shared. Only the backdrop belongs in the phone shell.
+  // Only the cross-screen focus case needs to place the captured dialog over a recipe.
   await page.evaluate(html => {
-    const desktop = new DOMParser().parseFromString(html, 'text/html');
+    const capture = new DOMParser().parseFromString(html, 'text/html');
     const app = document.querySelector('.app');
-    app.insertBefore(desktop.querySelector('.modal-backdrop'), app.querySelector('#toast-status'));
-  }, gallery['desktop-chat-confirm']);
+    app.insertBefore(capture.querySelector('.modal-backdrop'), app.querySelector('#toast-status'));
+  }, gallery['chat-confirm']);
 }
 
 async function repositories(page) {
   await page.evaluate(() => {
     document.querySelector('.picker h2').textContent = 'Repositories (3)';
     document.querySelector('.modal-session').textContent = "from the brain's allowlist";
-    document.querySelector('.picker .hint').remove();
     const choices = document.querySelectorAll('.choice');
-    choices[3].remove();
+    if (choices.length !== 3) throw new Error('Expected three picker options');
     choices[0].classList.add('selected');
     const check = document.querySelector('.back svg').cloneNode(true);
     check.innerHTML = '<path d="m5 13 4 4 10-10"></path>';
@@ -76,79 +73,19 @@ async function checkSheet(page, root, cell) {
   }
 }
 
-phoneTest('Goose permission heading and decisions fit the sheet', 'chat', permission, checkSheet);
+phoneTest('Goose permission heading and decisions fit the sheet', 'chat-confirm', async page => {
+  assert.deepEqual(await page.locator('.modal-actions button').allTextContents(),
+    ['Always allow', 'Allow once', 'Reject', 'Always reject']);
+}, checkSheet);
 phoneTest('Code repository heading and choices fit the sheet', 'code-new-picker', repositories, checkSheet);
 
-async function pendingCodePermission(page) {
+// A parameterized recipe cannot run on the phone. Exercise the same detail
+// layout without the action or the space reserved for it.
+async function withoutRun(page) {
   await page.evaluate(() => {
-    // The manager orders by last activity. The pending pull precedes the ask.
-    const row = document.querySelector('.session-item');
-    const waiting = row.cloneNode(true);
-    row.querySelector('.session-title').textContent = 'Document the code-agent ports';
-    row.querySelector('.session-meta').innerHTML = `
-      <span class="chip"><span class="dot on"></span>idle</span>
-      <span class="chip"><span class="dot busy"></span>checks running</span>
-      <span>personal-ai-setup</span><span>agent/personal-ai-setup-3c7e01</span><span>#126 draft</span>`;
-    waiting.querySelector('.session-tile').classList.add('attention');
-    waiting.querySelector('.session-title').textContent = "Tighten the composer's chip row";
-    waiting.querySelector('.session-age').textContent = '4m';
-    waiting.querySelector('.session-meta').innerHTML = `
-      <span class="chip"><span class="dot wait"></span>waiting on you</span>
-      <span>goose-phone-app</span><span>agent/goose-phone-app-9f2c1a</span>`;
-    waiting.querySelector('.session-main').insertAdjacentHTML('beforeend', `
-      <div class="session-ask">
-        <p class="session-ask-title">Approve or deny Run git push</p>
-        <div class="session-ask-actions">
-          <button class="btn small danger-outline">Deny</button>
-          <button class="btn small primary">Approve</button>
-        </div>
-      </div>`);
-    row.after(waiting);
-    // Following rows keep the decision scrollable past the centre.
-    for (const [title, age, repo, suffix, pull, checks] of [
-      ['Give the sidebar a search box', '2h', 'goose-phone-app', '7b13de', '#118 open', 'passing'],
-      ['Add a --no-color flag', '4h', 'goose-phone-app', '7d2440', '#121 open', 'failing'],
-      ['Fix the broken anchor links', '1d', 'notes-public', '2d6ba0', '#109 merged', null],
-    ]) {
-      const next = row.cloneNode(true);
-      next.querySelector('.session-title').textContent = title;
-      next.querySelector('.session-age').textContent = age;
-      next.querySelector('.session-meta').innerHTML = `
-        <span class="chip"><span class="dot off"></span>asleep</span>
-        ${checks ? `<span class="chip"><span class="dot ${checks === 'passing' ? 'on' : 'err'}"></span>checks ${checks}</span>` : ''}
-        <span>${repo}</span><span>agent/${repo}-${suffix}</span><span>${pull}</span>`;
-      row.parentElement.append(next);
-    }
+    document.querySelector('.fab').remove();
+    document.querySelector('main.scroll').classList.remove('has-fab');
   });
-}
-
-async function dailyStandup(page, saved) {
-  await page.evaluate(saved => {
-    document.querySelector('.topbar .title').outerHTML = `
-      <div class="titlegroup"><h1 class="title ellipsis">Daily standup</h1>
-      <span class="subtitle ellipsis">/standup</span></div>`;
-    const main = document.querySelector('main');
-    main.classList.add('has-fab');
-    main.querySelector('.error-box').remove();
-    const prose = main.querySelectorAll('.recipe-prose');
-    prose[0].firstElementChild.textContent = "Summarises yesterday's commits and the reviews waiting on me.";
-    prose[1].remove();
-    prose[2].firstElementChild.textContent = 'Summarise what landed on main since yesterday morning, then list the pull requests waiting on me.';
-    const facts = main.querySelectorAll('.fact');
-    function fact(row, name, value, note) {
-      row.querySelector('.setting-name').textContent = name;
-      row.querySelector('.setting-value').textContent = value;
-      row.querySelector('.setting-note').textContent = note;
-    }
-    fact(facts[0], 'Model', 'claude-sonnet-4-5', 'anthropic · pinned by the recipe, not by the session.');
-    fact(facts[1], 'Max turns', '12', 'The run stops itself after this many agent turns.');
-    const schedule = saved ? 'Runs every day at 8:30 AM' : 'Runs every weekday at 8:30 AM';
-    main.querySelector('button.setting-row .setting-value').textContent = schedule;
-    const play = main.querySelector('button.setting-row svg').cloneNode(true);
-    play.innerHTML = '<path d="M8 5.5v13l11-6.5z"></path>';
-    main.insertAdjacentHTML('afterend', `<button class="fab">${play.outerHTML}Run</button>`);
-  }, saved);
-  if (saved) await showNotice(page, 'Runs every day at 8:30 AM');
 }
 
 async function checkActions(page, root, cell) {
@@ -191,10 +128,15 @@ async function checkActions(page, root, cell) {
   }
 }
 
-phoneTest('New session leaves Deny and Approve reachable', 'code-list', pendingCodePermission, checkActions);
-phoneTest('Run leaves Schedule reachable', 'recipes-detail', page => dailyStandup(page, false), checkActions);
-phoneTest('the saved schedule toast leaves Run and Schedule reachable', 'recipes-detail',
-  page => dailyStandup(page, true), checkActions);
+phoneTest('New session leaves Deny and Approve reachable', 'code-list-ask', async page => {
+  assert.deepEqual(await page.locator('.session-ask-actions button').allTextContents(), ['Deny', 'Approve']);
+}, checkActions);
+phoneTest('Run leaves Schedule reachable', 'recipes-detail', null, checkActions);
+phoneTest('the saved schedule toast leaves Run and Schedule reachable', 'recipes-detail-toast',
+  async page => {
+    assert.equal(await page.locator('.toast').textContent(),
+      await page.locator('button.setting-row .setting-value').textContent());
+  }, checkActions);
 
 test('a long recipe error scrolls while Schedule remains available with or without Run', async t => {
   const browser = await launchBrowser();
@@ -202,7 +144,7 @@ test('a long recipe error scrolls while Schedule remains available with or witho
   const page = await browser.newPage();
   for (const runnable of [true, false]) {
     await mountPhone(page, 'recipes-detail', { width: 320, height: 568, root: 53 });
-    if (runnable) await dailyStandup(page, false);
+    if (!runnable) await withoutRun(page);
     await showNotice(page, 'Schedule not saved: The connection to the server was interrupted.');
     if (runnable) assert.equal(await hitCount(page.locator('.fab')), 9, 'Run');
     else assert.equal(await page.locator('.fab').count(), 0);
@@ -235,8 +177,9 @@ test('a recipe without Run leaves Back and the full failure message reachable', 
   t.after(() => browser.close());
   const page = await browser.newPage();
   await mountPhone(page, 'recipes-detail-toast', { width: 320, height: 568, root: 53 });
+  await withoutRun(page);
   assert.equal(await page.locator('.fab').count(), 0);
-  await showNotice(page);
+  await showNotice(page, 'Schedule not saved: Scheduler: Scheduled recipe execution is not enabled');
   assert.equal(await page.locator('#toast-status + .toast').count(), 1, 'status precedes the captured notice');
   assert.equal(await hitCount(page.locator('.back')), 9, 'Back');
   assert.equal(await hitCount(page.locator('.toast')), 9, 'recipe error');
@@ -262,8 +205,7 @@ test('a permission sheet keeps keyboard focus off the recipe notice underneath',
   const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage();
-  await mountPhone(page, 'recipes-detail');
-  await dailyStandup(page, true);
+  await mountPhone(page, 'recipes-detail-toast');
   const toast = page.locator('.toast');
   await permission(page);
   await showNotice(page, 'Schedule not saved');
@@ -311,31 +253,39 @@ for (const [stage, message, controls] of [
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage();
-    const state = stage === 'workspace' ? 'code-chat' : 'code-new';
-    for (const theme of ['light', 'dark']) {
+    const state = stage === 'workspace' ? 'code-chat' : 'code-new-toast';
+    const cases = ['light', 'dark'].flatMap(theme => stage === 'listed'
+      ? [{ theme, empty: false }, { theme, empty: true }] : [{ theme, empty: false }]);
+    for (const { theme, empty } of cases) {
       await mountPhone(page, state, { theme });
       await page.evaluate(stage => {
         if (stage === 'workspace') {
-          document.querySelector('.action-row').remove();
           document.body.classList.add('away-from-bottom');
           return;
         }
+        // DOM captures omit the current textarea value.
         document.querySelector('.compose-field').value = 'Rotate the certificate';
-        document.querySelector('.chip-model').textContent = 'Sonnet';
-        document.querySelector('.model').classList.remove('needed');
-        document.querySelector('.send').disabled = stage === 'refresh';
-        document.querySelector('.composer').insertAdjacentHTML('afterbegin', stage === 'refresh'
-          ? '<button class="btn secondary">Refresh sessions</button>'
-          : `<section class="hint" aria-label="Refreshed sessions" tabindex="0"
-              style="max-height:20vh; overflow-y:auto">
-              <p>Creation uncertain. Check these sessions before starting another.</p>
-              <p>No sessions found.</p></section>`);
+        if (stage === 'refresh') {
+          document.querySelector('.send').disabled = true;
+          document.querySelector('.composer .hint').outerHTML =
+            '<button class="btn secondary">Refresh sessions</button>';
+        }
       }, stage);
-      await showNotice(page, message);
+      if (stage === 'listed') {
+        assert.equal(await page.locator('.toast').textContent(), message);
+        const list = page.locator('.composer .hint');
+        assert.ok(await list.locator('strong').count() > 0);
+        if (empty) await list.evaluate(el => {
+          el.querySelectorAll('div').forEach(row => row.remove());
+          el.insertAdjacentHTML('beforeend', '<p>No sessions found.</p>');
+        });
+      } else {
+        await showNotice(page, message);
+      }
       for (const [width, height, root] of [[402, 874, 17], [360, 800, 16], [320, 568, 23], [320, 568, 53]]) {
         await page.setViewportSize({ width, height });
         await page.evaluate(root => { document.documentElement.style.fontSize = root + 'px'; }, root);
-        const cell = `${width}×${height} root ${root} ${theme}`;
+        const cell = `${width}×${height} root ${root} ${theme}${empty ? " empty" : ""}`;
         const toast = page.locator('.toast');
         const box = await toast.boundingBox();
         assert.ok(box.y >= 0 && box.y + box.height <= height, `${cell} clipped notice`);

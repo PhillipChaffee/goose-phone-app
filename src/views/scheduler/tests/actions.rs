@@ -2,62 +2,58 @@ use super::*;
 
 // ------------------------------------------------- the name, and the acts
 
-/// The window bar and the pane read the same expression, so a job cannot
-/// be called one thing in one and something else in the other. The
-/// subtitle is the row's own state label — the same fact the dot carries.
 #[test]
-fn the_crumb_names_the_open_job_and_what_it_is_doing() {
+fn the_heading_names_the_open_job_and_what_it_is_doing() {
     let html = render_seeded(
         |ctx| {
             go_online(ctx);
             hold(ctx, vec![a_job(JOB, DAILY_3AM)]);
             opened(ctx, JOB);
         },
-        CrumbProbe,
+        HeadingProbe,
     );
     assert!(
         html.contains("<p>Nightly dependency audit</p>"),
-        "the crumb is not naming the open job, so the desktop window bar \
-         says something other than the pane: {html}"
+        "the heading lost the open job name: {html}"
     );
     assert!(
         html.contains(&format!("<p>{DAILY_3AM_WORDS}</p>")),
-        "the crumb lost the state line, so the bar names the job without \
+        "the heading lost the state line, so the bar names the job without \
          saying what it is doing: {html}"
     );
 }
 
 /// The reachable fallback: the poll replaces the list under the screen, so
-/// the crumb has to answer for a job that is no longer there rather than
-/// leaving the window bar holding the previous job's name.
+/// the heading has to answer for a job that is no longer there rather than
+/// leaving the previous job's name on screen.
 #[test]
-fn the_crumb_still_answers_for_a_job_that_is_gone() {
+fn the_heading_still_answers_for_a_job_that_is_gone() {
     let html = render_seeded(
         |ctx| {
             go_online(ctx);
             opened(ctx, JOB);
         },
-        CrumbProbe,
+        HeadingProbe,
     );
     assert!(
         html.contains("<p>Scheduled job</p><p>—</p>"),
-        "a job deleted from another client leaves the crumb with no name \
+        "a job deleted from another client leaves the heading with no name \
          or a stale one: {html}"
     );
 }
 
-/// [`crumb`] renders nothing of its own, so the only way to see it is to
+/// [`heading`] renders nothing of its own, so the only way to see it is to
 /// run it inside a scope that has an `AppCtx` and print what it returned.
 #[expect(
     non_snake_case,
     reason = "a Dioxus component is named like a component"
 )]
-fn CrumbProbe() -> Element {
+fn HeadingProbe() -> Element {
     let ctx = crate::state::use_app_ctx();
-    let crumb = crumb(&ctx);
-    let subtitle = crumb.subtitle.unwrap_or_else(|| "—".to_owned());
+    let heading = heading(&ctx);
+    let subtitle = heading.subtitle.unwrap_or_else(|| "—".to_owned());
     rsx! {
-        p { "{crumb.title}" }
+        p { "{heading.title}" }
         p { "{subtitle}" }
     }
 }
@@ -198,16 +194,8 @@ fn ActProbe() -> Element {
 // to run, which is what `render_settled` is for — and what it can reach
 // is what a task does before its first await.
 
-/// The claim itself, through the real components rather than through the
-/// `const fn` behind them.
-///
-/// [`claims_the_poll`] is asserted twice above as plain data, and neither
-/// assertion would notice the call site moving, losing its argument, or
-/// being deleted: the list would simply stop polling, and the Scheduler
-/// would go on showing whatever it had when you arrived — no error, no
-/// warning, and a run history that never changes.
 #[test]
-fn the_list_takes_the_poll_epoch_and_the_desktops_detail_does_not() {
+fn the_list_takes_the_poll_epoch() {
     let list = render_settled(
         |ctx| {
             go_online(ctx);
@@ -221,7 +209,10 @@ fn the_list_takes_the_poll_epoch_and_the_desktops_detail_does_not() {
          nothing is polling: the dots and the run history are frozen at \
          whatever they were when the screen opened: {list}"
     );
+}
 
+#[test]
+fn the_phone_still_polls_from_whichever_screen_is_up() {
     let detail = render_settled(
         |ctx| {
             go_online(ctx);
@@ -231,10 +222,8 @@ fn the_list_takes_the_poll_epoch_and_the_desktops_detail_does_not() {
         DetailPollProbe,
     );
     assert!(
-        detail.contains("<p>poll=0</p>"),
-        "the detail claimed the epoch on a shell that mounts it BESIDE \
-         the list, which retires the list's loop — and closing the detail \
-         then leaves no loop at all: {detail}"
+        detail.contains("<p>poll=1</p>"),
+        "the detail never claimed its poll epoch: {detail}"
     );
 }
 
@@ -483,7 +472,7 @@ fn the_rows_tray_reaches_the_pause_and_the_delete_it_is_labelled_with() {
     let mut deleting = Pressable::mount(online_with_one_job, ListProbe);
     assert!(says(&deleting.markup(), "sheet=closed"));
 
-    deleting.press(r#"title="Delete""#);
+    deleting.press("Delete");
     assert!(
         says(&deleting.markup(), &format!("sheet=delete {JOB}")),
         "the row's Delete opened no confirmation, so either nothing \
@@ -492,7 +481,7 @@ fn the_rows_tray_reaches_the_pause_and_the_delete_it_is_labelled_with() {
     );
 
     let mut pausing = Pressable::mount(online_with_one_job, ListProbe);
-    pausing.press(r#"title="Pause""#);
+    pausing.press("Pause");
     pausing.settle();
     assert!(
         says(

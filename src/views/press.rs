@@ -11,7 +11,7 @@
 //! WHICH PAYLOAD. `dioxus-html` routes every listener through a process-global
 //! `HtmlEventConverter` that a renderer installs at launch, and without one
 //! the `.unwrap()` inside `ListenerCallback` panics.
-//! `SerializedHtmlEventConverter` is the converter `dioxus-desktop` installs,
+//! `SerializedHtmlEventConverter` is the converter the mobile renderer installs,
 //! so a press here is converted by the code the shipped app uses.
 #![expect(
     clippy::expect_used,

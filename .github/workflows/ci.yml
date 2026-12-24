@@ -28,14 +28,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The Dioxus desktop renderer (also used by the mobile build) links
-      # against WebKitGTK on Linux.
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev
-
       # No toolchain step: rust-toolchain.toml pins the channel and its
       # components, and rustup installs them on the first cargo call. One
       # source of truth for CI and for a developer's checkout.
@@ -57,9 +49,6 @@ jobs:
 
   # The doc-quality lints are rustdoc's, not clippy's: none of them can fire
   # under `cargo clippy`, so they get their own gate or they are never read.
-  # System deps are installed because a `--no-deps` run does not skip
-  # DEPENDENCY build scripts — `webkit2gtk-sys` still runs pkg-config, the
-  # boundary the coverage job documented when it widened to `--workspace`.
   doc-comments:
     name: Doc comments (Linux)
     runs-on: ubuntu-latest
@@ -67,12 +56,6 @@ jobs:
       RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev
 
       - uses: Swatinem/rust-cache@v2
 
@@ -111,7 +94,7 @@ jobs:
           node --test scripts/tests/attachment-picker.js scripts/tests/chat-code-block.js
           scripts/tests/chat-recovery.js scripts/tests/chat-timestamp.js scripts/tests/code-jump.js
           scripts/tests/mobile-actions.js scripts/tests/session-settings.js
-          scripts/tests/chat-follow.js scripts/tests/desktop-code-toast.js scripts/tests/phone-gallery.js
+          scripts/tests/chat-follow.js scripts/tests/phone-gallery.js
 
       - name: Audit both themes
         run: node docs/audit.js both
@@ -128,17 +111,6 @@ jobs:
         run: rustup component add llvm-tools-preview
 
       - uses: taiki-e/install-action@cargo-llvm-cov
-
-      # The same three the check-and-test job installs, and now needed here for
-      # the same reason: measuring `--workspace` builds `goose-mobile`, which
-      # reaches dioxus-desktop -> wry -> webkit2gtk. While this job measured
-      # only the two protocol libraries it had no GUI dependency at all, and
-      # widening the scope to the workspace is what made these load-bearing.
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev
 
       - uses: Swatinem/rust-cache@v2
 
@@ -199,10 +171,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # No feature flags: the renderer is chosen by target-conditional
-      # [dependencies] tables in Cargo.toml, so the triple is the whole
-      # instruction. That is the point of the arrangement — this job used to
-      # be the only place `--features mobile` was typed, which made the
-      # iOS/desktop split depend on a line in a YAML file nobody reads.
+      # Selecting the target enables the mobile renderer.
       - name: Check the iOS build
         run: cargo check --package goose-mobile --target aarch64-apple-ios

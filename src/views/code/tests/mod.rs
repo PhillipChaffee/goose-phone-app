@@ -1,16 +1,15 @@
 use super::{
     action_chips, agent_choices, branch_chip_label, branch_choices, can_start, chat_ask,
-    chat_crumb, chat_where, choose_repo, code_chip_label, code_mode_label, code_setting_rows,
-    compose_placeholder, diff_crumb, diff_seen_title, initial_mode, merge_confirm_body, mode_icon,
-    model_choices, model_sheet_choices, new_crumb, new_model_label, new_session_sheet,
-    offered_models, pulls_crumb, pulls_subtitle, repo_chip_label, repo_choices, resolve_agent,
-    unknown_model_note, withheld_note, Agent, BranchList, CodeChatView, CodeDiffView, CodeNewView,
-    CodePermission, CodePermissionModal, CodePullsView, CodeSessionsView, FileStatus, ModelInfo,
-    NewLists, NewPill, NewSheet, PullRequest, RepoEntry, SessionSettingsSheet, CODE_CONTEXT_NOTE,
-    DEFAULT_AGENT,
+    chat_where, choose_repo, code_chip_label, code_mode_label, code_setting_rows,
+    compose_placeholder, initial_mode, merge_confirm_body, mode_icon, model_choices,
+    model_sheet_choices, new_model_label, new_session_sheet, offered_models, pulls_subtitle,
+    repo_chip_label, repo_choices, resolve_agent, unknown_model_note, withheld_note, Agent,
+    BranchList, CodeChatView, CodeDiffView, CodeNewView, CodePermission, CodePermissionModal,
+    CodePullsView, CodeSessionsView, FileStatus, ModelInfo, NewLists, NewPill, NewSheet,
+    PullRequest, RepoEntry, SessionSettingsSheet, CODE_CONTEXT_NOTE, DEFAULT_AGENT,
+    DIFF_SEEN_TITLE,
 };
 use crate::code::{CodeChatState, DiffFile, DiffState, DiffStatus, FileView, PullsState};
-use crate::shell::Shell;
 use crate::state::{use_app_ctx, AppCtx, ChatItem, ConnState};
 use crate::testkit::{render as mount, render_seeded as mount_seeded};
 use dioxus::prelude::*;

@@ -1,99 +1,11 @@
-//! Reading a source file for something no compiler can check — without the
-//! read answering itself.
-//!
-//! Several rules in this app are one decision held in two languages: Rust
-//! writes an attribute or a class name and a stylesheet is the only thing that
-//! reads it, so a rename on either side leaves a control that visibly does
-//! nothing and nothing in the compiler says a word. The tests that hold those
-//! rules together have to read source for the half the compiler cannot see,
-//! and the obvious way to do that is `include_str!` of the file the test is
-//! written in.
-//!
-//! IT DOES NOT WORK, AND IT FAILS OPEN. `include_str!("desktop.rs")` from
-//! inside `desktop.rs` includes that file's own `mod tests`, so the needle is
-//! supplied by the assertion's own source line and the check is green whether
-//! or not the feature it names still exists. Measured on this tree at
-//! d716047: with `use_fullscreen`, its call site and the `data-fullscreen`
-//! attribute all deleted — the whole feature, nothing left of it but an
-//! orphaned doc comment — `cargo test --package goose-mobile` reported
-//! `231 passed; 0 failed`, and the two assertions written to catch exactly
-//! that deletion were two of the ones that passed.
-//!
-//! `src/views/code.rs` had the same hole from the other end. Its check counts
-//! how many times a screen's name appears in the file and wants two — one for
-//! the window's bar, one for the pane's own heading — and the test's own
-//! `"Review".to_owned()` was one of the two, so deleting the heading left it
-//! green with a count of two.
-//!
-//! So a scan of a file's own source goes through [`code_of`], which returns
-//! the part of that file the tests did not write and asserts that what it
-//! returns holds no test code at all. The post-condition is the mechanism: it
-//! is what makes the answer come from the shell rather than from the question,
-//! and it goes on holding when someone moves a test module, adds a second one,
-//! or writes a doc comment that quotes the attribute it is documenting.
-//!
-//! REJECTED, and worth writing down because it is the stronger check on paper:
-//! asserting against RENDERED markup instead of source. There are two ways to
-//! get some in this tree and neither answers this question.
-//! `docs/gallery-states.json` is real markup dumped out of the running app and
-//! `src/views/chrome.rs` reads it — but it is a CAPTURE, and "the shell has
-//! stopped rendering this" is precisely the change a capture cannot show: the
-//! markup goes on saying what the app said on the day it was driven. The store
-//! in the tree is proof of that on its own. Every desktop state in it carries
-//! `data-fullscreen` on `.app`, where the JS heuristic used to write it; the
-//! render has been writing it on `.shell` since ece4857, one commit after the
-//! capture, and nothing has gone red about it because a stale answer is still
-//! an answer.
-//! Rendering in-process is the other, and it needs a `DesktopContext` —
-//! `dioxus::desktop::window()` is `consume_context()`
-//! (`dioxus-desktop-0.7.10/src/desktop_context.rs:34`), so `use_fullscreen`
-//! panics without a real event loop — and an `AppCtx` with a live storage
-//! provider under it. Faking both renders a component that is not the one that
-//! ships, which is this same bug one level up.
-//!
-//! `#[cfg(test)]` at the declaration in `src/main.rs`, so nothing of this is
-//! in any binary.
-
-/// The attribute that marks an item as test code.
+//! Inspect production Rust without counting test fixtures or comments.
+//! The module walk includes both mobile targets, even during host tests.
 pub(crate) const TEST_ONLY: &str = "#[cfg(test)]";
 
 /// The code in `source` that no test in `source` wrote: everything outside the
 /// `#[cfg(test)]` items, minus the comment lines.
-///
-/// `file` names the file in the failure messages and is not read. `source` is
-/// meant to arrive from an `include_str!` at the CALL SITE rather than from a
-/// path composed out of `CARGO_MANIFEST_DIR`, which is the other way this repo
-/// reads files in tests (`src/shell/mod.rs`, `src/views/chrome.rs`).
-/// `include_str!` resolves at compile time, so a file that is renamed or moved
-/// out from under one of these scans fails to BUILD; a path composed at run
-/// time fails as "cannot read", one assertion deep, on a machine where the
-/// rest of the suite has already gone green.
-///
-/// NOT A TRUNCATION, and that is #225. This used to cut the file at its FIRST
-/// `#[cfg(test)]` and keep everything above, on the reading that the first one
-/// is where the test module starts. It is, in 31 of the 36 files under `src/`
-/// that have one — and in the other five the first `#[cfg(test)]` is a
-/// test-only item near the top. `src/views/mod.rs:8` is
-/// `#[cfg(test)] pub(crate) mod press;`, so the truncation kept **7 of 552
-/// lines** and threw away `ScrollToBottom`, `Confirm` and the shared row
-/// chrome; the `fn ` floor below then fired, and the whole file was unscannable
-/// by anything built on this helper. Measured on the pass that produced #222:
-/// deriving the desktop's inherited surface through the truncation lost
-/// `.scroll-bottom` (which is #209), `.scroll-bottom-slot` and `.modal-body`.
-///
-/// So the cut REMOVES the test items and keeps the code between and after
-/// them, through [`without_items_under`], which is the same line-based walk
-/// `src/inherit.rs` already had to write for itself to get past this.
 pub(crate) fn code_of(file: &str, source: &str) -> String {
-    // Comments go first, and that is not tidiness. This file's callers assert
-    // that the shell still renders `"data-fullscreen": if fullscreen()`; the
-    // doc comment three lines above that attribute is about the attribute, and
-    // one day someone writing prose will quote it. Dropping comment lines is
-    // what keeps a scan of the code a scan of the code, and it is the habit
-    // `src/shell/mod.rs`'s `no_cfg_reads_the_dx_marker_feature` already has,
-    // for the same reason stated there: "comment lines are dropped below so
-    // the prose above is free to say it plainly".
-    //
+    // Strip prose before matching code so examples cannot satisfy assertions.
     // BEFORE the cut rather than after it, because the cut is line-based: a
     // comment line inside a test module that happens to end in `;` would
     // otherwise be read as the end of the item and let the rest of the module
@@ -149,25 +61,7 @@ pub(crate) fn code_of(file: &str, source: &str) -> String {
 /// LINE-BASED, and `cargo fmt --all -- --check` is what makes that sound: a
 /// top-level item starts at column 0 and ends either at a line ending in `;`
 /// or at a `}` alone in column 0, and everything in between is indented. So
-/// the cut needs no brace matching — which is the version that was tried and
-/// is not safe, because `src/shell/desktop/mod.rs`'s own test module contains
-/// `'{' => depth += 1` and `'"' => quoted = true`, and a scanner that counts
-/// braces and quotes without lexing Rust reads both wrong.
-///
-/// Stacked attributes come with the item: `src/views/code.rs:5341` is
-/// `#[cfg(test)]` followed by a four-line `#[expect(…)]` and then
-/// `mod pressing {`, and none of those lines ends an item, so the walk runs on
-/// to the module's closing brace.
-///
-/// Ending EARLY leaves test code behind and [`code_of`]'s post-condition
-/// fires. Ending LATE would silently delete real code, which is why
-/// `src/inherit.rs`'s `the_scan_agrees_with_the_sheet_about_what_is_the_phones_alone`
-/// pins both sides of the phone cut by name.
-///
-/// Lives here rather than in `src/inherit.rs`, where it was written, because
-/// [`code_of`] is the repo's declared way to read a source file for what no
-/// compiler can check and this is the cut that makes it work. Two copies of
-/// one heuristic is the failure this whole module is about, one level up.
+/// Strip the entire item to avoid matching fixture text inside a test module.
 pub(crate) fn without_items_under(code: &str, marker: &str) -> String {
     let mut out: Vec<&str> = Vec::new();
     let mut skipping = false;
@@ -209,7 +103,7 @@ pub(crate) fn production_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     modules(root, false)
 }
 
-fn modules(root: &Path, desktop: bool) -> io::Result<Vec<PathBuf>> {
+fn modules(root: &Path, host_only: bool) -> io::Result<Vec<PathBuf>> {
     // A file named main.rs or lib.rs next to mod.rs is just a child.
     let roots: &[&str] = if root.join("mod.rs").is_file() {
         &["mod.rs"]
@@ -234,7 +128,7 @@ fn modules(root: &Path, desktop: bool) -> io::Result<Vec<PathBuf>> {
             continue;
         }
         let file = parse(&path, &read_source(&path)?)?;
-        if excluded(&file.attrs, desktop) {
+        if excluded(&file.attrs, host_only) {
             continue;
         }
         paths.insert(path.clone());
@@ -243,7 +137,7 @@ fn modules(root: &Path, desktop: bool) -> io::Result<Vec<PathBuf>> {
             &file.items,
             &dir,
             parent,
-            desktop,
+            host_only,
             false,
             &mut |path, dir, hidden| {
                 if !hidden {
@@ -259,13 +153,13 @@ fn children(
     items: &[Item],
     dir: &Path,
     attr_dir: &Path,
-    desktop: bool,
+    host_only: bool,
     hidden: bool,
     emit: &mut impl FnMut(PathBuf, PathBuf, bool),
 ) {
     for item in items {
         let Item::Mod(module) = item else { continue };
-        let hidden = hidden || excluded(&module.attrs, desktop);
+        let hidden = hidden || excluded(&module.attrs, host_only);
         let custom = module.attrs.iter().find_map(|attr| {
             let Meta::NameValue(pair) = &attr.meta else {
                 return None;
@@ -283,7 +177,7 @@ fn children(
         let child = dir.join(module.ident.to_string());
         if let Some((_, items)) = &module.content {
             let sub = custom.unwrap_or(child);
-            children(items, &sub, &sub, desktop, hidden, emit);
+            children(items, &sub, &sub, host_only, hidden, emit);
         } else {
             let resolved = if let Some(path) = custom {
                 let base = path.parent().unwrap_or(attr_dir).to_owned();
@@ -302,16 +196,16 @@ fn children(
     }
 }
 
-/// An on-disk file may be absent from the desktop inventory only when
+/// An on-disk file may be absent from the production inventory only when
 /// a declaration explicitly excludes it or one of its ancestors. Build the
 /// exemption set from disk, independently of the reachable-file walk.
-pub(crate) fn desktop_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathBuf>> {
+pub(crate) fn production_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathBuf>> {
     let mut excluded_files = BTreeSet::new();
     let mut parents = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
     for path in files {
         let source = read_source(path)?;
         let file = parse(path, &source)?;
-        if excluded(&file.attrs, true) {
+        if excluded(&file.attrs, false) {
             excluded_files.insert(path.clone());
         }
         let parent = path.parent().unwrap_or(path);
@@ -323,7 +217,7 @@ pub(crate) fn desktop_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathB
             &file.items,
             &dir,
             parent,
-            true,
+            false,
             false,
             &mut |child, _, hidden| {
                 let incoming = parents.entry(child).or_default();
@@ -354,14 +248,14 @@ pub(crate) fn desktop_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathB
 
 // Treat unknown targets and features as possible. Only skip a branch if
 // its cfg cannot hold in the production build(s) under consideration.
-fn impossible(meta: &Meta, desktop: bool) -> bool {
+fn impossible(meta: &Meta, host_only: bool) -> bool {
     if meta.path().is_ident("test") {
         return true;
     }
     if let Meta::NameValue(pair) = meta {
         if let syn::Expr::Lit(value) = &pair.value {
             if let syn::Lit::Str(os) = &value.lit {
-                return desktop
+                return host_only
                     && pair.path.is_ident("target_os")
                     && matches!(os.value().as_str(), "ios" | "android");
             }
@@ -373,11 +267,11 @@ fn impossible(meta: &Meta, desktop: bool) -> bool {
     else {
         return false;
     };
-    (list.path.is_ident("all") && args.iter().any(|arg| impossible(arg, desktop)))
-        || (list.path.is_ident("any") && args.iter().all(|arg| impossible(arg, desktop)))
+    (list.path.is_ident("all") && args.iter().any(|arg| impossible(arg, host_only)))
+        || (list.path.is_ident("any") && args.iter().all(|arg| impossible(arg, host_only)))
 }
 
-fn excluded(attrs: &[Attribute], desktop: bool) -> bool {
+fn excluded(attrs: &[Attribute], host_only: bool) -> bool {
     attrs.iter().any(|attr| {
         attr.path()
             .segments
@@ -386,7 +280,7 @@ fn excluded(attrs: &[Attribute], desktop: bool) -> bool {
             || (attr.path().is_ident("cfg")
                 && attr
                     .parse_args::<Meta>()
-                    .is_ok_and(|meta| impossible(&meta, desktop)))
+                    .is_ok_and(|meta| impossible(&meta, host_only)))
     })
 }
 
@@ -402,7 +296,7 @@ fn parse(path: &Path, source: &str) -> io::Result<syn::File> {
 struct Mask {
     unsupported: Option<usize>,
     bytes: Vec<u8>,
-    desktop: bool,
+    host_only: bool,
 }
 
 impl Mask {
@@ -423,7 +317,7 @@ impl<'ast> Visit<'ast> for Mask {
             syn::Stmt::Expr(syn::Expr::Block(block), _) => &block.attrs,
             _ => return visit::visit_stmt(self, stmt),
         };
-        if excluded(attrs, self.desktop) {
+        if excluded(attrs, self.host_only) {
             self.blank(stmt.span());
         } else {
             visit::visit_stmt(self, stmt);
@@ -433,7 +327,7 @@ impl<'ast> Visit<'ast> for Mask {
     // An excluded attribute left on any unsupported syntax must never
     // quietly let that syntax supply a class, heading, or sentence.
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
-        if excluded(std::slice::from_ref(attr), self.desktop) {
+        if excluded(std::slice::from_ref(attr), self.host_only) {
             self.unsupported = Some(attr.span().start().line);
         }
     }
@@ -457,7 +351,7 @@ impl<'ast> Visit<'ast> for Mask {
             Item::Use(i) => &i.attrs,
             _ => return,
         };
-        if excluded(attrs, self.desktop) {
+        if excluded(attrs, self.host_only) {
             self.blank(item.span());
         } else {
             visit::visit_item(self, item);
@@ -465,7 +359,7 @@ impl<'ast> Visit<'ast> for Mask {
     }
 
     fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
-        if excluded(&item.attrs, self.desktop) {
+        if excluded(&item.attrs, self.host_only) {
             self.blank(item.span());
         } else {
             visit::visit_impl_item_fn(self, item);
@@ -483,18 +377,18 @@ fn read_source(path: &Path) -> io::Result<String> {
         .map_err(|err| io::Error::new(err.kind(), format!("{}: {err}", path.display())))
 }
 
-fn masked(path: &Path, desktop: bool) -> io::Result<String> {
-    mask_source(path, read_source(path)?, desktop)
+fn masked(path: &Path, host_only: bool) -> io::Result<String> {
+    mask_source(path, read_source(path)?, host_only)
 }
 
-pub(crate) fn mask_source(path: &Path, source: String, desktop: bool) -> io::Result<String> {
+pub(crate) fn mask_source(path: &Path, source: String, host_only: bool) -> io::Result<String> {
     let file = parse(path, &source)?;
     let mut mask = Mask {
         unsupported: None,
         bytes: source.into_bytes(),
-        desktop,
+        host_only,
     };
-    if excluded(&file.attrs, desktop) {
+    if excluded(&file.attrs, host_only) {
         mask.blank(file.span());
     } else {
         mask.visit_file(&file);
@@ -508,8 +402,8 @@ pub(crate) fn mask_source(path: &Path, source: String, desktop: bool) -> io::Res
     String::from_utf8(mask.bytes).map_err(io::Error::other)
 }
 
-pub(crate) fn desktop_sources(root: &Path) -> io::Result<BTreeMap<String, String>> {
-    modules(root, true)?
+pub(crate) fn writer_sources(root: &Path) -> io::Result<BTreeMap<String, String>> {
+    modules(root, false)?
         .into_iter()
         .map(|path| {
             let name = path
@@ -517,17 +411,20 @@ pub(crate) fn desktop_sources(root: &Path) -> io::Result<BTreeMap<String, String
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .replace('\\', "/");
-            Ok((name, masked(&path, true)?))
+            Ok((name, masked(&path, false)?))
         })
         .collect()
 }
 
-/// All desktop scans in this binary inspect the same immutable source tree.
-pub(crate) fn desktop() -> &'static BTreeMap<String, String> {
+/// All production scans in this binary inspect the same immutable source tree.
+pub(crate) fn writer_sources_cached() -> &'static BTreeMap<String, String> {
     static SOURCES: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
     SOURCES.get_or_init(|| {
-        let sources = desktop_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
-        assert!(sources.is_ok(), "cannot read desktop sources: {sources:?}");
+        let sources = writer_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+        assert!(
+            sources.is_ok(),
+            "cannot read production sources: {sources:?}"
+        );
         sources.unwrap_or_default()
     })
 }

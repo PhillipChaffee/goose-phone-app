@@ -60,7 +60,7 @@ impl JournalKey {
 /// gate: swap this alias and that test fails.
 ///
 /// It is named here rather than inlined at the call sites because FOUR keys
-/// now share it: this journal, `inspector_open`, `code_cache` (#220's first
+/// now share it: this journal, `code_cache` (#220's first
 /// half) and `settings` (#220's second). Three of them name it directly;
 /// `code_cache` reaches it through `crate::code::CacheBacking`, which is this
 /// store called from a thread of its own rather than a store of its own (#310).

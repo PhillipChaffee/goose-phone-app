@@ -319,12 +319,6 @@ fn a_socket_a_reconnect_replaced_says_nothing_about_the_one_that_took_over() {
 /// no requests inside the window and ALSO ended with no client — the bug
 /// was there the whole time and the sleep was hiding its rate, not its
 /// existence.
-///
-/// The two `config/read`s are `learn_default_model`, one per `establish`.
-/// Both are spawned on the Dioxus runtime and neither is polled until
-/// `settle`, by which time the current client is the second server's, so
-/// both land there. Anything past those two is a connection nobody asked
-/// for.
 #[test]
 fn connecting_over_a_live_connection_leaves_one_connection_and_no_dialler() {
     let mut app = App::mount();
@@ -349,11 +343,12 @@ fn connecting_over_a_live_connection_leaves_one_connection_and_no_dialler() {
         "the first server was still being talked to: {:?}",
         first.methods()
     );
-    assert_eq!(
-        second.methods(),
-        ["_goose/unstable/config/read", "_goose/unstable/config/read"],
-        "a reconnect storm: every connection here closed the one before it"
-    );
+    assert!(second.methods().is_empty());
+    for server in [&first, &second] {
+        let frames = server.log();
+        assert_eq!(frames.len(), 1, "unexpected traffic: {frames:?}");
+        assert_eq!(frames[0]["method"], "initialize");
+    }
 }
 
 /// Answering an ask over a dead socket is theatre, so `send_prompt`'s

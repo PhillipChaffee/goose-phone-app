@@ -22,8 +22,7 @@ fn a_job_that_vanished_still_leaves_the_way_back() {
     );
     assert!(
         html.contains(r#"<h1 class="title ellipsis">Scheduled job</h1>"#),
-        "the fallback header lost its name, so the window bar and the \
-         pane disagree about what is open: {html}"
+        "the fallback header lost its name: {html}"
     );
     assert!(
         html.contains(r#"class="icon-btn back""#),
@@ -194,10 +193,12 @@ fn a_cron_this_app_cannot_express_is_shown_as_itself_and_not_as_a_control() {
         "nothing says why the cadence is not editable here: {html}"
     );
     assert!(
-        !html.contains("this phone"),
-        "a 1440x860 window is being told a phone cannot edit its form, \
-         when what cannot is this app's five-row cron builder on either \
-         shell: {html}"
+        html.contains("whether or not this phone is on."),
+        "missing server scheduling hint: {html}"
+    );
+    assert!(
+        !html.contains("a form this phone cannot edit"),
+        "the cadence limitation belongs to the app: {html}"
     );
     assert!(
         !html.contains(r#"<span class="setting-name">Cadence</span></span>"#),

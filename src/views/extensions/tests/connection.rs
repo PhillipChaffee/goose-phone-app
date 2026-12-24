@@ -22,12 +22,7 @@ fn wire(method: &str, _params: &Value) -> Value {
     })
 }
 
-/// THE EFFECT IS THE ONLY FETCH THIS SCREEN HAS. There is no refresh
-/// button and no timer — the phone pulls, the desktop re-fetches on
-/// arrival — so a screen that is already up when the connection comes back
-/// has to notice by itself. Break the effect and Extensions stays
-/// permanently empty for anyone who opened it before typing a server URL,
-/// and the FAB above it stays dead with no way to wake it.
+/// A connection change must refresh the list without waiting for a pull.
 #[test]
 fn a_screen_opened_before_connecting_fills_itself_in_when_the_socket_comes_up() {
     let mut live = Harness::screen(|| rsx! { super::ExtensionsView {} });

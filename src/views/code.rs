@@ -27,8 +27,6 @@ use crate::code::{
 use crate::diff::Block;
 use crate::external::open_external;
 use crate::icons::Icon;
-use crate::nav::Crumb;
-use crate::shell::Shell;
 use crate::state::{relative_time_secs, use_app_ctx, AppCtx, ConnState};
 use crate::views::attach::{AttachButton, AttachTray};
 use crate::views::chat::{format_tokens, render_transcript};
@@ -107,10 +105,6 @@ pub fn CodeSessionsView() -> Element {
         }
         main {
             class: "scroll has-fab",
-            // Named, so the three things that refresh a list know this one
-            // has something to fetch and which fetch it is: the phone's pull
-            // gesture, and on the desktop ⌘R and arriving here. They meet in
-            // `viewport::refresh_named`.
             "data-refresh": "code",
             "data-refreshing": "{loading}",
             if let ConnState::Failed(error) = &conn {
@@ -946,20 +940,6 @@ fn choose_repo(
 /// and `set_code_model` clears it on every switch, so picking one before the
 /// model is settled is picking a value the next tap throws away. The chat's own
 /// settings chip takes it from the first turn on.
-/// What the window's own bar calls the draft screen.
-///
-/// The pane's own header has no title at all — it carries a dismiss control
-/// and nothing else, because on a phone "New code session" said less than the
-/// field's placeholder does and said it twice (see [`compose_placeholder`]).
-/// The window's bar is a different surface: it is the only thing on the
-/// desktop that says which of the seven destinations the window is in and what
-/// it has open, and leaving it blank while a draft is up says neither. The
-/// string is the one the screen already gives its own scroller as an
-/// `aria-label`, so this is the name it already had rather than a new one.
-pub(crate) fn new_crumb() -> Crumb {
-    Crumb::plain("New code session")
-}
-
 #[component]
 pub fn CodeNewView() -> Element {
     use crate::code::Creation;
@@ -976,39 +956,9 @@ pub fn CodeNewView() -> Element {
     let mut branch = use_signal(|| None::<String>);
     let model = use_signal(|| None::<String>);
     let agent = use_signal(initial_mode);
-    // SEEDED FROM WHATEVER STARTED THIS SCREEN, and since #281 that is
-    // nothing: the desktop composer gained the model, the mode and the
-    // attach tray and creates the session in place, so this screen is the
-    // phone's alone and the seed is always empty here.
-    // `crate::state::AppCtx::new_task` says what is left to do about that
-    // and why it was not done there.
-    //
-    // TAKEN RATHER THAN READ, for the reason the dismiss button below clears
-    // its tray: leaving the carrier full would resurrect a sentence already
-    // sent the next time this screen opened. It empties during the first
-    // render and cannot loop — `peek` does not subscribe, so nothing in this
-    // component re-runs for the write.
-    let mut task = use_signal(move || {
-        let mut carried = ctx.new_task;
-        let seed = carried.peek().clone();
-        carried.set(String::new());
-        seed
-    });
+    let mut task = use_signal(String::new);
     let mut sheet = use_signal(|| None::<NewPill>);
 
-    // WHERE THE READER ALREADY SAID, IF THEY SAID IT — else the first
-    // allowlisted repo, as the form did.
-    //
-    // Both arms go through `choose_repo`, so the branch fetch it starts happens
-    // here too and the pill can say `main` before anything is tapped. The
-    // carried arm then puts the base back, because `choose_repo` clears it by
-    // design: it cannot know the branch it is handed belongs to the repo it is
-    // being pointed at, and here it does.
-    //
-    // The carrier is READ, not taken (`crate::code::RepoSelection`): stepping into
-    // this screen and back out must leave the home composer's chips saying what
-    // they said. `new_task` beside it is taken, because a sentence is spent
-    // when it is sent and a repo is a standing preference.
     if (ctx.code_repos_status)() == crate::code::PickerStatus::Loaded
         && !repo.peek().is_empty()
         && !repos.iter().any(|entry| entry.name == *repo.peek())
@@ -1016,16 +966,8 @@ pub fn CodeNewView() -> Element {
         choose_repo(&ctx, "", repo, branch, model);
     }
     if repo.peek().is_empty() {
-        let carried = ctx.new_where.peek().clone();
-        if carried.repo.is_empty() {
-            if let Some(first) = repos.first() {
-                choose_repo(&ctx, &first.name, repo, branch, model);
-            }
-        } else {
-            choose_repo(&ctx, &carried.repo, repo, branch, model);
-            if carried.base_branch.is_some() {
-                branch.set(carried.base_branch);
-            }
+        if let Some(first) = repos.first() {
+            choose_repo(&ctx, &first.name, repo, branch, model);
         }
     }
     // Seeded from the answer rather than fetched by the pill: the sentence in
@@ -1078,11 +1020,7 @@ pub fn CodeNewView() -> Element {
             }
         }
 
-        // The page IS the field. Not a `.scroll`: the textarea is its own
-        // scroller, so a long draft scrolls inside it rather than sliding
-        // under the pills, and there is nothing here to refresh — no
-        // `data-refresh`, so neither the phone's pull nor the desktop's ⌘R
-        // finds anything to fetch.
+            // The textarea owns its scroll position. Pulling a draft must not trigger a refresh.
         main { class: "compose", "aria-label": "New code session",
             textarea {
                 class: "compose-field",
@@ -1451,30 +1389,12 @@ fn new_mode_sheet(ctx: &AppCtx, mut s: NewSheet, agents: &[Agent], loading: bool
 const SCROLL_ID: &str = "code-chat-scroll";
 
 /// Where a code chat is: the repo, and the branch when there is one.
-///
-/// The same sentence the header below builds out of three rsx nodes, written
-/// a second time rather than shared — and that is deliberate. Collapsing those
-/// three into one interpolation would put a `<!--placeholder-->` where a
-/// branchless repo renders nothing today, which is a change to the phone's DOM
-/// for a screen this work is not about. `the_window_bar_says_what_the_pane_
-/// says` below is what holds the two in step instead.
 fn chat_where(repo: &str, branch: &str) -> Option<String> {
     match (repo, branch) {
         ("", _) => None,
         (repo, "") => Some(repo.to_owned()),
         (repo, branch) => Some(format!("{repo} · {branch}")),
     }
-}
-
-/// What the open code chat is called, once.
-///
-/// Read by two things that are never on screen together: the header below,
-/// and — on the desktop — the window's own bar, which takes the heading out of
-/// the pane and paints it in `.shell-chrome` instead
-/// (`src/shell/desktop/mod.rs`, `assets/desktop/`).
-pub(crate) fn chat_crumb(ctx: &AppCtx) -> Crumb {
-    let chat = ctx.code_chat.read();
-    Crumb::detailed(chat.title.clone(), chat_where(&chat.repo, &chat.branch))
 }
 
 /// Which of the action row's two chips there is anything behind — Diff, then
@@ -1490,16 +1410,8 @@ pub(crate) fn chat_crumb(ctx: &AppCtx) -> Crumb {
 /// half has answered, the row is the row it has always been, so no chip can
 /// ever arrive after the screen — not as a matter of timing but by
 /// construction, since nothing is ever withheld while its answer is unknown.
-///
-/// MEASURED RATHER THAN FEARED, and the measurement corrected the fear. The
-/// composer does not move: it is the last child of a column whose scroller
-/// takes the slack, so `.composer`'s top is 756.44 on `desktop-code-chat` at
-/// 1440x860 and 772 on `code-chat` at 402x874 with the row, without it, and
-/// with it empty. What the row costs is 46px of TRANSCRIPT — 726 against 772
-/// on the phone, 612.44 against 658.44 in the window — under a scroller
-/// pinned to its bottom, so a chip landing late takes 46px off the top of
-/// what is being read. That is the flicker, and it is worth avoiding without
-/// being worth a chip that lies.
+/// At 402x874 a chip landing late takes 46px off the top of the
+/// bottom-pinned transcript, while the composer stays put.
 ///
 /// Settling the two halves independently would also cost the commonest empty
 /// chat TWO of those instead of one, since the answers land far apart: the
@@ -1573,8 +1485,6 @@ pub fn CodeChatView() -> Element {
     };
     let (show_diff, show_pulls) = action_chips(diff_answer, pulls_answer);
 
-    let heading = chat_crumb(&ctx).title;
-
     rsx! {
         header { class: "topbar",
             button {
@@ -1594,10 +1504,7 @@ pub fn CodeChatView() -> Element {
                 Icon { name: "chevron-left" }
             }
             div { class: "titlegroup",
-                // The same expression the window's bar reads. The substituted
-                // value is byte-identical to the `{chat.title}` it replaces,
-                // so the phone's captured markup is unchanged.
-                h1 { class: "title ellipsis", "{heading}" }
+                h1 { class: "title ellipsis", "{chat.title}" }
                 if !chat.repo.is_empty() {
                     span { class: "subtitle ellipsis",
                         "{chat.repo}"
@@ -1647,13 +1554,7 @@ pub fn CodeChatView() -> Element {
         // say to it. Putting them in the chip row also put them in a fixed
         // budget of horizontal space they had to share with the model name.
         //
-        // The row itself goes when both chips do, rather than rendering empty:
-        // it carries 2px of its own padding and an 8px bottom margin
-        // (`assets/shared.css`, and `assets/desktop/80-measure.css` for the
-        // gutter it takes from `--measure`), so an empty one leaves 12px of
-        // nothing between the transcript and the composer. Measured on
-        // `code-chat` at 402x874: 46px of gap with both chips, 12 with the row
-        // kept and emptied, 0 with the row gone.
+            // The row has its own padding and margin even with no chips.
         if show_diff || show_pulls {
             div { class: "action-row",
                 if show_diff {
@@ -1926,8 +1827,6 @@ fn CodeCompose(
 /// toggle is unaffected: a no-wrap body is still its own horizontal
 /// scrollport, now one that starts at the screen's edge.
 /// What the review screen counts under its own name.
-///
-/// One expression for the header's subtitle line and the window bar's.
 fn diff_subtitle(ctx: &AppCtx) -> String {
     let diff = ctx.code_diff.read();
     let total = diff.files().len();
@@ -1939,17 +1838,6 @@ fn diff_subtitle(ctx: &AppCtx) -> String {
     } else {
         format!("{total} files · +{added} −{removed}")
     }
-}
-
-/// What the window's own bar calls the review screen.
-///
-/// The title is a literal in both places rather than a shared constant,
-/// because promoting the header's static text node to an interpolated one
-/// would change the phone's captured markup for a screen whose rendering is
-/// not what this is about. `the_window_bar_names_a_screen_the_way_the_pane_
-/// does` below is what holds the two in step instead.
-pub(crate) fn diff_crumb(ctx: &AppCtx) -> Crumb {
-    Crumb::detailed("Review", Some(diff_subtitle(ctx)))
 }
 
 #[component]
@@ -2033,45 +1921,7 @@ pub fn CodeDiffView() -> Element {
     }
 }
 
-/// The tooltip on a file that has already been marked reviewed.
-///
-/// THE LAST OF #161'S TEN, and the worst of them for a reason that is about the
-/// attribute rather than about the sentence: a `title` is a HOVER tooltip, so
-/// this string is only ever *read* on the desktop — the phone has no pointer to
-/// rest — and until now it said "tap". The one shared string in this app whose
-/// reader is known to be at a computer was the one telling them they were
-/// holding a phone.
-///
-/// Both arms are kept rather than the phone's dropped, which is where this
-/// differs from [`crate::shell::nav_tooltip`]. That one returns `None` on the
-/// phone because the drawer's markup has to stay byte-identical to what the
-/// gallery captured; here every `.diff-seen` in the store already carries a
-/// `title` whichever shell dumped it, so dropping the attribute would be a
-/// markup change made for a copy fix. The shape is
-/// `views::chrome::row_action_words`'s instead: one gesture word per shell,
-/// chosen at compile time, and the phone's byte-identical.
-///
-/// THE DEFECT IS IN THE STORE, which is how sure this is: `desktop-code-diff`
-/// carries `title="Reviewed — tap to unmark"` on a `.diff-seen` with
-/// `aria-pressed="true"`, and `code-diff` — the phone's — has no reviewed file
-/// in it and so never rendered the sentence at all. The captured desktop frame
-/// keeps the old wording until the next capture; nothing reads a `title` out of
-/// that file, so no gate is stale, only the bytes.
-///
-/// Takes the `Shell` instead of reading [`Shell::CURRENT`] itself, for
-/// [`crate::shell::this_device`]'s reason — `cargo test` runs on a host, where
-/// `CURRENT` is always [`Shell::Desktop`], so the phone arm would be verified
-/// by nothing.
-///
-/// The unreviewed tooltip stays a plain literal at the call site: "Mark
-/// reviewed" names no gesture, so it is the same sentence on both shells and a
-/// branch would only give the reader two ways to say one thing.
-const fn diff_seen_title(shell: Shell) -> &'static str {
-    match shell {
-        Shell::Mobile => "Reviewed — tap to unmark",
-        Shell::Desktop => "Reviewed — click to unmark",
-    }
-}
+const DIFF_SEEN_TITLE: &str = "Reviewed — tap to unmark";
 
 /// One file's band: a head you can scan, and a body that folds away
 /// independently of every other file's.
@@ -2179,7 +2029,7 @@ fn render_diff_file(ctx: &AppCtx, state: &DiffState, file: &DiffFile, wrap: bool
                 button {
                     class: "diff-seen",
                     "aria-pressed": "{seen}",
-                    title: if seen { diff_seen_title(Shell::CURRENT) } else { "Mark reviewed" },
+                    title: if seen { DIFF_SEEN_TITLE } else { "Mark reviewed" },
                     onclick: move |e: Event<MouseData>| {
                         e.stop_propagation();
                         e.prevent_default();
@@ -2307,8 +2157,6 @@ fn diff_rows(ctx: &AppCtx, state: &DiffState, file: &DiffFile) -> Vec<Element> {
 /// routes from GitHub with its own credential, so this screen works on a chat
 /// that is fast asleep and does not wake it by being looked at.
 /// Which branch's pull requests these are.
-///
-/// One expression for the header's subtitle line and the window bar's.
 fn pulls_subtitle(ctx: &AppCtx) -> String {
     let chat = ctx.code_chat.read();
     match (chat.repo.as_str(), chat.branch.as_str()) {
@@ -2317,12 +2165,6 @@ fn pulls_subtitle(ctx: &AppCtx) -> String {
         ("", branch) => branch.to_owned(),
         (repo, branch) => format!("{repo} · {branch}"),
     }
-}
-
-/// What the window's own bar calls the pull-request screen. See
-/// [`diff_crumb`] for why the title is a literal in both places.
-pub(crate) fn pulls_crumb(ctx: &AppCtx) -> Crumb {
-    Crumb::detailed("Pull requests", Some(pulls_subtitle(ctx)))
 }
 
 #[component]

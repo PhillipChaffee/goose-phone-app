@@ -607,7 +607,7 @@ fn dismissing_the_rename_sheet_renames_nothing() {
 }
 
 /// goose's `session/delete` is not a soft delete and there is no undo, so a
-/// swipe — or, on the desktop, a click on an always-visible icon — is not
+/// swipe is not
 /// consent on its own. The sentence has to say the conversation goes from
 /// the server, because it is not on the phone in the first place.
 #[test]

@@ -236,14 +236,7 @@ pub(crate) fn choice_label(name: &str, value: &str) -> String {
 }
 
 /// The rows one goose config option offers, labelled the way this app labels.
-///
-/// ONE COPY, and it was three. `views::chat` wrote this expression twice — in
-/// `goose_setting_rows` and in `mode_choices` — and the home composer's model
-/// picker would have been a third; three places deciding what a value is CALLED
-/// is three chances for the settings sheet, the mode chip and the home screen
-/// to name the same model differently in one window. The mode's own icon stays
-/// at its call site, because it is the one thing about a mode that is not true
-/// of every option.
+/// Keep the mode chip and the settings sheet consistent for the same value.
 pub(crate) fn option_choices(option: &goose_acp_client::ConfigOption) -> Vec<SettingChoice> {
     option
         .options

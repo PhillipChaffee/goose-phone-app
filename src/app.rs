@@ -1,6 +1,5 @@
 use dioxus::prelude::*;
 
-use crate::nav;
 use crate::shell::AppShell;
 use crate::state::{set_toast_focus, use_app_ctx, use_app_ctx_provider};
 use crate::views;
@@ -9,31 +8,14 @@ use crate::views;
 pub fn App() -> Element {
     let ctx = use_app_ctx_provider();
 
-    // Which destination is on screen, what it renders and what its dump is
-    // called are three questions with one answer, and that answer is a row of
-    // `nav::DESTINATIONS` rather than three `match`es that have to agree.
-    // What is rendered from it is the shell's business now, because the two
-    // shells arrange the same destination differently; the NAME of the dump
-    // still is not — it is the same destination on both — but which shell drew
-    // it is, and that is what `shell::DUMP_PREFIX` adds below.
-    let dest = nav::current(&ctx);
-
-    // The three hooks that are true of both shells. The two gesture ones —
-    // tap-to-close a swiped row, and pull-to-refresh — moved into
-    // `shell::mobile`, so a desktop binary does not contain them at all.
     crate::viewport::use_visual_viewport();
     crate::viewport::use_transcript_bottom();
     crate::viewport::use_file_picker();
-    // One store, two shells. The prefix is `""` in a phone binary, so every
-    // key already in `docs/gallery-states.json` is byte-identical to what it
-    // was; it is `"desktop-"` here, so a desktop `chats` no longer overwrites
-    // the phone's. See `shell::DUMP_PREFIX`.
     #[cfg(debug_assertions)]
-    crate::domdump::use_dom_dump(format!(
-        "{}{}",
-        crate::shell::DUMP_PREFIX,
-        (dest.key)(&ctx).unwrap_or(dest.id)
-    ));
+    {
+        let dest = crate::nav::current(&ctx);
+        crate::domdump::use_dom_dump((dest.key)(&ctx).unwrap_or(dest.id).to_owned());
+    }
 
     // Two independent, backend-tagged queues; the goose modal wins ties.
     //
@@ -48,21 +30,6 @@ pub fn App() -> Element {
 
     rsx! {
         document::Style { {crate::css::STYLES} }
-        // After the design system: the shell is the pinned nav, the panes and
-        // the width breakpoints that reflow them. Empty on iOS and Android.
-        // See `crate::css::SHELL`.
-        document::Style { {crate::css::SHELL} }
-        // LAST, so the platform genuinely has the last word.
-        //
-        // It used to sit between the two, and that was wrong in a way only the
-        // second platform sheet could expose. iOS did not care — `SHELL` is
-        // empty in a phone binary, so there was nothing after it to lose to.
-        // macOS did: `assets/desktop/` defaults `--chrome-h`/`--traffic-w`
-        // to zero on `.app > .shell` and `assets/platform/macos.css` raises
-        // them on the same selector, so at equal specificity the later sheet
-        // won and the reservation was always zero — measured, the nav toggle
-        // was painted on top of the close button at the rail width. A platform
-        // rule that a shared sheet can silently outrank is not a platform rule.
         document::Style { {crate::css::PLATFORM} }
         document::Meta {
             name: "viewport",

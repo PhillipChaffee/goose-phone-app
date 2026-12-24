@@ -115,6 +115,33 @@ thread_local! {
     static RECORDER: Js = Js::default();
 }
 
+/// A horizontal swipe belongs to the row, and its exposed controls must
+/// still receive taps while the row itself can be closed.
+#[test]
+fn the_mobile_gestures_leave_tray_buttons_and_horizontal_swipes_alone() {
+    let _alone = alone();
+    RECORDER.with(Js::clear);
+    let mut screen = Pressable::mount(
+        |_| {},
+        || {
+            use_hook(|| RECORDER.with(Js::clone)).install();
+            super::use_close_open_row();
+            super::use_pull_to_refresh();
+            rsx! { div {} }
+        },
+    );
+    screen.settle();
+    let scripts = RECORDER.with(Js::clone);
+    let close = scripts.script_with("row.scrollLeft");
+    assert!(
+        close.contains("if (e.target.closest('.session-actions, .session-ask button')) return;")
+    );
+    assert!(close.contains("row.scrollTo({ left: 0"));
+    let pull = scripts.script_with("__ptrWired");
+    assert!(pull.contains("dy <= 0 || Math.abs(dx) > Math.abs(dy)"));
+    assert!(pull.contains("!scroller.dataset.refresh"));
+}
+
 /// The app root's three standing pieces of JavaScript, mounted together
 /// the way `src/app.rs` mounts them.
 fn app_root_hooks() -> Element {
@@ -232,8 +259,6 @@ fn mount_the_root_hooks() -> Js {
 
 // ------------------------------------------------- where a pull ends up
 //
-// `refresh_named` is a `match` over strings that three routes arrive at —
-// the phone's pull, the desktop's ⌘R and arriving at a destination — and
 // `every_scroller_that_names_a_refresh_has_an_arm_that_answers_to_it`
 // above proves only that each name HAS an arm. What it cannot see is
 // whether the arm fetches the right thing: swap the bodies of two arms and

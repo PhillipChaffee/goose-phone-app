@@ -30,7 +30,7 @@ The original [gallery](../gallery-states.json) contains 49 phone states and 21 k
 - [chat-code-block.js](../../scripts/tests/chat-code-block.js) borrows the fenced Bash reply from `desktop-chat`. Capture the formatted mock reply on the phone before removing the source.
 - [mobile-actions.js](../../scripts/tests/mobile-actions.js) borrows the permission dialog from `desktop-chat-confirm`. Capture the dialog with the phone drawer and keyboard states under test.
 - [chat-recovery.js](../../scripts/tests/chat-recovery.js) runs both phone and window cases. Retain the phone refusal, keyboard, tray and Jump checks.
-- [desktop-code-toast.js](../../scripts/tests/desktop-code-toast.js) checks three window layouts. Verify phone notices leave the composer, Jump and retry controls reachable before retiring those layouts.
+- [desktop-code-toast.js](https://github.com/PhillipChaffee/goose-phone-app/blob/f89a91d/scripts/tests/desktop-code-toast.js) checks three window layouts. Verify phone notices leave the composer, Jump and retry controls reachable before retiring those layouts.
 
 Record the final list of retirements against the last pre-removal SHA. Keep intentional deletions separate from renames in the migration ledger. Re-run discovery and the affected checks before choosing a signed candidate.
 
@@ -66,3 +66,44 @@ The serial CI browser list passed 111 cases on an archive of the starting tree a
 | `shell::desktop::tests` (48) | Window chrome, layout and shortcuts are desktop-only. Keep the [navigation registry](../../src/nav/tests.rs) checks for unique destinations, groups, root selection and stack restoration. |
 | Shared [shell](../../src/shell/tests.rs) and [transcript](../../src/views/chat/tests/transcript.rs) | Retain phone assertions for the active root, device wording and every tool glyph when separating the window branches. |
 | [Scheduler](../../src/views/scheduler/tests/list.rs) and [row controls](../../src/views/chrome/tests.rs) | Keep both phone poll sites and the mounted list epoch assertion. Preserve phone swipe labels, classes and captured markup. |
+
+## Mobile-only change
+
+The last pre-removal checkout was `f89a91d`. Its product and test sources match `fd60042`. Preserve that 1,735-case inventory and its evidence by revision. The [retirement ledger](mobile-retirements.tsv) records 223 names and the reason for each. The [addition ledger](mobile-additions.tsv) lists ten new checks. The final 20 rows for Task 6a in [test moves](test-moves.tsv) are one-to-one replacements. They include the class-writer inventory, new Code attachment ownership, 14 mobile view contracts and four composer or protocol checks. No other package changes test identity.
+
+For an independent comparison, write the old and new inventories to separate files with `python3 -B scripts/test-inventory.py` at each revision. From the repository root with those files in `$RUN_DIR`, use the following commands.
+
+```sh
+python3 - "$RUN_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+run = Path(sys.argv[1])
+docs = Path('docs/refactor')
+for side, ledger in [('before', 'retirements'), ('after', 'additions')]:
+    rows = (run / f'{side}.tsv').read_text().splitlines()
+    entries = (docs / f'mobile-{ledger}.tsv').read_text().splitlines()[1:]
+    for entry in entries:
+        key = '\t'.join(entry.split('\t')[:4])
+        assert rows.count(key) == 1, key
+        rows.remove(key)
+    (run / f'{side}-mapped.tsv').write_text('\n'.join(rows) + '\n')
+PY
+grep 'Phase 3 Task 6a retain the mobile or protocol assertion' docs/refactor/test-moves.tsv > "$RUN_DIR/moves.tsv"
+python3 scripts/check-test-moves.py "$RUN_DIR/before-mapped.tsv" "$RUN_DIR/after-mapped.tsv" "$RUN_DIR/moves.tsv"
+```
+
+### Phone capture provenance
+
+[Request 16](mac-verification-results.md#phase-3-bf3621f-16) used the five complete mock logs on the Simulator build at `bf3621f`. [Request 17](mac-verification-results.md#phase-3-bf3621f-17) published only the reviewed pair on a separate branch. The cloud comparison verified both published SHA-256 digests. The store here is byte-identical to that JSON. Rebuild the HTML with `python3 -B scripts/capture-gallery.py --render`. This changes only the surrounding gallery and stylesheet links. All 52 app subtrees come from the signed capture.
+
+The new states cover a Goose shell permission request (`chat-confirm`), inline Code approval (`code-list-ask`) and uncertain creation (`code-new-toast`). The formatted Bash block is in `chat`. The fresh Code chat lacks the optional Diff and Pull requests row. The Jump stress case retains those two chips from the earlier phone capture independently of the store. No window markup is required.
+
+```sh
+git show f89a91d:docs/gallery-states.json > "$RUN_DIR/original.json"
+node scripts/check-phone-gallery.js "$RUN_DIR/original.json" docs/gallery-states.json
+node scripts/compare-phone-styles.js c6c56d5
+node docs/audit.js both
+```
+
+The computed-style comparison holds the DOM constant, measures the old and new browser stylesheets at 402×874 in both themes and checks pseudo-elements. It cannot establish that a new installed build emits the same DOM. Use the Simulator and Android journeys for that. The original 49 phone states passed separately with 8,752 element visits and 28,438 style records. The original audit passed the six sizes and four text scales with both known ledger entries reproduced.

@@ -186,39 +186,9 @@ fn a_tool_card_gets_a_glyph_for_what_it_did() {
     assert_eq!(tool_icon(""), "wrench");
 }
 
-/// The word beside the glyph's slot, and the two halves have to agree:
-/// every kind [`tool_icon`] knows a glyph for is a kind this names, and
-/// the fallback is `None` rather than a word — because `None` is what puts
-/// the glyph back.
-///
-/// The one that would rot silently is the `execute`/`shell` pair. It is
-/// the only entry whose word is not its key, so an arm added later by
-/// copying its neighbour would give the mockups' shell row the backend's
-/// enum name and nothing would say so.
 #[test]
-fn only_desktop_labels_known_tool_kinds_with_words() {
-    let desk = |kind| tool_kind_word(Shell::Desktop, kind);
-    assert_eq!(desk("execute"), Some("shell"));
-    assert_eq!(desk("read"), Some("read"));
-    assert_eq!(desk("edit"), Some("edit"));
-    assert_eq!(desk("delete"), Some("delete"));
-    assert_eq!(desk("move"), Some("move"));
-    assert_eq!(desk("search"), Some("search"));
-    assert_eq!(desk("fetch"), Some("fetch"));
-    assert_eq!(desk("think"), Some("think"));
-    // A kind this app has no word for keeps the wrench rather than
-    // shouting the wire's own vocabulary in the accent colour.
-    assert_eq!(desk("screenshot"), None);
-    assert_eq!(desk("switch_mode"), None);
-    assert_eq!(desk("other"), None);
-    assert_eq!(desk(""), None);
-
-    // THE PHONE'S ARM, which is the branch a `cargo test` on this host can
-    // reach no other way — `Shell::CURRENT` is `Desktop` here, and
-    // `TranscriptItem` renders whichever mark this returns. `None` for every
-    // kind is the whole statement that the phone's tool card did not
-    // change: it keeps the glyph, in the slot it has always been in.
-    for kind in [
+fn every_tool_kind_renders_one_glyph_without_a_kind_word() {
+    const KINDS: [&str; 12] = [
         "execute",
         "read",
         "edit",
@@ -228,28 +198,26 @@ fn only_desktop_labels_known_tool_kinds_with_words() {
         "fetch",
         "think",
         "screenshot",
+        "switch_mode",
+        "other",
         "",
-    ] {
+    ];
+    let html = render(|| {
+        let tools = KINDS.map(|kind| tool(kind, "Example", kind, "running"));
+        super::super::render_transcript(&tools, &[])
+    });
+    let cards = html
+        .split(r#"class="tool-head""#)
+        .skip(1)
+        .collect::<Vec<_>>();
+    assert_eq!(cards.len(), KINDS.len(), "{html}");
+    for (kind, card) in KINDS.iter().zip(cards) {
         assert_eq!(
-            tool_kind_word(Shell::Mobile, kind),
-            None,
-            "the phone's `{kind}` card gained the desktop's kind word, so \
-             a shared view has stopped rendering the same markup on the \
-             phone that it always did"
+            card.matches(r#"class="tool-icon""#).count(),
+            1,
+            "{kind}: {card}"
         );
-    }
-
-    // Both functions are total over the same set, which is the invariant
-    // that keeps a row from carrying two leading marks or none.
-    for kind in [
-        "execute", "read", "edit", "delete", "move", "search", "fetch", "think",
-    ] {
-        assert_ne!(
-            tool_icon(kind),
-            "wrench",
-            "`{kind}` has a word but falls through to the wrench, so a \
-             desktop row and a phone row disagree about what it did"
-        );
+        assert!(!card.contains("tool-kind"), "{kind}: {card}");
     }
 }
 
@@ -264,26 +232,8 @@ fn tool(id: &str, title: &str, kind: &str, status: &str) -> ChatItem {
     }
 }
 
-/// The pane's own header and — on a desktop build — the window bar both
-/// name the open chat, and `crumb` is the single expression they share
-/// (`src/shell/desktop/mod.rs` reads it; `assets/desktop/` takes the
-/// heading back out of the pane). If they stopped agreeing the window
-/// would title itself one thing while the pane said another, with nothing
-/// on screen to say which was stale. The subtitle half matters too: the
-/// bar renders one when a crumb carries one, and a chat has no "where it
-/// lives" to offer, so a subtitle here would be a second line of chrome
-/// with nothing in it.
 #[test]
-fn the_window_bar_and_the_pane_take_the_chats_name_from_one_expression() {
-    fn probe() -> Element {
-        let ctx = crate::state::use_app_ctx();
-        let crumb = super::crumb(&ctx);
-        let subtitled = crumb.subtitle.is_some();
-        rsx! {
-            p { class: "probe-title", "{crumb.title}" }
-            p { class: "probe-sub", "{subtitled}" }
-        }
-    }
+fn the_chat_header_names_the_open_session() {
     let seed: fn(&crate::state::AppCtx) = |ctx| {
         let mut chat = ctx.chat;
         chat.set(ChatState {
@@ -292,22 +242,10 @@ fn the_window_bar_and_the_pane_take_the_chats_name_from_one_expression() {
             ..ChatState::default()
         });
     };
-    let crumbed = render_seeded(seed, probe);
-    assert!(
-        crumbed.contains("<p class=\"probe-title\">Rotate the tailnet certificate</p>"),
-        "the crumb the window bar reads is not the chat's title: {crumbed}"
-    );
-    assert!(
-        crumbed.contains("<p class=\"probe-sub\">false</p>"),
-        "a chat crumb grew a subtitle, which the window bar would paint \
-         as a second line about nothing: {crumbed}"
-    );
-
     let html = render_seeded(seed, chat());
     assert!(
         html.contains("<h1 class=\"title ellipsis\">Rotate the tailnet certificate</h1>"),
-        "the pane's own header is not the crumb's title, so the window \
-         and the pane have started naming the chat differently: {}",
+        "the header lost the open chat title: {}",
         &html[..html.len().min(400)]
     );
 }
@@ -658,21 +596,8 @@ fn a_photo_sent_without_words_draws_no_empty_strip_under_it() {
     );
 }
 
-/// EXACTLY ONE LEADING MARK ON A TOOL ROW, whichever kind arrives.
-///
-/// The desktop's card opens with the mockups' accent word and the phone's
-/// with a glyph, and the failure this pins is the one that shipped: the
-/// sheet hid the glyph and the rule meant to replace it produced nothing,
-/// so the row began with 38px of empty accent column. Two marks is the
-/// other side of the same fault and is just as invisible — both are
-/// `<span>`s in a flex row that would simply lay out.
-///
-/// It runs on the desktop shell, which is what `cargo test` builds here;
-/// the `Shell::Mobile` half of
-/// `a_tool_kind_has_a_word_only_when_the_word_says_something` is the other
-/// side, and asserts the branch a phone binary takes.
 #[test]
-fn a_tool_row_carries_a_kind_word_or_a_glyph_and_never_both() {
+fn each_tool_row_keeps_its_glyph_when_an_unknown_kind_arrives() {
     let html = render_seeded(
         |ctx| {
             let mut chat = ctx.chat;
@@ -687,29 +612,8 @@ fn a_tool_row_carries_a_kind_word_or_a_glyph_and_never_both() {
         },
         chat(),
     );
-    assert!(
-        html.contains("<span class=\"tool-kind\">shell</span>"),
-        "the desktop tool card has no kind token, so a run of tool calls \
-         has nothing to scan down and the 38px accent column the sheet \
-         reserves is empty: {html}"
-    );
-    assert_eq!(
-        html.matches("class=\"tool-kind\"").count(),
-        1,
-        "a kind with no word of its own was given one anyway, which puts \
-         the wire's enum name in the loudest colour on the page: {html}"
-    );
-    assert_eq!(
-        html.matches("class=\"tool-icon\"").count(),
-        1,
-        "the row that has no word did not fall back to the glyph, so the \
-         desktop says less about that tool than the phone does: {html}"
-    );
-    // And the two never land on the same card.
-    assert!(
-        !html.contains("class=\"tool-kind\">shell</span><span class=\"tool-icon\""),
-        "one card carries both marks: {html}"
-    );
+    assert!(!html.contains("tool-kind"), "{html}");
+    assert_eq!(html.matches(r#"class="tool-icon""#).count(), 2, "{html}");
 }
 
 /// Four cards in a row push the reply they were in service of off the

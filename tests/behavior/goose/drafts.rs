@@ -191,39 +191,6 @@ fn switching_chats_keeps_independent_picks_separate_from_a_refusal_preview() {
     assert_eq!(app.calls(PROMPT).len(), 1);
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
-#[test]
-fn confirming_the_desktop_first_prompt_keeps_a_parked_follow_up() {
-    let mut app = super::chat_app(Journey::desktop_home());
-    assert!(app.wait_for("default"));
-    app.type_text("Ask goose anything…", "first");
-    let mut first = app.hold(PROMPT);
-    app.tap("", "Start a chat");
-    assert_eq!(app.received(&mut first)["sessionId"], "s_new");
-    app.type_text(INPUT, "next");
-    pick(&mut app, "next.txt");
-    app.tap("", "second");
-    assert!(app.wait_for("second model"));
-    assert_eq!(app.draft(), "");
-    app.release_and_wait(first);
-    app.refresh_goose();
-    assert_eq!(app.titles(), ["original", "second"]);
-    let mut list = app.hold("session/list");
-    app.refresh_feature("chats");
-    app.received(&mut list);
-    app.reply(
-        list,
-        Ok(json!({"sessions":[
-            {"sessionId":"s_new","title":"sent chat","cwd":"/demo"}
-        ]})),
-    );
-    app.tap("", "sent chat");
-    app.round_trip();
-    assert_eq!(app.draft(), "next");
-    assert_eq!(app.visible_count("", "Remove next.txt"), 1);
-    assert_eq!(app.calls(PROMPT).len(), 1);
-}
-
 #[test]
 fn a_new_blank_chat_becomes_reachable_once_it_has_unsent_input() {
     let mut app = connect(Journey::goose());

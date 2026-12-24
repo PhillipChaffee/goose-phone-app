@@ -71,13 +71,17 @@ fn late_config_preserves_newer_selection() {
 }
 
 fn choose_model(app: &mut Journey) -> crate::serverkit::ReplyGate {
+    choose_session_model(app, "B")
+}
+
+fn choose_session_model(app: &mut Journey, session: &str) -> crate::serverkit::ReplyGate {
     let mut choice = app.hold(SET_CONFIG);
     app.tap("", "Session settings");
     app.tap("", "Model");
     app.tap("", "Opus");
     assert_eq!(
         app.received(&mut choice),
-        json!({"sessionId":"B","configId":"model","type":"id","value":"opus"})
+        json!({"sessionId":session,"configId":"model","type":"id","value":"opus"})
     );
     app.tap("", "class=\"modal-backdrop\"");
     choice
@@ -556,4 +560,41 @@ fn a_new_chat_retires_the_previous_model_timeout_before_its_first_send() {
     );
     app.reply(prompt, Ok(json!({"stopReason":"end_turn"})));
     assert_eq!(app.calls("session/prompt").len(), 1);
+}
+
+#[test]
+fn a_new_chats_model_choice_keeps_the_first_prompt_editable_until_send() {
+    for accepted in [true, false] {
+        let mut app = feature_app();
+        let mut create = app.hold("session/new");
+        app.tap("", "New chat");
+        app.received(&mut create);
+        let mut options = config_options("sonnet", "auto");
+        options["sessionId"] = json!("fresh");
+        app.reply(create, Ok(options));
+        app.type_text("Message goose…", "first");
+        let selection = choose_session_model(&mut app, "fresh");
+        if accepted {
+            app.reply(selection, Ok(config_options("opus", "auto")));
+            assert!(app.wait_for("opus"));
+        } else {
+            app.reply(
+                selection,
+                Err(json!({"code":-32602,"message":"Invalid params","data":"unknown model"})),
+            );
+            assert!(app.wait_for("Could not switch: unknown model"));
+            assert!(app.visible("sonnet"));
+        }
+        assert_eq!(app.draft(), "first");
+        assert!(app.calls("session/prompt").is_empty());
+        let mut prompt = app.hold("session/prompt");
+        app.tap("", "Send");
+        assert_eq!(
+            app.received(&mut prompt),
+            json!({"sessionId":"fresh","prompt":[{"type":"text","text":"first"}]})
+        );
+        app.reply(prompt, Ok(json!({"stopReason":"end_turn"})));
+        assert_eq!(app.calls(SET_CONFIG).len(), 1);
+        assert_eq!(app.calls("session/prompt").len(), 1);
+    }
 }

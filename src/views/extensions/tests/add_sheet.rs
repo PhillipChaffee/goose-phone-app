@@ -83,18 +83,9 @@ fn a_picked_service_asks_for_its_credentials_and_shows_what_it_will_permit() {
         head(&html)
     );
     assert!(
-        html.contains(&format!(
-            "It is never sent back to {} and never saved here",
-            this_device(Shell::CURRENT)
-        )),
+        html.contains("It is never sent back to this phone and never saved here"),
         "the one-way promise about the credential is not made where the \
          credential is typed: {}",
-        head(&html)
-    );
-    assert!(
-        !html.contains("this phone"),
-        "a 1440x860 window is being promised that a secret will not be \
-         sent to a phone it is not on: {}",
         head(&html)
     );
 }

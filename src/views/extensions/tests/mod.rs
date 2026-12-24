@@ -1,6 +1,6 @@
 use super::{
-    crumb, this_device, timeout_of, AddSheet, AppCtx, ExtensionDetailView, ExtensionsView,
-    GooseExtension, GooseExtensionEntry, McpServer, Screen, Sheet, Shell,
+    heading, timeout_of, AddSheet, AppCtx, ExtensionDetailView, ExtensionsView, GooseExtension,
+    GooseExtensionEntry, McpServer, Screen, Sheet,
 };
 use crate::extensions::Toggle;
 use crate::state::{ConnState, Tab};

@@ -19,23 +19,4 @@ impl Journey {
             field.contains("value=\"\"") || (!field.contains("value=") && field.ends_with('>'))
         })
     }
-
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
-    pub(crate) fn desktop_code_home() -> Self {
-        use dioxus::prelude::*;
-        fn desktop() -> Element {
-            let ctx = crate::state::use_app_ctx();
-            let destination = crate::nav::current(&ctx);
-            if destination.id != "code" {
-                return rsx! {};
-            }
-            if let Some(detail) = (destination.detail)(&ctx) {
-                return detail.view;
-            }
-            rsx! {
-                crate::shell::Home { plane: crate::nav::Plane::Code }
-            }
-        }
-        Self::mount_view(None, desktop)
-    }
 }

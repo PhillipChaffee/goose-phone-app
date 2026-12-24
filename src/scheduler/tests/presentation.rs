@@ -353,15 +353,7 @@ fn the_facts_state_a_started_time_only_while_something_is_started() {
     );
 }
 
-/// The Last run note is the one sentence on this card about a machine, and
-/// this card is shared: it said "the phone" in a 1440x860 window, which is
-/// #161. It reaches the reader through `crate::recipes` now, because the
-/// recipe's own schedule sheet says the same thing and used to say it in a
-/// second copy that would have had to be corrected separately.
-///
-/// Asserted through the function rather than against a frozen string, so
-/// the arm this host cannot render is still the arm that is checked — the
-/// two words themselves are pinned in `crate::shell`.
+/// The schedule sheet and job card share the same server-side timing promise.
 #[test]
 fn the_last_run_note_names_the_machine_the_reader_is_at() {
     let rows = facts(&job("nightly", "0 0 2 * * *", false, false), 1_800_000_000);
@@ -370,10 +362,6 @@ fn the_last_run_note_names_the_machine_the_reader_is_at() {
         .find(|row| row.name == "Last run")
         .and_then(|row| row.note.clone())
         .unwrap_or_default();
-    assert_eq!(note, crate::recipes::runs_without_you(Shell::CURRENT));
-    assert!(
-        !note.contains("this phone"),
-        "the card is telling a desktop reader their phone has to be on \
-         for a server-side timer: {note}"
-    );
+    assert_eq!(note, crate::recipes::runs_without_you());
+    assert!(note.contains("whether or not this phone is on"), "{note}");
 }

@@ -69,7 +69,7 @@ const WIDTHS = ARGS.filter((a) => !a.startsWith('--')).length
 
 // The root font-size, in px, at each text size the app really runs at — the
 // same list docs/audit.js walks, and for the same reason: 16 is what Android's
-// WebView and the desktop build give, and 17/23/53 are iOS at Large, at
+// WebView gives, and 17/23/53 are iOS at Large, at
 // xxxLarge and at AX5. The app opts into those through `-apple-system-body`
 // (assets/platform/ios.css), which Chromium cannot parse; setting the root in
 // px is that opt-in stated in the only form this browser can hear.

@@ -18,19 +18,9 @@
  * every line-height token, --topbar-h and the diff's 2ch indent would stay put
  * while only the glyphs grew. That is worse than not scaling at all.
  *
- * iOS ONLY, and the gate is `#[cfg(target_os = "ios")]` in src/css.rs rather
- * than anything in this file, because macOS is WKWebView too: there the same
- * keyword resolves to the macOS system body size, a flat 13px with no Dynamic
- * Type behind it, so a bare declaration in shared.css would render `dx serve
- * --desktop` about 19% smaller than the phone and quietly invalidate every
- * judgement made in it. A compile-time gate cannot be fooled the way a feature
- * query can; `@supports (-webkit-touch-callout: none)` distinguishes the two
- * WebKits today and would silently stop the day macOS implemented it.
- *
- * On Android's WebView and on a Chromium-based desktop this file is not
- * compiled in at all — and were it linked anyway, the shorthand fails to parse
- * and is dropped, leaving the root at the browser's 16px. Verified: that is
- * why docs/audit.js simulates the scale by setting the root in px instead.
+ * src/css.rs selects this sheet only for iOS. Android uses the WebView
+ * default root size. Chromium does not resolve the Apple font shorthand,
+ * so docs/audit.js simulates the scale with a root size in pixels.
  *
  * A STANDALONE `html` rule, deliberately not folded into shared.css's
  * `html, body` block: the `font` shorthand also resets font-family and

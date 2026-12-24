@@ -282,7 +282,7 @@ fn an_extension_with_no_config_key_is_offered_no_control() {
     }
     let addressable = render_seeded(with_key, list_view);
     assert!(
-        addressable.contains("title=\"Disable\""),
+        addressable.contains("</svg>Disable</button>"),
         "an enabled extension the server can address offers no way to \
          switch it off: {}",
         head(&addressable)
@@ -307,7 +307,7 @@ fn a_disabled_extension_offers_the_opposite_word() {
     }
     let html = render_seeded(seed, list_view);
     assert!(
-        html.contains("title=\"Enable\"") && !html.contains("title=\"Disable\""),
+        html.contains("</svg>Enable</button>") && !html.contains("</svg>Disable</button>"),
         "a switched-off extension is offering Disable: {}",
         head(&html)
     );
@@ -318,21 +318,8 @@ fn a_disabled_extension_offers_the_opposite_word() {
     );
 }
 
-/// On the desktop the list stays beside the pane, so the row it opened
-/// wears the highlight — and only while the pane is actually showing
-/// something. A row that kept the mark after the back chevron made the two
-/// columns say opposite things at once.
 #[test]
-fn the_row_is_marked_only_while_the_pane_beside_it_is_open() {
-    fn open(ctx: &AppCtx) {
-        show(ctx, vec![entry(mail())]);
-        let mut tab = ctx.tab;
-        tab.set(Tab::Extensions);
-        let mut showing = ctx.extensions.open;
-        showing.set(Some("mail-imap".to_owned()));
-        let mut screen = ctx.extensions.screen;
-        screen.set(Screen::Detail);
-    }
+fn returning_to_extensions_leaves_no_selected_row() {
     fn back_at_the_list(ctx: &AppCtx) {
         show(ctx, vec![entry(mail())]);
         let mut tab = ctx.tab;
@@ -342,13 +329,6 @@ fn the_row_is_marked_only_while_the_pane_beside_it_is_open() {
         let mut showing = ctx.extensions.open;
         showing.set(Some("mail-imap".to_owned()));
     }
-    let showing = render_seeded(open, list_view);
-    assert!(
-        showing.contains("class=\"session-item on\""),
-        "the row the detail pane is showing is not marked, so the desktop's \
-         two columns give no clue which one they are about: {}",
-        head(&showing)
-    );
     let closed = render_seeded(back_at_the_list, list_view);
     assert!(
         !closed.contains("session-item on"),

@@ -113,39 +113,20 @@ pub(crate) struct Settings {
 /// GOOSE_DEV_SERVER_URL=http://127.0.0.1:3285 \
 /// GOOSE_DEV_SECRET_KEY=mock-secret \
 /// GOOSE_DEV_CODE_URL=http://127.0.0.1:4399 \
-/// GOOSE_DEV_CODE_PASSWORD=... \
-///   dx build --platform ios
+/// GOOSE_DEV_CODE_PASSWORD=mock-code-secret \
+///   dx build --ios
 /// ```
 ///
-/// Against a real brain rather than the mocks, add `GOOSE_DEV_FINGERPRINT`:
+/// For a self-signed Goose server, add `GOOSE_DEV_FINGERPRINT`:
 /// a `goose serve` holding its own TLS is self-signed, and without the pin the
 /// client falls back to chain verification and refuses the certificate.
 ///
 /// # A SEED IS ONLY THE DEFAULT, AND A SAVED FILE OUTRANKS IT
 ///
-/// This macro is read by `Settings::default()`, and since #220 `settings` is
-/// fs-backed: a saved `settings` file is loaded in PREFERENCE to that default,
-/// so the seeds decide only on a machine that has never pressed Save. Until
-/// #220 the two were the same thing — `use_persistent` was in-memory
-/// `SessionStorage` off wasm and nothing survived a restart — which is why this
-/// doc, and `scripts/serve-real.sh` with it, used to say the fields simply
-/// arrive filled.
-///
-/// EXACTLY FOUR FIELDS ARE OUTRANKED, and the interesting half is which are
-/// not. `server_url`, `fingerprint`, `working_dir` and `code_server_url` are
-/// what the file holds, so a stored value replaces the seed. `secret_key` and
-/// `code_password` are `#[serde(skip_serializing)]`, so they are MISSING from
-/// every saved file and `serde(default)` refills them from here on each load —
-/// the two seeds that cannot be beaten are the two that are never written.
-///
-/// The failure that correction is worth is silent and points the WRONG WAY
-/// (#279): `scripts/serve-real.sh` printed `ai-brain...:3284` while the app
-/// connected to `127.0.0.1:3285`, a mock left over from a capture run the day
-/// before, and the reader trusts the launcher because the launcher is the thing
-/// they just ran. It failed loudly only because that mock happened to be dead;
-/// a live one would have looked entirely correct. That launcher now decodes the
-/// saved file and names any field that disagrees, and takes `--fresh` to move
-/// it aside — but the ordering is this macro's to document, not a script's.
+/// The saved server addresses, fingerprint and working directory override
+/// the corresponding seeds. Check Settings after switching between mock
+/// and live servers (#279). Credentials are excluded from the saved file,
+/// so debug builds take their defaults from the seeds on every launch.
 ///
 /// `option_env!` is read by the COMPILER, not at run time. Cargo does track it
 /// — rustc records env dependencies in its dep-info, so changing a seed does
@@ -520,9 +501,6 @@ pub(crate) struct AppCtx {
     /// account across a reconnect, including while another chat is open.
     pub goose_turns: Signal<HashMap<String, GooseTurn>>,
     pub replay_drain: Signal<Option<mpsc::UnboundedSender<tokio::sync::oneshot::Sender<()>>>>,
-    /// Home has committed the first prompt, but it cannot be cancelled as
-    /// a running turn until the model choice has settled.
-    pub pending_first_prompts: Signal<HashSet<String>>,
     /// A session/new reply can reuse an ID. Keep its identity after the
     /// first prompt succeeds so pending deletes still match the same chat.
     pub session_creations: Signal<HashMap<String, RequestId>>,
@@ -572,7 +550,6 @@ pub(crate) struct AppCtx {
     /// elsewhere — a recipe's prompt, a scheduled run's instructions — which
     /// only works if the draft outlives the screen that shows it.
     pub chat_draft: Signal<String>,
-    pub home_draft: Signal<String>,
     /// A later open or create supersedes a pending request to navigate.
     pub chat_start_request: Signal<RequestId>,
     pub unsent_prompts: Signal<Vec<UnsentPrompt>>,
@@ -599,38 +576,6 @@ pub(crate) struct AppCtx {
     /// The navigation drawer. It replaced a bottom tab bar, which cost 100px
     /// of every screen to show two destinations.
     pub drawer_open: Signal<bool>,
-
-    /// WHETHER THE WINDOW'S RIGHT-HAND INSPECTOR IS SHOWING.
-    ///
-    /// FS-BACKED, and the first key here that was: `use_persistent` builds
-    /// over `SessionStorage`, which on every non-wasm target this app builds
-    /// for is an in-memory `HashMap` — the trap written up further down this
-    /// file — so a flag stored through it is forgotten by the next launch and
-    /// nothing says so. `crate::ask_journal::Backing` is `LocalStorage`, and
-    /// `the_journals_storage_backing_really_reaches_the_disk` is the existing
-    /// proof that it writes a file. `code_cache` and `settings` joined it in
-    /// #220's two halves, so all four persisted keys are on one store now.
-    ///
-    /// ON `AppCtx` AND NOT LOCAL TO `AppShell`, which is where `nav_open` and
-    /// `library_open` correctly live. Those two are deliberately not persisted
-    /// and so owe no test; this one is, and `AppShell` cannot be mounted — it
-    /// calls `dioxus::desktop::window()`. A persisted flag no test can reach
-    /// is a flag that silently stops persisting.
-    ///
-    /// DEFAULT OPEN. The nav's opposite rule is not a precedent against it:
-    /// that comment argues a remembered-shut NAV opens one day into a window
-    /// with no navigation in it, and losing the inspector loses commentary,
-    /// not the ability to get anywhere.
-    #[cfg_attr(
-        any(target_os = "ios", target_os = "android"),
-        expect(
-            dead_code,
-            reason = "the inspector is the desktop shell's until the phone \
-                      grows a third column, at which point this expectation \
-                      fails and takes itself out"
-        )
-    )]
-    pub inspector_open: Signal<bool>,
     pub code_screen: Signal<crate::code::CodeScreen>,
     pub code_client: Signal<Option<opencode_client::CodeClient>>,
     pub code_owner: Signal<ownership::Owner>,
@@ -749,57 +694,6 @@ pub(crate) struct AppCtx {
     /// first prompt. `conversation_key` only ever gated the *arrival* of a
     /// pick; what a tray already holds needed the same line drawn through it.
     pub new_attachments: Signal<Vec<crate::attach::PendingAttachment>>,
-    /// The first message a session that does not exist yet is being started
-    /// with, handed from one screen to the one that can act on it.
-    ///
-    /// ITS OWN SIGNAL, BESIDE `new_attachments`, AND NOT `code_draft`. The
-    /// desktop's Code home screen has a composer, and pressing its arrow cannot
-    /// create anything: a working tree needs a repo and a base branch first,
-    /// which is what `views::code::CodeNewView` is for. So the sentence has to
-    /// survive one screen change with no conversation to belong to — exactly
-    /// the situation the tray above is in, and it is answered the same way.
-    ///
-    /// `code_draft` was the wrong carrier twice over. It is the code CHAT's
-    /// composer, so `CodeNewView` never reads it (measured: `grep -n code_draft
-    /// src/views/code.rs` returns one line, three inside `CodeChatView`) and
-    /// the sentence was written to a signal with no reader and then blanked by
-    /// `open_code_chat`. Made to work, it would have leaked the other way: a
-    /// half-typed correction left in a chat would turn up in the field of a new
-    /// session pointed at a different repo, which is the line `open_code_chat`
-    /// and `new_attachments` both already draw.
-    ///
-    /// TAKEN, NOT READ. `CodeNewView` empties it as it seeds its field, so a
-    /// second visit to that screen does not resurrect a sentence already sent.
-    ///
-    /// **NOTHING WRITES IT ANY MORE, AND THE PARAGRAPHS ABOVE ARE ITS
-    /// HISTORY.** #281 gave the desktop's Code composer the model, the mode
-    /// and the attach tray, so its arrow creates the session in place and no
-    /// longer routes to `CodeNewView` — and that was the only writer.
-    /// `CodeNewView` still takes it, on a phone where it is always empty, so
-    /// the field is a hand-off with one side left.
-    ///
-    /// It is not deleted here, and the reason is arithmetic rather than doubt:
-    /// this struct is built by literal in five places (`state.rs`,
-    /// `serverkit.rs`, `scheduler.rs`, `recipes.rs`, and the harness in
-    /// `views/code.rs`'s tests), and a lane whose files are the desktop home
-    /// and its two sheets should not be reaching into five others to take one
-    /// field out. The removal is `CodeNewView`'s `use_signal(String::new)`
-    /// back, this field, its five initialisers, and the test that asserts the
-    /// hand-off — a change with no behaviour in it, which is the right size
-    /// for its own commit.
-    pub new_task: Signal<String>,
-    /// WHERE that session gets cut — the repo and the base branch the home
-    /// composer's own pickers settled.
-    ///
-    /// Beside `new_task` because it is the same journey: the desktop's Code
-    /// home is where the reader now says which repo and which base, and the
-    /// screen that can act on it is one change away. Without a carrier the
-    /// new-session screen would open on the first repo of the allowlist
-    /// whatever had just been chosen — two places to pick a repo, and the one
-    /// you used ignored, which is the defect #79 names.
-    ///
-    /// READ, NOT TAKEN, unlike `new_task`. See [`crate::code::RepoSelection`].
-    pub new_where: Signal<crate::code::RepoSelection>,
     // ---- one field per feature, each a Copy struct from its own module ----
     //
     // A feature's state is a struct it defines and this holds, rather than a
@@ -816,53 +710,9 @@ pub(crate) struct AppCtx {
 }
 
 pub(crate) fn use_app_ctx_provider() -> AppCtx {
-    // EVERY PERSISTED KEY NOW REACHES THE DISK (#220, both halves).
-    //
-    // `use_persistent`, which all four of these went through until #220, builds
-    // over `SessionStorage` — an in-memory `HashMap` hung off the Dioxus ROOT
-    // CONTEXT on every non-wasm target (dioxus-sdk-storage
-    // `persistence.rs:34`, `client_storage/mod.rs:32-41`, `memory.rs:13-28`).
-    // `LocalStorage` is the fs-backed one, `crate::ask_journal::Backing` names
-    // it, and `set_dir!()` in `main` points it at
-    // `~/Library/Application Support/goose-mobile`. Measured rather than read:
-    // on a machine where this app had run, that directory held `inspector_open`
-    // and `lost_asks` and NOTHING ELSE. Not stale — never written. So #2's A11
-    // ("a code chat previously opened renders from local cache instantly,
-    // including offline") missed at every launch, which is the only case the
-    // cache exists for at all, and every launch of the desktop shell opened on
-    // an empty Settings form that `dev_seed!` was quietly hiding.
-    //
-    // `use_storage` rather than `use_synced_storage` for the two plain ones:
-    // syncing broadcasts to other subscribers of the same key and there is one
-    // reader of each of these in a process. `LocalStorage::set` notifies only
-    // where a subscription exists (`fs.rs:64-73`), so a key nothing subscribes
-    // to costs no channel — and cannot reach the "send with no receiver panics"
-    // hazard that `testkit::anchor_subscriptions` exists for.
-    //
-    // TWO THINGS HAD TO BE TRUE BEFORE `settings` COULD MOVE, and the second is
-    // why it did not move with `code_cache` in the first half:
-    //
-    //  1. THE FILE MUST NOT BE ABLE TO HOLD A CREDENTIAL. `secret_key` and
-    //     `code_password` are in this struct in the clear, and writing them to
-    //     a plain file is a change to the app's threat model rather than a bug
-    //     fix — the standing rule here is that secrets move by reference. They
-    //     are `#[serde(skip_serializing)]` (see `Settings`), so the four
-    //     non-secret fields persist and the two secrets cannot be written
-    //     however the form is filled in. The platform Keychain for those two,
-    //     on three platforms, is a store this app has never opened and is not
-    //     part of "the file was never written at all".
-    //  2. ONE PROCESS-WIDE FILE, NINE HUNDRED MOUNTS. Every mounted test calls
-    //     this function and `testkit::storage_dir` is a single directory for
-    //     the whole test binary, so an fs-backed `settings` made one test's
-    //     saved working directory the next test's starting state. Measured, the
-    //     first time this was tried: four tests went red — including
-    //     `a_new_chat_with_nowhere_to_run_says_what_is_missing`, whose entire
-    //     subject is an EMPTY working directory — and which four depended on
-    //     the order the suite happened to run in. That is a harness problem, so
-    //     it is fixed in the harness. `code_cache` could move first because it
-    //     is keyed by chat id and no test asserts on a chat another test
-    //     cached.
-    //
+    // On native targets SessionStorage is in memory. Settings need
+    // LocalStorage to survive a relaunch, with secrets excluded by serde.
+    // The journal and Code cache have their own durability requirements.
     // THE NAMESPACE IS BAKED INTO THE KEY, HERE, AND NOWHERE ELSE. `key` is the
     // identity function in a shipping build — the app writes a file called
     // `settings` exactly as it always would have — and under `cfg(test)` it
@@ -890,10 +740,6 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
     );
     use_hook(|| crate::code::initialize_cache(key("code_cache")));
     let code_cache = use_signal(|| None);
-    let inspector_open = dioxus_sdk_storage::use_synced_storage::<crate::ask_journal::Backing, bool>(
-        key("inspector_open"),
-        || true,
-    );
     let permission_journal =
         use_signal(|| crate::ask_journal::unassigned(&key("lost_asks"), now_secs()));
     let ctx = AppCtx {
@@ -917,7 +763,6 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         running_sessions: use_signal(HashSet::new),
         goose_turns: use_signal(HashMap::new),
         replay_drain: use_signal(|| None),
-        pending_first_prompts: use_signal(HashSet::new),
         session_creations: use_signal(Default::default),
         draft_sessions: use_signal(Default::default),
         chat_drafts: use_signal(Default::default),
@@ -926,12 +771,10 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         permission_tokens: use_signal(HashMap::new),
         permission_writes: use_signal(HashMap::new),
         permission_journal,
-        inspector_open,
         usage: use_signal(|| None),
         config_options: use_signal(Vec::new),
         config_requests: use_signal(ConfigRequests::default),
         chat_draft: use_signal(String::new),
-        home_draft: use_signal(String::new),
         chat_start_request: use_signal(Default::default),
         unsent_prompts: use_signal(Vec::new),
         toast: use_signal(|| None),
@@ -969,8 +812,6 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         code_draft: use_signal(String::new),
         code_attachments: use_signal(Vec::new),
         new_attachments: use_signal(Vec::new),
-        new_task: use_signal(String::new),
-        new_where: use_signal(crate::code::RepoSelection::default),
 
         extensions: crate::extensions::use_ctx(),
         // One line per feature, each calling its own module's hook. There was
@@ -1114,7 +955,6 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
     ctx.replay_drain.clone().set(None);
     ctx.interrupt_turns();
     ctx.running_sessions.clone().write().clear();
-    ctx.pending_first_prompts.clone().write().clear();
     ctx.chat.clone().write().running = false;
     ctx.goose_pending_permissions.clone().write().clear();
     ctx.permission_tokens.clone().write().clear();
@@ -1132,7 +972,6 @@ fn end_goose_login(ctx: &AppCtx) {
     ctx.sessions_query.clone().write().clear();
     ctx.chat.clone().set(ChatState::default());
     ctx.chat_draft.clone().write().clear();
-    ctx.home_draft.clone().write().clear();
     ctx.unsent_prompts.clone().write().clear();
     ctx.goose_turns.clone().write().clear();
     ctx.session_creations.clone().write().clear();
@@ -1232,11 +1071,6 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
             let owner = ctx.goose_owner.peek().clone();
             let drain = ReplayDrain::new(&ctx);
             spawn_forever(async move { pump_for(&ctx, events, &owner, drain).await });
-            // Beside the pump rather than awaited before the return, because
-            // this is three round trips and `establish` is what the Save &
-            // Connect button is waiting on. Nothing on screen depends on it
-            // having finished; the chip appears when the answer does.
-            spawn_forever(async move { learn_default_model(&ctx).await });
             true
         }
         Err(e) => {
@@ -1251,20 +1085,8 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
 /// Forget what the last connection said, so "fetched once" means once per
 /// CONNECTION rather than once per process.
 ///
-/// Recipes, Skills, Scheduler and Extensions are one screen on the desktop
-/// before they are four in the Library: the Chat home's "Ways to start" grid is
-/// recipes and skills appended under one heading (`starters_for`), and the
-/// dashed row under it is the scheduler. Two of the four fetch through
-/// `refresh` and revalidate on every arrival; the other two fetch through
-/// `ensure_loaded`, whose guard is `items.is_empty() && !loading`. Nothing
-/// emptied those items, so half of one grid was as old as the process (#317).
-///
-/// CONNECT TO ONE GOOSE, OPEN THE CHAT HOME, CHANGE `server_url` IN SETTINGS,
-/// CONNECT TO ANOTHER: the recipes half of the grid re-fetched and the skills
-/// half kept the first server's skills for the rest of the process. Emptying
-/// the four here is the whole fix, and it fixes the phone's Skills and
-/// Scheduler screens with it — on the desktop those two escape through
-/// `refresh_named` on arrival, and on the phone the only escape was a pull.
+/// Skills and Scheduler only load on demand. Keeping the previous rows
+/// across a server switch would skip the request to the new server (#317).
 ///
 /// A RECONNECT TO THE SAME SERVER PAYS FOR THIS, one GET per list per screen
 /// that is up. That is the price `use_arrival_refresh` already names for the
@@ -1289,62 +1111,6 @@ fn forget_server_lists(ctx: &AppCtx) {
     *extensions.write() = RemoteList::new();
     ctx.extensions.warnings.clone().write().clear();
     ctx.scheduler.history.clone().write().clear();
-}
-
-/// Ask the server what a conversation started right now would run on, so the
-/// chat home has a model to show before there is a conversation to read it off.
-///
-/// THE HOME COMPOSER HAD NO MODEL PICKER AT ALL against a real server, and the
-/// cause was not one of `ctx.config_options`' guards swallowing an answer — it
-/// was that nothing had asked. That signal is written by `session/new`, by the
-/// two `session/load` arms and by [`set_config_option`], and on a cold launch
-/// none of the four has run: connect lists sessions and stops. Measured on
-/// `goose 1.46.0` over a tailnet, the whole chip row was a host and an
-/// extension count (#280). The `session/load` reply on that same server
-/// carries four options and 168 models, so no guard was involved.
-///
-/// WHAT THE HOME SHOWS WHEN IT GENUINELY HAS NOT BEEN TOLD.
-/// `src/shell/desktop/home.rs`'s `compose_chips` accepts the empty case —
-/// *"with no option at all … there is no chip, which is what shipped and stays
-/// true"* — and that was defensible for the instant before anything is known
-/// and indefensible as the steady state, which is what it had become: a
-/// connected server, fifty conversations each with a model, and a composer
-/// whose job is to start the fifty-first. This call makes it an instant again
-/// (635 ms, measured, once per connection) rather than replacing the rule.
-/// Design rule 11 forbids a control that does nothing, and the two states left
-/// after the ask are exactly the two where one would: a goose with no model
-/// configured at all, which answers `Ok(None)`, and a goose too old for either
-/// method, which answers `Unsupported`. Both keep no chip — and that is now a
-/// statement about the server rather than about what the app bothered to ask.
-///
-/// SILENT ON EVERY FAILURE, because nobody pressed anything. This runs off the
-/// back of a connection the reader asked for, and a toast naming a model
-/// catalogue would land on whatever screen they are actually reading. The cost
-/// of an old server is two refused requests per connection: `goose_request`
-/// caches a `-32601` per client, and `establish` builds a new client each time.
-///
-/// AND ONLY INTO AN EMPTY SET, checked again after the await. A reconnect runs
-/// [`reload_chat`] at the same moment, and that answers with the OPEN
-/// conversation's own options, which are the truth for the screen the reader is
-/// on. Three round trips make this the slow half of that race, so it is the
-/// half that stands down.
-pub(crate) async fn learn_default_model(ctx: &AppCtx) {
-    if !ctx.config_options.peek().is_empty() {
-        return;
-    }
-    let Some(client) = ctx.client.peek().clone() else {
-        return;
-    };
-    let owner = ctx.goose_owner.peek().clone();
-    let Ok(Some(option)) = client.default_model_option().await else {
-        return;
-    };
-    if ctx.owns_goose(&owner)
-        && ctx.chat.peek().session_id.is_none()
-        && ctx.config_options.peek().is_empty()
-    {
-        ctx.config_options.clone().set(vec![option]);
-    }
 }
 
 pub(crate) fn disconnect(ctx: &AppCtx) {
@@ -1497,7 +1263,6 @@ async fn pump_for(
                 }
                 chat.write().running = false;
                 running_sessions.write().clear();
-                ctx.pending_first_prompts.clone().write().clear();
 
                 // MEASURED (docs/permission-durability.md section 0): the
                 // round is DISCARDED on the server, within 75 seconds, even
@@ -1790,7 +1555,7 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
                     .clone()
                     .write()
                     .iter_mut()
-                    .filter(|item| item.session_id.as_deref() == Some(session_id))
+                    .filter(|item| item.session_id == session_id)
                 {
                     prompt.check_file(load, index, &chunk);
                 }
@@ -2253,15 +2018,11 @@ impl AppCtx {
         self.unsent_prompts
             .clone()
             .write()
-            .retain(|entry| entry.session_id.as_deref() != Some(session_id));
+            .retain(|entry| entry.session_id != session_id);
         self.sessions
             .clone()
             .write()
             .retain(|row| row.session_id != session_id);
-        self.pending_first_prompts
-            .clone()
-            .write()
-            .remove(session_id);
         self.running_sessions.clone().write().remove(session_id);
     }
 }
@@ -2457,15 +2218,7 @@ pub(crate) fn claim_chat_navigation(ctx: &AppCtx) -> RequestId {
 
 enum ChatStart {
     Blank,
-    Draft {
-        text: String,
-        meta: Value,
-    },
-    Send {
-        text: String,
-        model: Option<String>,
-        composer: Signal<String>,
-    },
+    Draft { text: String, meta: Value },
 }
 
 /// A new chat starts empty even when another chat's composer holds a draft.
@@ -2478,33 +2231,6 @@ pub(crate) fn start_chat_with_metadata(ctx: &AppCtx, text: String, meta: Value) 
     create_session(ctx, ChatStart::Draft { text, meta });
 }
 
-#[cfg_attr(
-    any(target_os = "ios", target_os = "android"),
-    expect(
-        dead_code,
-        reason = "only desktop Home sends a prompt with session creation"
-    )
-)]
-pub(crate) fn start_chat_and_send_prompt(
-    ctx: &AppCtx,
-    mut composer: Signal<String>,
-    model: Option<String>,
-) {
-    // Lift before the first await so a second press cannot duplicate the create.
-    if composer.peek().trim().is_empty() {
-        return;
-    }
-    let text = std::mem::take(&mut *composer.write());
-    create_session(
-        ctx,
-        ChatStart::Send {
-            text,
-            model,
-            composer,
-        },
-    );
-}
-
 pub(crate) struct UnsentPrompt {
     review: Option<Receipt>,
     // Only one recovery can preview files in the live Goose tray. Its
@@ -2512,57 +2238,17 @@ pub(crate) struct UnsentPrompt {
     // ownership of this prefix, even if the same bytes are picked later.
     preview_files: usize,
     pub files: Vec<crate::attach::PendingAttachment>,
-    pub session_id: Option<String>,
+    pub session_id: String,
     pub text: String,
-}
-
-fn recover_prompt(
-    ctx: &AppCtx,
-    owner: &Owner,
-    session_id: Option<String>,
-    mut composer: Signal<String>,
-    text: String,
-) {
-    // A reconnect can still return a draft, but replacing an account ends
-    // access even if its successor has a session with the same ID.
-    if ctx.goose_owner.peek().scope != owner.scope {
-        return;
-    }
-    if session_id
-        .as_ref()
-        .is_none_or(|id| ctx.chat.peek().session_id.as_ref() == Some(id))
-    {
-        if let Ok(mut slot) = composer.try_write() {
-            if slot.is_empty() {
-                *slot = text;
-                return;
-            }
-        }
-    }
-    ctx.unsent_prompts.clone().write().push(UnsentPrompt {
-        review: None,
-        preview_files: 0,
-        session_id,
-        text,
-        files: Vec::new(),
-    });
 }
 
 impl ChatStart {
     // Prepare an offline draft only when there is no conversation to displace.
-    fn recover_offline(self, ctx: &AppCtx, owner: &Owner) {
+    fn recover_offline(self, ctx: &AppCtx) {
         if let Self::Draft { text, .. } = self {
             if ctx.chat.peek().session_id.is_none() {
                 ctx.chat_draft.clone().set(text);
             }
-        } else {
-            self.recover(ctx, owner);
-        }
-    }
-
-    fn recover(self, ctx: &AppCtx, owner: &Owner) {
-        if let Self::Send { text, composer, .. } = self {
-            recover_prompt(ctx, owner, None, composer, text);
         }
     }
 }
@@ -2576,19 +2262,18 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             ctx,
             "Set an absolute working directory (a path on the server) in Settings first",
         );
-        intent.recover_offline(ctx, &owner);
+        intent.recover_offline(ctx);
         return;
     }
     let request = claim_chat_navigation(ctx);
     let ctx = *ctx;
     spawn_forever(async move {
         if !ctx.owns_goose(&owner) {
-            intent.recover(&ctx, &owner);
             return;
         }
         let Some(client) = client else {
             show_toast(&ctx, "Not connected — reconnect in Settings");
-            intent.recover_offline(&ctx, &owner);
+            intent.recover_offline(&ctx);
             return;
         };
         let meta = match &intent {
@@ -2597,7 +2282,6 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         };
         let result = client.session_new_with(&working_dir, meta).await;
         if !ctx.owns_goose(&owner) {
-            intent.recover(&ctx, &owner);
             return;
         }
         let resp = match result {
@@ -2607,7 +2291,6 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
                     .err()
                     .map_or_else(|| "missing session ID".to_owned(), |e| e.to_string());
                 show_toast(&ctx, format!("Failed to create session: {reason}"));
-                intent.recover(&ctx, &owner);
                 return;
             }
         };
@@ -2618,8 +2301,8 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             .write()
             .insert(session.0.clone(), request);
         let open = *ctx.chat_start_request.peek() == request;
-        let prepared = match &intent {
-            ChatStart::Draft { text, .. } if !text.is_empty() => Some(text.clone()),
+        let prepared = match intent {
+            ChatStart::Draft { text, .. } if !text.is_empty() => Some(text),
             _ => None,
         };
         ctx.draft_sessions.clone().write().insert(
@@ -2627,7 +2310,7 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             DraftSession {
                 cwd: working_dir.clone(),
                 title: format!("Draft · {}", session.0),
-                keep_empty: prepared.is_some() || matches!(intent, ChatStart::Send { .. }),
+                keep_empty: prepared.is_some(),
             },
         );
         if let Some(text) = prepared {
@@ -2646,7 +2329,7 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             ctx.config_options.clone().set(resp.config_options);
             ctx.switch_chat_draft(&session.0);
             ctx.chat.clone().set(ChatState {
-                session_id: Some(session.0.clone()),
+                session_id: Some(session.0),
                 cwd: working_dir,
                 title: "New chat".to_owned(),
                 ..ChatState::default()
@@ -2655,14 +2338,6 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             if open {
                 ctx.screen.clone().set(Screen::Chat);
             }
-        }
-        if let ChatStart::Send { text, model, .. } = intent {
-            let target = PromptTarget {
-                owner,
-                client,
-                session,
-            };
-            target.send_first(&ctx, text, model, request).await;
         }
     });
 }
@@ -2804,23 +2479,20 @@ impl AppCtx {
         }
     }
 
-    pub(crate) fn restore_unsent_message(
-        &self,
-        mut composer: Signal<String>,
-        session_id: Option<&str>,
-    ) {
+    pub(crate) fn restore_unsent_message(&self, session_id: &str) {
+        if self.chat.peek().session_id.as_deref() != Some(session_id) {
+            return;
+        }
+        let mut composer = self.chat_draft;
         let mut entries = self.unsent_prompts;
         let mut entries = entries.write();
         let Some(index) = entries
             .iter()
-            .position(|item| item.session_id.as_deref() == session_id)
+            .position(|item| item.session_id == session_id)
         else {
             return;
         };
-        if session_id.is_some() {
-            if self.chat.peek().session_id.as_deref() != session_id {
-                return;
-            }
+        {
             // A preview belongs to its own recovery, even if we are
             // restoring a different one. Park only independent picks.
             let preview = UnsentPrompt::take_preview(&mut entries);
@@ -2922,8 +2594,7 @@ impl AppCtx {
         let load = self.replay_id();
         let mut claimed = HashSet::new();
         entries.retain_mut(|item| {
-            item.session_id.as_deref() != Some(session_id)
-                || !item.in_history(&chat, load, &mut claimed)
+            item.session_id != session_id || !item.in_history(&chat, load, &mut claimed)
         });
     }
 }
@@ -2932,58 +2603,6 @@ struct PromptTarget {
     owner: Owner,
     client: AcpClient,
     session: GooseSessionId,
-}
-
-impl PromptTarget {
-    async fn send_first(
-        self,
-        ctx: &AppCtx,
-        text: String,
-        model: Option<String>,
-        request: RequestId,
-    ) {
-        if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
-            let mut pending = ctx.pending_first_prompts;
-            pending.write().insert(self.session.0.clone());
-            let choice = ConfigRequest::start(ctx, &self.session.0, "model", &model);
-            let result = self
-                .client
-                .set_config_option(&self.session.0, "model", &model)
-                .await;
-            if ctx.session_creation(&self.session.0) != Some(request) {
-                // The chat is gone, but this connection can still deliver a
-                // matching notification after the RPC.
-                if ctx.owns_goose(&self.owner) {
-                    ctx.config_requests
-                        .clone()
-                        .write()
-                        .finish(choice.id, &result);
-                }
-                return;
-            }
-            if !ctx.owns_goose(&self.owner) {
-                recover_prompt(ctx, &self.owner, Some(self.session.0), ctx.chat_draft, text);
-                return;
-            }
-            // Retirement clears the previous socket's reservations. An old
-            // reply cannot release an equal session ID on the next socket.
-            pending.write().remove(&self.session.0);
-            // A newer selection or navigation can retire the picker result
-            // without cancelling the explicit first send to this session.
-            choice.apply(ctx, &result);
-            if let Err(error) = result {
-                show_toast(ctx, format!("Could not start on {model}: {error}"));
-                // Explicit refusal leaves the original model in place. A
-                // timeout or transport failure leaves the outcome unknown.
-                if !matches!(error, AcpError::Rpc { .. } | AcpError::Unsupported { .. }) {
-                    recover_prompt(ctx, &self.owner, Some(self.session.0), ctx.chat_draft, text);
-                    return;
-                }
-            }
-        }
-        let prompt = text.trim().to_owned();
-        self.send(ctx, prompt, &[], Some(text));
-    }
 }
 
 /// Send the user's message, with whatever they attached to it, and run the
@@ -3003,10 +2622,7 @@ pub(crate) fn send_prompt(
     let Some(session_id) = ctx.chat.peek().session_id.clone() else {
         return false;
     };
-    if !ctx.chat.peek().can_send()
-        || ctx.pending_first_prompts.peek().contains(&session_id)
-        || ctx.running_sessions.peek().contains(&session_id)
-    {
+    if !ctx.chat.peek().can_send() || ctx.running_sessions.peek().contains(&session_id) {
         return false;
     }
     let Some(client) = ctx.client.peek().clone() else {
@@ -3018,7 +2634,7 @@ pub(crate) fn send_prompt(
         client,
         owner: ctx.goose_owner.peek().clone(),
     };
-    target.send(ctx, text, files, None)
+    target.send(ctx, text, files)
 }
 
 impl PromptTarget {
@@ -3047,7 +2663,7 @@ impl PromptTarget {
         let preview = recoveries.peek().iter().position(|item| {
             item.preview_files > 0
                 && item.preview_files == files.len()
-                && item.session_id.as_ref() == Some(&self.session.0)
+                && item.session_id == self.session.0
                 && item.text.trim() == text.trim()
                 && item.files == files
         });
@@ -3064,7 +2680,7 @@ impl PromptTarget {
                 delivery: Delivery::Pending,
                 stop_requested: false,
                 recovery: Some(UnsentPrompt {
-                    session_id: Some(self.session.0.clone()),
+                    session_id: self.session.0.clone(),
                     review: Some(Receipt {
                         previous_users,
                         ..Receipt::default()
@@ -3077,18 +2693,12 @@ impl PromptTarget {
         );
     }
 
-    fn send(
-        self,
-        ctx: &AppCtx,
-        text: String,
-        files: &[crate::attach::PendingAttachment],
-        first: Option<String>,
-    ) -> bool {
+    fn send(self, ctx: &AppCtx, text: String, files: &[crate::attach::PendingAttachment]) -> bool {
         let blocks = crate::attach::goose_blocks(&text, files);
         if blocks.is_empty() {
             return false;
         }
-        self.begin_turn(ctx, first.unwrap_or_else(|| text.clone()), files);
+        self.begin_turn(ctx, text.clone(), files);
         if self.session.is_open(ctx) {
             let mut chat = ctx.chat;
             let mut c = chat.write();

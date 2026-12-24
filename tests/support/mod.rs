@@ -1,4 +1,4 @@
-pub(crate) mod chat_start;
+mod chat_start;
 mod code;
 mod code_create;
 mod code_ownership;
@@ -36,9 +36,7 @@ pub(crate) struct Journey {
 fn view() -> Element {
     let ctx = use_app_ctx();
     let destination = nav::current(&ctx);
-    let screen = (destination.detail)(&ctx)
-        .map(|detail| detail.view)
-        .or_else(|| destination.root.map(|root| root(&ctx)));
+    let screen = (destination.screen)(&ctx);
     rsx! {
         {screen}
         crate::views::chat::PermissionModal {}

@@ -3,21 +3,13 @@
 //! hands back the HTML, so every "which sentence does this arm draw"
 //! below is answered by the same `rsx!` the phone runs.
 //! `src/selfscan.rs` is why that distinction is worth a paragraph.
-//!
-//! `Shell::CURRENT` is `Desktop` in a host `cargo test`, which shows up
-//! in two places and only two: a row's tray buttons carry their word as
-//! a `title` attribute rather than as text
-//! (`views::chrome::row_action_words`), and a row can be marked as the
-//! one the detail column has open. Assertions below stay on the word
-//! itself wherever the shell would otherwise decide where it lives.
 
 use dioxus::prelude::*;
 use goose_acp_client::{ScheduledJob, SessionInfo};
 use serde_json::{json, Map};
 
-use super::{act, claims_the_poll, crumb, PollSite, ScheduledJobView, SchedulerView};
+use super::{act, heading, ScheduledJobView, SchedulerView};
 use crate::scheduler::{dump_key, Screen, Sheet};
-use crate::shell::Shell;
 use crate::state::{AppCtx, ConnState, RemoteList, Tab};
 use crate::testkit::{render, render_seeded, render_settled};
 

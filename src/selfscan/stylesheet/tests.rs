@@ -1,11 +1,6 @@
 use super::{compound_classes, selectors, split_top, subject_of, BTreeSet};
 
-/// THE SUBJECT IS THE DECISION, exercised on the four selectors that decide it.
-///
-/// The definition is the gate. Get it wrong in the loose direction and the gate
-/// reports Clean over the classes it was built to find; the four cases here are
-/// the ones `assets/desktop/` actually contains, and each was measured before
-/// it was written down.
+/// Nested selectors, combinators and pseudo-classes must not change the subject.
 #[test]
 fn only_the_subject_of_a_selector_is_a_decision_about_it() {
     let classes = |selector: &str| {

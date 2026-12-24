@@ -57,20 +57,6 @@ pub(crate) fn use_visual_viewport() {
     });
 }
 
-// The fullscreen attribute used to live here, inferred in JS from
-// `innerHeight >= screen.height - 2`, on the reasoning that a fullscreen
-// window covers the display exactly while a merely maximised one is short by
-// the menu bar. IT NEVER ONCE FIRED. Driven into real fullscreen through
-// AXFullScreen, the comparison does not hold — so the reservation the
-// inference exists to drop stayed on, and `assets/platform/macos.css`'s
-// `[data-fullscreen="true"]` block was dead in every window that ever ran.
-//
-// It is now read off the window instead, in `src/shell/desktop/mod.rs`, where the
-// answer is a fact rather than a guess. Kept as a note because the shape of
-// the mistake is worth more than the code was: a heuristic with no test can
-// be wrong for the whole life of a feature and look exactly like one that
-// works, since both spend all their time saying "not fullscreen".
-
 /// A tap on an open row closes its tray instead of opening the session.
 ///
 /// That is what Mail and Messages do, and the alternative is worse than it
@@ -90,15 +76,6 @@ pub(crate) fn use_visual_viewport() {
 /// costs nothing per frame: the native renderer sends every listened-to event
 /// through a synchronous XHR, so an `onscroll` handler would put a blocking
 /// round-trip on each frame of a drag.
-///
-/// Phone only, and the `cfg` is the point rather than a tidy-up. This and
-/// `PULL_TO_REFRESH` below are the two gestures, and "the desktop shell has no
-/// swipe tray and no pull-to-refresh" is a claim worth making structural: a
-/// desktop binary does not contain the script, so it cannot install four touch
-/// listeners and append a spinner to `document.body` by accident. The only
-/// caller of either is `src/shell/mobile.rs`, which is itself compiled for
-/// exactly these targets.
-#[cfg(any(target_os = "ios", target_os = "android"))]
 const CLOSE_OPEN_ROW: &str = r"
 document.addEventListener('click', (e) => {
   const row = e.target.closest && e.target.closest('.session-item');
@@ -113,7 +90,6 @@ document.addEventListener('click', (e) => {
 ";
 
 /// Install the tap-to-close behaviour for swiped-open rows.
-#[cfg(any(target_os = "ios", target_os = "android"))]
 pub(crate) fn use_close_open_row() {
     use_effect(move || {
         document::eval(CLOSE_OPEN_ROW);
@@ -341,7 +317,6 @@ fn jump_script(id: &str) -> String {
 /// the swipe handler does not expect them; instead the indicator animates down
 /// from behind the chrome on its own, which also works for a list too short to
 /// rubber-band at all.
-#[cfg(any(target_os = "ios", target_os = "android"))]
 const PULL_TO_REFRESH: &str = r#"
 (() => {
   if (window.__ptrWired) return;
@@ -450,7 +425,6 @@ pub(crate) fn use_file_picker() {
 ///
 /// The scroller names its own refresh in `data-refresh`, so a list that has
 /// nothing to fetch simply does not set it and the gesture never starts.
-#[cfg(any(target_os = "ios", target_os = "android"))]
 pub(crate) fn use_pull_to_refresh() {
     let ctx = crate::state::use_app_ctx();
     use_effect(move || {
@@ -465,18 +439,7 @@ pub(crate) fn use_pull_to_refresh() {
 
 /// Re-fetch the list a scroller's `data-refresh` names.
 ///
-/// Three routes arrive here and there is one `match` for exactly that reason:
-/// the phone's pull gesture above, and on the desktop ⌘R and arriving at a
-/// destination (`src/shell/desktop/mod.rs`). A list that could be refreshed by one
-/// route and not the others is a list that is stale depending on how you
-/// asked.
-///
-/// An unrecognised name is deliberately not an error: `.scroll` elements that
-/// set no `data-refresh` at all are the majority, and a destination with
-/// nothing to fetch — Settings — reaches this by id and should do nothing.
-/// What catches a name with no arm is the test at the bottom of this file,
-/// which reads the views for the names they emit and this file for the arms
-/// that answer them.
+/// Scrollers without a refresh action omit the attribute. Unknown names are ignored.
 pub(crate) fn refresh_named(ctx: &crate::state::AppCtx, which: &str) {
     let ctx = *ctx;
     match which {

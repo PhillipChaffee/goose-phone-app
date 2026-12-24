@@ -37,22 +37,7 @@ use dioxus::prelude::*;
 /// #127, and it is why every glyph in the window reads thinner than its
 /// reference at the same drawn size.
 ///
-/// 2.25 is the median rescaled (`1.5 * 24 / 16`), and it is also what falls out
-/// of weighting the mockups by the sizes THIS app actually draws at. The
-/// mockups' mean weight is not flat across box sizes — at 12px it is 2.154 on a
-/// 24 grid, at 13px 2.299, at 15 and 16px 2.10 — and the desktop shell's 191
-/// glyphs sit at 11.5px (30), 12.5px (93), 13px (66) and 15px (2). Weighted by
-/// that distribution the mockups' own answer is **2.238**, which is 2.25 to two
-/// figures.
-///
-/// **Rejected, and why** — 2.40 is the mockups' 1.6, carried by 8 of 118
-/// glyphs; #127's own Fix names it as the value not to ship blanket, and at the
-/// phone's 16px drawer glyphs it lays down 1.6px of ink against the heaviest
-/// the mockups draw anywhere at 16px (1.4px). 2.10 is the mockups' modal
-/// stroke (58 of 118) but it is also their FLOOR: shipping it would put the
-/// segmented control, the plane badge and the New button — the 13px chrome the
-/// mockups deliberately draw at 1.5 and 1.6 — on the weight the mockups reserve
-/// for 15px gears, i.e. still 6.7% under the median this fixes.
+/// The median stroke on the 24-unit grid is 2.25.
 ///
 /// **This number is markup, not CSS**, so `docs/gallery-states.json` carries
 /// the value that was captured (922 `stroke-width="2"` at the time of writing)
@@ -145,22 +130,9 @@ pub(crate) fn path_for(name: &str) -> Option<&'static str> {
         // The mockups' 2x2 disclosure glyph, rescaled from their 16-unit grid
         // to this file's 24-unit one. Nothing here was close: `archive` is a
         // box with a lid, `package` a cube, `list` three rules.
-        // The `sidebar` path with its divider moved from x=9.5 to x=14.5 —
-        // the same rectangle, the rule on the other side. One glyph per
-        // direction rather than one that flips, for `sidebar`'s stated reason:
-        // which side "the panel" is on never changes, and an icon that mirrors
-        // itself is an icon you have to read.
-        "inspector" => "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM14.5 5v14",
         "grid" => "M3.5 3.5h6.5v6.5H3.5zM14 3.5h6.5v6.5H14zM3.5 14h6.5v6.5H3.5zM14 14h6.5v6.5H14z",
         "sparkle" => "M12 3v6M12 15v6M3 12h6M15 12h6M6.5 6.5 9 9M15 15l2.5 2.5M17.5 6.5 15 9M9 15l-2.5 2.5",
         "archive" => "M3 5h18v4H3zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 13h5",
-        // The desktop nav's collapse control: a pane with its leading column
-        // ruled off. One glyph for both directions, because the button is a
-        // toggle and not two buttons — which side is "the panel" never
-        // changes, and an icon that flips is an icon you have to read. It is
-        // the same mark goose's own desktop app uses for this exact control
-        // (`PanelLeft`, ui/desktop/src/components/Layout/AppLayout.tsx).
-        "sidebar" => "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9.5 5v14",
         _ => return None,
     })
 }

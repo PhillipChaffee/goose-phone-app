@@ -90,7 +90,7 @@ impl Mounted {
     /// then filling in its dynamic children. So the two kinds of label sit
     /// on opposite sides of the listener that owns them:
     ///
-    ///   - a **rendered attribute** — a row action's `title` — is written
+    ///   - a **rendered attribute** — a dynamic class — is written
     ///     just BEFORE its element's listener, so the owner is the first
     ///     listener after it;
     ///   - a **rendered text child** — `{row.value}`, `{choice.label}`,
@@ -283,16 +283,6 @@ fn one_row_with_an_unreadable_date(ctx: &AppCtx) {
     row.last_modified = "whenever".to_owned();
     let mut list = ctx.recipes.list;
     list.write().settle(vec![row]);
-}
-
-/// The desktop arrangement: a list beside a detail column that has one of
-/// its own rows open.
-fn a_row_and_its_detail_open(ctx: &AppCtx) {
-    one_plain_row(ctx);
-    let (mut tab, mut screen, mut open) = (ctx.tab, ctx.recipes.screen, ctx.recipes.open);
-    tab.set(Tab::Recipes);
-    screen.set(Screen::Detail);
-    open.set(Some(entry(&plain(), &Value::Null)));
 }
 
 fn open_plain(ctx: &AppCtx) {

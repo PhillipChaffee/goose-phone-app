@@ -119,18 +119,8 @@ const ANOTHER_REPO: &[(&str, &str)] = &[
     ("src/skills.rs", "crates/goose/src/skills/mod.rs"),
 ];
 
-/// Citations that name a path this tree used to have, on purpose.
-///
-/// Both are the same sentence in two region files, and both are load-bearing
-/// history rather than a stale pointer: `assets/desktop.css` is the single
-/// sheet #157 cut into `assets/desktop/`, and the reason a rule sits where it
-/// does is that the cut ran in filename order. Correcting the name to the
-/// directory would make the sentence false, which is the distinction this
-/// ledger exists to record.
-const DELIBERATELY_GONE: &[(&str, &str)] = &[
-    ("assets/desktop/30-sidebar-list.css", "assets/desktop.css"),
-    ("assets/desktop/40-home-chat.css", "assets/desktop.css"),
-];
+/// Historical exceptions must have an explicit source file and cited path.
+const DELIBERATELY_GONE: &[(&str, &str)] = &[];
 
 /// One path named in one comment.
 #[derive(Debug, PartialEq, Eq)]

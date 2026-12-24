@@ -36,15 +36,12 @@ fn swipe_row() -> Element {
 ///
 /// The card behind it is the tap target for the whole row (design rule 9),
 /// so a Delete that let its click bubble would ask to delete the session
-/// AND walk into it — on the phone a transcript sliding in over a row that
-/// is about to vanish, on the desktop a detail column showing a session
-/// the list has already dropped. `stop_propagation` is the whole of that
-/// rule and nothing in the type system holds it in place.
+/// and open it. The button must stop the event before it reaches the row.
 #[test]
 fn deleting_a_row_does_not_also_open_it() {
     let _alone = alone();
     let mut screen = Pressable::mount(|_| {}, swipe_row);
-    screen.press("title=\"Delete\"");
+    screen.press("Delete");
 
     assert_eq!(
         screen.with(|ctx| ctx.sessions_query.peek().clone()),
@@ -173,11 +170,6 @@ fn a_blank_title_is_not_a_rename_from_the_keyboard_either() {
     );
 }
 
-/// Every sheet in this app dismisses by tapping the dark outside it, and
-/// this one is a modal over a list: without that tap a reader who opened
-/// it by accident has Cancel and nothing else — and on the desktop, where
-/// rename is an always-visible icon on the row, opening it by accident is
-/// the easy mistake.
 #[test]
 fn a_tap_outside_the_rename_sheet_cancels_it() {
     let _alone = alone();

@@ -32,19 +32,10 @@ fn connecting_names_the_agent_and_arms_the_reconnect_loop() {
             "a connection that came up did not arm the reconnect loop"
         );
     });
-    // ONE QUESTION, AND IT IS NOT ABOUT A SESSION. This assertion read
-    // `is_empty()` until connecting started asking what model a chat begun
-    // right now would run on ([`learn_default_model`], #280) — and it is
-    // settled for rather than raced, because the ask is spawned beside the
-    // pump and would otherwise be caught or missed by timing. This
-    // `happy` has no value for `GOOSE_MODEL`, so the walk stops at the
-    // first read and never reaches the 134 KB catalogue.
-    app.settle_until(Duration::from_millis(500), |_| false);
-    assert_eq!(
-        server.methods(),
-        ["_goose/unstable/config/read"],
-        "connecting asked the server for something else"
-    );
+    // Drive spawned work too. Chat settings come from session/new or
+    // session/load, so connecting alone needs no provider catalogue.
+    app.settle();
+    assert!(server.methods().is_empty(), "{:?}", server.methods());
 }
 
 /// A connection that comes up forgets what the last one was told (#317).
@@ -110,9 +101,7 @@ fn a_new_connection_forgets_the_last_servers_lists() {
 ///
 /// Two servers rather than one, because the bug this closes is not "a list
 /// went stale" — a list is allowed to be as old as its connection — it is
-/// that a list outlived the goose it came from. Skills is the one checked
-/// because it is the half of the Chat home's one grid that was never
-/// refreshed by anything.
+/// that a list outlived the goose it came from.
 ///
 /// THE SERVER HAS TO ANSWER WITH A SKILL, and this test was vacuous until
 /// it did. `happy` replies `{}` to `sources/list`, which does not parse as
@@ -405,11 +394,6 @@ fn a_reconnect_keeps_trying_until_the_server_is_there() {
             "the loop gave up after one refused connection"
         );
     });
-    // NAMED RATHER THAN COUNTED, and the difference is one method: a
-    // connection that comes up now asks `config/read` what a new chat
-    // would run on ([`learn_default_model`]), which is a question about
-    // the SERVER and not about a session. What this assertion has always
-    // been about is the other kind.
     assert!(
         !server
             .methods()

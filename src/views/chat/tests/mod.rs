@@ -1,10 +1,9 @@
 use super::{
-    clock_label, crowding, crumb, format_tokens, goose_setting_rows, is_mode_chip, mode_chip_label,
+    clock_label, crowding, format_tokens, goose_setting_rows, is_mode_chip, mode_chip_label,
     mode_choices, permission_button_class, permission_label, tool_icon, tool_kind_phrase,
-    tool_kind_word, tool_run_summary, tool_status_label, ConfigOption,
+    tool_run_summary, tool_status_label, ConfigOption,
 };
 use crate::ask_journal::{AskRecord, AskState, LostCause};
-use crate::shell::Shell;
 use crate::state::{ChatItem, ChatState};
 use crate::testkit::{render, render_seeded};
 use dioxus::prelude::*;
@@ -15,7 +14,6 @@ use goose_acp_client::{
 
 mod composer;
 mod permissions;
-mod stylesheet;
 mod transcript;
 
 fn choice(value: &str, name: &str, description: Option<&str>) -> ConfigChoice {

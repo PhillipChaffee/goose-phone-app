@@ -2,8 +2,6 @@ use dioxus::dioxus_core::{spawn_forever, Task};
 use dioxus::prelude::*;
 use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 
-use crate::nav::Crumb;
-use crate::shell::{this_device, Shell};
 use crate::state::ownership::{AccountChoice, Backend, RequestId};
 use crate::state::{
     connect_config, disconnect, establish_with_settings, refresh_sessions, show_toast, use_app_ctx,
@@ -11,17 +9,6 @@ use crate::state::{
 };
 use crate::views::chrome::TopBar;
 use crate::views::Confirm;
-
-/// What this screen is called, once.
-///
-/// Read by two things that are never on screen together: this view's own
-/// header, and — on the desktop — the window's bar, which takes the heading
-/// out of the pane and paints it in `.shell-chrome` instead
-/// (`src/shell/desktop/mod.rs`). One expression, so the window and the pane cannot
-/// end up calling the same screen two different things.
-pub(crate) fn crumb() -> Crumb {
-    Crumb::plain("Settings")
-}
 
 // The same choice can be made twice while the first connection is pending.
 // Tag it with the revision that selected it, independent of later field edits.
@@ -104,14 +91,6 @@ fn AccountPicker(
         }
     }
 }
-
-// The machine the Tailscale client has to be running on is named by
-// `crate::shell::this_device`, which is where the local `tailscale_host` this
-// screen used to carry went when #161 found nine more sentences that need the
-// same noun. The reasoning is written there; the part that is this screen's
-// own is why it matters here at all. This is the one screen a reader arrives at
-// *because* the connection is not working, and being told to check an app on a
-// device they are not holding is advice that cannot be followed.
 
 #[component]
 pub fn SettingsView() -> Element {
@@ -294,7 +273,7 @@ pub fn SettingsView() -> Element {
         // replaces rendered only when connected, which left a disconnected
         // user with no way off this screen once the tab bar went away — the
         // component is where that stops being a per-screen decision.
-        TopBar { title: crumb().title }
+        TopBar { title: "Settings" }
         main { class: "scroll settings",
             section { class: "card",
                 h2 { "Server" }
@@ -458,7 +437,7 @@ pub fn SettingsView() -> Element {
                     }
                 }
                 p { "Connects to a remote goose AI agent over its ACP WebSocket API." }
-                p { "Reach a private server from anywhere with the Tailscale app enabled on {this_device(Shell::CURRENT)}." }
+                p { "Reach a private server from anywhere with the Tailscale app enabled on this phone." }
             }
         }
 

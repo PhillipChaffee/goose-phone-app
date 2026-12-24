@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # Capture the README screenshots from a running app on a booted simulator.
 #
-# These are real device captures, not renders: the previous set came from
-# docs/style-gallery.html, which is a hand-maintained copy of the DOM and had
-# drifted from what the app actually produced. A capture of the running app
-# cannot drift.
+# Capture the Simulator window so the platform keyboard and safe areas are visible.
 #
 #   1. cargo run -p mock-goose-server 3285
 #   2. build + install with the GOOSE_DEV_* seeds (see docs/design.md)

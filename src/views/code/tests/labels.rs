@@ -1,34 +1,14 @@
 use super::*;
 
-/// Both arms of the reviewed tooltip, which is the whole point of taking
-/// the `Shell` rather than reading `Shell::CURRENT` inside the function:
-/// this host is always [`Shell::Desktop`], so an ambient read would leave
-/// the phone's arm asserted by nothing. #161's last site.
-///
-/// The gesture word is what is asserted, not the whole sentence — a
-/// rewrite of the copy is allowed, a tooltip that tells a pointer to tap
-/// is not.
 #[test]
 fn the_reviewed_tooltip_names_the_gesture_the_reader_can_actually_make() {
-    let mobile = diff_seen_title(Shell::Mobile);
-    let desktop = diff_seen_title(Shell::Desktop);
+    let mobile = DIFF_SEEN_TITLE;
     assert!(
         mobile.contains("tap") && !mobile.contains("click"),
         "the phone's reviewed tooltip is {mobile:?}"
     );
-    assert!(
-        desktop.contains("click") && !desktop.contains("tap"),
-        "a `title` is a hover tooltip, so the desktop is the only shell \
-             that ever reads this one — and it is {desktop:?}"
-    );
 }
 
-/// The sentence the window's bar puts beside a code chat's title, which
-/// the header below it builds out of three rsx nodes instead. Written
-/// twice because collapsing those three into one interpolation would
-/// change the phone's DOM (see [`super::chat_where`]), so the shape of the
-/// two is all a test can hold — and the empty cases are where they would
-/// drift.
 #[test]
 fn a_code_chat_says_where_it_is_the_way_its_header_does() {
     assert_eq!(chat_where("", ""), None);

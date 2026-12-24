@@ -24,16 +24,6 @@ use crate::views::{
 /// button address the same element.
 const SCROLL_ID: &str = "chat-scroll";
 
-/// What this conversation is called, once.
-///
-/// Read by two things that are never on screen together: the header below,
-/// and — on the desktop — the window's own bar, which takes the heading out of
-/// the pane and paints it in `.shell-chrome` instead
-/// (`src/shell/desktop/mod.rs`, `assets/desktop/`).
-pub(crate) fn crumb(ctx: &crate::state::AppCtx) -> crate::nav::Crumb {
-    crate::nav::Crumb::plain(ctx.chat.read().title.clone())
-}
-
 #[component]
 pub fn ChatView() -> Element {
     let ctx = use_app_ctx();
@@ -57,7 +47,7 @@ pub fn ChatView() -> Element {
         .read()
         .get(&conversation)
         .map(|turn| turn.delivery);
-    let can_send = chat.can_send() && !ctx.pending_first_prompts.read().contains(&conversation);
+    let can_send = chat.can_send();
 
     // Whatever the agent says it has, in the order it says it: provider,
     // mode, model and thinking effort today. Reading the list rather than
@@ -94,8 +84,6 @@ pub fn ChatView() -> Element {
     let mut rename = use_signal(|| false);
     let mut menu = use_signal(|| false);
 
-    let heading = crumb(&ctx).title;
-
     rsx! {
         header { class: "topbar",
             button {
@@ -108,11 +96,7 @@ pub fn ChatView() -> Element {
                 },
                 Icon { name: "chevron-left" }
             }
-            // The same expression the window's bar reads, so the two names
-            // cannot drift; the substituted value is byte-identical to the
-            // `{chat.title}` it replaces, which is what keeps the phone's
-            // captured markup unchanged.
-            h1 { class: "title ellipsis", "{heading}" }
+            h1 { class: "title ellipsis", "{chat.title}" }
             div { class: "topbar-actions",
                 button {
                     class: "icon-btn",
@@ -279,10 +263,6 @@ pub fn ChatView() -> Element {
 /// **0.028-0.029 ms at all three of those sizes** — flat in the length of the
 /// conversation, which is the actual defect.
 ///
-/// The Goose drafts on Home and here both live on `AppCtx`. Navigating
-/// away unmounts each composer, and the desktop Home component can be gone
-/// before Goose replies to its creation request.
-///
 /// EVERYTHING ELSE ARRIVES AS PROPS rather than being read off the context
 /// here, extending the rule `conversation` was already passed down under. A
 /// prop that has not changed is a render dioxus skips, so a streamed token —
@@ -293,9 +273,7 @@ pub fn ChatView() -> Element {
 ///
 /// STILL TWO ROUND TRIPS PER CHARACTER, and that is unfinished rather than
 /// fixed: `oninput` and `onkeydown` are both on this textarea, so one keypress
-/// is two of those synchronous XHRs. Moving Enter-to-send into the JS the
-/// desktop shell already installs would halve it, and is deliberately not part
-/// of this change.
+/// is two of those synchronous XHRs.
 #[component]
 fn ChatCompose(
     conversation: String,
@@ -347,7 +325,7 @@ fn ChatCompose(
 
     rsx! {
         footer { class: "composer",
-            RestoreUnsentMessage { composer: draft, session_id: conversation.clone() }
+            RestoreUnsentMessage { session_id: conversation.clone() }
             AttachTray { target: AttachTarget::Goose, conversation: conversation.clone() }
             textarea {
                 class: "input",
@@ -431,12 +409,9 @@ fn ChatCompose(
 }
 
 /// Rotate the displaced draft to the end so recovery never overwrites
-/// newer typing, even when more than one creation was refused.
+/// newer typing, even when more than one prompt was refused.
 #[component]
-pub(crate) fn RestoreUnsentMessage(
-    composer: Signal<String>,
-    session_id: Option<String>,
-) -> Element {
+fn RestoreUnsentMessage(session_id: String) -> Element {
     let ctx = use_app_ctx();
     let unsent = ctx.unsent_prompts;
     let Some(uncertain) = unsent
@@ -451,7 +426,7 @@ pub(crate) fn RestoreUnsentMessage(
         button {
             class: "btn",
             onclick: move |_| {
-                ctx.restore_unsent_message(composer, session_id.as_deref());
+                ctx.restore_unsent_message(&session_id);
             },
             if uncertain { "Review message" } else { "Restore unsent message" }
         }
@@ -717,33 +692,6 @@ fn render_lost_asks(ctx: &AppCtx, session_id: Option<&str>) -> Element {
 /// collapsed to a single summary the reader can open — unless something in it
 /// failed or is still going, in which case it stays open, because that is
 /// exactly when you want to see it.
-/// WHO IS SPEAKING, and it is desktop-only by a const rather than a `cfg`.
-///
-/// The mockups head every turn with an attribution row — `YOU`, and `goose` in
-/// the accent — and the phone has never had one, because on a phone the user's
-/// turn is a right-aligned bubble and the alignment IS the attribution. The
-/// desktop de-inverts that bubble into a left-aligned card (see
-/// `assets/desktop/`), so alignment stops saying anything and something has
-/// to.
-///
-/// `Shell::CURRENT` is a `const`, so the phone binary compiles this branch out
-/// and its markup is byte-identical — which is the promise this whole
-/// restructure is under. It is also why this is not `::before` content, which
-/// was the first design: `docs/audit.js`'s contrast walk keys on real text
-/// nodes (`childNodes` of type 3), so a name painted by a pseudo-element is a
-/// name no gate can measure. `src/views/` keeps its zero `cfg(target_os)`.
-const fn attributed() -> bool {
-    matches!(crate::shell::Shell::CURRENT, crate::shell::Shell::Desktop)
-}
-
-/// Which side of the conversation an item belongs to.
-const fn speaker(item: &ChatItem) -> &'static str {
-    match item {
-        ChatItem::User { .. } => "you",
-        _ => "goose",
-    }
-}
-
 pub(crate) fn render_transcript(items: &[ChatItem], marks: &[(usize, i64)]) -> Element {
     transcript_with_delivery(items, marks, &[])
 }
@@ -755,25 +703,8 @@ fn transcript_with_delivery(
 ) -> Element {
     let mut out: Vec<Element> = Vec::new();
     let mut deliveries = deliveries.iter().peekable();
-    let mut said: Option<&'static str> = None;
     let mut i = 0;
     while i < items.len() {
-        // At every CHANGE of speaker, not at every item: a turn is a run of
-        // items from one side, and heading each of six tool cards with the
-        // same word would be six times the noise for none of the information.
-        if attributed() {
-            let who = speaker(&items[i]);
-            if said != Some(who) {
-                said = Some(who);
-                out.push(rsx! {
-                    div { key: "who-{i}", class: "who-line",
-                        span { class: if who == "you" { "who-name" } else { "who-name goose" },
-                            "{who}"
-                        }
-                    }
-                });
-            }
-        }
         for (at, secs) in marks.iter().filter(|(at, _)| *at == i) {
             let label = clock_label(*secs);
             out.push(rsx! {
@@ -856,8 +787,7 @@ fn tool_run_summary(run: &[ChatItem]) -> String {
 /// What a run of `n` tools of one kind DID, or `None` when the kind names no
 /// tool.
 ///
-/// `None` IS AN ANSWER, the same way it is in [`tool_kind_word`], and the
-/// caller already knows what to do with it: "Used 2 tools" is the sentence a
+/// With no name, the summary falls back to a count. "Used 2 tools" is the sentence a
 /// mixed run gets, and a run whose one kind is not a name is in exactly that
 /// position — it has a count and nothing else that is true.
 ///
@@ -903,7 +833,7 @@ fn tool_kind_phrase(kind: &str, n: usize) -> Option<String> {
 ///
 /// The key is here rather than inside [`TranscriptItem`] because a key is a
 /// statement about SIBLINGS — it tells the fragment diff which of last frame's
-/// nodes this one continues — and the siblings are the who-lines, the time
+/// nodes this one continues — and the siblings are the time
 /// marks and the folded runs this function's caller interleaves. Putting the
 /// index on the component's props instead would be a different thing entirely
 /// and a worse one: inserting an item at the front would renumber every item
@@ -1008,9 +938,6 @@ fn TranscriptItem(item: ChatItem) -> Element {
             ..
         } => {
             let icon = tool_icon(kind);
-            // Desktop-only, the same way the speaker attribution above is — so
-            // the phone's tool card is byte-identical to what it was.
-            let word = tool_kind_word(crate::shell::Shell::CURRENT, kind);
             let edits = tool_edits(contents, title);
             let counts = edit_counts(&edits);
             // THE FLAT `<pre>` GOES AWAY EXACTLY WHEN THE CARD HAS ALREADY
@@ -1030,14 +957,7 @@ fn TranscriptItem(item: ChatItem) -> Element {
             rsx! {
                 div { class: "tool status-{status}",
                     div { class: "tool-head",
-                        // One leading mark, never two and never none. The word
-                        // when there is one, the phone's glyph when there is
-                        // not — see `tool_kind_word`.
-                        if let Some(word) = word {
-                            span { class: "tool-kind", "{word}" }
-                        } else {
-                            span { class: "tool-icon", Icon { name: "{icon}" } }
-                        }
+                        span { class: "tool-icon", Icon { name: "{icon}" } }
                         span { class: "tool-title", "{title}" }
                         // `.diff-stat` and its two children are the Diff
                         // screen's own head counts, unchanged: `flex-shrink:
@@ -1208,8 +1128,7 @@ fn edit_counts(edits: &[Edit]) -> Option<(usize, usize)> {
 /// ONE `.diff-body` FOR THE WHOLE CALL rather than one per file. Two slabs
 /// abutting inside a card with no rule between them read as one slab with a
 /// seam, and the caption each edit already carries is a better separator than
-/// a border this file cannot add — `assets/shared.css` is the design system
-/// both shells link and is not edited for a desktop want.
+/// a second border.
 fn edit_rows(edits: &[Edit]) -> Vec<Element> {
     let mut rows: Vec<Element> = Vec::new();
     for (e, edit) in edits.iter().enumerate() {
@@ -1279,59 +1198,6 @@ pub(crate) fn tool_status_label(status: &str) -> String {
             }
             words
         }
-    }
-}
-
-/// THE KIND, AS A WORD — the desktop's leading token on a tool row, and
-/// desktop-only for the same reason the speaker attribution above it is.
-///
-/// The mockups head every tool row with a fixed-width accent name — `read`,
-/// `edit`, `shell` — and it is what makes a column of tool calls scannable:
-/// a card reading "src/scheduler.rs · Done" does not say whether the file was
-/// read or rewritten. The phone has a glyph in that slot and the desktop had
-/// neither, because `assets/desktop/95-transcript.css` hid the glyph and the
-/// rule meant to replace it read an attribute nothing emits. That sheet has
-/// the rest of the story, including why the catalogued fix (`data-kind` on the
-/// card, `content: attr()` on the head) could not have worked.
-///
-/// `None` IS A REAL ANSWER and not a fallback. `ChatItem::Tool.kind` is the
-/// ACP `ToolCallUpdate.kind` or `OpenCode`'s equivalent, and both can send a
-/// kind this app has no word for — `other`, `switch_mode`, the empty string
-/// when the field is absent. Naming one of those in an accent column is worse
-/// than the glyph: it is chrome saying nothing in the loudest colour on the
-/// page, at whatever width the server chose. So the closed set gets a word and
-/// everything else keeps the glyph [`tool_icon`] already picks, and the row
-/// carries exactly one leading mark either way.
-///
-/// `shell` and not `execute`: the mockups' vocabulary for the same thing, and
-/// the same translation [`tool_status_label`] already does for `in_progress`.
-/// Backend enum names are not UI copy. The class still carries the raw status,
-/// so nothing that keys on the wire's own words is affected.
-///
-/// THE SHELL ARRIVES AS A PARAMETER, which is `src/shell/mod.rs`'s own rule
-/// for anything keyed off it: "the host runs the desktop arm, so every rule
-/// keyed off the shell has to take it as a PARAMETER rather than read
-/// `Shell::CURRENT` — otherwise the mobile assertions silently assert about
-/// desktop and pass". [`attributed`] above is a `const fn` over
-/// `Shell::CURRENT`, which the compiler folds per binary, so the rule has no
-/// runtime branch there for a parameter to carry; this function's branch
-/// runs at runtime, so it takes the shell as a PARAMETER — the only way the
-/// phone's arm of this decision is checkable at all from a `cargo test` that
-/// builds the desktop one.
-fn tool_kind_word(shell: crate::shell::Shell, kind: &str) -> Option<&'static str> {
-    if matches!(shell, crate::shell::Shell::Mobile) {
-        return None;
-    }
-    match kind {
-        "execute" => Some("shell"),
-        "read" => Some("read"),
-        "edit" => Some("edit"),
-        "delete" => Some("delete"),
-        "move" => Some("move"),
-        "search" => Some("search"),
-        "fetch" => Some("fetch"),
-        "think" => Some("think"),
-        _ => None,
     }
 }
 
@@ -1566,7 +1432,7 @@ mod tests;
 /// WHICH PAYLOAD. `dioxus-html` routes every listener through a process-global
 /// `HtmlEventConverter` that a renderer installs at launch, and without one
 /// the `.unwrap()` inside `ListenerCallback` panics.
-/// `SerializedHtmlEventConverter` is the converter `dioxus-desktop` itself
+/// `SerializedHtmlEventConverter` is the converter the mobile renderer
 /// installs, so a press here is converted by the code the shipped app uses.
 ///
 #[cfg(test)]

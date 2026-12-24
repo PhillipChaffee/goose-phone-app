@@ -38,6 +38,10 @@ fn a_local_extension_shows_the_command_line_it_runs_on_the_server() {
     }
     let html = render_seeded(seed, detail_view);
     assert!(
+        html.contains("Run on the goose server, not on this phone."),
+        "missing server location: {html}"
+    );
+    assert!(
         html.contains(
             "<span class=\"setting-value ext-mono\">uvx mcp-email-server@1.4.2 stdio</span>"
         ),
@@ -209,18 +213,13 @@ fn a_detail_with_no_allowlist_says_every_tool_is_callable() {
     );
 }
 
-/// `crumb` is read by two things that are never on screen together — this
-/// pane's own header and, on the desktop, the window's bar — so an
-/// extension cannot be called one thing in the pane and another in the
-/// chrome. The `None` arm is reachable: the list refreshes under the open
-/// detail.
 #[test]
-fn the_name_the_window_bar_reads_is_the_name_the_pane_reads() {
+fn the_detail_heading_keeps_its_title_and_optional_subtitle() {
     fn probe() -> Element {
         let ctx = crate::state::use_app_ctx();
-        let crumb = crumb(&ctx);
-        let subtitle = crumb.subtitle.unwrap_or_default();
-        rsx! { p { "[{crumb.title}][{subtitle}]" } }
+        let heading = heading(&ctx);
+        let subtitle = heading.subtitle.unwrap_or_default();
+        rsx! { p { "[{heading.title}][{subtitle}]" } }
     }
     fn open_mail(ctx: &AppCtx) {
         show(ctx, vec![entry(mail())]);
@@ -243,7 +242,7 @@ fn the_name_the_window_bar_reads_is_the_name_the_pane_reads() {
     }
     assert!(
         render_seeded(open_mail, probe).contains("<p>[Mail imap][mail-imap]</p>"),
-        "an mcp extension's crumb lost either its readable title or the \
+        "an mcp extension's heading lost either its readable title or the \
          config name under it"
     );
     assert!(
@@ -253,8 +252,7 @@ fn the_name_the_window_bar_reads_is_the_name_the_pane_reads() {
     );
     assert!(
         render(probe).contains("<p>[Extension][]</p>"),
-        "an extension that is gone from the list leaves the window's bar \
-         with no word in it at all"
+        "the missing extension needs a fallback title",
     );
 }
 

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Print named fields of the app's SAVED settings file, and nothing else.
 
-Why this exists: since #220 `settings` is fs-backed, it is loaded before
-`dev_seed!` can apply, and it WINS. So `scripts/serve-real.sh` can print a host
-it does not actually get, which is issue #279. The launcher calls this to
-compare the two and say so.
+Saved settings take precedence over debug build seeds. Use this reader on a
+local test container to check which non-secret settings the app restored.
 
 THE FILE IS NOT TEXT, which is the thing everyone gets wrong about it. Issue
 #279 says "have it read the settings file" as if a grep would do. Three layers
@@ -14,9 +12,7 @@ than this app's (`serde_to_string`, dioxus-sdk-storage 0.7.0 `src/lib.rs:551`):
     hex ASCII  ->  zlib stream  ->  CBOR map  ->  {"server_url": "https://..."}
 
 Measured on a real file: 230 bytes on disk, 115 compressed, 128 of CBOR. A
-`grep server_url` over it finds nothing, and a launcher that concluded from
-that silence that there was no saved value would report the exact opposite of
-the truth.
+`grep server_url` over it finds nothing because the stored value is compressed.
 
 ONLY THE KEYS IN `PRINTABLE` ARE EVER EMITTED, and that is the whole of
 "paths only, never values". The file cannot hold a credential today —
@@ -35,10 +31,7 @@ Exits:  0 decoded (even if it printed nothing), 3 no such file,
 import sys
 import zlib
 
-# The allowlist. Hosts and a path: the three fields `serve-real.sh` seeds and
-# can therefore be contradicted about. `fingerprint` is deliberately absent —
-# it is not a secret, but the launcher reports it by length and never by value,
-# and this file should not be the one place that habit breaks.
+# Limit output to endpoint and directory fields. Never print keys or pins.
 PRINTABLE = ("server_url", "code_server_url", "working_dir")
 
 

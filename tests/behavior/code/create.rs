@@ -146,34 +146,6 @@ fn uncertain_creation_checks_the_manager_before_retry() {
     retry.release_http_status(403, r#"{"error":"denied"}"#);
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
-#[test]
-fn desktop_home_sends_first_code_prompt_once() {
-    let mut app = Journey::desktop_code_home();
-    assert!(app.wait_for("Quickstart"));
-    app.type_text(
-        "Describe a change — it runs on its own branch…",
-        "Fix notes",
-    );
-    app.tap("", "Model");
-    assert!(app.wait_for("First model"));
-    app.tap("", "First model");
-    let mut create = app.hold(CREATE);
-    let mut prompt = app.hold(PROMPT);
-    let submit = app.hold_click("Start a session");
-    submit(&mut app);
-    submit(&mut app);
-    app.received(&mut create);
-    assert!(app.start_disabled("Start a session"));
-    create
-        .release_http(r#"{"id":"notes-2","repo":"notes","title":"Fix notes","status":"running"}"#);
-    let body = app.received(&mut prompt);
-    prompt.release();
-    assert_eq!(body["parts"][0]["text"], "Fix notes");
-    assert_eq!(app.calls(CREATE).len(), 1);
-    assert_eq!(app.calls(PROMPT).len(), 1);
-}
-
 #[test]
 fn delayed_creation_cannot_retarget_a_delete_confirmation() {
     let mut app = new_chat_form();
@@ -186,9 +158,13 @@ fn delayed_creation_cannot_retarget_a_delete_confirmation() {
     app.tap("", "More");
     app.tap("", "Delete session");
     assert!(app.visible("Delete this session?"));
-    create.release_http(r#"{"id":"notes-2","repo":"notes","title":"Fix notes","status":"running"}"#);
+    create
+        .release_http(r#"{"id":"notes-2","repo":"notes","title":"Fix notes","status":"running"}"#);
     assert!(app.wait_for_bubble("Other history"));
     assert!(!app.visible("Delete this session?"));
-    assert!(!app.routes().iter().any(|route| route.starts_with("DELETE ")));
+    assert!(!app
+        .routes()
+        .iter()
+        .any(|route| route.starts_with("DELETE ")));
     drop(app);
 }

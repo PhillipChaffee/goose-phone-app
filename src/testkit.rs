@@ -19,14 +19,6 @@
 //! one, where 231 assertions passed over a deleted feature). `dioxus-ssr` is a
 //! dev-dependency so a view test can say what the view PUT ON SCREEN, and the
 //! 95% bar means something.
-//!
-//! What this cannot mount, and why it is not a gap in the harness:
-//! `src/shell/desktop/`'s `AppShell` calls `dioxus::desktop::window()`, which
-//! is `consume_context()` (`dioxus-desktop-0.7.10/src/desktop_context.rs:34`)
-//! and panics without a real event loop. That is the one thing
-//! `src/selfscan.rs` says to solve by scanning source rather than by faking a
-//! context, and it still is. Views are different: they read `AppCtx` and
-//! nothing else, which is precisely what this provides.
 
 use dioxus::prelude::*;
 
@@ -87,7 +79,7 @@ pub(crate) fn mounted_view(seed: fn(&AppCtx), view: fn() -> Element) -> VirtualD
 ///
 /// The default context is the one the app launches with, which
 /// `use_app_ctx_provider` documents: disconnected, on Settings, every list
-/// empty. That is a real state — it is what the window shows before anyone
+/// empty. That is a real state — it is what the app shows before anyone
 /// types a URL — so it is worth asserting on rather than only worth passing
 /// through.
 pub(crate) fn render(view: fn() -> Element) -> String {
@@ -146,13 +138,6 @@ pub(crate) fn render_settled(seed: fn(&AppCtx), view: fn() -> Element) -> String
 }
 
 /// Run a closure against a live [`AppCtx`] and hand back what it returns.
-///
-/// The primitive for code that takes a context and produces a VALUE rather
-/// than markup — the row builders in `src/shell/desktop/sidebar.rs` are the
-/// first, and every feature module has some. Rendering those through
-/// [`render_seeded`] and asserting on HTML would be asking the wrong question:
-/// the answer is a `Vec<Row>`, and a test that could only see the markup could
-/// not tell a row ordered wrongly from a row styled wrongly.
 ///
 /// One mount, so the signals are real, `use_hook` fires, and the storage
 /// backing is the one [`storage_dir`] owns. The closure runs inside the
@@ -463,8 +448,7 @@ fn next_prefix() -> String {
 ///
 /// `lost_asks` is the whole list, and the rule that decides it is
 /// `use_synced_storage` — the only API that subscribes — rather than which
-/// store a key is on. `inspector_open` goes through it too and would belong
-/// here if anything wrote it after its dom was dropped. `code_cache` and
+/// store a key is on. `code_cache` and
 /// `settings` are fs-backed since #220 but reach the store through plain
 /// `use_storage`, so `LocalStorage::set` finds no subscription for either key
 /// and sends on no channel (`client_storage/fs.rs:64-73`).

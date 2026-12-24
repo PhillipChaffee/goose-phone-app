@@ -19,14 +19,10 @@ fn a_detail_with_no_recipe_still_has_a_way_back() {
     );
     assert!(
         html.contains(">Recipe<"),
-        "the bar names nothing, so the desktop window's own chrome would \
-         name nothing either: {html}"
+        "the fallback title is missing: {html}"
     );
 }
 
-/// The bar's two lines both come from [`crumb`], which the desktop
-/// window's chrome reads as well — so a recipe cannot be called one thing
-/// in the pane and another in the title bar.
 #[test]
 fn the_bar_names_the_recipe_and_the_slash_command_it_answers_to() {
     let html = render_seeded(open_plain, || rsx! { RecipeDetailView {} });

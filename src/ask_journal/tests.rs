@@ -206,7 +206,7 @@ fn a_stale_entry_ages_out() {
 /// required to name, and this is what the alias is required to be.
 ///
 /// Nothing in `src/` calls `use_persistent` any more: `settings`,
-/// `code_cache` and `inspector_open` joined the journal on [`Backing`] in
+/// `code_cache` joined the journal on [`Backing`] in
 /// #220's two halves, and `code::tests::the_transcript_cache_reaches_the_disk`
 /// is the same gate for the largest of them. This test is still the one
 /// that proves the BACKING, which is why it is here and not there.

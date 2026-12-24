@@ -8,10 +8,7 @@
 //! *when* something happened. **Nothing measured how long anything took**, so
 //! a running build could not answer "where did that go" for any of the three
 //! waits that have a spinner attached: `establish`, `session/list` and
-//! `session/load`. The repo carries exactly one real-server latency figure and
-//! it is a doc comment on `learn_default_model` — 635 ms for three round
-//! trips, deliberately off the critical path, and silent about loading a
-//! conversation.
+//! `session/load`.
 //!
 //! # Replay timing
 //!
@@ -51,8 +48,7 @@
 //! # The shape is `src/domdump.rs`'s, for its reasons
 //!
 //! Declared `#[cfg(debug_assertions)]` in `src/main.rs` and `cfg`'d again
-//! here, so a release build does not carry an instrument as dead code — the
-//! rule `src/shell/mod.rs` states for `DUMP_PREFIX`. The `print_stdout`
+//! here so a release build omits the instrument. The `print_stdout`
 //! exception is scoped to this module and carries its reason, because the lint
 //! is on workspace-wide (`Cargo.toml`) and CI runs `-D warnings`: an
 //! instrument whose output *is* the console is the narrow case that earns one,

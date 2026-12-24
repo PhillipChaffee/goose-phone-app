@@ -40,7 +40,6 @@ use goose_acp_client::{
 
 use crate::cron::{self, Schedule};
 use crate::extensions::humanize;
-use crate::shell::Shell;
 use crate::state::{
     load_remote, relative_time, rfc3339_to_epoch, show_toast, AppCtx, RemoteList,
     Screen as HomeScreen, Tab,
@@ -332,10 +331,7 @@ pub(crate) fn facts(job: &ScheduledJob, now: i64) -> Vec<SettingRow> {
         "last_run",
         "Last run",
         last_run_label(job),
-        // The sentence itself is `crate::recipes`'s, because the schedule
-        // sheet says it too and it used to say it in its own words — both of
-        // them naming a phone in a 1440pt window (#161).
-        crate::recipes::runs_without_you(Shell::CURRENT),
+        crate::recipes::runs_without_you(),
     ));
     if job.currently_running {
         rows.push(SettingRow::fact(

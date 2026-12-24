@@ -199,8 +199,7 @@ pub(crate) fn format_bytes(n: u64) -> String {
 /// Open the sheet, read what was picked, downscale it, hand it back once.
 ///
 /// The gesture is owned by JavaScript, exactly as the phone's swipe and pull
-/// are and as the desktop's ⌘R is (`src/viewport.rs` says why at length, and
-/// `src/shell/desktop/mod.rs` says it again for the chord): the native renderer round-trips
+/// are (see `src/viewport.rs`). The native renderer round-trips
 /// every listened-to event through a synchronous XHR, so by the time a Rust
 /// `onclick` handler could call `document::eval` the user gesture is over —
 /// and opening a file input outside one is the thing `WKWebView` refuses.
@@ -595,13 +594,7 @@ pub(crate) fn reading_for(picks: &[Pick], target: AttachTarget, conversation: &s
 pub(crate) fn conversation_key(ctx: &AppCtx, target: AttachTarget) -> String {
     match target {
         AttachTarget::Goose => ctx.chat.peek().session_id.clone().unwrap_or_default(),
-        AttachTarget::Code
-            if new_code_composer(
-                crate::shell::Shell::CURRENT,
-                *ctx.code_screen.peek(),
-                *ctx.tab.peek(),
-            ) =>
-        {
+        AttachTarget::Code if new_code_composer(*ctx.code_screen.peek()) => {
             crate::code::NEW_CONVERSATION.to_owned()
         }
         AttachTarget::Code => ctx.code_chat.peek().chat_id.clone().unwrap_or_default(),
@@ -618,41 +611,8 @@ pub(crate) fn conversation_key(ctx: &AppCtx, target: AttachTarget) -> String {
 /// it becomes one, which is also why [`tray_of`] gives it a tray of its own:
 /// this decides which picks are *accepted*, and that decides where the
 /// accepted ones sit.
-///
-/// TWO COMPOSERS ANSWER TO IT NOW, one per shell, and that is #281.
-/// `CodeScreen::New` is the phone's screen and was the only one; the desktop's
-/// Code home has a composer that creates the session in place and no longer
-/// routes to that screen at all. `shell::desktop::mod`'s `on_home` is
-/// `detail.is_none() && dest.id == primary(plane).id`, and for the Code plane
-/// `nav.rs` produces a detail for every `CodeScreen` except `List` — so the
-/// desktop home is up exactly when the tab is Code and the screen is `List`,
-/// which is what the second arm asks.
-///
-/// A TOTAL FUNCTION OF THE SHELL rather than a reader of
-/// [`crate::shell::Shell::CURRENT`], which is `src/shell/mod.rs`'s own rule
-/// and its reason: `cargo test` builds for the host, which is a desktop
-/// target, so a function that asked `CURRENT` itself would leave the phone's
-/// arm verified by nothing at all — a `cargo check --target aarch64-apple-ios`
-/// proves only that it parses. The caller passes `CURRENT`; the test below
-/// passes both.
-///
-/// The difference is load-bearing rather than tidy. The phone's Code LIST has
-/// no composer on it, so answering `NEW_CONVERSATION` there would be this
-/// function describing a screen that is not there — and the two arms would
-/// then differ only in a comment.
-const fn new_code_composer(
-    shell: crate::shell::Shell,
-    screen: crate::code::CodeScreen,
-    tab: crate::state::Tab,
-) -> bool {
-    match shell {
-        crate::shell::Shell::Mobile => matches!(screen, crate::code::CodeScreen::New),
-        crate::shell::Shell::Desktop => matches!(
-            (screen, tab),
-            (crate::code::CodeScreen::New, _)
-                | (crate::code::CodeScreen::List, crate::state::Tab::Code)
-        ),
-    }
+const fn new_code_composer(screen: crate::code::CodeScreen) -> bool {
+    matches!(screen, crate::code::CodeScreen::New)
 }
 
 #[derive(Deserialize, Default)]

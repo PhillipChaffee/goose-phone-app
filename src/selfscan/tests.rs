@@ -2,12 +2,7 @@ use super::{code_of, stylesheet};
 
 /// The bug, in miniature, on a fixture rather than on a real file.
 ///
-/// A source whose test module names a thing its code no longer does — the
-/// exact shape `src/shell/desktop/mod.rs` shipped — and the assertion is that
-/// the scan does not hand it back. Written as a fixture because the real
-/// files are supposed to be correct, so a test that read one of them could
-/// only ever say "still fine": this one can say "the mechanism works",
-/// which is a different claim and the one that has to survive.
+/// A test module must not supply evidence for its own production assertion.
 #[test]
 fn the_scan_cannot_be_answered_by_the_test_module() {
     let source = concat!(
@@ -257,11 +252,9 @@ fn shipped() {}"#,
     assert!(!source.contains("fixture"));
     assert!(!source.contains("decoy"));
     assert_eq!(source.lines().nth(9), Some("fn shipped() {}"));
-    let desktop = super::desktop_sources(root)?;
-    assert_eq!(
-        desktop.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["main.rs", "nested/shared.rs"]
-    );
+    let sources = super::writer_sources(root)?;
+    assert!(sources.contains_key("nested/mobile.rs"));
+    assert!(!super::modules(root, true)?.contains(&root.join("nested/mobile.rs")));
     Ok(())
 }
 
@@ -269,7 +262,7 @@ fn shipped() {}"#,
 #[test]
 fn moving_code_preserves_classes_literals_and_headings() -> io::Result<()> {
     fn snapshot(root: &Path) -> io::Result<[BTreeSet<String>; 3]> {
-        let sources = super::desktop_sources(root)?;
+        let sources = super::writer_sources(root)?;
         let classes = super::classes(sources.iter()).into_keys().collect();
         let mut literals = BTreeSet::new();
         let mut headings = BTreeSet::new();
@@ -400,11 +393,11 @@ fn every_class_writer_must_be_accounted_for() -> io::Result<()> {
     let temp = tempfile::tempdir()?;
     let root = temp.path();
     fs::create_dir(root.join("views"))?;
-    fs::create_dir_all(root.join("shell/desktop"))?;
+    fs::create_dir_all(root.join("shell/mobile"))?;
     fs::write(root.join("main.rs"), "mod views; mod shell;")?;
-    fs::write(root.join("shell/mod.rs"), "mod desktop;")?;
+    fs::write(root.join("shell/mod.rs"), "mod mobile;")?;
     let writer = r#"fn render() { rsx! { div { class: "shared" } } }"#;
-    fs::write(root.join("shell/desktop/mod.rs"), writer)?;
+    fs::write(root.join("shell/mobile/mod.rs"), writer)?;
     let mut declarations = vec![String::from("#[cfg(test)] mod fixture;")];
     fs::write(root.join("views/fixture.rs"), writer)?;
     for i in 0..17 {
@@ -412,7 +405,7 @@ fn every_class_writer_must_be_accounted_for() -> io::Result<()> {
         fs::write(root.join(format!("views/view{i}.rs")), writer)?;
     }
     fs::write(root.join("views/mod.rs"), declarations.join("\n"))?;
-    let mut sources = super::desktop_sources(root)?;
+    let mut sources = super::writer_sources(root)?;
     assert!(stylesheet::missing_writers(root, &sources)?.is_empty());
     sources.remove("views/view8.rs");
     assert_eq!(
@@ -452,7 +445,7 @@ fn production_paths_override_test_aliases_in_the_class_inventory() -> io::Result
     let writer = r#"fn render() { rsx! { div { class: "shared" } } }"#;
     fs::write(root.join("shared.rs"), format!("mod child; {writer}"))?;
     fs::write(root.join("shared/child.rs"), writer)?;
-    let mut sources = super::desktop_sources(root)?;
+    let mut sources = super::writer_sources(root)?;
     sources.remove("shared.rs");
     sources.remove("shared/child.rs");
     assert_eq!(
@@ -478,5 +471,24 @@ fn class_writer_inventory_distinguishes_dereferences_from_paths() -> io::Result<
     let missing = stylesheet::missing_writers(root, &std::collections::BTreeMap::new())?;
     assert!(!missing.contains("other.rs"));
     assert!(missing.contains("view.rs"), "missed class:*name");
+    Ok(())
+}
+#[test]
+fn the_scan_reads_every_file_that_writes_a_class() -> std::io::Result<()> {
+    let sources = crate::selfscan::writer_sources_cached();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let missing = stylesheet::missing_writers(&root, sources)?;
+    assert!(missing.is_empty(), "unscanned class writers: {missing:?}");
+    let writers = sources
+        .iter()
+        .filter(|(_, source)| !crate::selfscan::attributes(source, "class").is_empty())
+        .collect::<Vec<_>>();
+    assert!(writers.len() > 15, "only {} class writers", writers.len());
+    for prefix in ["views/", "shell/"] {
+        assert!(
+            writers.iter().any(|(name, _)| name.starts_with(prefix)),
+            "no class writers in {prefix}"
+        );
+    }
     Ok(())
 }

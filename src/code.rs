@@ -105,76 +105,6 @@ pub(crate) struct BranchList {
     pub status: PickerStatus,
 }
 
-/// WHERE THE NEXT WORKING TREE GETS CUT, settled before it exists.
-///
-/// A carrier beside [`crate::state::AppCtx::new_task`] and for exactly its
-/// reason: the desktop's Code home has a composer, the session it starts does
-/// not exist yet, and what the reader chose there has to survive one screen
-/// change with no conversation to belong to. The sentence travels on
-/// `new_task`; this is the rest of the answer to "where".
-///
-/// READ, NOT TAKEN, which is the one way it differs from `new_task`. A
-/// sentence is a message and is spent when it is sent; a repo is a standing
-/// preference, and a reader who steps into the new-session screen and back
-/// should find the composer still pointed where they left it. That is also why
-/// [`crate::views::code::CodeNewView`] seeds from it rather than emptying it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct RepoSelection {
-    /// The allowlisted repo, or empty for "nothing chosen yet" — which is what
-    /// a cold launch holds, and what makes the home composer fall back to the
-    /// first repo the manager offers.
-    pub repo: String,
-    /// The ref the session's own branch is cut from. `None` is the repo's
-    /// default, exactly as `NewCodeChatSpec::base_branch` reads it.
-    pub base_branch: Option<String>,
-}
-
-/// Point the home composer's next session at `repo`.
-///
-/// `crate::views::code::choose_repo`'s two jobs, minus the one this screen
-/// cannot have: the base moves with the repo, because a branch of the old one
-/// does not exist on the new, and the branches are fetched so the chip can say
-/// `main` before it is opened. There is no model to clear — the home composer
-/// has no model picker on this half, which is the decision
-/// `src/shell/desktop/home.rs` records at the send button.
-#[cfg_attr(
-    any(target_os = "ios", target_os = "android"),
-    expect(
-        dead_code,
-        reason = "the home screen with a composer on it is the desktop shell's; \
-                  the phone reaches the new-session screen from a bare button \
-                  and picks its repo there. When it grows one, this expectation \
-                  fails and takes itself out — `new_session_sending` in \
-                  `state.rs` carries the same note for the same reason"
-    )
-)]
-pub(crate) fn choose_new_repo(ctx: &AppCtx, repo: &str) {
-    if ctx.new_where.peek().repo == repo {
-        return;
-    }
-    ctx.new_where.clone().set(RepoSelection {
-        repo: repo.to_owned(),
-        base_branch: None,
-    });
-    ensure_code_branches(ctx, repo);
-}
-
-/// Cut the next session from `base`, leaving the repo where it is.
-#[cfg_attr(
-    any(target_os = "ios", target_os = "android"),
-    expect(
-        dead_code,
-        reason = "the desktop home composer's base picker; see `choose_new_repo`"
-    )
-)]
-pub(crate) fn choose_new_base(ctx: &AppCtx, base: Option<String>) {
-    let repo = ctx.new_where.peek().repo.clone();
-    ctx.new_where.clone().set(RepoSelection {
-        repo,
-        base_branch: base,
-    });
-}
-
 /// Everything the code chat screen renders.
 #[derive(Clone, PartialEq, Default)]
 #[expect(
@@ -443,23 +373,6 @@ impl PullsState {
     pub(crate) fn plane_pull(&self, chat_id: &str) -> Option<&PullRequest> {
         self.by_chat.get(chat_id)?.first()
     }
-
-    // THE GROUP TOTAL USED TO LIVE HERE, and it moved with the measurement
-    // it reads.
-    //
-    // `group_diffstat` summed this map's pull requests and refused a group
-    // holding a tree no pull request measured — which was almost every group,
-    // because most trees have no pull request. `ChatMeta::stat` is the size
-    // now, so the sum is over the INDEX rather than over this map, and
-    // `shell::desktop::home`'s `group_total` is where it went. The refusal
-    // went with it unchanged, and gained a second reason: a capped compare is
-    // a floor, and `ChatStat::total_diffstat` is what declines to add one.
-    //
-    // Recorded rather than deleted silently, because the note that stood here
-    // predicted this exact move and a reader who followed it needs to arrive
-    // somewhere. It also took an `expect(dead_code)` with it: the heading is
-    // the desktop's, `src/shell/mod.rs` compiles that shell out on a phone,
-    // and a function that now lives inside the shell needs no `cfg` to say so.
 }
 
 /// On-device transcript cache (issue #2, A11): instant open while the
@@ -634,8 +547,6 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code_draft.clone().set(String::new());
     ctx.code_attachments.clone().set(Vec::new());
     ctx.new_attachments.clone().set(Vec::new());
-    ctx.new_task.clone().set(String::new());
-    ctx.new_where.clone().set(RepoSelection::default());
 }
 
 /// A failed replacement leaves the saved settings intact. The automatic
@@ -795,12 +706,6 @@ async fn refresh_repos(ctx: &AppCtx) {
     }
     let status = match result {
         Ok(list) => {
-            if !list
-                .iter()
-                .any(|entry| entry.name == ctx.new_where.peek().repo)
-            {
-                ctx.new_where.clone().set(RepoSelection::default());
-            }
             if !list
                 .iter()
                 .any(|entry| entry.name == ctx.code_branches.peek().repo)
@@ -2875,13 +2780,6 @@ pub(crate) fn initialize_cache(key: String) {
 /// | 5 chats x 100 items | 270 KB | 85.8 -> 0.045 ms | 17.9 -> 0.031 ms |
 /// | 15 x 300, 760-char items — exactly what the two constants permit | 2.4 MB | 779 -> 0.34 ms | 163 -> 0.21 ms |
 ///
-/// `dev` is the profile every documented way of running this app produces:
-/// `dx serve --desktop` builds it and there is no `[profile.dev]` override in
-/// the root manifest. So the row that matters is a mark-as-reviewed click
-/// costing most of a second of the render thread on a cache the app is
-/// explicitly allowed to grow, and 0.20 ms on the one it has. This is headroom
-/// being taken away before it is spent, not a defect anybody has felt.
-///
 /// What is left on the calling thread is the clone and a `HashMap::insert`
 /// under a mutex, and it does not grow the way the write does: the whole work
 /// still takes 779 ms, it is just no longer taken out of the frame. Making it
@@ -2911,9 +2809,9 @@ pub(crate) fn initialize_cache(key: String) {
 /// authoritative for, and the `diff_seen` marks are the only thing in it a
 /// reader would notice missing.
 ///
-/// # Why this key and not the other three
+/// # Which writes can wait
 ///
-/// `settings` is six small fields and `inspector_open` is a bool. `lost_asks`
+/// `settings` is small. `lost_asks`
 /// is the one that must NOT move: `crate::ask_journal`'s whole argument is that
 /// the note is written at the moment the ask ARRIVES, because the case it
 /// exists for is a process that never runs Rust again — and a journal entry

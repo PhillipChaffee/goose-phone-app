@@ -8,14 +8,13 @@
 use dioxus::prelude::*;
 use goose_acp_client::RecipeListEntry;
 
+use super::Heading;
 use crate::cron::{self, Schedule};
 use crate::icons::Icon;
-use crate::nav::Crumb;
 use crate::recipes::{
     close, facts, list_state, open, refresh, row_meta, run_offer, schedule_rows, set_schedule,
     start_chat_from_recipe, ListState, RunOffer, ScanState,
 };
-use crate::shell::Shell;
 use crate::state::{relative_time, rfc3339_to_epoch, use_app_ctx, AppCtx};
 use crate::views::chrome::{ListRow, RowAction, TopBar};
 use crate::views::session_settings::SettingRow;
@@ -69,12 +68,6 @@ pub fn RecipesView() -> Element {
                 },
                 ListState::Empty => rsx! {
                     p { class: "empty",
-                        // "goose Desktop" and not "your desktop", which is
-                        // #161. The other place recipes are authored is the
-                        // goose Desktop APPLICATION, and "your desktop" reads
-                        // as the reader's own machine — ambiguous on a phone,
-                        // and in a 1440x860 macOS window it tells a reader who
-                        // is already at a desktop to go to one.
                         "No recipes yet. Ask goose in a chat to save one, or add one in goose Desktop."
                     }
                 },
@@ -109,14 +102,6 @@ fn row(
     entry: &RecipeListEntry,
     mut confirm_delete: Signal<Option<RecipeListEntry>>,
 ) -> Element {
-    // Which row the desktop's detail column came from. Ignored on the phone,
-    // where the list is not on screen beside it (`views::chrome::row_is_marked`).
-    let selected = ctx
-        .recipes
-        .open
-        .read()
-        .as_ref()
-        .is_some_and(|open| open.id == entry.id);
     let ctx = *ctx;
     let meta = row_meta(entry);
     let age = rfc3339_to_epoch(&entry.last_modified).map(relative_time);
@@ -128,7 +113,6 @@ fn row(
             icon: "book",
             title: "{entry.recipe.title}",
             trailing: age,
-            selected,
             actions: vec![RowAction::delete(EventHandler::new(move |()| {
                 confirm_delete.set(Some(delete_entry.clone()));
             }))],
@@ -154,21 +138,11 @@ fn row(
     }
 }
 
-/// What the open recipe is called, once.
-///
-/// Read by two things that are never on screen together: the header below,
-/// and — on the desktop — the window's own bar, which takes the heading out of
-/// the pane and paints it in `.shell-chrome` instead
-/// (`src/shell/desktop/mod.rs`, `assets/desktop/`). The `None` arm is the same
-/// dead-end fallback the view renders, for the same reason: the open recipe
-/// and the Detail screen are set and cleared together, so it is unreachable —
-/// but a window bar naming nothing would be worse than one naming the kind of
-/// thing that was there.
-pub(crate) fn crumb(ctx: &AppCtx) -> Crumb {
+fn heading(ctx: &AppCtx) -> Heading {
     (ctx.recipes.open)().map_or_else(
-        || Crumb::plain("Recipe"),
+        || Heading::plain("Recipe"),
         |entry| {
-            Crumb::detailed(
+            Heading::detailed(
                 entry.recipe.title.clone(),
                 entry.slash_command.as_ref().map(|name| format!("/{name}")),
             )
@@ -187,12 +161,7 @@ pub fn RecipeDetailView() -> Element {
     let mut sheet_open = use_signal(|| false);
     let mut confirm_run = use_signal(|| false);
 
-    // The one expression the window's bar also reads, so a recipe cannot be
-    // called one thing in the pane and another in the chrome. Both arms
-    // hand `TopBar` a `String` equal to the one the expression they replace
-    // produced, into the same prop of the same component — so the phone's
-    // captured markup does not move.
-    let bar = crumb(&ctx);
+    let bar = heading(&ctx);
 
     let Some(entry) = (ctx.recipes.open)() else {
         // Unreachable: the open recipe and the Detail screen are set and
@@ -516,7 +485,7 @@ pub(crate) fn CronSheet(
                     "summary",
                     "Result",
                     if on() { cron::describe(schedule()) } else { "Not scheduled".to_owned() },
-                    crate::recipes::runs_without_you(Shell::CURRENT),
+                    crate::recipes::runs_without_you(),
                 ))}
             }
             div { class: "modal-actions",

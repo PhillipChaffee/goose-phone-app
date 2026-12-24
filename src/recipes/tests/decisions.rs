@@ -88,29 +88,11 @@ fn only_a_positive_verdict_puts_run_behind_a_confirm() {
     assert_eq!(run_offer(true, ScanState::Warned), RunOffer::Blocked);
 }
 
-/// The two sentences the Recipes sheet and the Scheduler both say, and the
-/// two different answers #161 turned out to want.
-///
-/// The cadence note DROPS the device: what cannot express a cron is this
-/// client's five-row form, which is the same five rows on both shells, so
-/// naming the hardware was naming the wrong obstacle as well as the wrong
-/// machine. The schedule promise KEEPS it and chooses per shell: the whole
-/// point of a server-side timer is that your own machine need not be awake,
-/// and that sentence has to name the machine the reader has.
-///
-/// Both arms asserted, because only one of them is ever rendered here — a
-/// host `cargo test` is `Shell::Desktop`, so a render-only check would
-/// leave the phone's wording, which is the one that ships, verified by
-/// nothing at all.
 #[test]
 fn the_two_shared_schedule_sentences_name_the_right_thing() {
     assert_eq!(
-        runs_without_you(Shell::Mobile),
+        runs_without_you(),
         "goose runs this on the server, whether or not this phone is on."
-    );
-    assert_eq!(
-        runs_without_you(Shell::Desktop),
-        "goose runs this on the server, whether or not this computer is on."
     );
     assert!(
         CRON_SET_ELSEWHERE.contains("this app"),
@@ -119,18 +101,14 @@ fn the_two_shared_schedule_sentences_name_the_right_thing() {
     );
     assert!(
         !CRON_SET_ELSEWHERE.contains("phone"),
-        "the cadence note is back to telling a 1440x860 window it is a \
-         phone: {CRON_SET_ELSEWHERE}"
+        "the cadence note should identify the app limitation: {CRON_SET_ELSEWHERE}"
     );
 }
 
 /// The missing button has to be explained where the reader is looking, and
 /// the explanation has to name somewhere the recipe can actually be run.
 ///
-/// "goose Desktop" and not "your desktop", which is #161: the sentence is
-/// about a PRODUCT, and the reader of the other shell is already at a
-/// desktop. Asserted with the capital, because that is the whole
-/// difference.
+/// This is the name of the external Goose client with a parameter form.
 #[test]
 fn the_inputs_fact_says_why_there_is_no_button() {
     assert_eq!(inputs_fact(0, false), None);

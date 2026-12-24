@@ -68,7 +68,6 @@ const CARD = `<!doctype html>
   <div class="foot">
     <span class="chip">iOS</span>
     <span class="chip">Android</span>
-    <span class="chip">Desktop</span>
     <span class="chip">Dioxus</span>
     <span class="chip">No hosted service</span>
   </div>

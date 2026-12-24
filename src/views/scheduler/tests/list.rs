@@ -1,33 +1,5 @@
 use super::*;
 
-/// Exactly one loop, whatever is mounted.
-///
-/// On the phone one screen is up at a time, so both claim and the epoch
-/// hands the loop over. On the desktop both are mounted at once and the
-/// hand-over would be a silent stop: the detail's claim retires the list's
-/// loop, and closing the detail then unmounts the only one left — after
-/// which nothing polls the Scheduler until you leave the destination and
-/// come back, because `use_future` does not re-run for a component that
-/// never unmounted.
-#[test]
-fn the_desktop_detail_does_not_take_the_poll_off_the_list() {
-    assert!(claims_the_poll(PollSite::List, Shell::Desktop));
-    assert!(
-        !claims_the_poll(PollSite::Detail, Shell::Desktop),
-        "the detail is mounted BESIDE the list on the desktop, so a second \
-         claim retires the list's loop and closing the detail leaves none"
-    );
-}
-
-/// The phone's arm is unchanged, and this is the assertion that says so:
-/// `cargo test` runs the desktop arm on a host, so a `cfg` in
-/// `claims_the_poll` would leave this claim checked by nothing at all.
-#[test]
-fn the_phone_still_polls_from_whichever_screen_is_up() {
-    assert!(claims_the_poll(PollSite::List, Shell::Mobile));
-    assert!(claims_the_poll(PollSite::Detail, Shell::Mobile));
-}
-
 /// The dump keys this destination files its states under. Stated here as
 /// well as in `crate::scheduler` because this is the file that has to be
 /// re-captured when one of them changes, and `scripts/capture-gallery.py`
@@ -249,28 +221,8 @@ fn a_run_this_device_started_shows_busy_before_the_server_agrees() {
     );
 }
 
-/// Which row the detail column came from. Only on the desktop, and only
-/// while something is actually open: the id outlives the screen that set
-/// it, so without the second half a row comes back from a detail still
-/// highlighted beside a pane that says nothing is open.
 #[test]
-fn exactly_the_open_row_is_marked_and_only_while_one_is_open() {
-    let marked = render_seeded(
-        |ctx| {
-            go_online(ctx);
-            hold(ctx, vec![a_job(JOB, DAILY_3AM), a_job(OTHER, DAILY_3AM)]);
-            opened(ctx, JOB);
-        },
-        list_view,
-    );
-    let count = marked.matches(r#"class="session-item on""#).count();
-    assert_eq!(
-        count, 1,
-        "the desktop list marks {count} of its two rows as the one the \
-         detail column is showing, and there is exactly one detail \
-         column: {marked}"
-    );
-
+fn returning_to_the_scheduler_list_leaves_no_selected_row() {
     let at_root = render_seeded(
         |ctx| {
             go_online(ctx);
@@ -282,7 +234,6 @@ fn exactly_the_open_row_is_marked_and_only_while_one_is_open() {
     );
     assert!(
         !at_root.contains(r#"class="session-item on""#),
-        "a row is painted as the one being shown while the detail column \
-         is closed, so the two columns say opposite things: {at_root}"
+        "a job stayed highlighted after returning to the list: {at_root}"
     );
 }

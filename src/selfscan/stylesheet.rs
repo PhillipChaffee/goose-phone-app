@@ -259,7 +259,7 @@ pub(crate) fn missing_writers(
         }
     }
     files.sort();
-    let excluded = crate::selfscan::desktop_exclusions(&files)?;
+    let excluded = crate::selfscan::production_exclusions(&files)?;
     let mut missing = BTreeSet::new();
     for path in files {
         let name = path
@@ -270,7 +270,7 @@ pub(crate) fn missing_writers(
         if sources.contains_key(&name) || excluded.contains(&path) {
             continue;
         }
-        let source = crate::selfscan::mask_source(&path, std::fs::read_to_string(&path)?, true)?;
+        let source = crate::selfscan::mask_source(&path, std::fs::read_to_string(&path)?, false)?;
         let tokens = source
             .parse()
             .map_err(|e: proc_macro2::LexError| std::io::Error::other(e.to_string()))?;

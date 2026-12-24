@@ -74,14 +74,7 @@ fn a_fetch_in_flight_does_not_announce_an_empty_shelf() {
     );
 }
 
-/// The empty state is the one place that says where a recipe comes from.
-/// This app cannot author one, so an empty screen with no instructions on
-/// it is a dead end.
-///
-/// It names the PRODUCT, which is #161: "your desktop" meant the goose
-/// Desktop application and read as the reader's own machine, so on the
-/// shell that IS a desktop the sentence told them to go where they already
-/// are.
+/// Distinguish the external goose application from the server.
 #[test]
 fn an_empty_shelf_says_where_recipes_come_from() {
     let html = render_seeded(connect, || rsx! { RecipesView {} });
@@ -164,20 +157,8 @@ fn an_unreadable_timestamp_costs_the_row_its_age_and_nothing_else() {
     );
 }
 
-/// The desktop shows the list beside the detail column, and the highlight
-/// is the only thing saying which row the pane is showing. It is keyed off
-/// the open recipe's id rather than off a click, so a row opened from
-/// anywhere still marks itself — and a list with nothing open beside it
-/// marks nothing.
 #[test]
-fn the_open_recipes_row_is_the_marked_one() {
-    let marked = render_seeded(a_row_and_its_detail_open, || rsx! { RecipesView {} });
-    assert!(
-        marked.contains(r#"class="session-item on""#),
-        "the row whose recipe the detail column has open is not marked, \
-         so the two columns say nothing about each other: {marked}"
-    );
-
+fn returning_to_recipes_leaves_no_selected_row() {
     let unmarked = render_seeded(one_plain_row, || rsx! { RecipesView {} });
     assert!(
         !unmarked.contains("session-item on"),

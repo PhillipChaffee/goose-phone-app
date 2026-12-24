@@ -1,6 +1,6 @@
 # Mobile coverage for desktop behavior cases
 
-At `6afb606`, 18 mounted cases use desktop entry points. All names below are relative to `behavior::` in the `goose-mobile` binary. These are proposed retirements for [Task 6a](desktop-removal.md). There are no one-to-one renames. Keep the original cases through verification.
+At `6afb606`, 18 mounted cases use desktop entry points. All names below are relative to `behavior::` in the `goose-mobile` binary. These are retirements for [Task 6a](desktop-removal.md). There are no one-to-one renames. The last original versions are available at `f89a91d`.
 
 ## Shared behavior
 

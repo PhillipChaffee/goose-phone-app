@@ -3,15 +3,14 @@ const { test } = require('node:test');
 const gallery = require('../../docs/gallery-states.json');
 const { launchBrowser, mountPhone } = require('./phone-fixture');
 
-// The mock server's formatted reply is captured only in the desktop gallery.
 async function mountReply(page) {
   await page.evaluate(async html => {
-    const desktop = new DOMParser().parseFromString(html, 'text/html');
-    const pre = desktop.querySelector('.md pre code.language-bash').parentElement;
+    const capture = new DOMParser().parseFromString(html, 'text/html');
+    const pre = capture.querySelector('.md pre code.language-bash').parentElement;
     document.querySelector('.bubble.assistant .md').replaceChildren(pre);
     pre.getBoundingClientRect();
     await document.fonts.ready;
-  }, gallery['desktop-chat']);
+  }, gallery['chat']);
 }
 
 async function measure(page, extraLines = '') {

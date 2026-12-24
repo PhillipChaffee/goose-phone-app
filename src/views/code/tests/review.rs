@@ -61,25 +61,9 @@ fn a_diff_band_shows_the_path_the_counts_and_the_lines() {
     );
 }
 
-/// The window's bar and the review pane must count the same diff. Two call
-/// sites of one expression, with nothing in the compiler holding them
-/// together.
-fn diff_crumb_probe() -> Element {
-    let ctx = use_app_ctx();
-    let crumb = diff_crumb(&ctx);
-    let subtitle = crumb.subtitle.clone().unwrap_or_default();
-    rsx! {
-        span { class: "probe", "{crumb.title}|{subtitle}" }
-        CodeDiffView {}
-    }
-}
-
-/// A multi-file review keeps score, folds what you have finished with, and
-/// offers the bulk mark only while there is something left to mark. The
-/// window's bar carries the same count.
 #[test]
 fn a_multi_file_review_keeps_score_and_folds_what_is_done() {
-    let html = render_seeded(seed_three_files, diff_crumb_probe);
+    let html = render_seeded(seed_three_files, || rsx! { CodeDiffView {} });
     assert!(
         html.contains("1 of 3 files reviewed"),
         "the progress line is how a long review stays finishable: {html:.400}"
@@ -93,9 +77,8 @@ fn a_multi_file_review_keeps_score_and_folds_what_is_done() {
         "with files left unreviewed the bulk action is offered: {html:.400}"
     );
     assert!(
-        html.contains("probe\">Review|3 files \u{b7} +6 \u{2212}2<"),
-        "the window's bar has stopped counting the diff the pane is \
-             showing: {html:.400}"
+        html.contains(">3 files · +6 −2<"),
+        "the review header lost the diff counts: {html:.400}"
     );
     assert_eq!(
         html.matches("diff-body").count(),
@@ -553,10 +536,10 @@ fn a_review_with_no_diff_read_names_the_chat_instead() {
                 ..CodeChatState::default()
             });
         },
-        diff_crumb_probe,
+        || rsx! { CodeDiffView {} },
     );
     assert!(
-        html.contains("probe\">Review|Rotate the cert<"),
+        html.contains(">Rotate the cert<"),
         "a count of nothing is not a subtitle: {html:.400}"
     );
     assert!(

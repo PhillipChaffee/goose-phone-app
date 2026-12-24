@@ -63,16 +63,6 @@ fn every_check_state_has_its_own_sentence_and_a_missing_base_still_reads() {
 
 // ------------------------------------------------ the pull-request screen
 
-fn pulls_crumb_probe() -> Element {
-    let ctx = use_app_ctx();
-    let crumb = pulls_crumb(&ctx);
-    let subtitle = crumb.subtitle.clone().unwrap_or_default();
-    rsx! {
-        span { class: "probe", "{crumb.title}|{subtitle}" }
-        CodePullsView {}
-    }
-}
-
 /// A row says where the pull request stands, what its checks said, and the
 /// one reason for not offering the merge that neither of those chips can
 /// carry. The merge itself is offered only where it would work.
@@ -108,12 +98,11 @@ fn a_pull_row_states_where_it_stands_and_offers_merge_only_where_it_works() {
                 ..PullsState::default()
             });
         },
-        pulls_crumb_probe,
+        || rsx! { CodePullsView {} },
     );
     assert!(
-        html.contains("probe\">Pull requests|acme/infra \u{b7} agent/c1<"),
-        "the screen is scoped to this branch and both places have to say \
-             so: {html:.400}"
+        html.contains(">acme/infra · agent/c1<"),
+        "the subtitle lost the current branch: {html:.400}"
     );
     assert!(
         html.contains("Rotate the cert") && html.contains("session-age\">#42<"),

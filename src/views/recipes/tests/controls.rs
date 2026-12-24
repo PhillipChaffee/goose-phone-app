@@ -56,10 +56,6 @@ fn a_tap_outside_the_detail_sheet_leaves_the_schedule_alone() {
     );
 }
 
-/// The back chevron leaves the recipe as well as the screen: the open
-/// recipe is what the list marks a row from and what the desktop window's
-/// bar is named after, and a screen that went back without clearing it
-/// would leave both pointing at something nobody is looking at.
 #[test]
 fn the_back_chevron_closes_the_recipe_it_came_from() {
     let mut screen = Mounted::mount(open_plain, || rsx! { RecipeDetailView {} });
@@ -161,32 +157,28 @@ fn a_list_the_nav_is_looking_at(ctx: &AppCtx) {
 /// A tap on a row OPENS the recipe; it does not run it. Running one starts
 /// an agent with the user's tools on the user's machine, and a thumb
 /// brushing a list while scrolling must not be able to do that.
-///
-/// Pressed by the row's own class rather than by its title, because the
-/// title is a child of the element that carries the tap and the class is
-/// on the element itself. There is one row in the fixture, so there is one
-/// of them.
 #[test]
 fn a_tap_on_a_row_opens_the_recipe_rather_than_running_it() {
-    let mut screen = Mounted::mount(a_list_the_nav_is_looking_at, || rsx! { RecipesView {} });
+    let _guard = crate::views::press::alone();
+    let mut screen = crate::views::press::Pressable::mount(a_list_the_nav_is_looking_at, || {
+        let ctx = use_app_ctx();
+        match (ctx.recipes.screen)() {
+            Screen::List => rsx! { RecipesView {} },
+            Screen::Detail => rsx! { RecipeDetailView {} },
+        }
+    });
+    assert!(screen.markup().contains(r#"class="session-item""#));
+    screen.press("Morning standup");
+    let html = screen.markup();
     assert!(
-        !screen.html().contains("session-item on"),
-        "a row is already marked as open before anything was pressed"
+        html.contains(r#"<h1 class="title ellipsis">Morning standup</h1>"#),
+        "{html}"
     );
-
-    screen.press("session-item");
-    let html = screen.html();
-    assert!(
-        html.contains(r#"class="session-item on""#),
-        "a tap on the row left nothing open, so either the row does not \
-         open a recipe or it opened one the list cannot recognise: {html}"
-    );
+    assert!(html.contains("Not scheduled"), "{html}");
 }
 
-/// goose's delete unlinks the file and there is no undo, so a drag or a
-/// click on an always-visible icon is not consent on its own. The sentence
-/// has to say the file goes from the server, because the recipe is not on
-/// the phone in the first place.
+/// Deleting the recipe unlinks the file on the server. A swipe alone
+/// cannot authorize an action with no undo.
 #[test]
 fn deleting_a_recipe_is_asked_before_it_is_done() {
     let mut screen = Mounted::mount(one_plain_row, || rsx! { RecipesView {} });

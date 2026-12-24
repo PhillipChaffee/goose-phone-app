@@ -113,23 +113,3 @@ fn stale_stop_and_late_replay_leave_the_open_chats_permission_actionable() {
     assert!(app.send_enabled());
     assert_eq!(app.draft(), "keep B draft");
 }
-
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
-#[test]
-fn desktop_stop_cannot_follow_a_sidebar_switch() {
-    let mut app = crate::behavior::goose::chat_app(Journey::desktop_home());
-    app.tap("original", "original");
-    app.round_trip();
-    let first = turn(&mut app, "original");
-    let stale = app.hold_click("Stop");
-    app.tap("second", "second");
-    app.round_trip();
-    let second = turn(&mut app, "second");
-    stale(&mut app);
-    app.round_trip();
-    assert_eq!(app.stop_traffic(), []);
-    app.release_and_wait(first);
-    app.tap("", "Stop");
-    app.reply(second, Ok(json!({"stopReason":"cancelled"})));
-    assert_eq!(app.calls("session/cancel"), [json!({"sessionId":"second"})]);
-}
