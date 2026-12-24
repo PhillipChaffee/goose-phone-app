@@ -177,3 +177,14 @@ Only fill the 42 original phone keys reported missing in request 15. Verify the 
 Regenerate in a disposable checkout from the complete set of logs for this SHA. Keep request 15's formatted chat and permission dialog in the final states. Run the [phone capture check](desktop-removal.md#checking-the-phone-captures) against the original gallery. Do not merge in checked-in entries, patch DOM or silently drop failures. Preserve local logs and the generated pair for the eventual migration. Record any state that cannot be reached and the first failure.
 
 Publish only one sanitized report in mac-verification-results.md on refactor/mobile with ID, tested SHA, environment, timestamp with zone, commands, key counts, additions, remaining gaps and content verdicts. Leave iOS 27.2 UIScene and signed-device evidence separate.
+
+---
+
+# Phase 3 Task 6a transfer reviewed phone fixtures
+
+Request ID: phase-3-bf3621f-17
+Commit: bf3621f52776566a5e796b7ca8e4f1b74f98912a
+
+Please make the retained 52-state mock-only gallery from request 16 available for cloud review. No recapture, builds, installs, device checks or test reruns. Check retained SHA, digests and file provenance. Inspect both generated files for private routes, user data, credentials, tokens, local paths and device identifiers. Do not publish sensitive content or raw logs. If unsafe, report the blocker without publishing fixtures.
+
+For this transfer only, use a disposable checkout of the tested revision and publish just the verified generated pair docs/gallery-states.json and docs/style-gallery.html in a normally signed commit on a separate new branch refactor/phone-gallery-bf3621f-17 in this same repository. Never force push. Keep the shared branch gallery unchanged. If the monitor only permits report publication, preserve the files and report that limitation. Append a sanitized report to mac-verification-results.md on refactor/mobile with request ID, tested SHA, outcome, fixture commit SHA and both SHA-256 digests. Preserve the local originals. No baseline changes.
