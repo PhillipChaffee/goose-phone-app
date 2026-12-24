@@ -4,7 +4,7 @@ final class GooseTests: XCTestCase {
     @MainActor
     func testConnectSendReplayAndSwipe() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose)
         let seed = "Seeded example chat"
         let certificate = "Tailscale certificate rotation"
         let question = "What files are in my project?"

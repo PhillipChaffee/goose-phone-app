@@ -1,6 +1,5 @@
 import XCTest
 
-#if targetEnvironment(simulator)
 // Each method starts with a clean install and its own mocks (docs/refactor/device.md).
 final class MobileTests: XCTestCase {
     private let seed = "Seeded example chat"
@@ -8,9 +7,9 @@ final class MobileTests: XCTestCase {
     @MainActor
     func testKeyboardAndFollow() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose, .code)
         phone.app.launch()
-        phone.connectSimulatorGoose()
+        try phone.connectMockGoose()
         phone.openVisibleChat(seed)
         // Give the largest screen enough history to scroll before the timed turn.
         phone.send("notool history")
@@ -25,16 +24,16 @@ final class MobileTests: XCTestCase {
         XCTAssertEqual(phone.transcriptCount("slow notool paragraphs"), 1)
         phone.returnToChats()
         phone.navigate("Settings")
-        phone.connectCode(fromConnectedGoose: true)
+        try phone.connectCode(fromConnectedGoose: true)
         phone.checkCodeKeyboard(withFile: true)
     }
 
     @MainActor
     func testDrawerAndRefresh() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose)
         phone.app.launch()
-        phone.connectSimulatorGoose()
+        try phone.connectMockGoose()
         phone.checkPullRecovery()
         for destination in ["Code", "Recipes", "Skills", "Scheduler", "Extensions", "Settings", "Chats"] {
             phone.navigate(destination)
@@ -53,9 +52,9 @@ final class MobileTests: XCTestCase {
     @MainActor
     func testPickerCancellation() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose)
         phone.app.launch()
-        phone.connectSimulatorGoose()
+        try phone.connectMockGoose()
         phone.openVisibleChat(seed)
         phone.editMultiline("first\nsecond", action: "Send")
         phone.dismissKeyboard()
@@ -70,9 +69,9 @@ final class MobileTests: XCTestCase {
     @MainActor
     func testResumeDuringApproval() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose)
         phone.app.launch()
-        phone.connectSimulatorGoose()
+        try phone.connectMockGoose()
         phone.openVisibleChat(seed)
         let prompt = "inspect system"
         phone.send(prompt)
@@ -85,7 +84,7 @@ final class MobileTests: XCTestCase {
         XCTAssertEqual(phone.transcriptCount(prompt), 1)
         phone.app.terminate()
         phone.app.launch()
-        phone.reconnectGoose()
+        try phone.reconnectGoose()
         phone.openVisibleChat(seed)
         phone.waitForTranscript(prompt)
         phone.checkInterruptedPermission()
@@ -95,38 +94,38 @@ final class MobileTests: XCTestCase {
 
 final class IndependentBackendTests: XCTestCase {
     @MainActor
-    func testCodeWithoutGoose() {
+    func testCodeWithoutGoose() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.code)
         phone.app.launch()
-        phone.connectCode(fromConnectedGoose: false)
+        try phone.connectCode(fromConnectedGoose: false)
         phone.checkCodeKeyboard(withFile: false)
     }
 
     @MainActor
-    func testCodeWithFileWithoutGoose() {
+    func testCodeWithFileWithoutGoose() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.code)
         phone.app.launch()
-        phone.connectCode(fromConnectedGoose: false)
+        try phone.connectCode(fromConnectedGoose: false)
         phone.checkCodeKeyboard(withFile: true)
     }
 
     @MainActor
-    func testCodeWithUnreachableGoose() {
+    func testCodeWithUnreachableGoose() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose, .code)
         phone.app.launch()
-        phone.connectWithUnavailablePeer(gooseAvailable: false)
+        try phone.connectWithUnavailablePeer(gooseAvailable: false)
         phone.checkCodeKeyboard(withFile: false, withActions: false)
     }
 
     @MainActor
-    func testGooseWithUnreachableCode() {
+    func testGooseWithUnreachableCode() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose, .code)
         phone.app.launch()
-        phone.connectWithUnavailablePeer(gooseAvailable: true)
+        try phone.connectWithUnavailablePeer(gooseAvailable: true)
         phone.openVisibleChat("Seeded example chat")
         phone.send("notool")
         phone.waitForAnswerSuffix("else you'd like me to look at?")
@@ -134,4 +133,3 @@ final class IndependentBackendTests: XCTestCase {
         XCTAssertEqual(phone.transcriptCount("notool"), 1)
     }
 }
-#endif

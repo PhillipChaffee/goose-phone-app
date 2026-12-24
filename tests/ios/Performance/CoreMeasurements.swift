@@ -1,11 +1,10 @@
 import XCTest
 
 final class CoreMeasurements: XCTestCase {
-    #if targetEnvironment(simulator)
     @MainActor
     func testLaunchAndConnect() throws {
         continueAfterFailure = false
-        let phone = Phone()
+        let phone = try Phone(.goose, .controller)
         let options = XCTMeasureOptions()
         options.iterationCount = 1
         options.invocationOptions = [.manuallyStart, .manuallyStop]
@@ -38,7 +37,7 @@ final class CoreMeasurements: XCTestCase {
             try attachSeconds(["settings": elapsed], name: "\(id)-launch-\(kind)-warmup-seconds.json")
         }
 
-        let save = phone.prepareGooseConnection()
+        let save = try phone.prepareGooseConnection()
         let seed = "Seeded example chat"
         let row = phone.text(seed)
         XCTAssertFalse(row.exists)
@@ -92,7 +91,7 @@ final class CoreMeasurements: XCTestCase {
     func testStreamAndStop() async throws {
         continueAfterFailure = false
         let invocation = UUID()
-        let phone = Phone()
+        let phone = try Phone(.goose, .controller)
         phone.app.terminate()
         let cadences = ["even", "burst", "slow"]
         let scenario = try calibrationScenario(allowing: "answer-delay", workloads: cadences)
@@ -215,13 +214,11 @@ final class CoreMeasurements: XCTestCase {
         try attachSeconds(observed, name: "\(invocation.uuidString)-stream-seconds.json")
     }
 
-    #endif
-
     @MainActor
     func testReplayAndWarmOpen() async throws {
         continueAfterFailure = false
         let invocation = UUID()
-        let phone = Phone()
+        let phone = try Phone(.goose, .controller)
         phone.app.terminate()
         let histories = ["history-50": 50, "history-200": 200, "history-600": 600]
         let scenario = try calibrationScenario(allowing: "load-delay", workloads: Array(histories.keys))

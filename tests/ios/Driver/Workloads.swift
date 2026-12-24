@@ -42,8 +42,8 @@ private struct ResetReceipt: Decodable {
 }
 
 // The controller accepts a reset only once per invocation. A redirect must
-// never replay that request or forward it outside the Simulator's loopback.
-private final class LoopbackOnly: NSObject, URLSessionTaskDelegate {
+// never replay that request or forward it outside the selected mock route.
+private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask,
         willPerformHTTPRedirection response: HTTPURLResponse,
@@ -74,23 +74,19 @@ extension WorkloadFixture {
 
     @MainActor
     private func post(_ path: String, body: Data) async throws -> Data {
-        #if targetEnvironment(simulator)
-        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:4385/\(path)"))
+        let url = try MockRoutes([.controller]).origin(.controller).appendingPathComponent(path)
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
-        let (data, response) = try await session.data(for: request, delegate: LoopbackOnly())
+        let (data, response) = try await session.data(for: request, delegate: RejectRedirects())
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               response.mimeType == "application/json"
         else { throw FixtureError.controllerRejectedRequest }
 
         return data
-        #else
-        throw XCTSkip("The loopback controller requires the iOS Simulator")
-        #endif
     }
 
     @MainActor
@@ -169,7 +165,6 @@ extension WorkloadFixture {
 
     @MainActor
     func reset(_ scenario: String, invocation: UUID) async throws {
-        #if targetEnvironment(simulator)
         let manifest = try workloadManifest()
         let decoder = JSONDecoder()
         let expected = try XCTUnwrap(manifest.scenarios[scenario], "Unknown workload")
@@ -191,9 +186,6 @@ extension WorkloadFixture {
         // Keep only known synthetic fields, even if the controller adds diagnostics.
         let evidence = ResetEvidence(request: identity, workload: expected)
         try attachJSON(evidence, name: "workload-\(scenario)-\(invocation.uuidString).json")
-        #else
-        throw XCTSkip("Workload reset requires the iOS Simulator loopback controller")
-        #endif
     }
 }
 

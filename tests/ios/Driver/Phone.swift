@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 @MainActor
 final class Phone {
@@ -6,6 +7,12 @@ final class Phone {
     private var web: XCUIElement { app.webViews.element }
     private var main: XCUIElement { web.otherElements["main"] }
     private let timeout: TimeInterval = 15
+
+    private let routes: MockRoutes
+
+    init(_ services: MockService...) throws {
+        routes = try MockRoutes(services)
+    }
 
     private func wait(_ element: XCUIElement) {
         XCTAssertTrue(element.exists || element.waitForExistence(timeout: timeout), "Missing \(element)")
@@ -68,11 +75,7 @@ final class Phone {
     }
 
     func connectGoose() throws {
-        #if targetEnvironment(simulator)
-        let url = "http://127.0.0.1:3285"
-        #else
-        let url = try XCTUnwrap(ProcessInfo.processInfo.environment["PILOT_MOCK_URL"])
-        #endif
+        let url = try routes.origin(.goose).absoluteString
         wait(web)
         for (placeholder, value) in [
             ("https://goose-box.tailnet-name.ts.net", url),
@@ -255,9 +258,6 @@ final class Phone {
     }
 }
 
-#if targetEnvironment(simulator)
-import UIKit
-
 extension Phone {
     private var banner: XCUIElement { web.otherElements["banner"] }
     private var keyboard: XCUIElement { app.keyboards.element }
@@ -285,27 +285,27 @@ extension Phone {
         save.tap()
     }
 
-    func reconnectGoose() {
+    func reconnectGoose() throws {
         let url = field("https://goose-box.tailnet-name.ts.net")
         wait(url)
-        XCTAssertEqual(url.value as? String, "http://127.0.0.1:3285")
+        XCTAssertEqual(url.value as? String, try routes.origin(.goose).absoluteString)
         enterSetting("mock-secret", in: field("GOOSE_SERVER__SECRET_KEY value"))
         dismissKeyboard()
         saveSettings("Save & Connect")
         wait(field("Search messages"))
     }
 
-    private func enterCodeSettings() {
+    private func enterCodeSettings() throws {
         let url = field("https://brain.tailnet-name.ts.net:4300")
         wait(url)
-        enterSetting("http://127.0.0.1:4399", in: url)
+        enterSetting(try routes.origin(.code).absoluteString, in: url)
         dismissKeyboard()
         enterSetting("mock-code-secret", in: field("OPENCODE_SERVER_PASSWORD value"))
         dismissKeyboard()
     }
 
-    func connectCode(fromConnectedGoose: Bool) {
-        enterCodeSettings()
+    func connectCode(fromConnectedGoose: Bool) throws {
+        try enterCodeSettings()
         saveSettings(fromConnectedGoose ? "Reconnect" : "Save & Connect")
         wait(text("Give the sidebar a search box"))
     }
@@ -326,18 +326,18 @@ extension Phone {
         }
     }
 
-    func prepareGooseConnection() -> XCUIElement {
-        enterGooseSettings()
+    func prepareGooseConnection() throws -> XCUIElement {
+        try enterGooseSettings()
         let save = button("Save & Connect")
         reveal(save)
         XCTAssertTrue(save.isEnabled)
         return save
     }
 
-    private func enterGooseSettings(port: UInt16 = 3285) {
+    private func enterGooseSettings(_ service: MockService = .goose) throws {
         wait(web)
         for (placeholder, value) in [
-            ("https://goose-box.tailnet-name.ts.net", "http://127.0.0.1:\(port)"),
+            ("https://goose-box.tailnet-name.ts.net", try routes.origin(service).absoluteString),
             ("GOOSE_SERVER__SECRET_KEY value", "mock-secret"),
             ("/home/you/projects", "/home/demo")
         ] {
@@ -346,16 +346,16 @@ extension Phone {
         }
     }
 
-    func connectSimulatorGoose(port: UInt16 = 3285) {
-        enterGooseSettings(port: port)
+    func connectMockGoose(_ service: MockService = .goose) throws {
+        try enterGooseSettings(service)
         saveSettings("Save & Connect")
         wait(field("Search messages"))
         wait(button("Load more"))
     }
 
-    func connectWithUnavailablePeer(gooseAvailable: Bool) {
-        enterGooseSettings()
-        enterCodeSettings()
+    func connectWithUnavailablePeer(gooseAvailable: Bool) throws {
+        try enterGooseSettings()
+        try enterCodeSettings()
         saveSettings("Save & Connect")
         if gooseAvailable {
             wait(field("Search messages"))
@@ -1147,4 +1147,3 @@ extension Phone {
         XCTAssertFalse(stop.exists)
     }
 }
-#endif

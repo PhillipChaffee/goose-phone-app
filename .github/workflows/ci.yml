@@ -164,6 +164,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check isolated mock routes without a device
+        run: |
+          swiftc -warnings-as-errors tests/ios/Driver/MockRoutes.swift scripts/tests/mock-routes.swift -o "$RUNNER_TEMP/mock-routes"
+          "$RUNNER_TEMP/mock-routes"
+
       # Toolchain comes from rust-toolchain.toml; the iOS target is needed
       # only by this job.
       - name: Add the iOS target

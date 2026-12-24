@@ -99,12 +99,32 @@ Run `python3 scripts/test-inventory.py one standalone_backends_keep_credentials_
 for endpoint and authentication assertions. Retain counts and match results
 only, with no credentials, raw requests or headers in the report.
 
+## Device mock routes
+
+The Swift driver checks the mock origins needed by each method before launching the app. Simulator runs always use loopback and ignore device configuration. On an authorized, separately provisioned test phone, use only authenticated private routes to the same isolated synthetic services. Keep the listeners on Mac loopback. Keep address values, signing details, raw XCTest output and recordings on the test host. Never point the suite at a live service or the production installation.
+
+| Test runner environment | Mac loopback destination |
+| --- | --- |
+| `PILOT_MOCK_URL` | Goose on 3285 |
+| `PILOT_CODE_URL` | Code manager on 4399 |
+| `PILOT_CONTROLLER_URL` | Workload controller on 4385 |
+| `PILOT_RECOVERY_URL` | Recovery proxy on 4386 |
+
+Use a distinct HTTPS DNS origin per service, with an optional port and no credentials, paths, query or fragment. Set the values locally with the `TEST_RUNNER_` prefix when invoking xcodebuild. The driver checks syntax and rejects redirects from the controller. Independently verify network isolation, authorization, WebSocket forwarding and correct destinations before use. For the unavailable-peer controls, leave that service down behind its dedicated test route. A Code-only case requires no Goose origin. The controller is required only for performance methods.
+
+Run the offline route checks on a Swift host with the following commands. No Xcode destination, service or credentials are required.
+
+```sh
+swiftc -warnings-as-errors tests/ios/Driver/MockRoutes.swift scripts/tests/mock-routes.swift -o "$RUN_DIR/mock-routes"
+"$RUN_DIR/mock-routes"
+```
+
 ## Device matrix
 
 Use a small SE and a large Simulator, light and dark, Large and Accessibility
 XXXL. Repeat on a separately provisioned development iPhone with a private
-route to disposable fixtures. Preserve the production install. The Swift cases
-use Simulator loopback only. On hardware use the corresponding manual actions.
+route to disposable fixtures. Preserve the production install. See [device mock routes](#device-mock-routes) for the XCTest cases.
+Keep manual hardware checks for observations unavailable to XCTest.
 Record a result per combination and per picker, permission and transport.
 
 | ID | Setup and action | Required observation | Result |

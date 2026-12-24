@@ -1,17 +1,16 @@
 import XCTest
 
 final class WorkloadTests: XCTestCase {
-    #if targetEnvironment(simulator)
     @MainActor
     func testCode() async throws {
         continueAfterFailure = false
         let invocation = UUID()
-        let phone = Phone()
+        let phone = try Phone(.code, .controller)
         phone.app.terminate()
         try await reset("code-diff", invocation: invocation)
         phone.app.launch()
         phone.checkBlankGooseSettings()
-        phone.connectCode(fromConnectedGoose: false)
+        try phone.connectCode(fromConnectedGoose: false)
 
         var seconds = try await measureHistory(phone, reopen: false)
         let stream = try await phone.measureCodeStream()
@@ -79,13 +78,13 @@ final class WorkloadTests: XCTestCase {
         continueAfterFailure = false
         let mode = ProcessInfo.processInfo.environment["GOOSE_PERF_PICKER"] ?? "image"
         let invocation = UUID()
-        let phone = Phone()
+        let phone = try Phone(.goose, .controller)
         phone.app.terminate()
         try await reset("seeded", invocation: invocation)
         let files = try pickerFiles(mode: mode, invocation: invocation)
         phone.app.launch()
         phone.checkBlankGooseSettings()
-        phone.connectSimulatorGoose()
+        try phone.connectMockGoose()
         phone.open("Seeded example chat")
         phone.waitForReplayReadiness()
         try await checkStreamCounts(invocation, prompts: 0)
@@ -124,12 +123,12 @@ final class WorkloadTests: XCTestCase {
         let requested = ProcessInfo.processInfo.environment["GOOSE_PERF_RECOVERY"] ?? "close"
         let mode = try XCTUnwrap(Mode(rawValue: requested))
         let invocation = UUID()
-        let phone = Phone()
+        let phone = try Phone(.recovery, .controller)
         phone.app.terminate()
         try await reset("recovery", invocation: invocation)
         phone.app.launch()
         phone.checkBlankGooseSettings()
-        phone.connectSimulatorGoose(port: 4386)
+        try phone.connectMockGoose(.recovery)
         phone.open("Seeded example chat")
         phone.waitForReplayReadiness()
         let expected = ["question", "completed-tool", "answer"]
@@ -203,5 +202,4 @@ final class WorkloadTests: XCTestCase {
         }
         try attachSeconds(seconds, name: "\(invocation)-recovery-\(mode.rawValue)-seconds.json")
     }
-    #endif
 }
