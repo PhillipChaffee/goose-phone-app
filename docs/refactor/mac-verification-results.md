@@ -1281,3 +1281,32 @@ xcrun --sdk iphoneos swiftc -typecheck -swift-version 5 -target arm64-apple-ios1
 ```
 
 Both first attempts exited 0 without diagnostics. The standalone controls exercised four services and invalid configurations offline. Swift checked all seven files together (three driver, two functional and two performance sources). No failures, retries or blockers. No Simulator, XCTest execution, discovery, installation, endpoint configuration, mock traffic or signing changes. Keep linking, runtime behavior, phase smoke and native measurement as separate checks.
+
+## phase-3-3803aab-19
+
+Tested `3803aab7499797a998526fca6fc477a77177bdcf` (clean detached ancestor of the request). Completed 2026-12-24 04:23:39 UTC.
+
+**FAIL — incomplete Simulator reference.** All 37 functional cases passed. 14/15 ordinary timing trials and both controls passed individually. The image trial failed. The independent tray and Code trials passed on fresh installs. No retries, substitutions, gesture or timeout changes. No baseline frozen.
+
+### First failure and reproduction
+
+On a fresh iPhone 17 Large light install, stage only the verified 4096 × 3072 `large.png` in Files. Run `WorkloadTests/testAttachments` with `TEST_RUNNER_GOOSE_PERF_PICKER=image` through the measurement wrapper. Seven Open/remove cycles succeeded. On the eighth Open the recording shows “Not attached: large.png could not be read” and no thumbnail. The driver threw `missingAttachment("large.png", thumbnail: true)` at `Phone.swift:1017` (exit 65). The file still matched all 3,149,108 bytes after failure, SHA-256 `47ef7137d4a02fa10c52fbeb77c2a30416c9c1e5de427856d1391f8b6dc04297`. Investigate repeated Files import and read failures using the retained recording and result before requesting another baseline. The evidence does not establish a cause.
+
+### Setup and functional evidence
+
+- Apple silicon, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10, Python 3.13.3. AC, lid open, temporary `caffeinate -i`. Dedicated headless English iOS 26.5 iPhone 17 and SE (3rd generation), Large and Accessibility XXXL, light and dark. Software keyboard prepared before the matrix. Fresh installs, isolated synthetic loopback servers and matching app hashes.
+- Ran `xcodebuild build-for-testing` and `test-without-building -enumerate-tests` for GooseUITests and GoosePerformance (9 and 6 methods). Nonfatal XCTest deployment target warnings. Built both mock binaries and the ios_sessions example with `cargo build --locked`, and unseeded debug app with `dx build --ios`.
+- SHA-256 for the executable was `fddd3015d640e4ebd54a751785fc78891f90b81bdc75517bd941a62968d6bee2` and for `tests/fixtures/performance/v1.json` was `3fcfb6e9904681ade331b12473400061a36e3dc51359f2cc4408b00e3499bea5`.
+- Ran `python3 -B scripts/simulator-baseline.py functional` per case. Goose pilot passed both ios_sessions observations with 12 lists, 3 loads, 1 prompt and 1 deletion. Drawer refresh, picker cancellation, interrupted permission (2 loads, 1 prompt, 1 ask, no reply) and Goose with Code unreachable passed.
+- All 32 keyboard/Code cells passed independent observation. Each of 8 keyboard journeys had one load, two prompts and one matching cancellation forwarded before line 40, ending cancelled. Each Code journey had one history GET and one exact prompt. All 16 file payloads matched 24 bytes and all 8 expected rejections occurred. All 88 checked keyboard frames kept actions above the keyboard.
+- Installed views showed formatted Goose text, draft and Jump, and Code draft, attachment and Send. At Accessibility XXXL titles ellipsized and attachment text appeared partly clipped on both sizes. One SE frame showed a transitioning picker menu over the draft. Review large-text layout separately. Persistent obstruction was not established.
+
+### Measurements and controls
+
+Ran `scripts/performance-images.py --verify` for image and six tray files, `scripts/performance-fixtures.py serve --load-timings` with fresh directories and `scripts/run-simulator-measurement.py` serially with the same revision and app. All 18 distinct resets matched independent controller observations, including the failed trial’s reset. Successful measurements matched their receipts and recorded load and prompt counts. Saved records contain 77/87 ordinary intervals plus 12 control intervals. No partial image cycles counted.
+
+- Retained process-relaunch after the first launch sample was discarded. Settings 2.967 s, connect 1.480 s, resume 1.166 s.
+- Seeded versus load-delay replay showed question, completed tool and answer together at 369.8 vs 368.0 ms (−1.8 ms). Ready moved from 369.8 to 754.9 ms (+385.1 ms). Reopen markers tied at 389.3 vs 386.9 ms. Both videos showed readable, unobscured answers and a dim send control before it darkened, more briefly on seeded. Tied observations cannot order individual renders. Video and measurement clocks are separate. Each replay had two distinct loads and zero prompts, with no extra load on reopen.
+- Seeded versus answer-delay first answer moved from 695.4 to 1165.1 ms (+469.7 ms), local echo from 638.9 to 634.5 ms (−4.4 ms), completion from 1472.2 to 1931.9 ms. Recovery request checks matched for resume, close and silent. Single observations only.
+
+`python3 -B scripts/simulator-baseline.py verify --revision … --app … --large … --se … --captures …` over all 54 original folders exited 1 at the failed attachment trial. No valid summary or baseline checksum. SHA-256 `e3906f73b9d0813bd915d511921bdb6c4b3db82a58a80bcef4a5583bcf7266c9` identifies only the incomplete redirected export output (9,550 bytes). Retained that output, the app and all first attempts locally. The full set has not passed cross-checks. No physical-device or iOS 27.2 UIScene testing. Linux, inventory and pinned visual comparison remain with cloud.
