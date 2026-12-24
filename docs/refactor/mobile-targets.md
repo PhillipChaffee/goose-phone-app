@@ -1,6 +1,6 @@
 # Mobile target detection and build checks
 
-[Phase 3, Task 6a](../superpowers/plans/2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) requires checking both phone builds before changing Cargo's empty `desktop` feature. These probes cover CLI selection only. The Cargo results below cover Android type checking. Neither packaged phone build has been verified here.
+[Phase 3, Task 6a](../superpowers/plans/2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) requires checking both phone builds before changing Cargo's empty `desktop` feature. The original probes cover CLI selection. The [mobile-only debug APK](#arm64-debug-apk) also passed packaging checks. The mobile-only iOS build awaits the Mac milestone.
 
 ## Dioxus CLI probes
 
@@ -26,7 +26,7 @@ The empty feature affects untargeted discovery. Use explicit phone commands when
 
 ## Android SDK and build evidence
 
-The SDK provides API 35. The stock CLI log selects `aarch64-linux-android28-clang` despite `[android].min_sdk = 24` in [Dioxus.toml](../../Dioxus.toml). A fourth disposable copy moved the setting to `android_min_sdk_version = 24` under `[application]`. That probe logged API 24 and `aarch64-linux-android24-clang` before the same print failure. Check the generated manifest and linked binary on an Android build before claiming API 24 compatibility.
+The initial SDK provided API 35. The original CLI log selected `aarch64-linux-android28-clang` despite `[android].min_sdk = 24` in [Dioxus.toml](../../Dioxus.toml). A fourth disposable copy moved the setting to `android_min_sdk_version = 24` under `[application]`. That probe logged API 24 and `aarch64-linux-android24-clang` before the same print failure. Check the generated manifest and linked binary on an Android build before claiming API 24 compatibility.
 
 For the independent Cargo check, install the Rust `aarch64-linux-android` target and use the Linux NDK r27d toolchain (27.3.13750724, Clang 18.0.4). The downloaded archive matched the Google SDK repository checksum. Use a fresh target directory and the original source.
 
@@ -48,3 +48,21 @@ The mobile dependency is target-specific. Host tests enable serialized HTML even
 The empty marker remains for Dioxus CLI 0.7.10. With the reduced source, the frozen iOS client argument probe selected `aarch64-apple-ios` and `desktop dioxus/mobile`. The locked ARM64 Android check passed with the NDK compiler listed above. Neither command verifies installation or emulator interaction. The Linux environment has no KVM device.
 
 The reduced host build exited 1 from `cargo run --locked -p goose-mobile` and printed both phone build commands. There was no window. The Rust test entry point separately passed 1,083 app cases. The locked all-target check and strict Clippy covered both mocks and both clients.
+
+## ARM64 debug APK
+
+The original configuration passed `minSdk = 24` to Gradle while the Android ELF note on the linked `libmain.so` reported API 28 (little-endian `1c 00 00 00`). Dioxus CLI 0.7.10 uses `application.android_min_sdk_version` for native compilation and linking and `android.min_sdk` for Gradle. Keep both at 24. The unmodified wrapper initially could not fetch its distribution from the cloud runner. Staging the checksum-verified Gradle 9.1.0 distribution in its cache resolved the download failure.
+
+On Linux with OpenJDK 21, SDK Platform 34, Build Tools 34.0.0 and NDK r27d, the frozen build completed all 533 Rust steps and assembled the debug APK. For a repeat, point `ANDROID_HOME` at the SDK and `ANDROID_NDK_HOME` at the NDK. Set `APK` to `app/build/outputs/apk/debug/app-debug.apk` under the output directory printed by Dioxus.
+
+```sh
+dx --frozen build --android --target aarch64-linux-android
+tools="$ANDROID_HOME/build-tools/34.0.0"
+"$tools/aapt" dump badging "$APK"
+"$tools/apksigner" verify --verbose "$APK"
+"$tools/zipalign" -c 4 "$APK"
+unzip -p "$APK" lib/arm64-v8a/libmain.so > "$RUN_DIR/packed-main.so"
+readelf -n "$RUN_DIR/packed-main.so"
+```
+
+The APK declared `com.goosemobile.app`, ARM64, minimum 24 and target 34. The packaged library reported API 24 (`18 00 00 00`) in `.note.android.ident`. Debug signature verification (v2) and four-byte alignment passed. This does not establish runtime behavior on API 24. No Android install or emulator journey was possible here.

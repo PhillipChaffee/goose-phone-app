@@ -1,5 +1,8 @@
 [application]
 name = "Goose Mobile"
+# Dioxus CLI 0.7.10 reads the native linker and Gradle minimums separately.
+# Keep this in sync with android.min_sdk below.
+android_min_sdk_version = 24
 
 [web.app]
 title = "Goose Mobile"
