@@ -51,7 +51,7 @@ The following internal signatures are proposed. Preserve existing public client 
 
 **Files:**
 - Create: `crates/goose-acp-client/tests/trust.rs`
-- Modify: `crates/goose-acp-client/src/probe.rs`, `crates/goose-acp-client/src/tls.rs`, `crates/goose-acp-client/src/client.rs`, `crates/goose-acp-client/src/lib.rs`, `crates/goose-acp-client/examples/smoke.rs`, `src/views/settings.rs`, `src/state.rs`
+- Modify: `crates/goose-acp-client/src/probe.rs`, `crates/goose-acp-client/src/tls.rs`, `crates/goose-acp-client/src/client.rs`, `crates/goose-acp-client/src/lib.rs`, `crates/goose-acp-client/examples/goose_smoke.rs`, `src/views/settings.rs`, `src/state.rs`
 - Test: `crates/goose-acp-client/tests/trust.rs`, `tests/behavior/goose.rs`
 
 **Interfaces:**
@@ -98,7 +98,7 @@ Expected — Both paths block mismatches before credentials and still authentica
 - [x] **Step 6: Commit the reviewed change**
 
 ```bash
-git add -- crates/goose-acp-client/tests/trust.rs crates/goose-acp-client/src/probe.rs crates/goose-acp-client/src/tls.rs crates/goose-acp-client/src/client.rs crates/goose-acp-client/src/lib.rs crates/goose-acp-client/examples/smoke.rs src/views/settings.rs src/state.rs tests/behavior/goose.rs
+git add -- crates/goose-acp-client/tests/trust.rs crates/goose-acp-client/src/probe.rs crates/goose-acp-client/src/tls.rs crates/goose-acp-client/src/client.rs crates/goose-acp-client/src/lib.rs crates/goose-acp-client/examples/goose_smoke.rs src/views/settings.rs src/state.rs tests/behavior/goose.rs
 git commit -m "verify the configured certificate on both Goose connection paths"
 ```
 

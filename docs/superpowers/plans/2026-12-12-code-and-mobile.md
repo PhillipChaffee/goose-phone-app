@@ -570,7 +570,7 @@ git commit -m "distinguish cached chat reopen from private Goose replay"
 
 **Files:**
 - Create: `docs/refactor/mock-compatibility.md`
-- Test: `crates/goose-acp-client/examples/smoke.rs`, `crates/mock-goose-server/src/features/core.rs`
+- Test: `crates/goose-acp-client/examples/goose_smoke.rs`, `crates/mock-goose-server/src/features/core.rs`
 
 **Interfaces:**
 - Consumes: The existing smoke example’s two positional arguments, a disposable local Goose profile, synthetic secret and a fresh Goose mock. Use the measured local Goose 1.46.0 from `0641583:docs/corrected-findings.md` as the initial compatibility pin. This makes no assumption about the private deployment.
@@ -587,7 +587,7 @@ assert new_sessions == prompts == 0
 
 - [x] **Step 2: Prove refusal is visible**
 
-Start `cargo run --locked -p mock-goose-server -- 3285` in a separate terminal. Run `cargo run --locked -p goose-acp-client --example smoke -- http://127.0.0.1:3285 wrong-synthetic-key`. Expected — Mock authentication fails before listing. Use deliberate failures only on the mock.
+Start `cargo run --locked -p mock-goose-server -- 3285` in a separate terminal. Run `cargo run --locked -p goose-acp-client --example goose_smoke -- http://127.0.0.1:3285 wrong-synthetic-key`. Expected — Mock authentication fails before listing. Use deliberate failures only on the mock.
 
 - [x] **Step 3: Start the pinned local service**
 
@@ -596,8 +596,8 @@ In the disposable profile run `GOOSE_SERVER__SECRET_KEY=local-synthetic-key "$GO
 - [x] **Step 4: Compare the successful paths**
 
 ```bash
-cargo run --locked -p goose-acp-client --example smoke -- http://127.0.0.1:3285 mock-secret
-cargo run --locked -p goose-acp-client --example smoke -- http://127.0.0.1:3284 local-synthetic-key
+cargo run --locked -p goose-acp-client --example goose_smoke -- http://127.0.0.1:3285 mock-secret
+cargo run --locked -p goose-acp-client --example goose_smoke -- http://127.0.0.1:3284 local-synthetic-key
 ```
 
 Expected — Both probe, initialize and list successfully without mode flags. Compare required fields and kinds. Different session counts are valid. Verify the smoke invocation issues no create or prompt by checking the selected branch and available request records. Keep raw output local because titles and snippets are printed. Investigate drift before relying on affected fixtures. Repeat after protocol or mock changes.

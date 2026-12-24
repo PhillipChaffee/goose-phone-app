@@ -34,7 +34,7 @@ the empty database, the fixture inserted one user session and one text
 message directly into SQLite. Both counts stayed at one. Goose ran with
 `serve --platform desktop --enable-scheduler --host 127.0.0.1 --port 3284`.
 
-The same [ACP smoke example](../../crates/goose-acp-client/examples/smoke.rs)
+The same [ACP smoke example](../../crates/goose-acp-client/examples/goose_smoke.rs)
 received only the loopback URL and key on each run. With no mode flag the
 example skips configuration and prompts. Local WebSocket traces confirmed
 that each successful run sent only `initialize` followed by `session/list`.
@@ -42,3 +42,15 @@ that each successful run sent only `initialize` followed by `session/list`.
 ## Workload producer recheck
 
 At `16f9dbd` the extracted 1.46.0 binary and archive matched both SHA-256 values above. After resetting the fixtures, the no-mode smoke example reported a successful probe, initialization and user list on both loopback ports. The pin returned the single inserted synthetic row with its title, snippet and one message. The fresh default mock reported 1.47.0 and three first-page user rows including Seeded example chat. The disposable SQLite profile retained one session and one message. This recheck covered the decoded results. It did not repeat the earlier raw frame trace.
+
+## Phase 4 example rename
+
+Both renamed examples built with `cargo build --locked --workspace --examples`.
+The workspace previously reported a collision for the two `smoke` binaries.
+With separate target names, Cargo produced both binaries without that warning.
+
+The renamed Goose example, with no mode flag, connected to the checksum-verified
+1.46.0 release and the fresh mock on separate loopback ports. The release
+returned the synthetic chat with its one message. After the check its disposable
+database still contained one session and one message. The mock identified itself
+as 1.47.0 and returned three user rows. No prompt was sent to either server.

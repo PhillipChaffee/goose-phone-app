@@ -6,7 +6,7 @@
 //! scripts/verify/test-code-agent-manager.sh --serve
 //! # terminal 2 (here):
 //! CODE_BASE_URL=http://127.0.0.1:4399 CODE_PASSWORD=<printed> \
-//!   cargo run -p opencode-client --example smoke
+//!   cargo run -p opencode-client --example code_smoke
 //! ```
 //!
 //! Drives the full client path the app uses: health → repos → create chat →

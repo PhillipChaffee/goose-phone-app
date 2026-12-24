@@ -1,5 +1,5 @@
 //! Protocol smoke test against a running server:
-//!   cargo run -p goose-acp-client --example smoke -- <http://127.0.0.1:3284> SECRET [--prompt]
+//!   cargo run -p goose-acp-client --example goose_smoke -- <http://127.0.0.1:3284> SECRET [--prompt]
 //!
 //! Set `GOOSED_CERT_FINGERPRINT` to verify a self-signed TLS certificate
 //! for the probe and all WebSocket modes.
@@ -35,7 +35,7 @@ async fn main() {
     let mut args = std::env::args().skip(1);
     let base_url = args
         .next()
-        .expect("usage: smoke <base_url> <secret> [--prompt|--watch]");
+        .expect("usage: goose_smoke <base_url> <secret> [--prompt|--watch]");
     let secret = args.next().unwrap_or_default();
     let mode = args.next();
     let run_prompt = mode.as_deref() == Some("--prompt");
