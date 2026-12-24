@@ -77,7 +77,7 @@ Reuse the existing Codex desktop conversation on my Mac for testing that require
 
 Use the Codex app thread-reading tools to inspect its latest status when available. Do not assume the worker is polling GitHub. Confirm receipt at the next milestone.
 
-Follow the established handoff protocol in the master plan. Publish focused requests in `docs/refactor/mac-verification-request.md` using unique request IDs and full, already-pushed commit SHAs. Have the Mac worker verify the exact revision and publish its sanitized results to `docs/refactor/mac-verification-results.md` on `refactor/mobile`.
+Follow the established handoff protocol in the master plan. Publish focused requests in `docs/refactor/mac-verification-request.md` using unique request IDs and full, already-pushed commit SHAs. Keep exactly one request ID and one matching full SHA in the active file. Move closed instructions to [the archive](mac-verification-archive.md) before publishing a new request. Have the Mac worker verify the exact revision and publish its sanitized results to `docs/refactor/mac-verification-results.md` on `refactor/mobile`.
 
 Prefer headless Simulator execution where supported. Continue independent cloud work while awaiting Mac verification. Avoid repeating completed checks.
 
