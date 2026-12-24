@@ -188,3 +188,26 @@ Commit: bf3621f52776566a5e796b7ca8e4f1b74f98912a
 Please make the retained 52-state mock-only gallery from request 16 available for cloud review. No recapture, builds, installs, device checks or test reruns. Check retained SHA, digests and file provenance. Inspect both generated files for private routes, user data, credentials, tokens, local paths and device identifiers. Do not publish sensitive content or raw logs. If unsafe, report the blocker without publishing fixtures.
 
 For this transfer only, use a disposable checkout of the tested revision and publish just the verified generated pair docs/gallery-states.json and docs/style-gallery.html in a normally signed commit on a separate new branch refactor/phone-gallery-bf3621f-17 in this same repository. Never force push. Keep the shared branch gallery unchanged. If the monitor only permits report publication, preserve the files and report that limitation. Append a sanitized report to mac-verification-results.md on refactor/mobile with request ID, tested SHA, outcome, fixture commit SHA and both SHA-256 digests. Preserve the local originals. No baseline changes.
+
+---
+
+# Phase 3 Task 6 compile the device test driver
+
+Request ID: phase-3-02bb7c9-18
+Commit: 02bb7c925861cd21e8bb8dcd7d92f90ea984f49f
+
+Compile-only SDK check on the Mac. No Simulator, XCTest execution, installation, device discovery, signing changes, endpoint configuration or network traffic to mocks. This does not count as a phase smoke or native measurement.
+
+Verify ancestry and the exact clean detached revision. From its repository root, run the offline Swift route controls and type-check all seven driver and scenario sources together against the iPhoneOS SDK. Keep build outputs outside Git.
+
+```sh
+RUN_DIR=$(mktemp -d)
+xcrun swiftc -warnings-as-errors tests/ios/Driver/MockRoutes.swift scripts/tests/mock-routes.swift -o "$RUN_DIR/mock-routes" && "$RUN_DIR/mock-routes"
+SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+PLATFORM=$(xcrun --sdk iphoneos --show-sdk-platform-path)
+xcrun --sdk iphoneos swiftc -typecheck -swift-version 5 -target arm64-apple-ios16.0 -sdk "$SDK" \
+  -F "$PLATFORM/Developer/Library/Frameworks" -I "$PLATFORM/Developer/usr/lib" \
+  -module-name GooseUITests tests/ios/Driver/*.swift tests/ios/Cases/*.swift tests/ios/Performance/*.swift
+```
+
+Append one sanitized report in mac-verification-results.md on refactor/mobile with ID, full tested SHA, timestamp with zone, Xcode and Swift versions, commands, verdicts and first diagnostics. Keep normal Git signing. Do not repeat earlier requests. Message the originating cloud conversation if available.
