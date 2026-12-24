@@ -371,6 +371,10 @@ With complete seeded Stop phone observations, the report includes `scroll_hitch_
 
 The comparator checks matching iteration slots and rejects overlapping IDs except for an identical control. An incorrect outcome invalidates every interval for that invocation. Failure counts are per metric and should not be added across metrics. Only intervals explicitly marked `timeout` count as timeouts. Other intervals in a failed invocation remain excluded regardless of input order. Successful measured rows determine the median and range. A zero reference median has no percentage change. Incompatible conditions suppress deltas. Read `reference_unit` and `candidate_unit` separately when the shared unit is null. If a side mixes devices, cache states, units or other comparison conditions, it retains counts and any shared unit but has no pooled median, range or variation. A consistent side retains its own statistics. For synthetic classification the advisory band is the spread of reference set medians plus the metric resolution. The comparator uses the decimal representation of each parsed reading to calculate medians and compare against the inclusive boundary without adding a rounding tolerance. Without repeated reference sets or a metric definition the result remains unclassified. The collector must separately enforce the prescribed warm-ups and two sets of ten. No timing summary overrides a functional failure.
 
+## Device driver and capture preparation
+
+The [device mock routes](device.md#device-mock-routes) isolate private test origins from the shared schemes. The driver now exposes the same nine functional and six performance methods in device source. Keep XCTest verdicts, individual mock reset receipts and separate Instruments observations for each approved trial. No device release binary, networking, test result or timing resolution follows from compiling the driver. The command-line tool currently supports `--check-app` only. The signed collection command in Task 7 remains a target for Task 6.
+
 ## Capture validation before native calibration
 
 Run `python3 -m unittest discover -s scripts/tests -p test_measure_ios.py` for the synthetic runner checks. On the Mac, check the retained release app and adjacent build record from a clean checkout before installation.
@@ -411,7 +415,13 @@ Supply the device model, OS version and a symbols reference along with observati
 
 ## Rechecking retained evidence
 
-Run the synthetic controls from the repository root.
+Run the synthetic controls from the repository root. From a clean checkout, generate a local review candidate outside Git with the following command.
+
+```sh
+python3 -B scripts/check-baseline.py inventory --run-rust > "$RUN_DIR/candidate.json"
+```
+
+The candidate lists the source revision, proposed protected paths, full Cargo test identities per target, and expected methods per shared scheme. With `--run-rust`, each selected target runs against the discovered names, including the entire app behavior namespace. Omitting the flag only checks discovery and reports `rust_executed: false`. The source and scheme checks flag missing target membership, conditional suites or overlapping class selection. Confirm actual methods in the native result bundles before review. Keep the ordinary workspace run for doctests and private units. Never copy the candidate to `protected.json` or treat discovery as signed evidence.
 
 ```sh
 python3 -B -m unittest discover -s scripts/tests -p 'test_*baseline*.py'

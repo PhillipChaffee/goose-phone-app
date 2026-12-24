@@ -434,6 +434,8 @@ Use Task 4’s controller and manifest for the histories, stream cadences, trans
 
 - [ ] **Step 5: Implement the remaining cases**
 
+Device registration and [mock route selection](../../refactor/device.md#device-mock-routes) landed in `02bb7c9`. The standalone controls run without Xcode. Native execution, physical observations and the signed runner remain open.
+
 First demonstrate a missing thumbnail, stale recovery and wrong Code file each fail in independent test fixtures. Track selection return to thumbnail and peak and settled memory over ten add/remove cycles. Compare resume, silent loss and close through detection and usable recovery. Measure equal idle and stream windows at fixed brightness on phone. Record reconnects, wakeups and duplicate actions. Separate cached, fresh and ready Code history, active stream and large diff.
 
 - [ ] **Step 6: Implement clean-build collection**
@@ -564,7 +566,8 @@ git commit -m "record signed reference against the measured revision"
 - Consumes: Task 7’s measured SHA, passing names, immutable reference and three fresh signed bundles. The evidence-only commit points back to the measured source. Use the Task 2 inventory plus approved translations.
 - Produces: `python3 scripts/check-baseline.py verify` reads `docs/refactor/protected.json` with `base`, `files`, Rust `cases` grouped by package and target, and `platforms` keyed by scheme. `verify(files: list[str], passed: list[str], expected: list[str]) -> None` raises ValueError for changed paths, empty expectations or mismatched passing names. The default Linux run executes locked Rust tests and checks protected bytes. On Mac use `verify --scheme NAME --xcresult PATH --revision SHA` for an individual scheme or `verify --signed-dir DIR --revision SHA` for a complete signed run. The latter requires all three bundles and matching sidecars.
 
-- [ ] **Step 1: Write `test_protected_case_cannot_disappear`**
+- [x] Prepare a review candidate with `python3 -B scripts/check-baseline.py inventory --run-rust`. [The first run](../../refactor/results.md#current-status) covered 397 cases on 18 targets. Recreate this list at the measured revision before review.
+- [x] **Step 1: Write `test_protected_case_cannot_disappear`**
 
 Use a temporary repository with two commits and a shallow checkout. Change one fixture byte, remove a passing name, double it, skip it, or change only an adapter in separate runs. Pass the changed paths as `files`. Assert that any nonempty list raises ValueError. Use actual result parsers, including the zero-test path.
 
@@ -582,7 +585,7 @@ for invalid in (missing_scheme, skipped_case, duplicate_bundle, reused_run_id, s
         invalid.check_signed_directory()
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 -m unittest discover -s scripts/tests -p test_check_baseline.py`
 
