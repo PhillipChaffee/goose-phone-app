@@ -2,12 +2,64 @@
 
 Source revision `06415837a9694b4267baf38b2a5d5a2e557c3716`. This record accompanies the [visual checks in the review findings](../review-findings.md#when-refactoring-can-start).
 
+## Pinned Linux environment
+
+On 2026-12-24 the clean Linux comparison used the amd64 platform manifest of Playwright v1.62.1 Noble. The SHA-256 values below identify the downloaded inputs and the actual browser. The earlier Debian record remains separate.
+
+| Input | Observed value |
+| --- | --- |
+| Ubuntu 24.04 image | `mcr.microsoft.com/playwright@sha256:c091b21d9fae78c76e85cd4356431e9b018402f172a214fc7d7a5e9a7e29d8ac` |
+| Node Linux x64 archive | `node-v22.23.3-linux-x64.tar.xz` with SHA-256 `df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de` |
+| Browser | Playwright 1.62.1, Chromium 151.0.7922.34, headless shell 1234, executable SHA-256 `e11fc9ce65c96313476f7ee9844b6fb6a9220fb048693cfe9eee00acf4170a9f` |
+| Environment | C.UTF-8, navigator en-US, device scale 1, no browser network |
+| Fontconfig | 2.15.0-1.1ubuntu2, sorted fc-list SHA-256 `25521a442b49645463c3e837845b51df7df8d8657292fb961afc2e9ba00b164e` |
+| Font files | 48 unique files, sorted file hash manifest SHA-256 `771a7df8dcafcbfbc65a04383b6f69ed10cfc6bca063bbf900058ccaa6517c5e` |
+| Fonts | Liberation 1:2.1.5-3, FreeFont 20211204+svn4273-2, IPA Gothic 00303-21ubuntu1, Noto Color Emoji 2.047-0ubuntu0.24.04.1, TLWG Loma 1:0.7.3-1, Unifont 1:15.1.01-1build1, WenQuanYi Zen Hei 0.9.45-8 |
+
+Chromium CDP `CSS.getPlatformFontsForNode` identified Liberation Sans for Default, Max and Accept-edits at 320 pt and root 16 px in both versions. Fontconfig's generic system match was WenQuanYi Zen Hei. Use the rendered glyph evidence for those labels. The four retained bundled mobile faces matched the [original file hashes](#measurement-environment). Only the desktop key symbols font was retired.
+
+### Reproduce the pinned run
+
+Use a disposable directory outside Git. Set `NODE_ARCHIVE` to the official Node archive above and verify its digest before unpacking. The container already includes the browser. Run from the Git root in Bash.
+
+```bash
+set -euo pipefail
+d=$(mktemp -d)
+image=mcr.microsoft.com/playwright@sha256:c091b21d9fae78c76e85cd4356431e9b018402f172a214fc7d7a5e9a7e29d8ac
+mkdir "$d"/{old,new,node}
+git archive 06415837a9694b4267baf38b2a5d5a2e557c3716 | tar -x -C "$d/old"
+git archive 0d85a99bdd39b017b959024c985849d20063c74c | tar -x -C "$d/new"
+echo "df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de  ${NODE_ARCHIVE:?}" | sha256sum -c -
+tar -xJf "$NODE_ARCHIVE" --strip-components=1 -C "$d/node"
+npm install --prefix "$d" --ignore-scripts --no-save --package-lock=false --no-audit --no-fund playwright@1.62.1
+run_visual() {
+  local source=$1 label=$2 status=0
+  shift 2
+  docker run --rm --init --network none --shm-size=1g --platform linux/amd64 \
+    --mount "type=bind,src=$d,dst=/evidence,readonly" -w "/evidence/$source" \
+    -e NODE_PATH=/evidence/node_modules -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 \
+    "$image" /evidence/node/bin/node "$@" > "$d/$label.log" 2>&1 || status=$?
+  printf '%s\n' "$status" > "$d/$label.status"
+}
+run_visual new keys scripts/check-phone-gallery.js ../old/docs/gallery-states.json docs/gallery-states.json
+for pass in old old2 new; do
+  run_visual "${pass%2}" "$pass-audit" docs/audit.js both
+  run_visual "${pass%2}" "$pass-composer" docs/measure-composer.js
+done
+```
+
+Retain every log and exit status. Compare the two original passes byte for byte and inspect any changes against the mobile build. Use the [Send overflow control](#send-overflow-control) on a disposable copy only. For font manifests use the [original commands](#repeat-the-comparison) inside the pinned image.
+
+### Mobile comparison
+
+The [Mac capture](desktop-removal.md#phone-capture-provenance) in the mobile archive retained all 49 original keys and added chat-confirm, code-list-ask and code-new-toast. The Bash reply and permission dialog both passed. The mobile audit exited 0 with 104 states across two themes, six sizes and four roots. One known occlusion and one known indicator remained. No new geometry or contrast finding. The app, styles, browser scripts and galleries match the freeze candidate `3803aab`.
+
 ## Measurement environment
 
 | Input | Observed value |
 | --- | --- |
 | Runner | Debian GNU/Linux 13.7 (trixie), Linux x86_64 |
-| Image digest | Unavailable on the provisioned runner. `docker image ls --digests` returned no local image. A digest-pinned rerun remains Blocked. |
+| Image digest | Unavailable on the provisioned runner. `docker image ls --digests` returned no local image. See the later [pinned run](#pinned-linux-environment). |
 | Node and Playwright | Node `24.22.3` and Playwright `1.66.0` from the existing environment. The proposed Node 22 and Playwright `1.62.1` were unavailable locally. |
 | Browser | Chromium Headless Shell `156.0.8078.79`, from the `chromium_headless_shell-1259` cache entry. Playwright metadata for revision `1259` lists `160.0.8195.19`. Use the runtime version and executable SHA-256 to distinguish these builds. |
 | Browser executable SHA-256 | `b1e32173f639e0eee91aae2fef4c370c623e3a26a7c9ba68a20349657ff41933` |
@@ -113,7 +165,7 @@ Rust and Cargo `1.98.0` built the Linux desktop debug binary from the archived `
 
 The source-built desktop emitted all 21 checked-in desktop keys and three additional states (`desktop-code-chat-menu`, `desktop-code-list-compose`, and `desktop-code-list-picker-compose`). In the resting Code home, click Repository to open the picker with an expanded composer. That emits `desktop-code-list-picker-compose` with `data-open="true"`. Press Escape to dismiss the picker and collapse the composer while focus remains on Repository, then press Space. That emits the checked-in `desktop-code-list-picker` with `data-open="false"`. The checked-in markup had the same picker overlay and omitted the composer’s `data-open` attribute. This sequence reproduced the picker key absent during the earlier cached-binary pass. Evidence `desktop-key-comparison.log`, `desktop-code-picker.png`, and `desktop-code-picker-keyboard.png`.
 
-`python3 scripts/capture-gallery.py --only desktop- <desktop-log>` regenerated a scoped gallery in a separate archive and carried all 49 phone entries over byte-for-byte. The Linux run could only reuse the phone gallery. The Mac capture below supplies a separate fresh phone key comparison. A combined pinned rerun remains open. [Capture procedure](../design.md#how-to-check-your-work)
+`python3 scripts/capture-gallery.py --only desktop- <desktop-log>` regenerated a scoped gallery in a separate archive and carried all 49 phone entries over byte-for-byte. The Linux run could only reuse the phone gallery. The Mac capture below supplies a separate fresh phone key comparison. See the [pinned mobile comparison](#mobile-comparison) for the later mobile-only build. [Capture procedure](../design.md#how-to-check-your-work)
 
 ### Fresh iOS capture
 
@@ -138,7 +190,7 @@ xcodebuild test-without-building -project gallery/tests/ios/GooseUITests.xcodepr
 python3 fresh/scripts/capture-gallery.py "$PWD/phone.log"
 ```
 
-The temporary driver passed once. All 59 DOM records were complete. The generator produced 50 distinct phone states, including all 49 checked-in phone keys and one extra, `code-list-ask`. The extra state showed the pending synthetic permission before Deny. The generated JSON matched the last complete record for each key. Its SHA-256 was `b24d25087fa0057404158c38ffbcd7375c51b1027ab660809be724c6a8f5adef`. The tracked gallery stayed unchanged. This verifies state coverage only. The earlier composer findings and pinned browser gap still stand.
+The temporary driver passed once. All 59 DOM records were complete. The generator produced 50 distinct phone states, including all 49 checked-in phone keys and one extra, `code-list-ask`. The extra state showed the pending synthetic permission before Deny. The generated JSON matched the last complete record for each key. Its SHA-256 was `b24d25087fa0057404158c38ffbcd7375c51b1027ab660809be724c6a8f5adef`. The tracked gallery stayed unchanged. This verifies state coverage only. This initial run predates the pinned browser comparison.
 
 ## Gallery verification
 
@@ -255,7 +307,7 @@ Both standard runs of `node docs/measure-composer.js` completed all 15,552 compo
 
 ### Repeat the comparison
 
-For a rerun of the measured environment, set `VISUAL_NODE_MODULES` to the existing `node_modules` containing Playwright `1.66.0` and `VISUAL_BROWSER_CACHE` to its provisioned browser cache. Select Node `24.22.3` on `PATH`. For the proposed digest-pinned qualification, select Node 22 and create a separate dependency directory with `VISUAL_TOOLS=$(mktemp -d)`. Install `playwright@1.62.1` there with `npm install --prefix "$VISUAL_TOOLS" --no-save --package-lock=false playwright@1.62.1` and download Chromium with `PLAYWRIGHT_BROWSERS_PATH="$VISUAL_BROWSER_CACHE" "$VISUAL_TOOLS/node_modules/.bin/playwright" install chromium`. Set `VISUAL_NODE_MODULES` to that directory’s `node_modules` and record the new runtime and image digest as a separate reference. The qualification still requires a runner with those versions and a recorded image digest.
+For a rerun of the measured environment, set `VISUAL_NODE_MODULES` to the existing `node_modules` containing Playwright `1.66.0` and `VISUAL_BROWSER_CACHE` to its provisioned browser cache. Select Node `24.22.3` on `PATH`. For the later Node 22 environment use the [pinned run](#reproduce-the-pinned-run).
 
 Run the following from the repository root. Keep the raw outputs and exit statuses outside Git.
 
@@ -311,7 +363,7 @@ printf '\n@font-face{font-family:InterProbe;src:url(data:font/woff2;base64,%s);f
 capture font-reference-inter node docs/measure-composer.js 360 --root=23
 ```
 
-Require a green gallery audit. Compare composer observations by width, root, composition, model label, file count, context and control. Review every new, worsened or unexplained measurement even when the total is unchanged. Keep the reference result red until the findings are resolved and the corrected reference has been reviewed. Repeat the synthetic app capture using both shells after markup changes and compare the full key sets before regenerating the tracked gallery. [Refactor acceptance criteria](../review-findings.md#when-refactoring-can-start)
+Require a green gallery audit. Compare composer observations by width, root, composition, model label, file count, context and control. Review every new, worsened or unexplained measurement even when the total is unchanged. Keep the reference result red until the findings are resolved and the corrected reference has been reviewed. Repeat the synthetic app capture on both mobile backends after markup changes and compare the full key sets before regenerating the tracked gallery. [Refactor acceptance criteria](../review-findings.md#when-refactoring-can-start)
 
 ## Phase 2A Mac comparison
 

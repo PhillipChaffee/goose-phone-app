@@ -389,7 +389,7 @@ git commit -m "record reproducible mobile checks"
 
 In a disposable copy of the reference add a forced overflow to the composer’s Send control. Run `node docs/measure-composer.js`. Require a new failure for that control even when another width already fails. Discard the copy.
 
-- [ ] **Step 2: Pin the reference environment**
+- [x] **Step 2: Pin the reference environment**
 
 Use a clean Linux runner with a recorded image digest. Record Node patch, Playwright package and browser revision, locale, device scale, installed fallback font versions and font hashes. Use the same image and browser executable on each rerun. Keep personal data out of captures.
 
