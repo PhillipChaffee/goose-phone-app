@@ -1,31 +1,12 @@
 #!/usr/bin/env python3
-"""Print named fields of the app's SAVED settings file, and nothing else.
+"""Read allowed text fields from a local Goose Mobile settings file.
 
-Saved settings take precedence over debug build seeds. Use this reader on a
-local test container to check which non-secret settings the app restored.
+dioxus-sdk-storage 0.7 stores hex-encoded, zlib-compressed CBOR. The allowlist
+protects credentials even if the settings serializer changes.
 
-THE FILE IS NOT TEXT, which is the thing everyone gets wrong about it. Issue
-#279 says "have it read the settings file" as if a grep would do. Three layers
-sit between the disk and a URL, all of them dioxus-sdk-storage's choice rather
-than this app's (`serde_to_string`, dioxus-sdk-storage 0.7.0 `src/lib.rs:551`):
-
-    hex ASCII  ->  zlib stream  ->  CBOR map  ->  {"server_url": "https://..."}
-
-Measured on a real file: 230 bytes on disk, 115 compressed, 128 of CBOR. A
-`grep server_url` over it finds nothing because the stored value is compressed.
-
-ONLY THE KEYS IN `PRINTABLE` ARE EVER EMITTED, and that is the whole of
-"paths only, never values". The file cannot hold a credential today —
-`Settings::secret_key` and `Settings::code_password` are
-`#[serde(skip_serializing)]` and `the_saved_settings_file_holds_no_credential`
-holds the serializer to it — but this reader is one attribute away from being
-the thing that prints one, so it refuses to dump the map. A field added to
-`Settings` is invisible here until someone adds it below on purpose.
-
-Usage:  read-saved-settings.py <file> <key>...
-Output: one `key<TAB>value` line per requested key that is present and is text.
-Exits:  0 decoded (even if it printed nothing), 3 no such file,
-        4 present but not decodable in the shape above.
+Usage: read-saved-settings.py <file> <key>...
+Each present text field is printed as key<TAB>value. Exit codes are 0 for
+success, 2 for invalid usage, 3 for an unreadable file and 4 for invalid data.
 """
 
 import sys
