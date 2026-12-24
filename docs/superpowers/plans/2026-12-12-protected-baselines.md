@@ -499,7 +499,8 @@ Run `python3 -m unittest discover -s scripts/tests -p test_measure_ios.py`. Expe
 
 - [ ] **Step 2: Select a passing build**
   - [x] Complete the [host suite and deliberate faults](../../refactor/results.md#current-status) on the published candidate.
-  - [ ] Review the native pilot and independent observer results from request 19.
+  - [x] Review [request 19](../../refactor/mac-verification-results.md#phase-3-3803aab-19). Pilot and independent observers passed. The missing image blocks this candidate.
+  - [ ] Verify the corrected candidate, starting with the pilot and image.
 
 Use one clean, published SHA. Run the common checks and workspace suite, recount the protected cases and validate the pilot with independent observers before the matrix. Preserve the harmless move, wrong target, duplicate send and lost decision controls in disposable fixtures.
 
