@@ -6,6 +6,23 @@ The owner chose a [Simulator baseline](../superpowers/plans/2026-12-12-goose-mob
 
 Use a clean detached checkout, one unseeded debug Simulator app, the same build of both loopback mocks and a new private work directory outside Git. Set `REVISION` to the requested full SHA, `APP_BUNDLE` to the retained .app, and `LARGE` and `SE` to the two local Simulator UUIDs. Use the disposable English iPhone 17 and SE third generation on iOS 26.5. Record the model, OS, tools, profile, fixture and app hashes. Set `CAPTURES` to an empty directory. Keep only one subdirectory per original trial there. Keep all other files, controller directories, optional diagnostics, manual checks and summaries elsewhere. Inspect copies of raw xcresults only.
 
+### Verified reference for the refactor
+
+The [signed Mac report](mac-verification-results.md#phase-3-89b9fff-24) records
+all 54 first attempts on `89b9fff4ed351269f0476c2d61e453bb1cedbfe3`.
+The retained summary SHA-256 is
+`b887539cf699e0c3ef466f142d9865e53ac8e636feedb1de365a654e7c4747ac`.
+Use this iOS 26.5 Simulator reference for the final comparison. Its 37 functional
+runs passed. Fifteen ordinary measurements contributed 78 intervals. Two delay
+controls contributed 12 separate intervals.
+
+The single photo produced one named thumbnail after 165.19 ms. The answer
+delay moved the first answer by +454.77 ms and the local echo by −6.25 ms.
+The load delay moved readiness by +371.15 ms. The videos show replayed content
+while Send is dim. Events within one video frame have unresolved ordering.
+The report contains the launch mode, other timings, mock observations, build
+identities and visual findings. Physical-device measurements remain unrun.
+
 ### Functional matrix
 
 Follow the [installed setup and observers](device.md#simulator-trials) and [trial 13 matrix](mac-verification-results.md#phase-2b-0b203fb-13). Run serially, pilot first. Install clean and start fresh mocks for each method. In place of the direct xcodebuild invocation use this command after installation. Set `TRIAL` to a unique short name.
