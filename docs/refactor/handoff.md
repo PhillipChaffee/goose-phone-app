@@ -63,7 +63,7 @@ The milestone schedule landed at `60be329`. The [desktop removal](desktop-remova
 
 ## Current Simulator policy
 
-The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests 13 through 17 are resolved in the published reports. Do not repeat those checks.
+The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests 13 through 18 are resolved in the published reports. Do not repeat those checks.
 
 ## Local Mac verification worker
 
@@ -83,7 +83,7 @@ Prefer headless Simulator execution where supported. Continue independent cloud 
 
 ### Published Mac evidence
 
-[Request 13](mac-verification-results.md#phase-3-1b5bdd1-13) resolved the replay hold. [Request 17](mac-verification-results.md#phase-3-bf3621f-17) supplied the approved phone captures. Both are reconciled. Keep the iOS 27.2 UIScene launch issue separate for owner review.
+[Request 13](mac-verification-results.md#phase-3-1b5bdd1-13) resolved the replay hold. [Request 17](mac-verification-results.md#phase-3-bf3621f-17) supplied the approved phone captures. [Request 18](mac-verification-results.md#phase-3-02bb7c9-18) passed device SDK type checking without launching tests. All three reports are reconciled. Keep the iOS 27.2 UIScene launch issue separate for owner review.
 
 ## Remaining work
 

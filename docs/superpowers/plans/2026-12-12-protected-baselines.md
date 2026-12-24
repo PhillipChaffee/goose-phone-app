@@ -434,13 +434,13 @@ Use Task 4’s controller and manifest for the histories, stream cadences, trans
 
 - [ ] **Step 5: Implement the remaining cases**
 
-Device registration and [mock route selection](../../refactor/device.md#device-mock-routes) landed in `02bb7c9`. The standalone controls run without Xcode. Native execution, physical observations and the signed runner remain open.
+Device registration and [mock route selection](../../refactor/device.md#device-mock-routes) landed in `02bb7c9`. Both the standalone controls and [device SDK type-check](../../refactor/mac-verification-results.md#phase-3-02bb7c9-18) passed on the Mac. Native execution, physical observations and the signed runner remain open.
 
 First demonstrate a missing thumbnail, stale recovery and wrong Code file each fail in independent test fixtures. Track selection return to thumbnail and peak and settled memory over ten add/remove cycles. Compare resume, silent loss and close through detection and usable recovery. Measure equal idle and stream windows at fixed brightness on phone. Record reconnects, wakeups and duplicate actions. Separate cached, fresh and ready Code history, active stream and large diff.
 
 - [ ] **Step 6: Implement clean-build collection**
 
-The [device build preflight](../../refactor/performance.md#capture-validation-before-native-calibration) at `b751894` runs before installation and independently with `--check-app`. Synthetic signing controls passed. Retain this open step for real Mac verification, installation and collection.
+The [device build preflight](../../refactor/performance.md#capture-validation-before-native-calibration) at `b751894` runs before installation and independently with `--check-app`. Synthetic signing controls passed. The [separate physical observations](../../refactor/performance.md#joining-device-observations) passed synthetic collection, replay and export at `0d85a99`. Retain this open step for real Mac verification, installation and collection.
 
 Validate the clean Git SHA against the build record from Task 7. Verify the signed app’s binary hash and bundle ID. Install that exact .app with `xcrun devicectl device install app --device "$PHONE_UDID" "$APP_BUNDLE"`. Record successful install, device, build identity and start time locally. Disable debugger, sanitizers, coverage and hot reload. Prevent Xcode from rebuilding or replacing the app. Use an independent runner and confirm the installed identity before each scheme. Record the digest and successful install of the app, independently of the runner build number. For Simulator-only checks capture the test start and the executable digest at `xcrun simctl get_app_container "$UDID" com.goosemobile.app app` in a local run record, and pair it with the result bundle and source revision at completion.
 
