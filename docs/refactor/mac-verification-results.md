@@ -1262,3 +1262,5 @@ Retained the logs, generated JSON and HTML and checksums locally. Removed the di
 - SHA-256 for `docs/style-gallery.html` is `6bb067ec8c81a603d6ad3459cf22243aa4cc03f46b691e2406934f7474801d6c`.
 
 The standing publication permission covers verification reports only. Preserved both originals locally. Request owner approval for the two generated files on the separate review branch. No recapture, builds, installs, device checks or test reruns.
+
+**Transfer completed after owner approval on 2026-12-24 at 01:06 UTC.** GitHub verified the signature on [fixture commit df9f3aca1f3ba8ea1902020fbebbfd58af929b25](https://github.com/PhillipChaffee/goose-phone-app/commit/df9f3aca1f3ba8ea1902020fbebbfd58af929b25) on `refactor/phone-gallery-bf3621f-17`. Its parent is the tested revision above. Only the two listed gallery files changed and both remote files matched the reviewed copies. The shared gallery is unchanged.
