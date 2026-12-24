@@ -1310,3 +1310,23 @@ Ran `scripts/performance-images.py --verify` for image and six tray files, `scri
 - Seeded versus answer-delay first answer moved from 695.4 to 1165.1 ms (+469.7 ms), local echo from 638.9 to 634.5 ms (−4.4 ms), completion from 1472.2 to 1931.9 ms. Recovery request checks matched for resume, close and silent. Single observations only.
 
 `python3 -B scripts/simulator-baseline.py verify --revision … --app … --large … --se … --captures …` over all 54 original folders exited 1 at the failed attachment trial. No valid summary or baseline checksum. SHA-256 `e3906f73b9d0813bd915d511921bdb6c4b3db82a58a80bcef4a5583bcf7266c9` identifies only the incomplete redirected export output (9,550 bytes). Retained that output, the app and all first attempts locally. The full set has not passed cross-checks. No physical-device or iOS 27.2 UIScene testing. Linux, inventory and pinned visual comparison remain with cloud.
+
+## phase-3-b648703-20
+
+**FAIL.** Tested `b6487036b41ed351756cb1f106d763b85e294bc5` on a clean detached ancestor. Completed 2026-12-24 05:13:21 UTC. The eighth image selection failed again. Captured stage **ReadMissing**. Stopped after two original attempts as required. No retries or reused results.
+
+### Reproduction and diagnostics
+
+On a fresh iPhone 17 Large light install after the pilot, stage only `large.png` in On My iPhone. Run `TEST_RUNNER_GOOSE_PERF_PICKER=image python3 -B scripts/run-simulator-measurement.py` with the tested revision, stock app, disposable Simulator, `--case WorkloadTests/testAttachments`, fresh reset directory and new output. Used an isolated `scripts/performance-fixtures.py serve --load-timings` controller and the v1 manifest.
+
+- Files dismissed eight times. Seven named thumbnails were removed. Six of seven successes hit on first query, including seven. Cycle four needed a later query. On eight the video shows “Not attached: large.png could not be read”. No thumbnail appeared by the original timeout. Native exit 65, `missingAttachment("large.png", thumbnail: true)` at `Phone.swift:1017`. No extracted image intervals. Independent reset and count observations matched one invocation, one load and zero prompts.
+- Temporary LLDB stdout redirection detached about 16 s after test start, before first Open at 50.72 s. Startup before attachment was unavailable. One fixed failure warning reported `ReadMissing`. In `src/attach.rs` this corresponds to FileReader NotFoundError. The fallback after a failed original URL only retries a data URL for NotReadable or FileRead. ReadMissing bypasses it.
+- Opens seven and eight occurred at 102.08 and 110.76 s. Simulator diagnostics showed Quick Look thumbnail association error 102 and private attribute lookup error 22 on both, so neither distinguishes the failure. No explicit memory pressure or storage exhaustion signal found in the inspected window. `scripts/performance-images.py --verify image` passed before and after. All 3,149,108 bytes still matched SHA-256 `47ef7137d4a02fa10c52fbeb77c2a30416c9c1e5de427856d1391f8b6dc04297`. The staged source does not prove continued access to the selected copy. Investigate the picked copy’s lifetime and add a NotFoundError control before another candidate.
+
+### Setup and coverage
+
+Apple silicon, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0, dx 0.7.10, Python 3.13.3. Battery, lid open, temporary `caffeinate -i`. Headless disposable English iOS 26.5 iPhone 17 and SE (third generation). Software keyboard, Done and 24-byte Files setup confirmed on both.
+
+- `xcodebuild build-for-testing` and `test-without-building -enumerate-tests` confirmed 9 functional and 6 performance methods. Built both mock binaries and ios_sessions with `cargo build --locked` and one unseeded debug app with `dx build --ios`. Rechecked executable SHA-256 `421e750e4446de8eca849f62ff7f1d2417048fd925f0912f48055abe85bead46`, fixture `3fcfb6e9904681ade331b12473400061a36e3dc51359f2cc4408b00e3499bea5`, mock, observer and both original bundle digests. Reviewed disposable result copies.
+- `python3 -B scripts/simulator-baseline.py functional` passed the Goose pilot on iPhone 17. Both ios_sessions checks passed with 12 lists, 3 loads, 1 prompt and 1 deletion. Installed Goose screens and picker recording reviewed.
+- Skipped remaining 36 functional cases, 14 ordinary timings, two delay controls and full verification. No timing shifts, replay pair, large-text or Code visual verdict, verified summary or freeze. Preserved both first attempts and evidence locally. iOS 27.2 UIScene remains separate.
