@@ -225,7 +225,7 @@ pub fn SettingsView() -> Element {
                 if crate::code::replace_code(&ctx, &candidate, code_choice, code_bound).await
                     && current_form()
                 {
-                    (crate::nav::primary(crate::nav::Plane::Code).go_root)(&ctx);
+                    (crate::nav::CODE.go_root)(&ctx);
                 }
                 return;
             }

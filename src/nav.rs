@@ -395,15 +395,6 @@ pub(crate) struct Destination {
     /// NOT what the plane switch presses. That control is "show me the other
     /// half", and a half you are already on has nothing to reset; it keeps
     /// `go`, so crossing to Chat and back lands on the code session you left.
-    #[cfg_attr(
-        any(target_os = "ios", target_os = "android"),
-        expect(
-            dead_code,
-            reason = "the phone drawer navigates and never resets, so this is \
-                      the desktop shell's until the phone grows a New control \
-                      of its own"
-        )
-    )]
     pub go_root: fn(&AppCtx),
     /// True only when this destination's own stack is at its root — which is
     /// what the drawer marks as active.
@@ -515,7 +506,7 @@ const CHATS: Destination = Destination {
 /// reason [`CHATS`] is: a plane's opening destination has to be nameable from
 /// a `match`, or the pairing becomes a search that answers with an `Option`
 /// this file is not allowed to unwrap.
-const CODE: Destination = Destination {
+pub(crate) const CODE: Destination = Destination {
     id: "code",
     label: "Code",
     // Moved with [`Plane::icon`] and for its reasons (#130), because
@@ -531,8 +522,8 @@ const CODE: Destination = Destination {
         let mut tab = ctx.tab;
         tab.set(Tab::Code);
     },
-    // And here is what `go` deliberately does not do. The desktop's **New code
-    // session** button presses this; the plane switch presses `go`.
+    // A Code-only connection in Settings must open the selected manager’s
+    // list even when a previous account left a chat open.
     go_root: |ctx| {
         let (mut tab, mut screen) = (ctx.tab, ctx.code_screen);
         tab.set(Tab::Code);

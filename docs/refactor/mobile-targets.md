@@ -1,0 +1,42 @@
+# Mobile target detection before desktop removal
+
+[Phase 3, Task 6a](../superpowers/plans/2026-12-12-protected-baselines.md#task-6a-remove-the-desktop-app) requires checking both phone builds before changing Cargo's empty `desktop` feature. These probes cover CLI selection only. The Cargo results below cover Android type checking. Neither packaged phone build has been verified here.
+
+## Dioxus CLI probes
+
+The probes ran on 2026-12-23 UTC with Dioxus CLI 0.7.10 (`57d6794`) and Rust 1.98.0 on x86_64 Linux. Each copy started from `git archive 6afb6065390a8716429f315bd14ade456b57400c`. Keep the unconditional Dioxus dependency with empty features and the phone dependency with `mobile` enabled. Use the original lockfile with a populated Cargo cache.
+
+```sh
+dx --frozen print client-args --ios --target aarch64-apple-ios
+dx --frozen --verbose print client-args --android --target aarch64-linux-android --style args
+dx --frozen check
+```
+
+| Disposable Cargo.toml variant | iOS command features | Android target log features | Untargeted check |
+| --- | --- | --- | --- |
+| Original | `desktop dioxus/mobile` | `desktop dioxus/mobile` | Reached source checks, failed with 85 findings |
+| Remove the root `[features]` table | `dioxus/mobile` | `dioxus/mobile` | Could not automatically detect target triple |
+| Also remove the host Dioxus dependency enabling `desktop` | `dioxus/mobile` | `dioxus/mobile` | Could not automatically detect target triple |
+
+All three iOS commands exited 0 and printed the requested device triple. All three Android probes logged the requested triple and Android bundle, then exited 1 with OS error 2. A file trace on the third variant showed a missing Android session directory. In Dioxus CLI 0.7.10, `src/build/request.rs` creates the linker files in `prebuild` and canonicalizes their paths in `cargo_build_env_vars`. The `print` command calls the latter without the former. No complete Android command was printed.
+
+On the third variant, omitting `--target` while retaining the platform flags selected `x86_64-apple-ios` and `x86_64-linux-android` with just `dioxus/mobile`. The same Android print failure followed.
+
+The empty feature affects untargeted discovery. Use explicit phone commands when testing a candidate without it. Keep the marker until the actual builds confirm selection. The host Rust tests and mocks need their own checks after the dependency change.
+
+## Android SDK and build evidence
+
+The SDK provides API 35. The stock CLI log selects `aarch64-linux-android28-clang` despite `[android].min_sdk = 24` in [Dioxus.toml](../../Dioxus.toml). A fourth disposable copy moved the setting to `android_min_sdk_version = 24` under `[application]`. That probe logged API 24 and `aarch64-linux-android24-clang` before the same print failure. Check the generated manifest and linked binary on an Android build before claiming API 24 compatibility.
+
+For the independent Cargo check, install the Rust `aarch64-linux-android` target and use the Linux NDK r27d toolchain (27.3.13750724, Clang 18.0.4). The downloaded archive matched the Google SDK repository checksum. Use a fresh target directory and the original source.
+
+```sh
+export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+export CC_aarch64_linux_android=aarch64-linux-android24-clang
+export AR_aarch64_linux_android=llvm-ar
+CARGO_BUILD_JOBS=2 cargo check --locked -p goose-mobile --target aarch64-linux-android
+```
+
+The locked check passed on the original source and again without the marker and host renderer in a disposable copy. Both emitted two unfulfilled lint expectations in `src/nav.rs`. Settings used the desktop plane lookup and the root action for Code after a successful Code-only account change. With Settings opening the Code destination directly and the stale root-action expectation removed, the same check passed without warnings on the updated source. The shipping marker and host dependency remain unchanged pending native verification.
+
+The [Android emulator journey](platforms.md) remains unrun. The runner has no emulator or KVM device. No installation, signed measurement or baseline change.
