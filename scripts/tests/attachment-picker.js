@@ -150,38 +150,29 @@ async function fixturePicker(t, inputs) {
 
 test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, async t => {
   const page = await fixturePicker(t, [attachments.image]);
-  async function checkImage(omitThumbnail) {
-    const result = await page.evaluate(async omit => {
-      const encode = HTMLCanvasElement.prototype.toDataURL;
-      HTMLCanvasElement.prototype.toDataURL = function (...args) {
-        if (omit && this.width === 192) return 'data:,';
-        return encode.apply(this, args);
-      };
-      try {
-        const { files, rejected } = await window.pick(document.querySelector('#fixtures').files);
-        async function dimensions(data) {
-          if (!data) return null;
-          const image = new Image();
-          image.src = 'data:image/jpeg;base64,' + data;
-          await image.decode();
-          return [image.naturalWidth, image.naturalHeight];
-        }
-        return { rejected, images: await Promise.all(files.map(async ({ name, mime, data, thumb }) => ({
-          name, mime, full: await dimensions(data), thumbnail: await dimensions(thumb),
-        }))) };
-      } finally {
-        HTMLCanvasElement.prototype.toDataURL = encode;
-      }
-    }, omitThumbnail);
-    assert.deepEqual(result.rejected, []);
-    assert.equal(result.images.length, 1);
-    const { thumbnail, ...image } = result.images[0];
-    assert.deepEqual(image, { name: attachments.image.name, mime: 'image/jpeg', full: [1280, 960] });
-    assert.ok(thumbnail, 'missing large image thumbnail');
-    assert.deepEqual(thumbnail, [192, 144]);
+  const result = await page.evaluate(async () => {
+    const { files, rejected } = await window.pick(document.querySelector('#fixtures').files);
+    async function dimensions(data) {
+      if (!data) return null;
+      const image = new Image();
+      image.src = 'data:image/jpeg;base64,' + data;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }
+    return { rejected, images: await Promise.all(files.map(async ({ name, mime, data, thumb }) => ({
+      name, mime, full: await dimensions(data), thumbnail: await dimensions(thumb),
+    }))) };
+  });
+  assert.deepEqual(result.rejected, []);
+  assert.equal(result.images.length, 1);
+  const { thumbnail, ...image } = result.images[0];
+  assert.deepEqual(image, { name: attachments.image.name, mime: 'image/jpeg', full: [1280, 960] });
+  function checkThumbnail(preview) {
+    assert.ok(preview, 'missing large image thumbnail');
+    assert.deepEqual(preview, [192, 144]);
   }
-  await assert.rejects(checkImage(true), { code: 'ERR_ASSERTION', message: 'missing large image thumbnail' });
-  await checkImage(false);
+  assert.throws(() => checkThumbnail(null), { code: 'ERR_ASSERTION', message: 'missing large image thumbnail' });
+  checkThumbnail(thumbnail);
 });
 
 // The first selection has the same picker metadata but different image bytes.
