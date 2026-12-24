@@ -68,7 +68,7 @@ class CalibratedManifestTests(unittest.TestCase):
                 fixture = self.fixture | dict(metrics=metrics)
                 measure_ios.FIXTURES["validate"](fixture)
                 required = measure_ios.required_intervals(fixture, self.cases)
-                self.assertEqual(sum(map(len, required.values())), 120 if omit else 124)
+                self.assertEqual(sum(map(len, required.values())), 111 if omit else 115)
 
     def test_both_paths_reject_partial_or_changed_calibrations(self):
         first, *rest = self.metrics
@@ -288,7 +288,7 @@ class CaptureTests(unittest.TestCase):
             self.collect()
             self.verify_capture()
             rows = measure_ios.COMPARATOR["read_samples"](self.export(observations))
-            self.assertEqual(len(rows), 120 * 22)
+            self.assertEqual(len(rows), 111 * 22)
             self.assertEqual(sum(row["method"] == "Instruments" for row in rows), 33 * 22)
 
     def test_verify_retained_samples_against_digest_and_capture(self):

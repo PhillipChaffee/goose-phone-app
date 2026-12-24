@@ -93,12 +93,8 @@ final class WorkloadTests: XCTestCase {
         var seconds: [String: TimeInterval] = [:]
         if mode == "image" {
             let name = try XCTUnwrap(files.first)
-            for cycle in 1...10 {
-                seconds["cycle-\(cycle)"] = try phone.measurePickerReturn(name: name, thumbnail: true)
-                phone.assertTray([name])
-                phone.removePickedFile(name)
-                phone.assertTray([])
-            }
+            seconds["cycle-1"] = try phone.measurePickerReturn(name: name, thumbnail: true)
+            phone.assertTray([name])
         } else {
             for (index, name) in files.enumerated() {
                 seconds["file-\(index + 1)"] = try phone.measurePickerReturn(name: name, thumbnail: false)

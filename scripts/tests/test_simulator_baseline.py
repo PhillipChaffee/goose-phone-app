@@ -64,7 +64,7 @@ class SimulatorBaseline(unittest.TestCase):
         self.assertEqual(len(result["functional"]), 37)
         self.assertEqual(len(result["performance"]), 15)
         self.assertEqual(len(result["controls"]), 2)
-        self.assertEqual(sum(len(row["intervals"]) for row in result["performance"]), 87)
+        self.assertEqual(sum(len(row["intervals"]) for row in result["performance"]), 78)
         for uid in self.devices.values():
             self.assertNotIn(uid, json.dumps(result))
         self.assertEqual(self.verify(), result)

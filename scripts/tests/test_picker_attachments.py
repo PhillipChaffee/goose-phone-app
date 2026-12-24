@@ -16,7 +16,7 @@ class PickerAttachments(unittest.TestCase):
         self.invocation = str(uuid4()).upper()
         self.request = dict(invocation=self.invocation, scenario="seeded", version=1)
         self.events = {
-            "image": {f"cycle-{i}": (10 - i) / 10 for i in range(1, 11)},
+            "image": {"cycle-1": 0.9},
             "tray": {f"file-{i}": i for i in range(1, 7)},
         }
 

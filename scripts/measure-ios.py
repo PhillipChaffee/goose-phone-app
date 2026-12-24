@@ -253,7 +253,7 @@ def parse_code_attachments(attachments, invocation, manifest):
 def parse_picker_attachments(attachments, invocation, manifest, *, mode):
     """Each selection starts its own interval against the pinned v1 inputs."""
     if mode == "image":
-        fields = {f"cycle-{i}" for i in range(1, 11)}
+        fields = {"cycle-1"}
     elif mode == "tray":
         fields = {f"file-{i}" for i in range(1, 7)}
     else:

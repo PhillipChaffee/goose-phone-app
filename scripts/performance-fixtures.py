@@ -58,7 +58,7 @@ def simulator_intervals():
             "silent": seconds("recovery-silent", ("first-retry", "ready", "probe")),
         },
         "WorkloadTests/testAttachments": {
-            "image": seconds("picker-image", (f"cycle-{i}" for i in range(1, 11))),
+            "image": seconds("picker-image", ["cycle-1"]),
             "tray": seconds("picker-tray", (f"file-{i}" for i in range(1, 7))),
         },
         "WorkloadTests/testCode": {

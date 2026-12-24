@@ -51,7 +51,7 @@ class SimulatorIntervals(unittest.TestCase):
         })
         units = [unit for modes in registry.values() for fields in modes.values()
                  for unit in fields.values()]
-        self.assertEqual(units, ["s"] * 90)
+        self.assertEqual(units, ["s"] * 81)
 
     def test_phone_observations_are_separate_from_simulator_and_signed_results(self):
         phone = self.manifest.get("phone_observations", {})
@@ -106,7 +106,7 @@ class SimulatorIntervals(unittest.TestCase):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 measure["FIXTURES"]["validate"](self.manifest)
             registry[case][mode] = fields
-        registry[PICKER]["image"]["picker-image.cycle-8"] = "ms"
+        registry[PICKER]["image"]["picker-image.cycle-1"] = "ms"
         with self.assertRaises(ValueError):
             measure["FIXTURES"]["validate"](self.manifest)
 
@@ -191,7 +191,7 @@ class SimulatorIntervals(unittest.TestCase):
                 self.parse(RECOVERY, "silent" if mode == "close" else "close", records)
 
     def test_picker_modes(self):
-        for mode, field, count in (("image", "cycle", 10), ("tray", "file", 6)):
+        for mode, field, count in (("image", "cycle", 1), ("tray", "file", 6)):
             phase = f"picker-{mode}"
             phases = {phase: {f"{field}-{i}": i / 10 for i in range(1, count + 1)}}
             records = self.records(phases)

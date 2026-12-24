@@ -531,7 +531,7 @@ class ComparisonTests(unittest.TestCase):
             command = [sys.executable, str(SCRIPT), "--manifest", manifest, *paths]
             for path in paths:
                 path.write_text("".join(json.dumps(row) + "\n" for row in capture()))
-            self.assertEqual(len(json.loads(subprocess.check_output(command))["groups"]), 120)
+            self.assertEqual(len(json.loads(subprocess.check_output(command))["groups"]), 111)
             for changed in (data + b" ", data.replace(b'"resolution": 1', b'"resolution": 2')):
                 manifest.write_bytes(changed)
                 error = subprocess.run(command, capture_output=True, text=True)

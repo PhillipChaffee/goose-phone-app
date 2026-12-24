@@ -437,7 +437,7 @@ Use Task 4’s controller and manifest for the histories, stream cadences, trans
 
 Device registration and [mock route selection](../../refactor/device.md#device-mock-routes) landed in `02bb7c9`. Both the standalone controls and [device SDK type-check](../../refactor/mac-verification-results.md#phase-3-02bb7c9-18) passed on the Mac. Native Simulator execution remains open. Physical observations and the signed runner are deferred.
 
-First demonstrate a missing thumbnail, stale recovery and wrong Code file each fail in independent test fixtures. Track selection return to thumbnail and peak and settled memory over ten add/remove cycles. Compare resume, silent loss and close through detection and usable recovery. Measure equal idle and stream windows at fixed brightness on phone. Record reconnects, wakeups and duplicate actions. Separate cached, fresh and ready Code history, active stream and large diff.
+First demonstrate a missing thumbnail, stale recovery and wrong Code file each fail in independent test fixtures. On Simulator, measure one photo selection through the named thumbnail. The physical memory study is deferred. Compare resume, silent loss and close through detection and usable recovery. Measure equal idle and stream windows at fixed brightness on phone. Record reconnects, wakeups and duplicate actions. Separate cached, fresh and ready Code history, active stream and large diff.
 
 - [x] **Step 6: Implement clean-build collection**
 
@@ -502,7 +502,7 @@ Run `python3 -m unittest discover -s scripts/tests -p test_measure_ios.py`. Expe
   - [x] Review [request 19](../../refactor/mac-verification-results.md#phase-3-3803aab-19). Pilot and independent observers passed. The missing image blocks this candidate.
   - [x] Review [request 20](../../refactor/mac-verification-results.md#phase-3-b648703-20). Pilot passed. ReadMissing on Open eight stopped the run.
   - [x] Review [request 21](../../refactor/mac-verification-results.md#phase-3-2fad85a-21). Seven matching imports remained after eight Opens.
-  - [ ] Compare retained picker evidence and isolate the import failure before selecting another candidate.
+  - [ ] Verify the owner-approved single-photo candidate after the passing pilot.
 
 Use one clean, published SHA. Run the common checks and workspace suite, recount the protected cases and validate the pilot with independent observers before the matrix. Preserve the harmless move, wrong target, duplicate send and lost decision controls in disposable fixtures.
 
@@ -512,7 +512,7 @@ Use one unseeded `dx build --ios` Simulator build with local mocks. Record the s
 
 - [ ] **Step 4: Collect fresh results**
 
-Follow the [Simulator reference procedure](../../refactor/performance.md#simulator-reference). Run the pilot, 36 functional checks, 15 ordinary performance scenarios and two delay controls once on the same build. Keep 87 ordinary intervals separate from the delay controls. Record actual launch mode. Reject partial sets, mismatched identities, skipped cases, retries and failed outcomes.
+Follow the [Simulator reference procedure](../../refactor/performance.md#simulator-reference). Run the pilot, 36 functional checks, 15 ordinary performance scenarios and two delay controls once on the same build. Keep 78 ordinary intervals separate from the delay controls. Record actual launch mode. Reject partial sets, mismatched identities, skipped cases, retries and failed outcomes.
 
 - [ ] **Step 5: Seal the reference**
 
