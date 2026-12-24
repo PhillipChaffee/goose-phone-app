@@ -4,18 +4,14 @@
 [![Coverage Status](https://coveralls.io/repos/github/PhillipChaffee/goose-phone-app/badge.svg?branch=main)](https://coveralls.io/github/PhillipChaffee/goose-phone-app?branch=main)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Talk to your own AI agents from your phone — or your desktop.**
+**Talk to your own AI agents from your phone.**
 
-Goose Mobile is a native client for agents running on your own machine — a home
-server, a cloud VPS, your desktop. It speaks to two of them:
-[goose](https://github.com/aaif-goose/goose), over the Agent Client Protocol on a
-WebSocket, and **code agents** — one [OpenCode](https://opencode.ai) container per
-chat, fronted by a session manager — over HTTP and SSE. It reaches both privately
-over [Tailscale](https://tailscale.com), so nothing is exposed to the public
-internet and there is no hosted service in the middle. Written entirely in Rust
-with [Dioxus](https://dioxuslabs.com), one codebase builds for **iOS**,
-**Android** and the **desktop** — which is the default cargo feature, and the
-loop the app is developed in.
+Goose Mobile is a Rust client built with [Dioxus](https://dioxuslabs.com)
+for **iOS and Android**. Connect to [goose](https://github.com/aaif-goose/goose)
+over the Agent Client Protocol on a WebSocket. The independent **Code**
+destination connects to a manager and a per-chat [OpenCode](https://opencode.ai)
+server over HTTP and SSE. You can reach either backend privately over
+[Tailscale](https://tailscale.com).
 
 <p align="center">
   <img src="docs/images/code-list.png" alt="The Code screen: two session cards. The first is waiting on you, with an inset panel reading Approve or deny Run: git push origin HEAD and Deny and Approve buttons inside the card" width="32%">
@@ -23,11 +19,9 @@ loop the app is developed in.
   <img src="docs/images/pull-requests.png" alt="The Pull requests screen: five cards showing open, draft and merged states with their check status, one of which offers a Merge button" width="32%">
 </p>
 
-<sub>The running app, not mock-ups: captures off an iPhone 17 Pro simulator
-(`scripts/shoot-simulator.sh <name>`). For markup that cannot drift there is
-[`docs/style-gallery.html`](docs/style-gallery.html): seventy screen states —
-49 phone, 21 desktop — dumped out of the app's own DOM, which is also what
-`docs/audit.js` reads.</sub>
+<sub>These screenshots come from an iPhone 17 Pro simulator.
+The [style gallery](docs/style-gallery.html) shows the phone screens captured
+for layout and contrast checks.</sub>
 
 ## Features
 
@@ -41,7 +35,7 @@ loop the app is developed in.
 - **Built for a phone on a flaky network** — Stop cancels a running turn, dropped connections reconnect automatically and replay history, and half-open sockets (the classic "connected but nothing happens" after switching networks) are detected and recovered.
 - **Private by default** — reaches your server over your tailnet, authenticated with a shared secret, with optional certificate pinning.
 - **Light and dark** — both follow the system, and `node docs/audit.js both` walks every captured screen in each of them for contrast and geometry.
-- **Chats and Code** — the drawer's destinations are Chats, Code and Settings. Alongside the goose chats (Chats), Code manages code-agent sessions: per-chat OpenCode containers on your server (one container per chat, spun down when idle, woken when you open them). Start a session against an allowlisted repo with any model, watch it stream, approve its permission asks (including `git push`), review the diff in-app — one collapsible card per file, re-hunked on the device, with reviewed marks — and merge the pull requests its branch has open. Opened chats are cached on-device, so a sleeping chat's transcript appears instantly while its container boots. Server side: [personal-ai-setup `docs/code-agents.md`](https://github.com/PhillipChaffee/personal-ai-setup); client side: issue #2. The protocol layer is [`crates/opencode-client`](crates/opencode-client) (HTTP + SSE via reqwest).
+- **Chats and Code** — the drawer opens Chats, Code, Recipes, Skills, Scheduler, Extensions and Settings. Alongside the goose chats (Chats), Code manages code-agent sessions: per-chat OpenCode containers on your server (one container per chat, spun down when idle, woken when you open them). Start a session against an allowlisted repo with any model, watch it stream, approve its permission asks (including `git push`), review the diff in-app — one collapsible card per file, re-hunked on the device, with reviewed marks — and merge the pull requests its branch has open. Opened chats are cached on-device, so a sleeping chat's transcript appears instantly while its container boots. Server side: [personal-ai-setup `docs/code-agents.md`](https://github.com/PhillipChaffee/personal-ai-setup); client side: issue #2. The protocol layer is [`crates/opencode-client`](crates/opencode-client) (HTTP + SSE via reqwest).
 
 ## How it works
 
@@ -58,9 +52,9 @@ loop the app is developed in.
 
 goose (≥ 1.42) exposes one API: the [Agent Client Protocol](https://agentclientprotocol.com)
 — JSON-RPC 2.0 served by `goose serve` at `/acp`. This app speaks it over a
-WebSocket, the same transport the official goose Desktop app uses.
+WebSocket.
 
-The code plane is a different shape: one base URL fronts both the session
+Code uses one base URL for both the session
 manager (`/api/…`, chat lifecycle) and each chat's own `opencode serve` HTTP API
 (`/chat/<id>/…`, with events on SSE). The gateway wakes a stopped chat on the
 next request to it.
@@ -117,15 +111,14 @@ to enter in the app.
 
 ### 3. Build and install
 
+Install the Dioxus CLI version used for mobile verification.
+
 ```bash
-curl -sSL https://dioxus.dev/install.sh | bash   # the dx CLI
-dx serve --desktop                               # the desktop app (its own shell)
+cargo install dioxus-cli@0.7.10 --locked
 ```
 
-`--desktop` builds the **desktop shell** — a pinned nav, a list and a detail
-pane, with row actions on every row instead of a swipe tray. The phone shell is
-compiled only for iOS and Android, so it is the simulator or a device that
-shows it. See [the desktop section of `docs/design.md`](docs/design.md).
+Use an explicit phone target. Host builds support tests and mock servers.
+The `--platform desktop` flag above applies only to the Goose server.
 
 **iOS** — see [`docs/iphone-setup.md`](docs/iphone-setup.md) for the full walkthrough
 (signing is the fiddly part):
@@ -181,54 +174,48 @@ the code-agent manager. The goose side works without it, and vice versa.
 | goose's own TLS | `https://<host>:3284` | Run `goose serve --tls`; paste the `GOOSED_CERT_FINGERPRINT` it prints into the fingerprint field to pin the self-signed certificate |
 | Plain HTTP over the tailnet | `http://<host>:3284` | Works — Tailscale already encrypts the path, and the app's networking is pure Rust so iOS ATS doesn't block it |
 
-## Try it without a server
+## Try both backends with local mocks
 
-The workspace ships a protocol-faithful mock of `goose serve`, so you can exercise
-the whole goose side with no server and no API key. It mocks goose only — the Code
-destination still needs the code-agent manager:
+Run either command in its own terminal. Neither mock needs an API key.
 
 ```bash
-cargo run -p mock-goose-server     # http://127.0.0.1:3285, secret "mock-secret"
+cargo run -p mock-goose-server      # http://127.0.0.1:3285, secret mock-secret
+cargo run -p mock-opencode-server   # http://127.0.0.1:4399, password mock-code-secret
 ```
 
-Point the app at it with working directory `/home/demo`. Prompt keywords: `slow`
-streams long enough to try the Stop button, `notool` skips the tool call, `diff`
-adds a file edit carrying both halves of its diff, and `nokind` adds a tool call
-with no `kind` on it — the card that draws a glyph rather than a word.
+Use the addresses above in iOS Simulator. On the standard Android emulator,
+replace `127.0.0.1` with `10.0.2.2`. Use `/home/demo` for the Goose working
+directory. Try `slow` to test Stop, `notool` to skip tool calls, `diff` for a
+file edit or `nokind` for a tool without a kind. On Code, try `ask` for a
+permission request or `fail` for a failed turn.
 
 ## Development
 
 ```bash
 cargo check --workspace          # must be warning-free
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace           # unit + integration tests
-cargo llvm-cov -p goose-acp-client -p opencode-client --summary-only  # coverage
-dx serve --desktop --profile fast  # run the app (see the profile note below)
-node docs/audit.js               # UI geometry + contrast, every state, both themes
-scripts/capture-gallery.py       # regenerate the gallery from the running app
+cargo test --locked --workspace  # host tests, including mounted phone views
+cargo llvm-cov --workspace --fail-under-lines 95 --summary-only
+dx build --ios                  # on macOS with Xcode
+dx build --android              # with the Android SDK and NDK
+node docs/audit.js both         # UI geometry + contrast in both themes
+python3 -B scripts/capture-gallery.py /tmp/applog.txt  # complete mock phone logs
 scripts/shoot-simulator.sh chat  # regenerate a README image from the simulator
 node scripts/make-og-card.js     # regenerate the project page's social preview
 ```
 
-`--profile fast` is `[profile.fast]` in the root `Cargo.toml`: `inherits =
-"dev"` plus `opt-level = 2`. Plain `dx serve` compiles every dependency at
-`opt-level = 0`, which is a 6.6x tax on everything the app does at run time (a
-600-item markdown re-parse: 13.67 ms against 2.08 ms). It is not
-`--release`, and cannot be: `--release` turns off `debug_assertions`, which is
-what the `GOOSE_DEV_*` build seeds in `src/state.rs` are gated on, so a release
-build starts with every settings field blank. The one cost is a cold build of
-the profile's own target directory — 2m31s against 49s — after which a save
-costs the same as it did.
+The `fast` profile inherits `dev` and sets `opt-level = 2`. Debug builds,
+including `fast`, embed `GOOSE_DEV_*` seeds in the binary. Use mock credentials
+for development. Release builds ignore the seeds.
 
 `docs/audit.js` rebuilds every captured state as a standalone document, at six
 phone sizes from 320×568 to 440×956 — five iPhones and Android's modal 360×800
 — and at four text sizes, and checks each for overflow, clipped text, text
 spilling a box that never clips, square-cornered surfaces, undersized tap
 targets, radius-nesting mistakes and, at the reference size, text below the
-WCAG AA contrast threshold. It exits non-zero on a finding. The states it reads
-are captured from the running app, so it cannot drift from what ships. The
-rules it enforces, and why they are the rules, are in
-[`docs/design.md`](docs/design.md).
+WCAG AA contrast threshold. It exits non-zero on a finding. Refresh the
+gallery after changing the views. See the [design guide](docs/design.md)
+for capture instructions and the rules behind each check.
 
 ```
 ├── src/                     # Dioxus app
@@ -238,7 +225,8 @@ rules it enforces, and why they are the rules, are in
 │   └── views/               #   Settings / Sessions / Chat / Code / Diff + modals
 ├── crates/goose-acp-client/ # ACP protocol library (reusable, UI-independent)
 ├── crates/opencode-client/  # code-agent plane: manager API + OpenCode HTTP/SSE
-├── crates/mock-goose-server/# fake goose server for testing
+├── crates/mock-goose-server/    # local Goose server
+├── crates/mock-opencode-server/ # local manager and OpenCode servers
 ├── scripts/check-server.sh  # verify a server is app-ready
 ├── docs/design.md           # the design rules, and why they are the rules
 ├── docs/style-gallery.html  # the captured screen states, against the real stylesheet
@@ -246,27 +234,20 @@ rules it enforces, and why they are the rules, are in
 └── docs/iphone-setup.md     # iPhone deployment walkthrough
 ```
 
-The coverage badge measures the two protocol crates — `goose-acp-client` and
-`opencode-client`, the UI-independent half of the workspace, where the protocol
-and connection logic live. Coverage is reported to Coveralls by CI using the
-built-in `GITHUB_TOKEN`; no account or repository secret is needed.
+CI enforces 95% workspace line coverage and reports coverage to Coveralls
+using the built-in `GITHUB_TOKEN`.
 
 ## Security
 
 - Prefer `tailscale serve`: tailnet-only exposure, real certificates, goose bound to loopback.
-- Use a long random `GOOSE_SERVER__SECRET_KEY`. The app sends it only to the server you configure, and stores it in the app-private data directory.
+- Use a long random `GOOSE_SERVER__SECRET_KEY`. Saved settings omit both the Goose secret key and the Code password.
 - Restrict which devices can reach the goose port with [Tailscale ACLs](https://tailscale.com/kb/1018/acls). Note that `tailscale serve` means peers connect on port **443**, not 3284.
 - Tool permission prompts are your last line of defense — leave goose in an approval mode for remote use.
 
 ## Status
 
-Working and tested against a real `goose serve`, plus a full UI pass against the
-mock. Not yet exercised: a production tailnet round-trip from a physical device.
-Expect rough edges on first device install — [`docs/iphone-setup.md`](docs/iphone-setup.md)
-covers the known ones.
-
-Ideas for next: image attachments, mid-turn steering, session rename/archive,
-and embedded Tailscale for one-tap onboarding.
+See the [verification log](docs/refactor/results.md) for tested revisions,
+platform coverage and outstanding device checks.
 
 ## License
 

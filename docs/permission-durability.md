@@ -616,10 +616,7 @@ behaviour changed in that commit**), design rule 13 in
 Each keeps the wrong sentence quoted next to the correction. Two more files
 posed the three accounts as an open question and now record the answer:
 `crates/goose-acp-client/examples/perm_loss.rs` and
-`scripts/verify/permission-loss-experiment.sh`. A fifth,
-`docs/desktop-roadmap.md`, did not state the mechanism but did rest on "the
-client can go away and the server carries on", and has been given the measured
-counter-example.
+`scripts/verify/permission-loss-experiment.sh`.
 
 A comment that encodes a false mechanism is how this understanding propagated in
 the first place, and it propagated to four files before anyone ran the thing.

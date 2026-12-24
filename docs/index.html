@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Goose Mobile — your own AI agents, on your phone</title>
-<meta name="description" content="A Rust app (Dioxus) that puts a goose agent and containerised OpenCode code agents on your phone, over your own Tailscale network. One codebase for iOS, Android and desktop.">
+<meta name="description" content="A Rust app (Dioxus) that puts a goose agent and containerised OpenCode code agents on your phone, over your own Tailscale network. One codebase for iOS and Android.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://phillipchaffee.github.io/goose-phone-app/">
 
@@ -17,13 +17,13 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Goose Mobile">
 <meta property="og:title" content="Goose Mobile — your own AI agents, on your phone">
-<meta property="og:description" content="A Rust app (Dioxus) that puts a goose agent and containerised OpenCode code agents on your phone, over your own Tailscale network. One codebase for iOS, Android and desktop.">
+<meta property="og:description" content="A Rust app (Dioxus) that puts a goose agent and containerised OpenCode code agents on your phone, over your own Tailscale network. One codebase for iOS and Android.">
 <meta property="og:url" content="https://phillipchaffee.github.io/goose-phone-app/">
 <meta property="og:image" content="https://phillipchaffee.github.io/goose-phone-app/images/og-card.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Goose Mobile — your own AI agents, on your phone. A Rust client for a goose server and for containerised code agents, over your own Tailscale network. iOS, Android, desktop.">
+<meta property="og:image:alt" content="Goose Mobile — your own AI agents, on your phone. A Rust client for a goose server and for containerised code agents, over your own Tailscale network. iOS and Android.">
 <meta name="twitter:card" content="summary_large_image">
 
 <!-- Inline, so the page stays one file and Pages is not asked for a
@@ -503,8 +503,7 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
     <p class="sub">
       It speaks to two kinds of backend: a <strong>goose</strong> server over the Agent
       Client Protocol, and <strong>code agents</strong> — one OpenCode container per chat
-      — over HTTP and SSE. One Rust codebase, built with Dioxus, runs on iPhone, on
-      Android, and on the desktop.
+      — over HTTP and SSE. One Rust codebase, built with Dioxus, runs on iOS and Android.
     </p>
     <p class="actions">
       <a class="btn primary" href="https://github.com/PhillipChaffee/goose-phone-app">View on GitHub</a>
@@ -555,12 +554,8 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
         light mode; the app follows the system and has a dark set of the same tokens.
       </p>
       <p class="shot-note">
-        For markup that cannot drift there is the
-        <a href="https://github.com/PhillipChaffee/goose-phone-app/blob/main/docs/style-gallery.html">style gallery</a>:
-        twenty-seven states dumped out of the app's own DOM, including every one shown
-        here. That is what <code>docs/audit.js</code> reads, so a screen only escapes
-        being checked for contrast, overflow and tap-target size if nobody ever drove
-        the app to it.
+        The <a href="https://github.com/PhillipChaffee/goose-phone-app/blob/main/docs/style-gallery.html">style gallery</a>
+        shows the phone screens captured for contrast, overflow and tap-target checks.
       </p>
     </div>
   </section>
@@ -578,12 +573,11 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
             <a href="https://github.com/aaif-goose/goose">goose</a> ≥ 1.42 exposes one API:
             the <a href="https://agentclientprotocol.com">Agent Client Protocol</a>, JSON-RPC 2.0
             served by <code>goose serve</code> at <code>/acp</code>. The app speaks it over a
-            WebSocket — the same transport the official goose desktop app uses.
+            WebSocket.
           </p>
           <p>
-            <code>crates/goose-acp-client</code> is that half: tokio, tungstenite and rustls,
-            with no UI framework anywhere in it, so it builds unchanged for iOS, Android and
-            desktop.
+            <code>crates/goose-acp-client</code> handles this connection using tokio,
+            tungstenite and rustls. It runs independently of the UI.
           </p>
           <p class="chips meta">
             <span class="chip">JSON-RPC 2.0</span>
@@ -732,8 +726,7 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
     <div class="wrap">
       <h2 id="private-h">Private by construction</h2>
       <p class="section-note">
-        There is no account, no relay and no service of ours in the path. The app talks to the
-        one server you point it at.
+        The app connects directly to the services you configure. You can use Goose or Code independently.
       </p>
       <ul class="plain">
         <li>
@@ -743,13 +736,12 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
           to the public internet.
         </li>
         <li>
-          The goose plane authenticates with a shared secret; the code plane with a password
-          over TLS. Both are stored in the app-private data directory and sent only to the
-          server you configured.
+          Goose uses a secret key. Code uses its own password. Saved settings omit
+          both credentials.
         </li>
         <li>
           For <code>goose serve --tls</code>'s self-signed certificate, the app pins the
-          SHA-256 fingerprint goose prints — the same scheme the goose desktop app uses.
+          SHA-256 fingerprint goose prints when you enter it in Settings.
         </li>
         <li>
           Permission prompts are the last line of defence, which is the argument for leaving
@@ -761,17 +753,8 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
 
   <section id="targets" aria-labelledby="targets-h">
     <div class="wrap">
-      <h2 id="targets-h">One codebase, three targets</h2>
-      <p class="section-note">
-        Desktop is not an afterthought: it is the default cargo feature and the development
-        loop.
-      </p>
-      <div class="grid three">
-        <div class="card target">
-          <h3>Desktop</h3>
-          <code>dx serve --desktop</code>
-          <p class="meta"><code>desktop</code> is the default cargo feature, and the loop the app is developed in.</p>
-        </div>
+      <h2 id="targets-h">One codebase for iOS and Android</h2>
+      <div class="grid two">
         <div class="card target">
           <h3>iPhone</h3>
           <code>dx serve --ios --device</code>
@@ -780,7 +763,7 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
         <div class="card target">
           <h3>Android</h3>
           <code>dx serve --android --device</code>
-          <p class="meta"><code>dx bundle --android</code> makes an .aab; minSdk 24.</p>
+          <p class="meta"><code>dx bundle --android</code> makes an Android App Bundle.</p>
         </div>
       </div>
       <p class="section-note" style="margin-top:16px">
@@ -817,20 +800,19 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
         </li>
         <li>
           <h3>Build and connect</h3>
-          <p>Try it on your computer first; the settings screen takes the server URL, the secret and a working directory.</p>
-<pre><code>curl -sSL https://dioxus.dev/install.sh | bash
-dx serve --desktop</code></pre>
+          <p>On a Mac with Xcode, launch the iOS Simulator. Enter the server URL, secret and working directory in Settings.</p>
+<pre><code>cargo install dioxus-cli@0.7.10 --locked
+dx serve --ios</code></pre>
         </li>
       </ol>
       <div class="card" style="margin-top:20px">
         <h3>No server? No API key?</h3>
         <p>
-          The workspace ships a protocol-faithful fake goose server — <code>/status</code>,
-          <code>/acp</code> and the four permission options the real one routes — so the
-          whole goose side can be exercised without either. The Code screens are the
-          exception: they need the code-agent manager.
+          Run either mock server on your Mac and connect from the iOS Simulator.
+          Each runs independently and needs no API key.
         </p>
-<pre style="margin-top:12px"><code>cargo run -p mock-goose-server   <span class="c"># 127.0.0.1:3285, secret "mock-secret"</span></code></pre>
+<pre style="margin-top:12px"><code>cargo run -p mock-goose-server      <span class="c"># 127.0.0.1:3285, secret "mock-secret"</span>
+cargo run -p mock-opencode-server   <span class="c"># 127.0.0.1:4399, password "mock-code-secret"</span></code></pre>
       </div>
     </div>
   </section>
@@ -854,12 +836,10 @@ dx serve --desktop</code></pre>
         <div class="card">
           <h3>A gallery it cannot fake</h3>
           <p>
-            <a href="https://github.com/PhillipChaffee/goose-phone-app/blob/main/docs/style-gallery.html">The
-            style gallery</a> is captured out of the running app's DOM by a script, not written
-            by hand: seventeen states, each in a 402×874 frame linking the app's live
-            stylesheet. Open it from a checkout and all seventeen are there, with no build and
-            no device. A run replaces the set, so a screen that stops existing stops being
-            audited — and one never driven to, like the permission sheet, was never in it.
+            Open the <a href="https://github.com/PhillipChaffee/goose-phone-app/blob/main/docs/style-gallery.html">style gallery</a>
+            from a local checkout to review captures from the running app. Each
+            phone frame links the live stylesheets so you can inspect style changes
+            without rebuilding the app.
           </p>
         </div>
         <div class="card">

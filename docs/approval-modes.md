@@ -26,8 +26,7 @@ of each citation, and `src/citations.rs` is the gate that holds the paths.
    about the chip is optimistic.
 3. The chip is redrawn **only from the option set goose answers with**. A
    refusal toasts and leaves the old value showing.
-4. The desktop gets all of it unchanged: one `ChatView`, one permission modal,
-   both shells.
+4. The phone renders permission requests at the app root so the modal can cover any screen.
 
 ## The trace
 
@@ -131,11 +130,9 @@ A refusal is visible and does not lie: the same test drives an `rpc_error` and
 asserts both the toast (`"Could not switch: no such mode"`) and that the chip
 still reads the value it had before.
 
-### 4. It reaches the desktop unchanged
+### 4. Permission requests on mobile
 
-One `ChatView` serves both shells (`src/nav.rs:501`) and the permission modal is
-rendered at the app root for both (`src/app.rs:79-83`), so a mode that produces
-an ask produces one in a 1440×860 macOS window exactly as on a phone.
+The [app root](../src/app.rs) checks the Goose permission queue before the open Code chat. The [drawer](../src/shell/mod.rs) can change screens without dropping a pending request.
 
 ### 5. Measured against a real server, not inferred
 

@@ -16,7 +16,7 @@ don't have one), your iPhone and a cable, and an Apple ID (free is fine — see
 On the VPS:
 
 ```bash
-git clone -b claude/goose-ai-mobile-app-dbwibi https://github.com/PhillipChaffee/goose-phone-app.git
+git clone -b refactor/mobile https://github.com/PhillipChaffee/goose-phone-app.git
 cd goose-phone-app
 ./scripts/check-server.sh
 ```
@@ -65,25 +65,21 @@ dx --version
 Clone the repo on the Mac as well:
 
 ```bash
-git clone -b claude/goose-ai-mobile-app-dbwibi https://github.com/PhillipChaffee/goose-phone-app.git
+git clone -b refactor/mobile https://github.com/PhillipChaffee/goose-phone-app.git
 cd goose-phone-app
 ```
 
-**Optional but recommended dry run.** Before dealing with signing, prove the
-app works against your server from the Mac:
+**Optional Simulator check.** On an Apple silicon Mac, install the Simulator
+target and run the app before setting up device signing.
 
 ```bash
-dx serve --desktop
+rustup target add aarch64-apple-ios-sim
+dx serve --ios
 ```
 
-That builds the **desktop shell**, not the phone one — same connection, same
-server, different arrangement. It is a fine way to prove the server is
-reachable; it is not a preview of the iPhone UI, which only the simulator and
-the device render.
-
-Enter your `https://<machine>.<tailnet>.ts.net` URL, secret, and working
-directory, and tap Test connection. (The Mac must be on the tailnet.) If this
-works, everything after here is purely an iOS packaging problem.
+With the Mac on your tailnet, enter the Goose server URL, secret and working
+directory in Settings. Tap **Test connection**. You will need to check
+reachability separately from the iPhone after setting up Tailscale there.
 
 ---
 
@@ -169,8 +165,6 @@ On first launch, if iOS says **Untrusted Developer**, go to
 > `devicectl` in dx 0.7.10 — the dev-server address is never passed to the
 > device. Iterate in the **simulator** — `dx serve --ios` — and read device
 > logs in **Console.app** with the iPhone selected in the sidebar.
-> `dx serve --desktop` builds the desktop shell and will not show you the
-> phone's layout, its swipe trays or its pull-to-refresh.
 
 ---
 

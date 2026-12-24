@@ -38,7 +38,6 @@ Goose and Code each remember a local account for each server. After reopening th
 | `accounts` | Tracks local account identifiers and the current selection by service, normalized endpoint and applicable certificate pin. An account number is meaningful within that list. The phone assigns it locally. |
 | `lost_asks.<id>` | Keeps Goose permission requests for the selected account. An interrupted request produces a notice when you return. Dismissing it persists. No tool action is replayed. |
 | `code_cache.<id>` | Stores Code chat history and review marks by chat inside that account. A cached transcript can appear while the chat wakes. Server history remains authoritative. |
-| `inspector_open` | Remembers the desktop inspector preference across accounts. |
 | Drafts and pending files | Stay in memory and do not follow an account switch. |
 
 The permission journal records when a reply is waiting to be written. It never stores the chosen answer. If the app closes mid-write, it can report an unknown outcome after restart. Sending the bytes to the socket does not prove Goose received them. After reconnecting, check the chat before taking another action. A notice cannot approve or retry the request.
