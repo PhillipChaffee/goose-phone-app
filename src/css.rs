@@ -54,7 +54,7 @@ pub(crate) const SHARED: &str = include_str!("../assets/shared.css");
 /// comment — it quotes the mockups' own rule,
 /// `mask-image:linear-gradient(...)}` — so a brace scan that counts it ends the
 /// block one declaration in and finds neither number. Stripping first is what
-/// makes the scan honest, and `src/inherit.rs`'s selector walk needs it for the
+/// makes the scan honest, and the selector walk in `src/selfscan/stylesheet.rs` needs it for the
 /// same reason at larger scale: `assets/shared.css` carries 30 banner comments
 /// naming the classes below them, and a walk that read those would report every
 /// name in the prose as a rule.

@@ -1,4 +1,4 @@
-use super::code_of;
+use super::{code_of, stylesheet};
 
 /// The bug, in miniature, on a fixture rather than on a real file.
 ///
@@ -221,7 +221,7 @@ fn CodeDiffView() { rsx! {
     assert!(!classes.contains("only-in-tests"));
     assert_eq!(
         classes,
-        crate::inherit::subjects_of(".title, .ellipsis { display: block; }")
+        stylesheet::subjects_of(".title, .ellipsis { display: block; }")
     );
     assert_eq!(broken, [("view.rs", 3)]);
     Ok(())
@@ -413,10 +413,10 @@ fn every_class_writer_must_be_accounted_for() -> io::Result<()> {
     }
     fs::write(root.join("views/mod.rs"), declarations.join("\n"))?;
     let mut sources = super::desktop_sources(root)?;
-    assert!(crate::inherit::missing_writers(root, &sources)?.is_empty());
+    assert!(stylesheet::missing_writers(root, &sources)?.is_empty());
     sources.remove("views/view8.rs");
     assert_eq!(
-        crate::inherit::missing_writers(root, &sources)?,
+        stylesheet::missing_writers(root, &sources)?,
         BTreeSet::from(["views/view8.rs".to_owned()])
     );
     Ok(())
@@ -435,7 +435,7 @@ fn class_writer_inventory_reads_spaced_attributes() -> io::Result<()> {
         root.join("decoy.rs"),
         r#"fn other() { let _ = "class : quoted"; }"#,
     )?;
-    let missing = crate::inherit::missing_writers(root, &std::collections::BTreeMap::new())?;
+    let missing = stylesheet::missing_writers(root, &std::collections::BTreeMap::new())?;
     assert_eq!(missing, BTreeSet::from(["view.rs".to_owned()]));
     Ok(())
 }
@@ -456,7 +456,7 @@ fn production_paths_override_test_aliases_in_the_class_inventory() -> io::Result
     sources.remove("shared.rs");
     sources.remove("shared/child.rs");
     assert_eq!(
-        crate::inherit::missing_writers(root, &sources)?,
+        stylesheet::missing_writers(root, &sources)?,
         BTreeSet::from(["shared.rs".to_owned(), "shared/child.rs".to_owned()])
     );
     Ok(())
@@ -475,7 +475,7 @@ fn class_writer_inventory_distinguishes_dereferences_from_paths() -> io::Result<
         root.join("other.rs"),
         "fn render() { let _ = class::lookup(); }",
     )?;
-    let missing = crate::inherit::missing_writers(root, &std::collections::BTreeMap::new())?;
+    let missing = stylesheet::missing_writers(root, &std::collections::BTreeMap::new())?;
     assert!(!missing.contains("other.rs"));
     assert!(missing.contains("view.rs"), "missed class:*name");
     Ok(())

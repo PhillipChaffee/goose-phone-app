@@ -187,6 +187,8 @@ pub(crate) fn without_items_under(code: &str, marker: &str) -> String {
     out.join("\n")
 }
 
+pub(crate) mod stylesheet;
+
 #[cfg(test)]
 mod tests;
 
