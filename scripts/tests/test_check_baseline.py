@@ -182,6 +182,27 @@ class FrozenReference(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 baseline.check_reference(self.root, self.manifest | {field: value})
 
+    def test_report_commit_must_publish_both_identities_together(self):
+        other_digest = "c" * 64
+        other_build = self.trusted
+        self.report.write_text(self.report.read_text() + f"Trial {other_build} summary {other_digest}\n")
+        self.git("commit", "-am", "second independent report")
+        latest = self.manifest | dict(report_commit=self.git("rev-parse", "HEAD"),
+                                      report_sha256=hashlib.sha256(self.report.read_bytes()).hexdigest())
+        for build, digest in [(self.base, other_digest), (other_build, self.reference),
+                              (self.base, self.reference)]:
+            with self.subTest(build=build, digest=digest), self.assertRaisesRegex(ValueError, "report"):
+                baseline.check_reference(self.root, latest | dict(base=build, simulator_summary_sha256=digest))
+        baseline.check_reference(self.root, latest | dict(base=other_build, simulator_summary_sha256=other_digest))
+
+    def test_report_commit_cannot_overwrite_earlier_results(self):
+        self.report.write_text(f"Only trial {self.base} summary {self.reference}\n")
+        self.git("commit", "-am", "discard earlier results")
+        replacement = self.manifest | dict(report_commit=self.git("rev-parse", "HEAD"),
+                                           report_sha256=hashlib.sha256(self.report.read_bytes()).hexdigest())
+        with self.assertRaisesRegex(ValueError, "report"):
+            baseline.check_reference(self.root, replacement)
+
     def test_disposable_checkout_rejects_fixture_edits_but_accepts_an_adapter(self):
         adapter = self.root / "adapter.py"
         adapter.write_text("# trial adapter")

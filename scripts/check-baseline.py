@@ -193,8 +193,15 @@ def check_reference(root, manifest):
     git_bytes(root, "merge-base", "--is-ancestor", base, report)
     git_bytes(root, "merge-base", "--is-ancestor", report, "HEAD")
     evidence = git_bytes(root, "show", f"{report}:{REPORT}")
+    # The log is cumulative. An older trial can include a valid-looking
+    # checksum even when it failed before producing a usable summary.
+    parent = report + "^"
+    previous = (git_bytes(root, "show", f"{parent}:{REPORT}")
+                if git_bytes(root, "ls-tree", parent, "--", REPORT) else b"")
+    added = evidence[len(previous):]
     if (hashlib.sha256(evidence).hexdigest() != manifest["report_sha256"]
-            or base.encode() not in evidence or digest.encode() not in evidence
+            or not evidence.startswith(previous)
+            or base.encode() not in added or digest.encode() not in added
             or not git_bytes(root, "show", f"HEAD:{REPORT}").startswith(evidence)
             or not (root / REPORT).read_bytes().startswith(evidence)):
         raise ValueError("changed or unrelated Simulator report")
