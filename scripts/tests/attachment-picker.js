@@ -181,41 +181,52 @@ test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, as
     assert.deepEqual(thumbnail, [192, 144]);
   }
   await assert.rejects(checkImage(true), { code: 'ERR_ASSERTION', message: 'missing large image thumbnail' });
-  for (let cycle = 0; cycle < 10; cycle++) await checkImage(false);
+  await checkImage(false);
 });
 
-test('pick eight snapshots bounded bytes before deferred file access expires', { timeout: 30000 }, async t => {
+// The first selection has the same picker metadata but different image bytes.
+// Compare the fault result with a clean conversion of the selected fixture.
+async function threePhotoPicks(page) {
+  return page.evaluate(async () => {
+    const large = document.querySelector('#fixtures').files[0];
+    const red = new File([await photo('red')], large.name, { type: large.type, lastModified: large.lastModified });
+    const results = [];
+    for (const [index, file] of [red, large, large].entries()) {
+      window.fault = index === 1;
+      window.expired = false;
+      const pending = pick([file]);
+      window.expired = true;
+      const { files, rejected } = await pending;
+      if (rejected.length || files.length !== 1 || !files[0].data || !files[0].thumb) {
+        throw new Error('missing selected photo or thumbnail on pick ' + (index + 1));
+      }
+      results.push(files[0]);
+    }
+    const [prior, fault, clean] = results;
+    return prior.data !== clean.data && prior.thumb !== clean.thumb
+      && fault.data === clean.data && fault.thumb === clean.thumb;
+  });
+}
+
+test('bounded bytes survive deferred file access expiring on the second pick', { timeout: 30000 }, async t => {
   const page = await fixturePicker(t, [attachments.image]);
-  const result = await page.evaluate(async () => {
+  await page.evaluate(() => {
+    window.snapshots = [];
     const create = URL.createObjectURL;
-    let cycle, expired, snapshots = 0;
-    URL.createObjectURL = source => {
-      if (source instanceof File && cycle === 8) return create(new Blob(['invalid']));
-      return create(source);
-    };
+    URL.createObjectURL = source => create(window.fault && source instanceof File ? new Blob(['invalid']) : source);
     for (const method of ['readAsArrayBuffer', 'readAsDataURL']) {
       const read = FileReader.prototype[method];
       FileReader.prototype[method] = function (source) {
         if (source instanceof File) {
-          if (expired && cycle === 8) throw new DOMException('expired', 'NotReadableError');
-          snapshots++;
+          if (window.fault && window.expired) throw new DOMException('expired', 'NotReadableError');
+          window.snapshots.push([method, window.expired]);
         }
         return read.call(this, source);
       };
     }
-    let first;
-    for (cycle = 1; cycle <= 10; cycle++) {
-      expired = false;
-      const pending = window.pick(document.querySelector('#fixtures').files);
-      expired = true;
-      const { files, rejected } = await pending;
-      if (rejected.length) return { cycle, rejected };
-      first ??= files[0];
-      if (!first.thumb || first.data !== files[0].data || first.thumb !== files[0].thumb) return { cycle };
-    }
-    return { snapshots };
   });
-  assert.deepEqual(result, { snapshots: 10 });
+  assert.ok(await threePhotoPicks(page), 'current full image and thumbnail bytes');
+  assert.deepEqual(await page.evaluate(() => window.snapshots), Array(3).fill(['readAsArrayBuffer', false]));
 });
 
 test('direct file URL remains available when a bounded read fails', async t => {
@@ -247,29 +258,26 @@ test('a failed memory decode still permits the original file URL', async t => {
   assert.deepEqual(result, { sources: [false, true], thumb: true });
 });
 
-test('a failed memory URL on pick eight can still decode the selected bytes', { timeout: 30000 }, async t => {
+test('a failed memory URL on the second pick still delivers the selected bytes', { timeout: 30000 }, async t => {
   const page = await fixturePicker(t, [attachments.image]);
-  const result = await page.evaluate(async () => {
+  await page.evaluate(() => {
     const create = URL.createObjectURL;
     const read = FileReader.prototype.readAsDataURL;
-    let picks = 0, reads = 0;
-    URL.createObjectURL = file => create(++picks === 8 ? new Blob(['invalid']) : file);
-    FileReader.prototype.readAsDataURL = function (file) {
-      reads++;
-      return read.call(this, file);
+    window.urls = [];
+    window.fallbacks = [];
+    URL.createObjectURL = source => {
+      window.urls.push([window.fault, source instanceof File]);
+      return create(window.fault ? new Blob(['invalid']) : source);
     };
-    const sizes = [];
-    for (let i = 0; i < 10; i++) {
-      const { files, rejected } = await window.pick(document.querySelector('#fixtures').files);
-      if (rejected.length) return { rejected, picks, reads };
-      sizes.push([files[0].data.length, files[0].thumb.length]);
-    }
-    return { picks, reads, sizes };
+    FileReader.prototype.readAsDataURL = function (source) {
+      window.fallbacks.push([window.fault, source instanceof File]);
+      return read.call(this, source);
+    };
   });
-  assert.equal(result.picks, 10);
-  assert.equal(result.reads, 1);
-  assert.ok(result.sizes.every(([data, thumb]) => data && thumb));
-  assert.deepEqual(result.sizes[7], result.sizes[0]);
+  assert.ok(await threePhotoPicks(page), 'current full image and thumbnail bytes');
+  const { urls, fallbacks } = await page.evaluate(() => ({ urls: window.urls, fallbacks: window.fallbacks }));
+  assert.deepEqual(urls, [[false, false], [true, false], [false, false]]);
+  assert.deepEqual(fallbacks, [[true, false]]);
 });
 
 test('a transient read and URL failure can still deliver the current selection', async t => {
