@@ -91,7 +91,11 @@ pull-to-refresh. The host supports Rust tests and both mock servers.
 An empty `desktop` Cargo feature supports Dioxus CLI 0.7.10 discovery.
 Verify both phone builds before changing that marker.
 
-**Layout checks.** Run `node docs/audit.js both` and
+**Layout checks.** Run `node --test scripts/tests/mobile-actions.js` for routine
+changes. For layout changes and release candidates use
+`MOBILE_LAYOUT_MODE=full node --test scripts/tests/mobile-actions.js`.
+See the [approved matrices](docs/refactor/test-scope-review.md#browser-layout-commands).
+Run `node docs/audit.js both` and
 `node docs/measure-composer.js` after a style change. The audit covers six
 phone sizes, four text sizes and both themes. Check safe areas and keyboard
 behavior on a simulator or device. Open `docs/style-gallery.html` locally

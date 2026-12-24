@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   pull_request:
   workflow_dispatch:
 
@@ -17,6 +19,7 @@ env:
 
 jobs:
   test:
+    if: github.event_name != 'release'
     name: Check & test (Linux)
     runs-on: ubuntu-latest
     steps:
@@ -54,6 +57,7 @@ jobs:
   # The doc-quality lints are rustdoc's, not clippy's: none of them can fire
   # under `cargo clippy`, so they get their own gate or they are never read.
   doc-comments:
+    if: github.event_name != 'release'
     name: Doc comments (Linux)
     runs-on: ubuntu-latest
     env:
@@ -79,6 +83,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select mobile layout matrix
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p test_mobile_layout_mode.py
+          mode=$(bash scripts/mobile-layout-mode.sh "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$BASE" "$HEAD_SHA")
+          echo "MOBILE_LAYOUT_MODE=$mode" >> "$GITHUB_ENV"
+          echo "Selected $mode mobile layout matrix"
 
       - uses: actions/setup-node@v4
         with:
@@ -104,6 +120,7 @@ jobs:
         run: node docs/audit.js both
 
   coverage:
+    if: github.event_name != 'release'
     name: Coverage
     runs-on: ubuntu-latest
     steps:
@@ -163,6 +180,7 @@ jobs:
           format: lcov
 
   ios:
+    if: github.event_name != 'release'
     name: Build check (iOS target)
     runs-on: macos-latest
     steps:

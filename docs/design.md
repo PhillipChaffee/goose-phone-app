@@ -852,6 +852,7 @@ and `large` to put it back. Rule 14 makes the root font-size the reader's
 choice, so a screen that only holds together at the default is a screen that
 has not been checked.
 
+For style and layout changes run `MOBILE_LAYOUT_MODE=full node --test scripts/tests/mobile-actions.js` to check phone controls.
 The browser audit checks geometry at six viewports from 320×568 to 440×956
 and four root font sizes (16, 17, 23 and 53 pixels). It checks contrast at the
 reference size, clipping, tap targets, overlapping controls and the top scrim.

@@ -3,28 +3,36 @@ const { test } = require('node:test');
 const gallery = require('../../docs/gallery-states.json');
 const { launchBrowser, mountPhone, hitCount, showNotice } = require('./phone-fixture');
 
+const mode = process.env.MOBILE_LAYOUT_MODE ?? 'routine';
+assert.ok(['full', 'routine'].includes(mode), 'MOBILE_LAYOUT_MODE must be full or routine');
 const sizes = [[320, 568], [360, 800], [375, 667], [390, 844], [402, 874], [440, 956]];
+const full = sizes.flatMap(([width, height]) => [16, 17, 23, 53].map(root => [width, height, root]));
+const routine = {
+  light: [[402, 874, 16], [360, 800, 53], [320, 568, 16]],
+  dark: [[320, 568, 53]],
+};
 
 function phoneTest(name, state, mount, check) {
   test(name, async t => {
     const browser = await launchBrowser();
     t.after(() => browser.close());
     const page = await browser.newPage();
+    let checked = 0;
     for (const theme of ['light', 'dark']) {
       await mountPhone(page, state, { theme });
       if (mount) await mount(page);
-      for (const [width, height] of sizes) {
+      for (const [width, height, root] of mode === 'full' ? full : routine[theme]) {
         await page.setViewportSize({ width, height });
-        for (const root of [16, 17, 23, 53]) {
-          await page.evaluate(async root => {
-            document.documentElement.style.fontSize = root + 'px';
-            for (const el of document.querySelectorAll('.modal, main.scroll')) el.scrollTop = 0;
-            await document.fonts.ready;
-          }, root);
-          await check(page, root, `${width}×${height} root ${root} ${theme}`);
-        }
+        await page.evaluate(async root => {
+          document.documentElement.style.fontSize = root + 'px';
+          for (const el of document.querySelectorAll('.modal, main.scroll')) el.scrollTop = 0;
+          await document.fonts.ready;
+        }, root);
+        await check(page, root, `${width}×${height} root ${root} ${theme}`);
+        checked++;
       }
     }
+    t.diagnostic(`${mode} layout: ${checked} cells checked`);
   });
 }
 

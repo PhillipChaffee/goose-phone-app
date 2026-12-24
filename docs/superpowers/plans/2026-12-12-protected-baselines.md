@@ -512,7 +512,7 @@ Use one unseeded `dx build --ios` Simulator build with local mocks. Record the s
 
 - [x] **Step 4: Collect fresh results**
 
-Follow the [Simulator reference procedure](../../refactor/performance.md#simulator-reference). Run the pilot, 36 functional checks, 15 ordinary performance scenarios and two delay controls once on the same build. Keep 78 ordinary intervals separate from the delay controls. Record actual launch mode. Reject partial sets, mismatched identities, skipped cases, retries and failed outcomes.
+The [frozen reference](../../refactor/performance.md#verified-reference-for-the-refactor) ran the pilot, 36 other functional checks, 15 ordinary performance scenarios and two delay controls once on the same build. For a new candidate follow the [current functional matrix](../../refactor/performance.md#functional-matrix). Keep 78 ordinary intervals separate from the delay controls. Record actual launch mode. Reject partial sets, mismatched identities, skipped cases, retries and failed outcomes.
 
 - [x] **Step 5: Seal the reference**
 
