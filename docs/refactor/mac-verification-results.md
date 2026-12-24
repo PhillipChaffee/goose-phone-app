@@ -1447,3 +1447,21 @@ Times below are milliseconds unless marked otherwise. Values describe single Sim
 Reviewed installed captures from both screen sizes. All 88 recorded geometry checks (11 per configuration) placed the draft field and action button above both Done and the keyboard. At accessibility XXXL the retained light-appearance images show the draft, send or stop control, and file attachment. The filename and some secondary toolbar labels clip in the compact composer, particularly on SE. To inspect, open the Code chat on SE at accessibility XXXL, attach the 24-byte file and focus the multiline draft. Review that layout before drawing a conclusion about label readability.
 
 This request measured one successful photo import. The previously reproduced repeated-import issue remains open. Track it separately and retain the earlier evidence. These measurements establish a Simulator reference for the assigned scenarios. Physical-device performance and frame-level ordering within tied observations remain unmeasured.
+
+## phase-4-db90c49-25
+
+**Pass.** Tested `db90c49871e3e7574dd48f1ade8bb928d5ab5d63` in a clean detached worktree. Completed 2026-12-24 at 23:18 UTC. The iOS SDK check passed. Both installed smoke methods passed on their first execution, with zero failures and zero skips.
+
+| Check | Original outcome |
+| --- | --- |
+| iOS SDK | `cargo check --locked -p goose-mobile --target aarch64-apple-ios` exited zero against the iPhoneOS 27.2 SDK. |
+| Goose with Code unreachable | `IndependentBackendTests/testGooseWithUnreachableCode` passed in 61.812 s. Only the Goose mock listened. Its event log recorded one list, one load and one prompt. XCTest opened the seeded conversation, sent the prompt, observed the answer suffix and end of turn, and counted one transcript copy of the prompt. |
+| Code without Goose | `IndependentBackendTests/testCodeWithoutGoose` passed in 42.220 s after a fresh install of the same executable. Only the Code mock listened. XCTest verified the Diff and Pull requests actions, retained the two-line text-only draft across Done and refocus, tapped Send with the keyboard visible and counted one sent caption and one completed reply. |
+
+**Environment and procedure.** Apple silicon Mac, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0 and Dioxus CLI 0.7.10. Used a dedicated headless English iPhone 17 Simulator on iOS 26.5 (23F77), Large text, light appearance and the software keyboard. Built both synthetic loopback mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins` and the unseeded debug app with `dx build --ios`. Verified installed executable SHA-256 `6f995c742fafc929dc3623973c8d1b2294c8c4963459998945bb841e1f2b80f1` on each install. Ran `xcodebuild test` with the GooseUITests scheme, parallel testing disabled and one exact method per invocation. Checked each original outcome with `xcresulttool get test-results` on a copy. Each bundle contained exactly its assigned method.
+
+**Keyboard evidence.** Both recorded Code snapshots had identical native frames in points, expressed as (x, y, width, height). The app and outer web view were (0, 0, 402, 874), the keyboard (0, 583, 402, 233), Done (341, 486, 40, 38), the input (27, 378, 348, 31) and Send (335, 414, 40, 40). Send ended 32 points above Done.
+
+**Setup failures and reproduction.** Before either smoke method ran, the private keyboard helper project failed to build twice. Copying only its iOS test directory omitted the referenced v1 fixture. After copying that fixture, compiling the older helper against the current throwing Phone initializer exposed a missing `try`. The setup-only copy then used the app’s bundle identifier directly. The helper verified keyboard appearance and dismissal with Done. The original setup failures and smoke evidence remain local. The first post-run result read also encountered a sandbox denial writing Xcode’s report cache. Opening copies with local cache access verified both results without another test execution.
+
+**Scope and follow-up.** No assigned check remains blocked or skipped. This boundary covered SDK compilation and the two installed Simulator paths. Continue the refactor using the existing Phase 3 reference for broader coverage.
