@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # No toolchain step: rust-toolchain.toml pins the channel and its
       # components, and rustup installs them on the first cargo call. One
@@ -45,7 +47,15 @@ jobs:
           cargo run --locked --manifest-path tools/test-layout/Cargo.toml -- --root . --allow-file docs/refactor/mixed-files.txt
 
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
+
+      - name: Protected mobile scenarios
+        env:
+          TRUSTED_REVISION: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p test_inventory.py
+          python3 -B -m unittest discover -s scripts/tests -p 'test_*baseline*.py'
+          python3 -B scripts/check-baseline.py verify --trusted-revision "$TRUSTED_REVISION"
 
   # The doc-quality lints are rustdoc's, not clippy's: none of them can fire
   # under `cargo clippy`, so they get their own gate or they are never read.
