@@ -67,31 +67,13 @@ denies the whole stable rustdoc group, in local builds as well as CI —
 `cargo check` fails until the doc exists, and `RUSTDOCFLAGS='-D warnings'
 cargo doc` fails on every broken link it carries.
 
-Comment and doc-comment rules. The coding agent's global rules own the
-style basics — "Present state only" (a comment never narrates what the code
-used to do) and "Why, not what" (a comment earns its lines with a trade-off,
-a measurement, or a contract, never a restatement of the signature) — and
-those apply everywhere, prose and code. This repo adds four rules of its own:
+Use comments for constraints that the code cannot express. Document wire and
+storage names, defaults, fallback behavior, errors, safety and protocol
+requirements. Prefer clear names to repeating signatures or narrating issue
+history. Preserve public API docs, license notices and tool directives.
 
-- **Cite the issue, don't narrate it.** `#NNN` references are house currency,
-  but only as a subordinate tag on a sentence that still works without them.
-  "Both copies said `this phone` (#161)" makes an issue the sentence's
-  subject and tombstones the comment; the issue is history, the constraint is
-  not.
-- **Doc comments carry what the signature cannot.** The wire's name for a
-  field, what the other side sends there, defaults, degradation behavior,
-  `# Errors` / `# Panics` sections where they apply. A doc line that only
-  restates the item's name is the thing this repo's own lint policy once
-  refused to compel (#327), so a bare introduce-and-stop is treated as a bug
-  by review, not a format to satisfy.
-- **A flagged identifier is config, not a rewrite.** When `doc_markdown`
-  fires on a genuine house identifier, extend `doc-valid-idents` in
-  `clippy.toml` (verbatim code spelling) rather than backticking or
-  rewording the prose.
-- **Nothing may display a number no server sends.** Dollar figures, latency
-  percentiles, container counts, queue depth, per-turn durations and the
-  user's own name are excluded in doc comments and examples the same way they
-  are in the UI.
+Keep domain spellings in `clippy.toml`'s `doc-valid-idents` when appropriate.
+Only show values available from the server in product copy and examples.
 
 Styling: [`docs/design.md`](docs/design.md) is the design guide — where the
 look comes from and the rules that produce it (floating chrome, tiered

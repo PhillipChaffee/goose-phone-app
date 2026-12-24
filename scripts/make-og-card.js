@@ -1,17 +1,4 @@
-// Regenerate docs/images/og-card.png — the social preview for docs/index.html.
-//
-//   node scripts/make-og-card.js
-//
-// A link to the project page unfurls on Discord, X, Mastodon and LinkedIn only
-// if the page offers an og:image, and the size those scrapers want (1200x630)
-// is not the shape of any screenshot in docs/images/ — they are 1206x2622 and
-// 780x1690 phone frames. So the card is drawn here rather than cropped, in the
-// same tokens as the page and the app: dark surface, serif headline, sans
-// interface text, the connection dot from the top bar.
-//
-// It is generated rather than hand-made for the same reason the style gallery
-// is: an artefact nobody can rebuild is an artefact that drifts. Change the
-// copy below, re-run, commit the PNG.
+// Regenerate the 1200×630 social preview with node scripts/make-og-card.js.
 
 const path = require('path');
 const { chromium } = require('playwright');

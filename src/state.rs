@@ -51,40 +51,12 @@ pub(crate) enum Tab {
     // kinds, rename and search, not a destination of its own.
 }
 
-/// `serde(default)` is load-bearing TWICE, and the second use is what let this
-/// reach the disk at all.
+/// Fields missing from older saved settings use the current defaults. Saved
+/// endpoints, fingerprint and working directory take precedence over build
+/// defaults, including when a saved field was deliberately cleared.
 ///
-/// The first: settings persisted by an older build lack the code-agent fields,
-/// and a parse failure would silently wipe the saved goose server config (the
-/// storage layer falls back to `Default`).
-///
-/// # The two secrets are never written, by construction
-///
-/// This struct holds `secret_key` and `code_password` in the clear, and the
-/// standing rule in this repo is that secrets move by reference. A plain file
-/// with a credential in it is a change to the app's threat model rather than a
-/// bug fix — so the two fields are `#[serde(skip_serializing)]` and the file
-/// CANNOT hold one, however the form is filled in. That is not a promise about
-/// how the writer behaves; it is a promise about what the serializer emits, and
-/// `the_saved_settings_file_holds_no_credential` round-trips a filled-in
-/// `Settings` through the real store to say so.
-///
-/// The second use of `serde(default)` is what makes that survivable in a
-/// development build. A missing field is filled from `Settings::default()`,
-/// which is where `dev_seed!` lives — so a build carrying
-/// `GOOSE_DEV_SECRET_KEY` refills it on every launch even though the last save
-/// wrote it nowhere. Without the container attribute the same code would
-/// deserialize the two skipped fields as `String::new()` and the documented
-/// local workflow would become "retype two secrets per launch"; a release build
-/// expands every seed to `""` and the whole mechanism is a no-op there.
-///
-/// The other four fields ARE persisted, and a stored value REPLACES the default
-/// rather than merging with it (`new_storage_entry` is
-/// `get().unwrap_or_else(init)`). No merge was added for them, deliberately: a
-/// merge that refilled an empty field from a fresh default would make a field
-/// impossible to CLEAR — clear the working directory, restart, and the seed is
-/// back — and the harm a merge was proposed for is the two secrets, which the
-/// paragraph above already answers.
+/// The serializer omits both credentials. Missing credentials use the debug
+/// seeds in a development build and empty defaults in release builds.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Settings {

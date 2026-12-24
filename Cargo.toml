@@ -6,32 +6,7 @@ members = [
     "crates/opencode-client",
 ]
 
-# ---------------------------------------------------------------- lint policy
-#
-# Strict by default: clippy's pedantic, nursery and cargo groups are on for
-# every crate in the workspace, plus a shortlist of `restriction` lints that
-# catch the failure modes this app actually has (a panic on a phone is a
-# crash, not a stack trace someone reads). Every exception below carries its
-# reason; one-off exceptions live in the code as
-# `#[expect(lint, reason = "...")]`, which fails the build when it stops
-# being needed.
-#
-# CI runs `cargo clippy --workspace --all-targets -- -D warnings`, so these
-# warn levels are errors there while staying non-blocking in a local build.
-# The doc lints do not get that courtesy: `missing_docs` and the stable
-# rustdoc group are deny outright, because an undocumented public item is an
-# error to fix, not a style taste to weigh — a compile without docs is
-# "non-blocking" all the way to a shipped API nobody can read. These are
-# deny in local builds too; `cargo check` fails until the doc exists, which
-# is the point.
-#
-# `missing_docs` was once deliberately off: the 332-or-so docs it then asked
-# for were measured to be restatements of the item name (#327). The docs it
-# asks for now are held to the bar that answers that objection — each one
-# says what the signature cannot (the wire key when it differs, who sends
-# what, defaults, absence) — and the house rules in AGENTS.md keep that bar.
-# The half that carries information with no extra work — `missing_errors_doc`
-# and `missing_panics_doc` (both pedantic) — was on and enforced all along.
+# CI treats workspace warnings as errors. Public docs are required in all builds.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"

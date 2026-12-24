@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# Verify that a goose server is in the shape Goose Mobile needs.
-#
-# Run this ON the VPS that runs goose:
-#   ./scripts/check-server.sh
-#
-# Or point it at an already-known URL (from anywhere on the tailnet):
-#   ./scripts/check-server.sh https://my-box.tailnet-name.ts.net 'my-secret'
-#
-# It never prints your secret key.
+# Run on the Goose host for discovery, or pass a known endpoint and secret.
+# The report omits the key.
 
 set -uo pipefail
 

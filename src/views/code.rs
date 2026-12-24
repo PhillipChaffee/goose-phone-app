@@ -184,47 +184,15 @@ pub fn CodeSessionsView() -> Element {
     }
 }
 
-/// The ask a chat's card should carry, and how many of its own are behind it.
-///
-/// Front of the queue plus a count, the same shape the permission modal has
-/// always used: a card is not the place to work through a backlog, and the
-/// count is what says there is one.
+/// Show the first pending permission for this chat and count the others.
 fn chat_ask(queue: &[(String, CodePermission)], chat_id: &str) -> Option<(CodePermission, usize)> {
     let mut mine = queue.iter().filter(|(cid, _)| cid == chat_id);
     let front = mine.next()?.1.clone();
     Some((front, mine.count()))
 }
 
-/// One chat's row: what it is, what its container is doing, what its branch
-/// has open on GitHub, and — when it is parked on a permission — the ask
-/// itself.
-///
-/// `pull` is the newest pull request off this branch, from the plane-wide
-/// sweep (`code::refresh_plane_pulls`), or `None` when the sweep has not
-/// reached this chat or the branch has none. Passed in rather than read here
-/// so that the row stays a function of its arguments — the list already reads
-/// the signal once for the whole list rather than once per row.
-///
-/// **What this row does not draw yet, and why** (issues #81, #82). The
-/// mockups' working tree row also carries `+34 −11`, a file count, a commit
-/// count and an ahead-count. Three of those are now on this wire and one is
-/// not. `PhillipChaffee/personal-ai-setup#47` stopped `pull_to_wire`
-/// discarding `commits`/`additions`/`deletions`/`changed_files`, so `pull`
-/// carries them whenever the branch has a pull request the manager could read
-/// a detail form for — `PullRequest::diffstat` and `PullRequest::commits`,
-/// with the three limits written down on `code::PullsState::plane_pull`. This
-/// list has not been given them yet; that is a rendering decision and it
-/// belongs with the board's.
-///
-/// Still absent everywhere: a **branch with no pull request** has no numbers
-/// at all, and `behind_by` has no source on any route. Both want one
-/// container-free `compare/<base>...<branch>` on the manager, which answers
-/// `ahead_by`, `behind_by`, `total_commits` and the summed `+/-` in a single
-/// request that wakes nothing — `PhillipChaffee/personal-ai-setup#29`. The
-/// per-session diffstat is still not the answer: `CodeClient::diff` goes
-/// through the container, so a sweep for it would wake every sleeping tree.
-/// Until #29 lands the row says the numbers it has and no others, because a
-/// plausible one is worse than none.
+/// Render the chat with the latest pull request from the manager's cached
+/// branch sweep. Fetching diffs here would wake parked containers.
 fn render_code_row(
     ctx: &AppCtx,
     meta: &ChatMeta,
@@ -313,13 +281,8 @@ fn permission_click(
     }
 }
 
-/// The ask, inset in the card that is blocked on it.
-///
-/// Two answers, not three. "Always allow" changes what the agent may do
-/// unattended from here on, and that is a decision to take with the
-/// conversation in front of you — tapping the panel's text opens the chat,
-/// where the modal offers it along with the ask's details. What is here is
-/// the pair you can answer from a list without reading anything else.
+/// The card offers a one-time answer. Persistent approval requires opening
+/// the conversation to inspect the request.
 fn render_ask_panel(ctx: &AppCtx, chat_id: &str, perm: &CodePermission, more: usize) -> Element {
     let label = ask_label(perm);
     let answer = |choice| permission_click(ctx, chat_id, perm, choice);
@@ -342,28 +305,8 @@ const ROW_MODEL: &str = "model";
 
 const ROW_EFFORT: &str = "effort";
 
-/// This half of the pair #257 rewrote, named so the other half can be held
-/// against it: `views::session_settings`'s
-/// `both_context_length_notes_lead_alike_and_then_say_their_own_why` reads
-/// this constant and [`crate::views::chat::GOOSE_CONTEXT_NOTE`] together,
-/// which is the only way a rule about TWO files can fail in one place.
-///
-/// The lead is shared because `docs/design.md` requires the two sheets to
-/// speak in one voice; the clause after it is this backend's own fact, and on
-/// this side a route DOES exist and is declined — `PATCH /config` rewrites the
-/// window and restarts the chat's server, taking the event stream with it. So
-/// the sentence names a cost the app is refusing to spend, where goose's names
-/// a route that is not there.
-///
-/// **And it now says WHICH question the number answers (#289).** "Context
-/// length" is two questions and this row only ever modelled the first: the
-/// model's window, which is catalogue metadata and genuinely fixed, and a
-/// ceiling the reader sets under it to bound cost or to compact earlier. The
-/// owner asked for the second and was shown the first with no sign that they
-/// were different, which reads as the request having been refused rather than
-/// as it never having been asked. Naming the distinction is all this app can
-/// honestly do here — no id the manager routes carries a ceiling, and building
-/// the control is #289's own open half.
+/// The sheet reports the model's fixed window. Changing the Code server
+/// configuration to impose a ceiling would restart its event stream.
 pub(crate) const CODE_CONTEXT_NOTE: &str =
     "Fixed by the model. This is the window it comes with rather than a \
      ceiling set under it, and the one route that would move it restarts this \
