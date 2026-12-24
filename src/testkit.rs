@@ -20,6 +20,8 @@
 //! dev-dependency so a view test can say what the view PUT ON SCREEN, and the
 //! 95% bar means something.
 
+mod redraw;
+
 use dioxus::prelude::*;
 
 use crate::state::AppCtx;

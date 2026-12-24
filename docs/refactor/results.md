@@ -8,11 +8,20 @@
 remain the before-picture. The owner subsequently approved [three targeted
 workload reductions](test-scope-review.md).
 
+**Phase 6 · Starting behavior.** The [mounted draft test](../../src/testkit/redraw.rs)
+typed five characters into the Goose composer with a connected mock. Each
+character appeared in the input. The composer rendered five more times, the
+transcript stayed at its initial render, and the mock received zero prompts.
+In a disposable copy, reading the draft from the transcript made it redraw
+five times and failed the intended assertion. The four pre-move connection
+cases in the [feature plan](../superpowers/plans/2026-12-12-feature-boundaries.md#task-2-extract-connection-lifecycle-and-shared-loading)
+also passed on the host.
+
 **Phase 5 · Boundary checks.** The [signed Mac report](mac-verification-results.md#phase-5-68847b5-26)
 for `68847b5` records two first-attempt passes on iPhone 17 Simulator.
 Goose completed a turn with Code unreachable in 61.727 seconds. Code sent
 and received a reply with Goose unavailable in 42.453 seconds. There were zero
-failures or skips. Phase 6 is next.
+failures or skips.
 
 **Phase 5 · Advisory findings.** The app passed the pinned 95% threshold for
 lines, regions and functions. Four Rust files exceed 1,000 effective lines,

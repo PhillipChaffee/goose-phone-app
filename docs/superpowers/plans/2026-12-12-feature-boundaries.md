@@ -61,7 +61,7 @@ For a pure move use the green protected tests and the indicated private test. Ne
 - Consumes: `use_app_ctx_provider() -> AppCtx`, `use_app_ctx() -> AppCtx` and existing feature `use_ctx() -> Ctx` pattern.
 - Produces: `chats::Ctx` and `code::Ctx`, each with `pub(crate) fn use_ctx() -> Ctx`. Fields `AppCtx.chats` and `AppCtx.code` hold independent Copy signal handles.
 
-- [ ] **Step 1: Write `draft_only_redraws_the_composer`**
+- [x] **Step 1: Write `draft_only_redraws_the_composer`**
 
 Start with a separate case in `src/testkit/redraw.rs` on the original tree and declare it in testkit.rs. In a test-only mounted view count transcript renders after settling, then type several characters. Record counts, draft rendering and traffic. Move the case to `src/chats/tests.rs` after the module exists and keep its assertions unchanged.
 
@@ -71,7 +71,7 @@ assert!(after_composer > before_composer);
 assert_eq!(prompt_count, 0);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one draft_only_redraws_the_composer`
 
@@ -123,8 +123,8 @@ Run the existing server-switch and disconnect cases before and after. Leave Chat
 ```bash
 python3 scripts/test-inventory.py one retired_connection_cannot_clear_replacement
 python3 scripts/test-inventory.py one replacement_never_exposes_previous_account
-python3 scripts/test-inventory.py one behavior::cross_feature::scheduling_save_reaches_only_b
-python3 scripts/test-inventory.py one behavior::cross_feature::code_manager_restart_isolates_equal_chat_ids
+python3 scripts/test-inventory.py one behavior::cross_feature::refresh::scheduling_save_reaches_only_b
+python3 scripts/test-inventory.py one behavior::cross_feature::storage::code_manager_restart_isolates_equal_chat_ids
 ```
 
 - [ ] **Step 2: Check the starting behavior**
