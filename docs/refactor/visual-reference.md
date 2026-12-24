@@ -54,6 +54,8 @@ Retain every log and exit status. Compare the two original passes byte for byte 
 
 The [Mac capture](desktop-removal.md#phone-capture-provenance) in the mobile archive retained all 49 original keys and added chat-confirm, code-list-ask and code-new-toast. The Bash reply and permission dialog both passed. The mobile audit exited 0 with 104 states across two themes, six sizes and four roots. One known occlusion and one known indicator remained. No new geometry or contrast finding. The app, styles, browser scripts and galleries match the freeze candidate `3803aab`.
 
+The pinned unmodified 402 pt, root 16 px sweep exited 0. The [disposable Send control](#send-overflow-control) exited 1 with exactly one new finding at `439/402`, 37 px past the viewport. The logs are `old-fault.log` and `control-fault.log`. The full sweep remains a separate comparison.
+
 ## Measurement environment
 
 | Input | Observed value |

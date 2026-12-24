@@ -6,6 +6,20 @@
 
 **Simulator baseline decision, 2026-12-24.** The owner waived signed iPhone measurements. The [full Simulator milestone](performance.md#simulator-reference) replaces the physical reference for this refactor. Keep the original pilot, 36 functional trials, 15 ordinary scenarios and two delay controls on one clean build. At `647b3d7`, all 352 Python tests passed after the complete functional inventory became mandatory. The previous check admitted a shortened, substituted or expanded list as far as the first performance set. At `3803aab` all 97 Simulator tooling tests passed, including eight new offline milestone tests. They detected a late pilot and modified synthetic bundles, video and capture data. Request 19 targets this revision. The candidate awaits native evidence.
 
+**Task 7 · Candidate host checks.** On clean `3803aab7499797a998526fca6fc477a77177bdcf` all 360 Python tests passed. The first full Rust run overlapped the browser sweeps and a disposable build. Two mock timing checks failed. The even stream spanned about 1,862 ms instead of 1,560 ms. Slow chunk 17 arrived 741 ms after the previous chunk instead of 400 ms. After the build finished, restricting the browser processes to CPU 0 and running Cargo on CPUs 1–3 passed all nine workload checks and then all 1,522 cases in `cargo test --locked --workspace --quiet`. Neither app nor tolerances changed. Keep the initial failures visible when scheduling timing-sensitive checks.
+
+**Task 7 · Host fault controls.** In a disposable source archive of the candidate, extract the Sessions confirmation call to a helper. Build the app tests as a separate binary with three independent fault switches. No switch applied to the clean or restored passes. Restrict these experiments to the loopback behavior harness.
+
+| Mutation | Host behavior check | Observed result |
+| --- | --- | --- |
+| Extract only the confirmation helper | All four checks below | Passed before and after faults |
+| Replace the selected ID with A | `confirmed_delete_targets_only_the_selected_chat` | Failed with A instead of B |
+| Send two concurrent calls to the Goose client for the same prompt | `first_prompt_goes_to_the_new_session` | Passed at the first held request. This check alone cannot exclude a later duplicate. |
+| Same concurrent send | `disconnect_after_receipt_reconciles_the_originating_turn_only` | Failed on two A requests instead of one, including all three repeats |
+| Return a closed-channel error for the opaque reject option before enqueueing | `decisions_preserve_request_types_and_opaque_options` | Failed on only numeric 7 instead of both numeric and string 7 |
+
+The duplicate fault was caught by the replay check. Preserve both cases. These host controls do not count as Simulator attempts.
+
 **Task 8 · Enforcement preparation.** At `3803aab` the clean inventory passed all 397 protected Rust cases across 18 targets with 27 paths and 9 functional and 6 performance methods. The Mac worker picked up request 19. At `b777866`, 40 offline baseline checks passed. The new verifier checks the measured source, evidence commit, summary digest, trusted manifest, current paths and passing names. A disposable shallow checkout failed until it fetched history. An adapter change passed and a one-file case change failed. Keep the manifest and CI activation pending until review of the native report.
 
 **Phase 0 · Pinned browser.** The [pinned Linux comparison](visual-reference.md#pinned-linux-environment) uses Node 22.23.3 and Playwright 1.62.1. The approved mobile capture retained all original phone keys. The audit of 104 phone states passed with only the existing ledger entries. The composer and original reruns are separate.

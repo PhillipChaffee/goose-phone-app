@@ -498,6 +498,8 @@ The [mobile-only recount and stale capture tests](../../refactor/results.md#curr
 Run `python3 -m unittest discover -s scripts/tests -p test_measure_ios.py`. Expected — All six rejection variants pass, including the reused bundle. Recount protected Rust files per Task 3. Finish any needed split, test and commit before choosing a revision.
 
 - [ ] **Step 2: Select a passing build**
+  - [x] Complete the [host suite and deliberate faults](../../refactor/results.md#current-status) on the published candidate.
+  - [ ] Review the native pilot and independent observer results from request 19.
 
 Use one clean, published SHA. Run the common checks and workspace suite, recount the protected cases and validate the pilot with independent observers before the matrix. Preserve the harmless move, wrong target, duplicate send and lost decision controls in disposable fixtures.
 
