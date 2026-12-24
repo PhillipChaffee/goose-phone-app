@@ -266,6 +266,8 @@ For originals up to 4,000,000 bytes, including the 3,149,108-byte fixture, the p
 
 [The offline comparison](mac-verification-results.md#phase-3-ac67347-22) checked seven stock captures. All three successful eighth Opens occurred 63.20–63.74 seconds after the first, compared with 60.04–61.30 seconds in four failures. Where coordination logs were available, Files requested replacement then a move for successful imports. In three failing eighth imports it also requested deletion before the move. Two logs linked the deletion and move to the same inbox URL. This is consistent with a race at handoff. It does not identify the deleting process or establish an expiry time. Keep these original failures separate from any future comparison.
 
+WebKit [documented UIKit cleanup after 60 seconds](https://github.com/WebKit/WebKit/commit/f875ce196d7387203274d8a1bd4acf9374e57508) and moved the upload bytes into WebKit-owned storage to keep them available. This suggests a specific race if a later import reuses an earlier inbox URL. Compare the first replacement at that URL to the deletion request, and place that deletion relative to the eighth replacement and move. A later successful Open can occur after the earlier cleanup. The seven retained timings measure taps and cannot determine that ordering on their own. Request 23 checks the coordination evidence and filename reuse.
+
 Start the loopback controller and use a fresh unseeded iOS 26.5 Simulator install per mode. Generate the [picker inputs](#picker-inputs) once. Place only large.png in one empty directory and only tray-1.txt through tray-6.txt in another. Verify each staged directory by path on the Mac before selecting its files. Keep it separate from the functional mobile-fixture.txt folder.
 
 ```sh
