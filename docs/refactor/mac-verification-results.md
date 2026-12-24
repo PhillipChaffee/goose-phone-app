@@ -1465,3 +1465,18 @@ This request measured one successful photo import. The previously reproduced rep
 **Setup failures and reproduction.** Before either smoke method ran, the private keyboard helper project failed to build twice. Copying only its iOS test directory omitted the referenced v1 fixture. After copying that fixture, compiling the older helper against the current throwing Phone initializer exposed a missing `try`. The setup-only copy then used the app’s bundle identifier directly. The helper verified keyboard appearance and dismissal with Done. The original setup failures and smoke evidence remain local. The first post-run result read also encountered a sandbox denial writing Xcode’s report cache. Opening copies with local cache access verified both results without another test execution.
 
 **Scope and follow-up.** No assigned check remains blocked or skipped. This boundary covered SDK compilation and the two installed Simulator paths. Continue the refactor using the existing Phase 3 reference for broader coverage.
+
+## phase-5-68847b5-26
+
+**Pass.** Tested `68847b54b1e38087af563b13ff30aecbefe5c536` in a clean detached worktree. Completed 2026-12-24 at 23:46 UTC. Exactly two assigned XCTest methods executed. Both passed on their first execution, with zero failures and zero skips.
+
+| Installed check | First outcome |
+| --- | --- |
+| `IndependentBackendTests/testGooseWithUnreachableCode` | Passed in 61.727 s with only the Goose mock listening. The seeded conversation loaded, one prompt was sent, the expected answer suffix appeared, the turn ended and the transcript contained one copy of the prompt. The mock independently recorded one session load and one prompt. |
+| `IndependentBackendTests/testCodeWithoutGoose` | Passed in 42.453 s after reinstalling the same executable, with only the Code mock listening. The two-line text-only draft survived Done and refocus. Send remained reachable with the software keyboard visible. XCTest counted one sent caption and one completed reply. |
+
+**Environment and commands.** Apple silicon Mac, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0 and Dioxus CLI 0.7.10. Built both synthetic loopback mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins` and the unseeded debug Simulator app once with `dx build --ios`. Both installed copies matched executable SHA-256 `a7a2227e10f5242b0d65ac20ce16b5f3ed244847158d7dbac399ac942296da8c`. Used a disposable headless English iPhone 17 on iOS 26.5, Large text and light appearance. The separate setup helper verified the software keyboard and Done before the first clean install.
+
+Ran `xcodebuild test` on the GooseUITests scheme with parallel testing disabled, one exact method per invocation and fresh mock processes. On copies of both result bundles, `xcresulttool get test-results` confirmed one matching test and zero failures or skips per bundle. Both Code geometry attachments recorded a 402 × 874 pt app and web view. Send ended at y=454 pt, Done began at y=486 pt and the keyboard began at y=583 pt. The input field ended at y=409 pt.
+
+**Gaps and follow-up.** No setup gap, blocked step or retry occurred. The verdict covers the two installed Phase 5 paths. The wider release matrix remains scheduled for the release candidate. Raw evidence stays on the Mac.
