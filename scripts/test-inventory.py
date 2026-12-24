@@ -10,7 +10,7 @@ import sys
 
 def cargo(*args: str) -> str:
     result = subprocess.run(
-        ["cargo", *args], stdout=subprocess.PIPE,
+        ["cargo", "--color", "never", *args], stdout=subprocess.PIPE,
         stderr=None if args[0] == "metadata" else subprocess.STDOUT, text=True
     )
     if result.returncode:

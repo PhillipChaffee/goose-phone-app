@@ -1,7 +1,10 @@
 """Regression checks for Cargo inventory and single-case execution."""
 
+from contextlib import chdir
 import importlib.util
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -33,6 +36,15 @@ class InventoryTests(unittest.TestCase):
         self.assertNotEqual(rows, inventory.parse_listing(LISTING[:-2], "demo"))
         self.assertNotEqual(rows, inventory.parse_listing(LISTING[2:], "demo"))
         self.assertEqual(len(inventory.parse_listing(LISTING + ["docs: test"], "demo")), 4)
+
+    def test_inventory_with_ci_color_setting(self):
+        with TemporaryDirectory() as root, chdir(root), patch.dict(os.environ, CARGO_TERM_COLOR="always"):
+            Path("Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.1.0"\nedition = "2024"\n')
+            Path("src").mkdir()
+            Path("src/main.rs").write_text("fn main() {}\n#[test] fn works() {}\n")
+            listing = inventory.cargo("test", "--offline", "--", "--list")
+            self.assertEqual(inventory.parse_listing(listing.splitlines(), "probe"),
+                             [("probe", "bin", "probe", "works")])
 
     def test_missing_heading(self):
         for lines in ([], ["same: test"], ["Running unknown", "same: test"]):
