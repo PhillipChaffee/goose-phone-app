@@ -301,9 +301,22 @@ const PICK_FILES: &str = r#"
       }
     })]);
 
+    const dataURL = async source => {
+      const data = await read(source, true);
+      if (data.stage === 'read-timeout') return data.stage;
+      reader = null;
+      return data.stage || (await load(data.value)).stage;
+    };
+
     const direct = async readFailure => {
       const { stage } = await load(file);
       if (!stage || stage === 'decode-timeout') return stage;
+      // After a transient read error and a failed file URL, make one
+      // bounded read of this selection. Never reuse an earlier image.
+      if (readFailure === 'not-readable' || readFailure === 'file-read') {
+        const retry = await dataURL(file);
+        if (!retry || retry.endsWith('-timeout')) return retry;
+      }
       return readFailure || stage;
     };
 
@@ -325,12 +338,8 @@ const PICK_FILES: &str = r#"
       if (result.stage !== 'decode') return result.stage;
 
       // A failed URL need not reopen the original picker file.
-      const data = await read(blob, true);
-      if (data.stage === 'read-timeout') return data.stage;
-      reader = null;
-      if (data.stage) return await direct();
-      const retry = await load(data.value);
-      if (!retry.stage || retry.stage === 'decode-timeout') return retry.stage;
+      const retry = await dataURL(blob);
+      if (!retry || retry.endsWith('-timeout')) return retry;
       return await direct();
     } finally {
       clearTimeout(timer);

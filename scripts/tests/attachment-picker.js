@@ -264,6 +264,71 @@ test('a failed memory URL on pick eight can still decode the selected bytes', { 
   assert.deepEqual(result.sizes[7], result.sizes[0]);
 });
 
+test('a transient read and URL failure can still deliver the current selection', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    const photo = async color => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve));
+      return new File([blob], 'same.png', { type: 'image/png', lastModified: 1 });
+    };
+    const first = await photo('red'), next = await photo('blue');
+    const before = (await pick([first])).files[0];
+    const expected = (await pick([next])).files[0];
+    const create = URL.createObjectURL;
+    let reason = 'NotReadableError', reads = 0, failed = 0;
+    FileReader.prototype.readAsArrayBuffer = function () {
+      Object.defineProperty(this, 'error', { value: new DOMException('private', reason) });
+      queueMicrotask(() => this.dispatchEvent(new Event('error')));
+    };
+    URL.createObjectURL = source => {
+      if (!(source instanceof File)) return create(source);
+      failed++;
+      return create(new Blob(['inaccessible']));
+    };
+    const read = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (source) {
+      reads++;
+      return read.call(this, source);
+    };
+    const recovered = (await pick([next])).files[0];
+    reason = 'SecurityError';
+    const denied = await pick([next]);
+    return {
+      different: before.data !== expected.data,
+      current: recovered?.data === expected.data && recovered?.thumb === expected.thumb,
+      reads, failed, denied: denied.rejected.map(item => item.stage),
+      released: !document.querySelector('input[type=file]'),
+    };
+  });
+  assert.deepEqual(result, {
+    different: true, current: true, reads: 1, failed: 2, denied: ['read-denied'], released: true,
+  });
+});
+
+test('the last bounded image read shares the original deadline', async t => {
+  const page = await mountedPicker(t);
+  const result = await page.evaluate(async () => {
+    let deadline, aborted = 0, timers = 0, attempts = 0;
+    const schedule = window.setTimeout;
+    window.setTimeout = (fn, ms) => {
+      if (ms === 15000) { timers++; deadline = fn; }
+      return schedule(fn, ms);
+    };
+    FileReader.prototype.readAsArrayBuffer = function () {
+      this.dispatchEvent(new Event('error'));
+    };
+    FileReader.prototype.readAsDataURL = () => { attempts++; deadline(); };
+    FileReader.prototype.abort = () => { aborted++; };
+    const { rejected } = await pick([new File(['broken'], 'test.png', { type: 'image/png' })]);
+    return { stage: rejected[0].stage, timers, aborted, attempts };
+  });
+  assert.deepEqual(result, { stage: 'read-timeout', timers: 1, aborted: 1, attempts: 1 });
+});
+
 test('reader failures expose only fixed stages', async t => {
   const page = await mountedPicker(t);
   const result = await page.evaluate(async () => {
