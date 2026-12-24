@@ -96,7 +96,7 @@ Resume Phase 3 from the latest verified checkpoint.
 5. Complete the Simulator reference and baseline freeze only when their actual prerequisites are satisfied.
 6. Proceed through the remaining master plan phases in order.
 
-At handoff, private live-server checks, Android verification, accessibility verification and pinned visual comparisons still had outstanding work. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
+The [pinned comparison](visual-reference.md#completed-pinned-comparisons) reproduced all 84 existing Min clipping findings. Private live-server checks, Android emulator verification and accessibility verification remain open. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
 
 ## Development expectations
 

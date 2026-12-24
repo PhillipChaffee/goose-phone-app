@@ -402,9 +402,9 @@ sha256sum docs/fonts/*.woff2
 fc-list | LC_ALL=C sort | sha256sum
 ```
 
-- [ ] **Step 3: Measure the unchanged checkout**
+- [x] **Step 3: Measure the unchanged checkout**
   - [x] Compare [fresh iOS captures](../../refactor/visual-reference.md#fresh-ios-capture) to the 49 original phone keys.
-  - [ ] Repeat the combined comparison on the pinned runner.
+  - [x] Repeat the combined comparison on the pinned runner.
 
 Run individually and preserve exit status and raw output outside Git. Use the checked-in gallery first. Compare the phone state keys against fresh synthetic captures from the reference mobile build in a disposable checkout.
 
@@ -417,9 +417,9 @@ node docs/measure-composer.js
 
 Reconcile the historical 84 Linux findings with the actual run. Identify font-dependent differences and reproducible layout defects before using the sweep for acceptance. Review any fixes separately. Preserve the original gallery. Compare each width, size and control, since equal totals can hide a regression.
 
-- [ ] **Step 5: Verify the comparison**
+- [x] **Step 5: Verify the comparison**
 
-Repeat Step 3 unchanged and repeat the overflow control. Expected — Identical keys and classified observations on rerun, one detected regression in the disposable copy. Keep required gallery checks green. Block new, worsened or unexplained differences. Report an existing red sweep as red until resolved. Require a reviewed clean reference before demanding a completely clean sweep.
+The [completed comparison](../../refactor/visual-reference.md#completed-pinned-comparisons) reproduced the existing red sweep. Repeat Step 3 unchanged and repeat the overflow control. Expected — Identical keys and classified observations on rerun, one detected regression in the disposable copy. Keep required gallery checks green. Block new, worsened or unexplained differences. Report an existing red sweep as red until resolved. Require a reviewed clean reference before demanding a completely clean sweep.
 
 - [x] **Step 6: Commit the evidence**
 

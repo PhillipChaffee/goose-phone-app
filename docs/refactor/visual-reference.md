@@ -42,6 +42,7 @@ run_visual() {
   printf '%s\n' "$status" > "$d/$label.status"
 }
 run_visual new keys scripts/check-phone-gallery.js ../old/docs/gallery-states.json docs/gallery-states.json
+run_visual new keys2 scripts/check-phone-gallery.js ../old/docs/gallery-states.json docs/gallery-states.json
 for pass in old old2 new; do
   run_visual "${pass%2}" "$pass-audit" docs/audit.js both
   run_visual "${pass%2}" "$pass-composer" docs/measure-composer.js
@@ -54,7 +55,20 @@ Retain every log and exit status. Compare the two original passes byte for byte 
 
 The [Mac capture](desktop-removal.md#phone-capture-provenance) in the mobile archive retained all 49 original keys and added chat-confirm, code-list-ask and code-new-toast. The Bash reply and permission dialog both passed. The mobile audit exited 0 with 104 states across two themes, six sizes and four roots. One known occlusion and one known indicator remained. No new geometry or contrast finding. The app, styles, browser scripts and galleries match the freeze candidate `3803aab`.
 
-The pinned unmodified 402 pt, root 16 px sweep exited 0. The [disposable Send control](#send-overflow-control) exited 1 with exactly one new finding at `439/402`, 37 px past the viewport. The logs are `old-fault.log` and `control-fault.log`. The full sweep remains a separate comparison.
+The pinned unmodified 402 pt, root 16 px sweep exited 0. The [disposable Send control](#send-overflow-control) exited 1 with exactly one new finding at `439/402`, 37 px past the viewport. The logs are `old-fault.log` and `control-fault.log`.
+
+### Completed pinned comparisons
+
+Both original runs used revision `06415837a9694b4267baf38b2a5d5a2e557c3716` and the mobile archive used `0d85a99bdd39b017b959024c985849d20063c74c`. The second reference run used the same unchanged files. Keep the logs outside Git. The table lists the raw exit codes.
+
+| Runs | Status | SHA-256 of each complete log |
+| --- | --- | --- |
+| Original gallery twice, 98 phone and 42 desktop states | 0, 0 | `6ce841b150893c7d6dd2598088ce3e55969a405f673ad6c20cf75a1b8b6091eb` |
+| Mobile gallery | 0 | `194ae340d999b56f7e89d805d42dcb57b680f4ff3e9b305083a9a9744d9de651` |
+| Phone keys and content twice | 0, 0 | `d835d29596d15528115cde4cb0c2ee38f2930cac839fbcdbd0a315a17bea6eae` |
+| Original composer twice and mobile composer once | 1, 1, 1 | `a901e5d0861e30fb3932711b063bff5ca4b5d6b67acce44d4e894617cb5d3347` |
+
+**Composer remains red.** The three complete logs were byte-identical across 15,552 layouts each. All 84 positions, width and root pairs, model labels and measured tier and name widths matched the [original ledger](#unchanged-composer-reruns). The Min tier clips at root 23 px in 42 cases at 360 pt, 18 at 375 pt, 12 at 390 pt and 12 at 393 pt. No new or worsened observations. Keep the clipping open for separate layout review. The original gallery retained two known occlusions and two known indicators. The mobile audit retained one of each.
 
 ## Measurement environment
 
