@@ -2,11 +2,27 @@
 
 ## Current status
 
-**Phase 6 is complete. Phase 7 is underway.** Phase 4's mobile cleanup and Phase 5's boundary
-checks passed. The [advisory lint trial](lint.md) has results for all 24 gates. The original
-[protected reference](protected.json) and [signed Simulator report](mac-verification-results.md#phase-3-89b9fff-24)
-remain the before-picture. The owner subsequently approved [three targeted
-workload reductions](test-scope-review.md).
+**Phase 7 is complete. Phase 8 is next.** The shared UI work starts from
+`0631a637cc3c4f2c21117f53e648019aa3efa343`. The original [protected
+reference](protected.json) and [signed Simulator measurements](mac-verification-results.md#phase-3-89b9fff-24)
+remain the reference for the refactor.
+
+**Phase 7 · Platform checks.** Both independent chats passed on their first
+installed run on the same iPhone 17 Simulator executable. With Code offline,
+Goose loaded one session, sent one prompt and displayed the reply in 60.803 s.
+With Goose offline, Code retained a two-line draft, sent it with the keyboard
+visible and finished one reply in 42.295 s. The iOS SDK build passed.
+[Signed request 28 report](mac-verification-results.md#phase-7-0631a63-28)
+
+The same revision passed the locked Android ARM64 compile, all-target host
+build, strict Clippy and Rustdoc, source placement scan, 1,528 Rust tests,
+376 Python tests and 116 browser tests. All 397 protected Rust cases passed.
+The gallery audit covered 104 phone states, two themes, six phone sizes and
+four text sizes. It recorded no new geometry or contrast findings. Its two
+previously documented exceptions persist. The [size and complexity
+comparison](lint.md#phase-7-measurements) records the remaining UI work.
+The Android result covers compilation. Private services, physical devices
+and Android emulator interaction remain unrun.
 
 **Phase 7 · Goose sessions.** The [session module](../../src/chats/sessions.rs)
 now owns listing, opening, renaming and deleting chats, sending messages and

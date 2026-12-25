@@ -81,3 +81,15 @@ Phase 9 owns the remaining integration decisions. The upstream gate counts all t
 | `tests/support/trust.rs:44` | `respond` | 29 |
 | `tools/test-layout/src/main.rs:19` | `possible` | 20 |
 | `tools/test-layout/src/main.rs:178` | `use_default_path` | 17 |
+
+## Phase 7 measurements
+
+On `0631a637cc3c4f2c21117f53e648019aa3efa343`, the same pinned rules
+covered 301 Rust sources. Files over 1,000 effective lines fell from four
+to zero. Functions above the cognitive complexity limit of 15 fell from
+37 to 25. The UI work carries forward four shipping functions from this
+report, namely `restore_thumbnails` (16), `transcript_with_delivery` (18),
+`mode_icon` (23) and `SettingsView` (37). The two remaining shipping state
+functions over the limit were `dial` (16) and `confirm` (22). The other
+findings are in examples, tests, support or analysis tools. The existing
+CI checks remain in place.
