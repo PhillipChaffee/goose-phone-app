@@ -1,4 +1,4 @@
-# Continue Goose Mobile Refactor — Feature contexts
+# Continue Goose Mobile Refactor — Functional splits
 
 We're continuing a substantial Goose Phone App refactor from a previous Codex cloud conversation. You are taking over as the primary cloud development agent.
 
@@ -57,13 +57,13 @@ Identify and migrate meaningful mobile coverage currently exercised through desk
 
 ## Progress at handoff
 
-Phase 0 established the reference and inventory. Phase 1 established the test harness. Phase 2A behavioral verification passed. Phase 2B automated and Simulator verification passed, including the 36/36 installed interaction matrix. **Phase 3 has a frozen Simulator reference. The Phase 4 installed checks passed, and Phase 5 has both its [advisory gate report](lint.md) and [passing installed checks](mac-verification-results.md#phase-5-68847b5-26).**
+Phase 0 established the reference and inventory. Phase 1 established the test harness. Phase 2A behavioral verification passed. Phase 2B automated and Simulator verification passed, including the 36/36 installed interaction matrix. **Phase 3 has a frozen Simulator reference. The Phase 4 installed checks passed, and Phase 5 has both its [advisory gate report](lint.md) and [passing installed checks](mac-verification-results.md#phase-5-68847b5-26).** Phase 6 passed its [host, Android and iOS checks](results.md#current-status) on `4601157`. Start Phase 7 at [Task 3](../superpowers/plans/2026-12-12-feature-boundaries.md#task-3-separate-goose-sessions-event-folding-and-permissions).
 
 The milestone schedule landed at `60be329`. The [desktop removal](desktop-removal.md#mobile-only-change) and guide updates landed at `41e18b3` and `95169c9`. The [calibration checks](performance.md#fixture-definitions) at `df4908d` cover both measurement inventories. The [immutable manifest](protected.json) pins the reference to the clean mobile build verified in [request 24](mac-verification-results.md#phase-3-89b9fff-24). The v1 fixture contains Simulator intervals. Physical-device metric resolutions were deferred. The owner selected a [Simulator reference](performance.md#simulator-reference) and waived physical-device measurements. This supersedes all earlier requirements for signed iPhone measurements.
 
 ## Current Simulator policy
 
-The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests through 26 are closed. [Request 21](mac-verification-results.md#phase-3-2fad85a-21) found seven imported copies after eight Opens. [Request 22](mac-verification-results.md#phase-3-ac67347-22) found an extra deletion request before the move in three failures. This comparison used retained evidence only. [Request 23](mac-verification-results.md#phase-3-a0bcbd4-23) attributed the deletion to scheduled UIKit cleanup at the reused inbox name. The owner chose one photo attachment. Request 24 passed all 54 trials. The owner also approved the Phase 4 icon check and the ordinary Rename row example. Consult the owner before changing other tests. See the [test review and decisions](test-scope-review.md). Never combine different builds or repeat completed requests.
+The [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones) supersedes the earlier cadence. No per-task Simulator requests. At each phase boundary request the [two-method smoke](device.md#phase-boundary-smoke-check). Full runs are for baseline freeze and release only. Requests through 27 are closed. [Request 21](mac-verification-results.md#phase-3-2fad85a-21) found seven imported copies after eight Opens. [Request 22](mac-verification-results.md#phase-3-ac67347-22) found an extra deletion request before the move in three failures. This comparison used retained evidence only. [Request 23](mac-verification-results.md#phase-3-a0bcbd4-23) attributed the deletion to scheduled UIKit cleanup at the reused inbox name. The owner chose one photo attachment. Request 24 passed all 54 trials. The owner also approved the Phase 4 icon check and the ordinary Rename row example. Consult the owner before changing other tests. See the [test review and decisions](test-scope-review.md). Never combine different builds or repeat completed requests.
 
 ## Local Mac verification worker
 
@@ -90,8 +90,8 @@ Prefer headless Simulator execution where supported. Continue independent cloud 
 Use the [feature-boundary plan](../superpowers/plans/2026-12-12-feature-boundaries.md), the [master phase sequence](../superpowers/plans/2026-12-12-goose-mobile-refactor.md) and the [current results](results.md#current-status).
 
 1. Preserve the frozen mobile cases and the [approved future test schedule](test-scope-review.md).
-2. Review the [Phase 5 gate report](lint.md). Keep remaining lint changes scoped to the relevant phases. Schedule the next two-method smoke at the Phase 6 boundary.
-3. Phase 6 separates shared state by feature. The owner approved the Phase 6 updates to paths, imports, field names and in-memory fixture handles that keep each test checking the same behavior. The owner also approved matching the four connection-error expectations to the five “Code server not connected” messages. Consult the owner before changing other expectations or coverage.
+2. Review the [Phase 5 gate report](lint.md). Keep remaining lint changes scoped to the relevant phases. The [Phase 6 smoke](mac-verification-results.md#phase-6-4601157-27) passed. Schedule the next two-method smoke at the Phase 7 boundary.
+3. Phase 6 separated shared state by feature. The owner approved the Phase 6 updates to paths, imports, field names and in-memory fixture handles that keep each test checking the same behavior. The owner also approved matching the four connection-error expectations to the five “Code server not connected” messages. Consult the owner before changing other expectations or coverage.
 
 The [pinned comparison](visual-reference.md#completed-pinned-comparisons) reproduced all 84 existing Min clipping findings. Private live-server checks, Android emulator verification and accessibility verification remain open. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
 

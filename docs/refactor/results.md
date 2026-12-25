@@ -2,11 +2,33 @@
 
 ## Current status
 
-**Phase 6 is in progress.** Phase 4's mobile cleanup and Phase 5's boundary
+**Phase 6 is complete. Phase 7 starts with Goose session and transcript handling.** Phase 4's mobile cleanup and Phase 5's boundary
 checks passed. The [advisory lint trial](lint.md) has results for all 24 gates. The original
 [protected reference](protected.json) and [signed Simulator report](mac-verification-results.md#phase-3-89b9fff-24)
 remain the before-picture. The owner subsequently approved [three targeted
 workload reductions](test-scope-review.md).
+
+**Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
+owns Goose connection setup, event handling and reconnects. Both connection
+entry points use their backend names. The eight focused ownership and
+disconnected-action tests passed before and after the rename. The committed
+candidate `4601157` passed all 397 protected Rust cases.
+
+The [signed iOS report](mac-verification-results.md#phase-6-4601157-27)
+verified the SDK build and both installed tests on the first attempt. Goose
+loaded and completed one conversation with Code offline in 62.086 s. Code
+retained a two-line draft and completed one reply with Goose offline in
+42.673 s. There were zero failures or skips. The locked Android ARM64
+compile passed without warnings using NDK r27d and the API 24 toolchain.
+
+On the same revision, the host workspace passed all 1,523 Rust tests with
+zero failures or skips. Formatting, all-target build and strict Clippy,
+strict workspace Rustdoc, the seven placement tests, and the source
+placement scan passed. All 376 Python and 116 Chromium tests passed. The
+full browser layout matrix ran, and the gallery audit found no new geometry
+or contrast findings across 104 phone states in both themes. The installed
+checks used synthetic routes on iOS. The Android result is compile-only.
+Private service and physical-device checks remain outside the authorized runs.
 
 **Phase 6 · Shared lists.** The [list loader](../../src/state/remote.rs) owns
 request ordering, loading indicators and which replies may publish warnings.

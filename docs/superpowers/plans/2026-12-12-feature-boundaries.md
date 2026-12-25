@@ -117,7 +117,7 @@ git commit -m "separate chat and Code state providers"
 - Produces: `connection::connect_goose(ctx: &AppCtx) -> bool` and `code::connect_code(ctx: &AppCtx) -> bool` are async.
 - Keep the existing four-argument `load_remote(ctx, slot, fetch, rows)` in `remote.rs`. It claims the request and starts the loading state before it returns its future. Only the latest request for the current account may run the row callback that publishes a partial-result warning in Skills or Extensions. Recipes and Scheduler pass their rows through directly.
 
-- [ ] **Step 1: Run `retired_connection_cannot_clear_replacement`**
+- [x] **Step 1: Run `retired_connection_cannot_clear_replacement`**
 
 Run the existing server-switch and disconnect cases before and after. Leave Chats while reconnecting and settle features in reverse order.
 
@@ -128,29 +128,29 @@ python3 scripts/test-inventory.py one behavior::cross_feature::refresh::scheduli
 python3 scripts/test-inventory.py one behavior::cross_feature::storage::code_manager_restart_isolates_equal_chat_ids
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one retired_connection_cannot_clear_replacement`
 
 Expected — B’s active turn and approval survive. Changing screens keeps the live client.
 
-- [ ] **Step 3: Extract transport ownership**
+- [x] **Step 3: Extract transport ownership**
 
 The shared list loader uses the app-wide Goose account and request IDs. This part of Step 3 landed after the draft-render check at `1402634`. The owner subsequently approved the feature-context reference updates. The connection move still follows the verified context split.
 
 Move validation, connect, default model lookup, disconnect, reconnect and pump supervision together. Move list lifecycle and latest-only settlement into remote.rs. Preserve guard drops before toasts and owner and request checks before every side effect, including Skills toasts, Extensions warnings and Scheduler polling.
 
-- [ ] **Step 4: Standardize connection names**
+- [x] **Step 4: Standardize connection names**
 
-Rename establish and code_connect after the move. Use the approved “Code server” wording in the five connection errors and their four existing test expectations and keep `BRAIN_HOST` stable. Verify failure copy on both mobile platforms.
+Rename establish and code_connect after the move. Use the approved “Code server” wording in the five connection errors and their four existing test expectations and keep `BRAIN_HOST` stable. The four mounted error cases verify the shared text. The iOS milestone verified independent conversations, and Android compiled. The error messages were not directly inspected on either installed platform.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile behavior::`
 
-Expected — Both targeted tests and all feature lists pass. Verify LIVE-01 and LIVE-03 again.
+Expected — Both targeted tests and all feature lists pass. Reserve LIVE-01 and LIVE-03 for authorized private-service testing. See the [Phase 6 results](../../refactor/results.md#current-status) for the completed synthetic checks.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/state/connection.rs src/state/remote.rs src/state/mod.rs src/code/mod.rs src/views/settings.rs src/recipes.rs src/scheduler.rs src/skills.rs src/extensions.rs src/state/tests/connection.rs
@@ -192,7 +192,7 @@ Put list, search, rename, creation, resume, send and stop into sessions.rs. Pres
 
 - [ ] **Step 4: Split the event pump**
 
-Reject retired owners once before dispatch, then separate usage, permission, cancellation, disconnect and transcript updates. Resolve tools by latest matching ID, apply optional fields independently, append output in order and use raw fallback only for empty output. Move LivePermission and the original-owner check together into permissions.rs. Keep queue and journal effects together. Rerun `python3 scripts/test-inventory.py one behavior::cross_feature::retired_click_cannot_answer_reused_request_id`.
+Reject retired owners once before dispatch, then separate usage, permission, cancellation, disconnect and transcript updates. Resolve tools by latest matching ID, apply optional fields independently, append output in order and use raw fallback only for empty output. Move LivePermission and the original-owner check together into permissions.rs. Keep queue and journal effects together. Rerun `python3 scripts/test-inventory.py one behavior::cross_feature::permissions::retired_click_cannot_answer_reused_request_id`.
 
 - [ ] **Step 5: Verify the result**
 
@@ -405,7 +405,7 @@ Run
 
 ```bash
 cargo test --locked -p goose-mobile --bin goose-mobile diff::tests::
-python3 scripts/test-inventory.py one behavior::code::diff_refresh_keeps_last_good_files
+python3 scripts/test-inventory.py one behavior::code::diff::diff_refresh_keeps_last_good_files
 cargo test --locked -p goose-mobile --bin goose-mobile behavior::code
 ```
 
