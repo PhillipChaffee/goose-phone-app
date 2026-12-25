@@ -29,6 +29,13 @@ extracted implementations. The extracted client and mock passed 292 distinct
 tests, including 27 client integration cases and four frozen contract cases.
 Strict Clippy and Rustdoc passed for both packages. The integrated workspace passed all 1,525 Rust tests.
 
+**Phase 7 · Code chats.** The [catalogue](../../src/code/catalogue.rs) owns repository,
+branch, model and agent choices. The [chat lifecycle](../../src/code/chat_lifecycle.rs)
+owns opening and waking a chat, binding its first prompt to the selected session,
+and stopping it. All 240 host behavior cases passed, including switching
+chats before a send, replacing a manager, a refused prompt and a delayed stop.
+Strict Clippy passed.
+
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection
 entry points use their backend names. The eight focused ownership and

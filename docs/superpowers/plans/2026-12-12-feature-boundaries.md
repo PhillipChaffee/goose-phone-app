@@ -272,7 +272,7 @@ git commit -m "split ACP transport and share mock input validation"
 - Consumes: `CodeTarget`, `NewCodeChatSpec`, `RepoSelection`, `ModelRef` and `CodeDecision` from Phase 2B.
 - Produces: `catalogue::ensure_code_branches(ctx: &AppCtx, repo: &str)`, `chat_lifecycle::open_code_chat(ctx: &AppCtx, meta: ChatMeta)` and `send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttachment]) -> bool`.
 
-- [ ] **Step 1: Run `delayed_first_prompt_keeps_its_target`**
+- [x] **Step 1: Run `delayed_first_prompt_keeps_its_target`**
 
 Use both sessionless and existing-session fixtures with a user-selected model, nested model ID, variant, agent and attachments.
 
@@ -281,27 +281,27 @@ python3 scripts/test-inventory.py one delayed_first_prompt_keeps_its_target
 python3 scripts/test-inventory.py one create_claims_submission_once
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile behavior::code`
 
 Expected — Baseline routes, payloads and creation counts match.
 
-- [ ] **Step 3: Move selection and policy**
+- [x] **Step 3: Move selection and policy**
 
 Keep repo and base defaults, allowed models, effort and agent choice in catalogue. Preserve wire branch names. Rename counters to code_chat_generation and code_poll_generation, and the active stream field to streaming_chat_id where it holds an ID.
 
-- [ ] **Step 4: Isolate lifecycle**
+- [x] **Step 4: Isolate lifecycle**
 
 Put manager chat creation, OpenCode session resolution, wake, cancellation and target binding in chat_lifecycle.rs. Keep request_started distinct from completion and retain selected values during delayed attachment.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile behavior::`
 
 Expected — Both checks pass unchanged. Cold start with Goose unavailable and switching during first send are green.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/code/catalogue.rs src/code/chat_lifecycle.rs src/code/mod.rs src/code/target.rs src/views/code.rs src/code/tests

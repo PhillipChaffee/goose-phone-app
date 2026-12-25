@@ -95,7 +95,7 @@ fn the_default_branch_is_listed_once_and_marked() {
         default: Some("main".to_owned()),
         names: vec!["main".to_owned(), "release/2.x".to_owned()],
         truncated: false,
-        status: crate::code::PickerStatus::Loaded,
+        status: crate::code::catalogue::PickerStatus::Loaded,
     };
     let rows = branch_choices(&list);
     let values: Vec<&str> = rows.iter().map(|r| r.value.as_str()).collect();
@@ -112,7 +112,7 @@ fn a_branch_list_with_no_default_still_lists() {
         default: None,
         names: vec!["main".to_owned()],
         truncated: false,
-        status: crate::code::PickerStatus::Loaded,
+        status: crate::code::catalogue::PickerStatus::Loaded,
     };
     assert_eq!(branch_choices(&list).len(), 1);
 }

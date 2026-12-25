@@ -1,5 +1,5 @@
 use super::{press, Journey};
-use crate::code;
+use crate::code::{catalogue, chat_lifecycle};
 use dioxus::prelude::*;
 use std::time::Duration;
 
@@ -9,10 +9,10 @@ impl Journey {
     pub(crate) fn choose_code_options(&mut self, model: Option<&str>) {
         self.screen.with(|ctx| {
             if let Some(model) = model {
-                code::set_code_model(ctx, model);
+                catalogue::set_code_model(ctx, model);
             }
-            code::set_code_effort(ctx, Some("high"));
-            code::set_code_agent(ctx, "build");
+            catalogue::set_code_effort(ctx, Some("high"));
+            catalogue::set_code_agent(ctx, "build");
         });
         self.screen.settle_for(1);
     }
@@ -33,7 +33,7 @@ impl Journey {
                 .find(|chat| chat.id == "notes-1")
                 .cloned()
                 .expect("Quickstart");
-            code::open_code_chat(ctx, next);
+            chat_lifecycle::open_code_chat(ctx, next);
         });
         drop(timer);
         self.screen.settle_for(1);

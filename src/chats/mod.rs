@@ -36,7 +36,7 @@ pub(crate) struct Ctx {
     /// Which `session/list` fetch owns the list. Two can be in flight at once
     /// — tap "Load more", then type in the search box — and they answer in
     /// whatever order the server chooses; a response that is no longer the
-    /// newest writes nothing at all. The Code tab's `code.epoch` parks a
+    /// newest writes nothing at all. The Code tab's `code.code_chat_generation` parks a
     /// stale SSE pump the same way, and this is deliberately the same shape.
     pub session_list_generation: Signal<u64>,
     pub chat: Signal<ChatState>,

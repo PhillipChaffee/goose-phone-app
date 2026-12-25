@@ -17,7 +17,7 @@ fn the_new_screen_settles_a_repo_and_a_branch_before_anything_is_tapped() {
                 default: Some("main".to_owned()),
                 names: vec!["main".to_owned(), "release/2.x".to_owned()],
                 truncated: false,
-                status: crate::code::PickerStatus::Loaded,
+                status: crate::code::catalogue::PickerStatus::Loaded,
             });
         },
         || rsx! { CodeNewView {} },
@@ -233,7 +233,7 @@ fn a_truncated_branch_list_says_it_is_truncated() {
                 default: Some("main".to_owned()),
                 names: vec!["main".to_owned(), "release/2.x".to_owned()],
                 truncated: true,
-                status: crate::code::PickerStatus::Loaded,
+                status: crate::code::catalogue::PickerStatus::Loaded,
             });
         },
         branch_sheet_probe,
@@ -265,7 +265,7 @@ fn an_empty_branch_sheet_tells_a_wait_from_a_dead_end() {
             let mut branches = ctx.code.branches;
             branches.set(BranchList {
                 repo: "acme/infra".to_owned(),
-                status: crate::code::PickerStatus::Loading,
+                status: crate::code::catalogue::PickerStatus::Loading,
                 ..BranchList::default()
             });
         },
@@ -281,7 +281,7 @@ fn an_empty_branch_sheet_tells_a_wait_from_a_dead_end() {
             let mut branches = ctx.code.branches;
             branches.set(BranchList {
                 repo: "acme/infra".to_owned(),
-                status: crate::code::PickerStatus::Unsupported,
+                status: crate::code::catalogue::PickerStatus::Unsupported,
                 ..BranchList::default()
             });
         },

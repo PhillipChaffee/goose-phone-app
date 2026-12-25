@@ -608,7 +608,7 @@ pub(crate) fn reading_for(picks: &[Pick], target: AttachTarget, conversation: &s
 /// the two are not the same thing. A read takes seconds. A pick bound
 /// only to "goose" could land in a different chat after navigation.
 ///
-/// The Code tab keys on the chat id and not on `code.epoch`, matching
+/// The Code tab keys on the chat id and not on `code.code_chat_generation`, matching
 /// `open_code_chat`: re-opening the same chat deliberately keeps its tray, so
 /// an epoch would throw away a pick that is still for the chat on screen.
 pub(crate) fn conversation_key(ctx: &AppCtx, target: AttachTarget) -> String {

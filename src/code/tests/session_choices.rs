@@ -1,4 +1,4 @@
-use crate::code::{apply_session_choices, CodeChatState};
+use crate::code::{chat_lifecycle::apply_session_choices, CodeChatState};
 use opencode_client::{SessionMeta, SessionModel};
 
 #[test]

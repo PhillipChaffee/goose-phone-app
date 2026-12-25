@@ -1035,7 +1035,7 @@ fn a_repeated_snapshot_does_not_duplicate_a_card() {
 // ------------------------------------------------------ the poll's life
 
 /// The loop that carries the aggregate retires for a newer loop and for
-/// nothing else. It used to retire on `code.epoch`, which counts chat
+/// nothing else. It used to retire on `code.code_chat_generation`, which counts chat
 /// opens — so the first tap on a row stopped the only thing fetching the
 /// asks, and neither caller of `start_code_poll` can fire a second time.
 #[test]

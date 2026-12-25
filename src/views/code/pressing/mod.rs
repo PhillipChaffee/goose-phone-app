@@ -325,12 +325,12 @@ fn seed_modal(ctx: &AppCtx) {
 fn seed_new(ctx: &AppCtx) {
     seed_repos(ctx);
     let mut branches = ctx.code.branches;
-    branches.set(crate::code::BranchList {
+    branches.set(crate::code::catalogue::BranchList {
         repo: "PhillipChaffee/personal-ai-setup".to_owned(),
         default: Some("main".to_owned()),
         names: vec!["main".to_owned(), "release/2.x".to_owned()],
         truncated: false,
-        status: crate::code::PickerStatus::Loaded,
+        status: crate::code::catalogue::PickerStatus::Loaded,
     });
     let mut models = ctx.code.models;
     models.set(vec![sonnet()]);

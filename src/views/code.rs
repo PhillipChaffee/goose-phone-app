@@ -11,17 +11,21 @@ use dioxus::prelude::*;
 use opencode_client::{Checks, FileStatus, PullRequest};
 
 use crate::attach::AttachTarget;
+use crate::code::catalogue::{
+    borrowed_agents_from, ensure_code_agent_list, ensure_code_agents, ensure_code_branches,
+    ensure_code_catalogue, ensure_code_models, is_free_model, open_chat_allows_free_models,
+    repo_allows_free_models, set_code_agent, set_code_effort, set_code_model, BranchList,
+};
+use crate::code::chat_lifecycle::{
+    delete_code_chat_and_workspace, new_code_chat, open_code_chat, NewCodeChatSpec,
+};
 use crate::code::{
-    answer_code_permission, ask_label, borrowed_agents_from, can_offer_merge, checks_label,
-    delete_code_chat_and_workspace, ensure_code_agent_list, ensure_code_agents,
-    ensure_code_branches, ensure_code_catalogue, ensure_code_models, expand_diff_gap,
-    is_free_model, mark_all_diff_reviewed, merge_pull, mergeability_label, new_code_chat,
-    open_chat_allows_free_models, open_code_chat, open_code_diff, open_code_pulls,
+    answer_code_permission, ask_label, can_offer_merge, checks_label, expand_diff_gap,
+    mark_all_diff_reviewed, merge_pull, mergeability_label, open_code_diff, open_code_pulls,
     permission_target, pull_state_label, refresh_code_chats, refresh_code_diff,
-    refresh_code_permissions, repo_allows_free_models, reveal_removed_lines, row_checks_label,
-    row_pull_word, send_code_prompt, set_code_agent, set_code_effort, set_code_model,
-    start_code_poll, status_label, stop_code_turn, toggle_diff_file, toggle_diff_reviewed,
-    BranchList, CodeDecision, CodeScreen, DiffFile, DiffState, DiffStatus, NewCodeChatSpec,
+    refresh_code_permissions, reveal_removed_lines, row_checks_label, row_pull_word,
+    send_code_prompt, start_code_poll, status_label, stop_code_turn, toggle_diff_file,
+    toggle_diff_reviewed, CodeDecision, CodeScreen, DiffFile, DiffState, DiffStatus,
     NEW_CONVERSATION,
 };
 use crate::diff::Block;
@@ -902,7 +906,7 @@ pub fn CodeNewView() -> Element {
     let mut task = use_signal(String::new);
     let mut sheet = use_signal(|| None::<NewPill>);
 
-    if (ctx.code.repos_status)() == crate::code::PickerStatus::Loaded
+    if (ctx.code.repos_status)() == crate::code::catalogue::PickerStatus::Loaded
         && !repo.peek().is_empty()
         && !repos.iter().any(|entry| entry.name == *repo.peek())
     {
@@ -1128,8 +1132,8 @@ pub fn CodeNewView() -> Element {
     }
 }
 
-pub(crate) const fn empty_repos(status: crate::code::PickerStatus) -> &'static str {
-    use crate::code::PickerStatus;
+pub(crate) const fn empty_repos(status: crate::code::catalogue::PickerStatus) -> &'static str {
+    use crate::code::catalogue::PickerStatus;
     match status {
         PickerStatus::Idle => "Connect to the Code server to load repositories.",
         PickerStatus::Loading => "Loading repositories…",
@@ -1139,8 +1143,8 @@ pub(crate) const fn empty_repos(status: crate::code::PickerStatus) -> &'static s
     }
 }
 
-pub(crate) const fn empty_branches(status: crate::code::PickerStatus) -> &'static str {
-    use crate::code::PickerStatus;
+pub(crate) const fn empty_branches(status: crate::code::catalogue::PickerStatus) -> &'static str {
+    use crate::code::catalogue::PickerStatus;
     match status {
         PickerStatus::Loading => "Asking GitHub for this repo's branches…",
         PickerStatus::Failed => "Could not load branches.",
@@ -1202,8 +1206,8 @@ fn new_session_sheet(
                     choices: repo_choices(lists.repos),
                     current: Some((s.repo)()),
                     empty: empty_repos((ctx.code.repos_status)()),
-                    onretry: ((ctx.code.repos_status)() == crate::code::PickerStatus::Failed)
-                        .then(|| EventHandler::new(move |()| crate::code::retry_code_repos(&ctx))),
+                    onretry: ((ctx.code.repos_status)() == crate::code::catalogue::PickerStatus::Failed)
+                        .then(|| EventHandler::new(move |()| crate::code::catalogue::retry_code_repos(&ctx))),
                     onchoose: move |value: String| {
                         choose_repo(&ctx, &value, s.repo, s.branch, s.model);
                         s.sheet.set(None);
@@ -1231,8 +1235,8 @@ fn new_session_sheet(
                 choices: branch_choices(lists.branches),
                 current: (s.branch)(),
                 empty: empty_branches(lists.branches.status),
-                onretry: (lists.branches.status == crate::code::PickerStatus::Failed)
-                    .then(|| EventHandler::new(move |()| crate::code::retry_code_branches(&ctx, &s.repo.peek()))),
+                onretry: (lists.branches.status == crate::code::catalogue::PickerStatus::Failed)
+                    .then(|| EventHandler::new(move |()| crate::code::catalogue::retry_code_branches(&ctx, &s.repo.peek()))),
                 onchoose: move |value: String| {
                     s.branch.set(Some(value));
                     s.sheet.set(None);
@@ -1391,7 +1395,7 @@ pub fn CodeChatView() -> Element {
     let agents_loading = (ctx.code.agents_loading)();
     let mut sheet = use_signal(|| false);
     let mut mode_sheet = use_signal(|| false);
-    let epoch = (ctx.code.epoch)();
+    let epoch = (ctx.code.code_chat_generation)();
     let mut chat_confirm_delete = use_signal(|| None::<u64>);
     let mut menu = use_signal(|| None::<u64>);
     let chip_label = code_chip_label(chat.model.as_deref(), &models);
@@ -1612,7 +1616,7 @@ pub fn CodeChatView() -> Element {
                        branch that has not been pushed goes with them.",
                 on_cancel: move |()| chat_confirm_delete.set(None),
                 on_confirm: move |()| {
-                    if *ctx.code.epoch.peek() != epoch || *chat_confirm_delete.peek() != Some(epoch) {
+                    if *ctx.code.code_chat_generation.peek() != epoch || *chat_confirm_delete.peek() != Some(epoch) {
                         return;
                     }
                     chat_confirm_delete.set(None);

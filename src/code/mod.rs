@@ -13,11 +13,15 @@
 //!   - permission asks arrive as events and are answered over HTTP with
 //!     `once` / `always` / `reject`
 
+pub(crate) mod catalogue;
+pub(crate) mod chat_lifecycle;
 mod target;
 
-pub(crate) use target::{
-    answer_code_permission, permission_target, send_code_prompt, stop_code_turn, CodeDecision,
-};
+use catalogue::{refresh_repos, BranchList, PickerStatus};
+use chat_lifecycle::attach_chat;
+
+pub(crate) use chat_lifecycle::{send_code_prompt, stop_code_turn};
+pub(crate) use target::{answer_code_permission, permission_target, CodeDecision};
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -52,7 +56,7 @@ pub(crate) struct Ctx {
     /// thinking-effort tiers. Fetched once, on the first open of a picker that
     /// needs it, and kept for the app's whole run. The new-session screen has
     /// no chat of its own, so it borrows a running one to ask
-    /// (`crate::code::catalogue_donor`).
+    /// (`catalogue::catalogue_donor`).
     pub models: Signal<Vec<opencode_client::ModelInfo>>,
     pub models_loading: Signal<bool>,
     /// The open chat's agents — what the composer's mode chip picks between,
@@ -104,11 +108,11 @@ pub(crate) struct Ctx {
     /// Not the list poll's business, and it used to be: reading this on the
     /// ten-second tick meant the first tap on any row retired the loop that
     /// carries the pending-ask aggregate, and nothing ever started another.
-    /// The poll has `code.poll` for that.
-    pub epoch: Signal<u64>,
+    /// The poll has `code.code_poll_generation` for that.
+    pub code_chat_generation: Signal<u64>,
     /// Generation of the chat-list poll loop. A loop retires when a newer one
     /// takes its place, and for no other reason.
-    pub poll: Signal<u64>,
+    pub code_poll_generation: Signal<u64>,
     /// The chat whose SSE stream is pumping events into the app, if any.
     ///
     /// Which is not the same question as "which chat is open": `code.chat`
@@ -180,8 +184,8 @@ pub(crate) fn use_ctx() -> Ctx {
         permissions: use_signal(Vec::new),
         answered: use_signal(HashSet::new),
         cache: use_signal(|| None),
-        epoch: use_signal(|| 0),
-        poll: use_signal(|| 0),
+        code_chat_generation: use_signal(|| 0),
+        code_poll_generation: use_signal(|| 0),
         stream: use_signal(|| None),
         diff: use_signal(DiffState::default),
         pulls: use_signal(PullsState::default),
@@ -217,50 +221,6 @@ pub(crate) enum CodeScreen {
 /// It cannot collide with a real chat: the manager names one
 /// `{repo}-{6 hex}`, so every id it issues carries a suffix.
 pub(crate) const NEW_CONVERSATION: &str = "new";
-
-/// A successful empty answer is distinct from a manager missing the route.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum PickerStatus {
-    #[default]
-    Idle,
-    Loading,
-    Loaded,
-    Unsupported,
-    Failed,
-}
-
-impl PickerStatus {
-    const fn failure(error: &opencode_client::CodeError) -> Self {
-        match error {
-            opencode_client::CodeError::Status {
-                status: 404 | 405, ..
-            } => Self::Unsupported,
-            _ => Self::Failed,
-        }
-    }
-}
-
-/// A repo's branches, for the new-session screen's base-branch pill.
-///
-/// It carries the repo it was fetched for. A read takes a round trip and the
-/// repo pill is one tap away, so an answer that arrives after the reader has
-/// moved on is for a different repo — and showing it would offer branches
-/// that do not exist on the one now selected.
-#[derive(Clone, PartialEq, Eq, Default)]
-pub(crate) struct BranchList {
-    pub repo: String,
-    /// The repo's own default, marked `Default` in the picker and what the
-    /// pill seeds itself from. `None` when GitHub would not say, which the
-    /// manager reports rather than failing the whole list over.
-    pub default: Option<String>,
-    pub names: Vec<String>,
-    /// The manager stopped paging before the end (500 branches). Carried so
-    /// the picker can say the list is short rather than let it look complete —
-    /// with a filter over it, "Nothing matches" about a branch that exists is
-    /// the wrong answer to give silently.
-    pub truncated: bool,
-    pub status: PickerStatus,
-}
 
 /// Everything the code chat screen renders.
 #[derive(Clone, PartialEq, Default)]
@@ -604,7 +564,7 @@ pub(crate) fn creation(ctx: &AppCtx) -> (Creation, RequestId) {
 
 #[derive(Default)]
 pub(crate) struct CodeRequests {
-    turns: target::Turns,
+    turns: chat_lifecycle::Turns,
     stream_request: RequestId,
     permission_attempt: RequestId,
     pending_answers: HashMap<PermissionKey, RequestId>,
@@ -659,11 +619,11 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code.owner.clone().set(owner);
     ctx.code.client.clone().set(None);
     ctx.code
-        .epoch
+        .code_chat_generation
         .clone()
         .with_mut(|id| *id = id.wrapping_add(1));
     ctx.code
-        .poll
+        .code_poll_generation
         .clone()
         .with_mut(|id| *id = id.wrapping_add(1));
     if !changed {
@@ -855,39 +815,6 @@ pub(crate) async fn refresh_code_chats(ctx: &AppCtx) {
     .await;
 }
 
-async fn refresh_repos(ctx: &AppCtx) {
-    let Some(client) = ctx.code.client.peek().clone() else {
-        return;
-    };
-    let owner = ctx.code.owner.peek().clone();
-    let result = client.repos().await;
-    if !is_current(&ctx.code.owner.peek(), &owner) {
-        return;
-    }
-    let status = match result {
-        Ok(list) => {
-            if !list
-                .iter()
-                .any(|entry| entry.name == ctx.code.branches.peek().repo)
-            {
-                ctx.code.branches.clone().set(BranchList::default());
-            }
-            ctx.code.repos.clone().set(list);
-            PickerStatus::Loaded
-        }
-        Err(error) => PickerStatus::failure(&error),
-    };
-    ctx.code.repos_status.clone().set(status);
-}
-
-pub(crate) fn retry_code_repos(ctx: &AppCtx) {
-    if *ctx.code.repos_status.peek() == PickerStatus::Failed && ctx.code.client.peek().is_some() {
-        ctx.code.repos_status.clone().set(PickerStatus::Loading);
-        let ctx = *ctx;
-        spawn_code(&ctx, async move { refresh_repos(&ctx).await });
-    }
-}
-
 /// Fold the manager's aggregate of pending asks into the queue, so a chat you
 /// have not opened can say that it is blocked waiting on you.
 ///
@@ -1014,7 +941,7 @@ fn merge_permission_report(
 /// and two loops on the same cadence would only mean two ways for the list to
 /// be internally inconsistent.
 pub(crate) fn start_code_poll(ctx: &AppCtx) {
-    let mut generation = ctx.code.poll;
+    let mut generation = ctx.code.code_poll_generation;
     let mine = generation.peek().wrapping_add(1);
     generation.set(mine);
     let ctx = *ctx;
@@ -1023,7 +950,7 @@ pub(crate) fn start_code_poll(ctx: &AppCtx) {
             tokio::time::sleep(Duration::from_secs(10)).await;
             match poll_tick(
                 mine,
-                *ctx.code.poll.peek(),
+                *ctx.code.code_poll_generation.peek(),
                 *ctx.tab.peek(),
                 ctx.code.client.peek().is_some(),
             ) {
@@ -1051,7 +978,7 @@ enum Tick {
 /// A poll loop retires for a newer poll loop, and for nothing else.
 ///
 /// Spelled out as a function so the one input it must not have is visibly
-/// absent from the signature. It used to read `code.epoch`, which counts chat
+/// absent from the signature. It used to read `code.code_chat_generation`, which counts chat
 /// *opens* — so the first tap on any row retired the loop, and neither caller
 /// of `start_code_poll` can fire twice (both are gated on a connection that
 /// is made once). From that tap on, the aggregate was fetched only by a pull
@@ -1065,332 +992,6 @@ const fn poll_tick(mine: u64, current: u64, tab: Tab, connected: bool) -> Tick {
     } else {
         Tick::Fetch
     }
-}
-
-// ------------------------------------------------------- session settings
-
-/// Zen's free models train on their input (personal-ai-setup
-/// `docs/privacy.md`, hard rule 1). The manager refuses them when a chat is
-/// *created* against a repo that is not `public_throwaway` — but a per-turn
-/// model rides through its transparent `/chat/<id>/…` proxy with no such
-/// check, so the picker must not offer them either. Same rule the manager
-/// applies, "free" substring net included.
-pub(crate) fn is_free_model(reference: &str) -> bool {
-    let bare = reference
-        .rsplit('/')
-        .next()
-        .unwrap_or(reference)
-        .to_ascii_lowercase();
-    matches!(bare.as_str(), "big-pickle" | "muse-spark-contributor") || bare.contains("free")
-}
-
-/// Whether `repo` is flagged a public throwaway — the one case where a model
-/// that trains on its input is allowed to see the code.
-///
-/// Asked about a repo name rather than about the open chat, because the
-/// new-session screen has no chat: it applies this rule to whichever repo is
-/// selected on it, which is the same rule the settings sheet applies to the
-/// one a chat is on.
-pub(crate) fn repo_allows_free_models(ctx: &AppCtx, repo: &str) -> bool {
-    ctx.code
-        .repos
-        .peek()
-        .iter()
-        .any(|r| r.name == repo && r.public_throwaway)
-}
-
-/// The same question about the chat that is open.
-pub(crate) fn open_chat_allows_free_models(ctx: &AppCtx) -> bool {
-    let repo = ctx.code.chat.peek().repo.clone();
-    repo_allows_free_models(ctx, &repo)
-}
-
-/// The chat whose container is asked for a catalogue the app has no chat of
-/// its own to ask for.
-///
-/// A *running* one first, whichever it is: `/config/providers` and `/agent`
-/// reach `OpenCode` through the manager's transparent proxy and any request to
-/// a stopped chat wakes it, so borrowing one that is already awake costs
-/// nothing the idle spin-down cares about. Only when none is running does this
-/// fall back to the chat you last opened, and then to the first the manager
-/// listed — and that one does wake, which is the price of the catalogue living
-/// where it lives.
-fn catalogue_donor(ctx: &AppCtx) -> Option<String> {
-    let chats = ctx.code.chats.peek();
-    if let Some(running) = chats.iter().find(|c| c.is_container_running()) {
-        return Some(running.id.clone());
-    }
-    ctx.code
-        .chat
-        .peek()
-        .chat_id
-        .clone()
-        .or_else(|| chats.first().map(|c| c.id.clone()))
-}
-
-/// Fetch the chat server's model catalogue, once, on first need.
-///
-/// Deliberately not part of opening a chat: it is every model of every
-/// provider and nothing outside the pickers reads it, so it is paid for when
-/// one of them is opened and not before. The answer is app-wide and kept for
-/// the session, so the cost is paid once per app run.
-pub(crate) fn ensure_code_models(ctx: &AppCtx) {
-    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
-        return;
-    };
-    fetch_models(ctx, chat_id);
-}
-
-/// The same catalogue, from whichever chat can answer — the new-session
-/// screen's path, where there is no chat of its own yet.
-pub(crate) fn ensure_code_catalogue(ctx: &AppCtx) {
-    let Some(chat_id) = catalogue_donor(ctx) else {
-        return;
-    };
-    fetch_models(ctx, chat_id);
-}
-
-fn fetch_models(ctx: &AppCtx, chat_id: String) {
-    if !ctx.code.models.peek().is_empty() || *ctx.code.models_loading.peek() {
-        return;
-    }
-    let Some(client) = ctx.code.client.peek().clone() else {
-        return;
-    };
-    let mut loading = ctx.code.models_loading;
-    loading.set(true);
-    let ctx = *ctx;
-    spawn_read(&ctx, Read::Models, async move {
-        match client.models(&chat_id).await {
-            Ok(models) => ctx.code.models.clone().set(models),
-            Err(e) => show_toast(&ctx, format!("Model list unavailable: {e}")),
-        }
-        ctx.code.models_loading.clone().set(false);
-    });
-}
-
-/// Fetch the open chat's agents — the composer's modes — loudly, on the tap
-/// that opens the picker.
-///
-/// After [`refresh_code_agents`] has run on chat open this is a free no-op;
-/// after a *failed* open it retries and says why, which is what the loud half
-/// is for.
-pub(crate) fn ensure_code_agents(ctx: &AppCtx) {
-    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
-        return;
-    };
-    fetch_agents(ctx, chat_id, true);
-}
-
-/// The same list, quietly, as part of opening a chat.
-///
-/// This used to be paid for on the chip tap alone, to save a request per open.
-/// What that bought was a chip naming itself — `Mode` — instead of the mode
-/// the next turn actually runs in, which is the whole reason the chip exists.
-/// The request is not the cost it was: `attach_chat` reaches this point with
-/// the container already awake and five requests already spent on it, so
-/// `GET /agent` adds one round trip and no wake. That is the identical trade
-/// `fetch_diff` makes for review counts.
-///
-/// Quiet is load-bearing: an `OpenCode` build predating the route answers 404,
-/// and a loud fetch here would toast on every single chat open.
-pub(crate) fn refresh_code_agents(ctx: &AppCtx) {
-    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
-        return;
-    };
-    fetch_agents(ctx, chat_id, false);
-}
-
-/// The agents of a borrowed chat — the new-session screen's path.
-///
-/// The donor is chosen for `repo` rather than taken from
-/// [`catalogue_donor`], because agents are not the catalogue: models come from
-/// the server's own config and are the same in every container, while agents
-/// can be defined by the repository (`.opencode/agent/`). A chat on this repo
-/// is therefore the only donor whose answer is certainly right for it, and one
-/// that is already awake is preferred over one that has to be woken.
-pub(crate) fn ensure_code_agent_list(ctx: &AppCtx, repo: &str) {
-    let Some(chat_id) = agent_donor(ctx, repo) else {
-        return;
-    };
-    fetch_agents(ctx, chat_id, true);
-}
-
-/// Whichever chat is asked what agents `repo` has: one of its own first,
-/// running before stopped, and only then anybody's.
-fn agent_donor(ctx: &AppCtx, repo: &str) -> Option<String> {
-    let own = {
-        let chats = ctx.code.chats.peek();
-        chats
-            .iter()
-            .find(|c| c.repo == repo && c.is_container_running())
-            .or_else(|| chats.iter().find(|c| c.repo == repo))
-            .map(|c| c.id.clone())
-    };
-    own.or_else(|| catalogue_donor(ctx))
-}
-
-/// The repo whose container answered the agent list the app is holding, when
-/// that is not `repo`.
-///
-/// The new-session screen states this in the picker rather than passing a
-/// borrowed list off as the selected repo's. `None` covers both "it is this
-/// repo's" and "the donor is no longer in the list", which want the same
-/// silence.
-pub(crate) fn borrowed_agents_from(ctx: &AppCtx, repo: &str) -> Option<String> {
-    let from = ctx.code.agents_from.peek().clone();
-    if from.is_empty() {
-        return None;
-    }
-    ctx.code
-        .chats
-        .peek()
-        .iter()
-        .find(|c| c.id == from)
-        .map(|c| c.repo.clone())
-        .filter(|donor| donor != repo && !donor.is_empty())
-}
-
-/// Unlike the model catalogue this list is dropped when the chat that answered
-/// it is no longer the one being asked about — on opening a chat, and on the
-/// new-session screen when its repo has a container of its own to ask —
-/// because agents can be defined by the repository (`.opencode/agent/`), so
-/// one chat's are not necessarily another's.
-///
-/// `code.agents_from` is what makes that checkable. Without it the guard below
-/// reads "some list is already here", which on the new-session screen made the
-/// mode pill a no-op that showed the last chat you opened whatever repo you
-/// had since chosen.
-fn fetch_agents(ctx: &AppCtx, chat_id: String, loud: bool) {
-    let held_from = ctx.code.agents_from.peek().clone();
-    if held_from == chat_id
-        && (!ctx.code.agents.peek().is_empty() || *ctx.code.agents_loading.peek())
-    {
-        return;
-    }
-    let Some(client) = ctx.code.client.peek().clone() else {
-        return;
-    };
-    ctx.code.agents_from.clone().set(chat_id.clone());
-    ctx.code.agents.clone().set(Vec::new());
-    let mut loading = ctx.code.agents_loading;
-    loading.set(true);
-    let ctx = *ctx;
-    spawn_read(&ctx, Read::Agents, async move {
-        let answer = client.agents(&chat_id).await;
-        // The reader may have opened a chat, or pointed the new-session screen
-        // at another repo, while the container answered — either makes this
-        // the wrong list to write. Same guard `ensure_code_branches` uses.
-        if *ctx.code.agents_from.peek() != chat_id {
-            return;
-        }
-        match answer {
-            Ok(agents) => ctx.code.agents.clone().set(agents),
-            Err(e) => {
-                if loud {
-                    show_toast(&ctx, format!("Mode list unavailable: {e}"));
-                }
-            }
-        }
-        ctx.code.agents_loading.clone().set(false);
-    });
-}
-
-/// Fetch `repo`'s branches, unless they are already in hand.
-///
-/// Fired by choosing a repo rather than by tapping the branch pill: the pill
-/// has to be able to say `main` before it is touched, because the field's
-/// placeholder names the branch in a sentence. It costs nothing a container
-/// pays for — the manager answers this from GitHub with its own credential,
-/// exactly as it answers `pulls`.
-pub(crate) fn ensure_code_branches(ctx: &AppCtx, repo: &str) {
-    if repo.is_empty() {
-        return;
-    }
-    {
-        let held = ctx.code.branches.peek();
-        if held.repo == repo && held.status != PickerStatus::Idle {
-            return;
-        }
-    }
-    let Some(client) = ctx.code.client.peek().clone() else {
-        return;
-    };
-    ctx.code.branches.clone().set(BranchList {
-        repo: repo.to_owned(),
-        status: PickerStatus::Loading,
-        ..BranchList::default()
-    });
-    let (ctx, repo) = (*ctx, repo.to_owned());
-    spawn_read(&ctx, Read::Branches, async move {
-        let answer = client.branches(&repo).await;
-        let mut slot = ctx.code.branches;
-        if slot.peek().repo != repo {
-            return;
-        }
-        slot.set(match answer {
-            Ok(list) => BranchList {
-                default: list.default_name().map(str::to_owned),
-                names: list.names(),
-                truncated: list.truncated,
-                repo,
-                status: PickerStatus::Loaded,
-            },
-            Err(error) => BranchList {
-                repo,
-                status: PickerStatus::failure(&error),
-                ..BranchList::default()
-            },
-        });
-    });
-}
-
-pub(crate) fn retry_code_branches(ctx: &AppCtx, repo: &str) {
-    let mut branches = ctx.code.branches;
-    if branches.peek().repo == repo && branches.peek().status == PickerStatus::Failed {
-        branches.write().status = PickerStatus::Idle;
-        ensure_code_branches(ctx, repo);
-    }
-}
-
-/// Run the open chat's next turn as `agent` (an [`Agent::name`]).
-///
-/// Mirrors [`set_code_model`]: re-picking the name that is already there is
-/// still a pick, because it means the reader looked and kept it — and the
-/// server must not overrule it on the next reconnect.
-///
-/// [`Agent::name`]: opencode_client::Agent::name
-pub(crate) fn set_code_agent(ctx: &AppCtx, agent: &str) {
-    let mut chat = ctx.code.chat;
-    let mut c = chat.write();
-    c.agent_selected_by_user = true;
-    c.agent = Some(agent.to_owned());
-}
-
-/// Point the open chat's next turn at `reference` (`provider/model`).
-pub(crate) fn set_code_model(ctx: &AppCtx, reference: &str) {
-    let mut chat = ctx.code.chat;
-    let mut c = chat.write();
-    if c.model.as_deref() == Some(reference) {
-        // Still a choice, even when it names what was already there: it means
-        // the reader looked and kept it, so the server must not overrule it.
-        c.model_or_effort_selected_by_user = true;
-        return;
-    }
-    c.model_or_effort_selected_by_user = true;
-    c.model = Some(reference.to_owned());
-    // Effort tiers belong to a model, not to a session: one model's `xhigh`
-    // is a 400 on the next. Carrying the old tier across a switch would send
-    // a value the new model never offered.
-    c.effort = None;
-}
-
-/// Set the open chat's thinking-effort tier; `None` is the model's default.
-pub(crate) fn set_code_effort(ctx: &AppCtx, effort: Option<&str>) {
-    let mut chat = ctx.code.chat;
-    let mut c = chat.write();
-    c.model_or_effort_selected_by_user = true;
-    c.effort = effort.map(str::to_owned);
 }
 
 // ------------------------------------------------------------ open / fold
@@ -1424,221 +1025,6 @@ impl StreamKey {
     }
 }
 
-/// Open a chat: cached transcript instantly (read-only, "waking…" when the
-/// container is down), then wake + reconcile from the server, then live SSE.
-pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
-    let key = select_chat(ctx, meta);
-    let ctx = *ctx;
-    spawn_code(&ctx, async move { attach_chat(&ctx, key).await });
-}
-
-fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
-    let mut chat = ctx.code.chat;
-    let mut screen = ctx.code.screen;
-    let mut epoch = ctx.code.epoch;
-    let new_epoch = *epoch.peek() + 1;
-    epoch.set(new_epoch);
-
-    // A draft belongs to the chat it was typed in. It survives the review
-    // screen (that is the point of hoisting it out of the view) but must not
-    // follow you into a different conversation — and neither must a photo
-    // picked for it.
-    if ctx.code.chat.peek().chat_id.as_deref() != Some(meta.id.as_str()) {
-        ctx.code.draft.clone().set(String::new());
-        ctx.code.attachments.clone().set(Vec::new());
-    }
-
-    // Agents can come from the repository (`.opencode/agent/`), so the list
-    // is per chat in a way the model catalogue is not. Dropping it here — and
-    // with it the note of which container answered — is what makes the next
-    // `ensure_code_agents` ask this chat's server.
-    ctx.code.agents.clone().set(Vec::new());
-    ctx.code.agents_from.clone().set(String::new());
-
-    let cached = ctx
-        .code
-        .cache
-        .peek()
-        .as_ref()
-        .and_then(|cache| cache.peek().chats.get(&meta.id).cloned());
-    let waking = !meta.is_container_running();
-    // The review starts empty (the diff is fetched on demand) but not
-    // forgetful: the marks come back off the cache.
-    ctx.code.diff.clone().set(DiffState {
-        view: cached
-            .as_ref()
-            .map(|c| marks_to_view(&c.diff_seen))
-            .unwrap_or_default(),
-        ..DiffState::default()
-    });
-    chat.set(CodeChatState {
-        marks: Vec::new(),
-        last_at: 0,
-        chat_id: Some(meta.id.clone()),
-        title: if meta.title.is_empty() {
-            meta.id.clone()
-        } else {
-            meta.title
-        },
-        repo: meta.repo,
-        branch: meta.branch,
-        session_list_empty: false,
-        session_attempt: RequestId::default(),
-        session_id: cached
-            .as_ref()
-            .and_then(|c| c.session_id.clone())
-            .filter(|id| !id.trim().is_empty()),
-        items: cached.map(|c| c.items).unwrap_or_default(),
-        part_index: HashMap::new(),
-        roles: HashMap::new(),
-        turn_in_progress: false,
-        turn_id: RequestId::default(),
-        history_loaded: false,
-        needs_follow: false,
-        optimistic_index: None,
-        delivery_uncertain: false,
-        loading: true,
-        waking,
-        model: meta.model,
-        effort: None,
-        agent: None,
-        agent_selected_by_user: false,
-        model_or_effort_selected_by_user: false,
-    });
-    screen.set(CodeScreen::Chat);
-    // Asked for now rather than from `attach_chat`, which is where the diff's
-    // counts are fetched. The diff needs the container awake and a session to
-    // exist; this route is the manager talking to GitHub with its own
-    // credential and touches neither, so waiting for the wake would be paying
-    // a cost the request does not have. The chip carries its number while the
-    // container is still booting.
-    // The screen's half is this chat's and goes; the plane's half is every
-    // row's and stays. Clearing `by_chat` here would blank the build state on
-    // the whole list on every open and then not refill it for five minutes,
-    // which is the sweep floor working against the thing it protects.
-    let (by_chat, swept) = {
-        let p = ctx.code.pulls.peek();
-        (p.by_chat.clone(), p.swept)
-    };
-    ctx.code.pulls.clone().set(PullsState {
-        by_chat,
-        swept,
-        ..PullsState::default()
-    });
-    refresh_pulls(ctx);
-    StreamKey::begin(ctx, target::CodeChatId(meta.id))
-}
-
-// A reconnect reports the last submitted turn. The model sheet and the
-// mode sheet can each have an independent, more recent local selection.
-fn apply_session_choices(chat: &mut CodeChatState, session: &opencode_client::SessionMeta) {
-    if !chat.model_or_effort_selected_by_user {
-        if let Some(model) = session.model.as_ref() {
-            if let Some(reference) = model.reference() {
-                chat.model = Some(reference);
-                chat.effort = model.effort().map(str::to_owned);
-            }
-        }
-    }
-    if !chat.agent_selected_by_user {
-        if let Some(agent) = session.agent() {
-            chat.agent = Some(agent.to_owned());
-        }
-    }
-}
-
-/// Wake (implicit in any request), fetch authoritative history, catch up on
-/// pending permissions, and attach the SSE stream. Also the reconnect path.
-async fn attach_chat(ctx: &AppCtx, key: StreamKey) {
-    if !key.current(ctx) {
-        return;
-    }
-    let Some(client) = ctx.code.client.peek().clone() else {
-        return;
-    };
-    let mut chat = ctx.code.chat;
-
-    // Resolve the chat's session: prefer the cached one when the server
-    // still knows it, else the first existing, else none yet (created on
-    // the first prompt).
-    let attempt = chat.peek().session_attempt;
-    let sessions = client.sessions(&key.chat.0).await;
-    if !key.current(ctx) {
-        return;
-    }
-    // An opening prompt can resolve a session while this lookup is pending.
-    // A stale snapshot must still allow permission catch-up and streaming.
-    if chat.peek().session_attempt == attempt {
-        let list = match sessions {
-            Ok(list) => list,
-            Err(e) => {
-                chat.write().session_list_empty = false;
-                chat.write().needs_follow = true;
-                chat.write().loading = false;
-                chat.write().waking = false;
-                show_toast(ctx, format!("Chat unreachable: {e}"));
-                return;
-            }
-        };
-        let session_id = {
-            let cached = chat.peek().session_id.clone();
-            cached
-                .filter(|id| list.iter().any(|s| &s.id == id))
-                .or_else(|| list.first().map(|s| s.id.clone()))
-        };
-        if let Some(session) = list.iter().find(|s| Some(&s.id) == session_id.as_ref()) {
-            apply_session_choices(&mut chat.write(), session);
-        }
-        chat.write().session_list_empty = list.is_empty();
-        chat.write().session_id.clone_from(&session_id);
-        chat.write().waking = false;
-
-        // Authoritative history replaces whatever the cache showed (A5/A11:
-        // reconcile with no duplicates — full replace by construction).
-        if let Some(sid) = &session_id {
-            if !load_history(ctx, &client, &key, sid).await {
-                return;
-            }
-        }
-    } else {
-        chat.write().waking = false;
-    }
-    chat.write().needs_follow = false;
-    target::recover(ctx);
-    chat.write().loading = false;
-    follow_chat(ctx, &client, key);
-}
-
-fn follow_chat(ctx: &AppCtx, client: &CodeClient, key: StreamKey) {
-    if !key.current(ctx) {
-        return;
-    }
-    // The Diff chip states what is there before you tap it, which means the
-    // diff has to be fetched by opening the chat rather than by opening the
-    // review screen. Free in practice: the container is already awake by this
-    // point, which is what the request would otherwise have paid for.
-    //
-    // The other two ride the same argument, and all three are fire-and-forget
-    // spawns, so none of them delays the transcript, the SSE attach, or each
-    // other. A chip that names the mode and the model has to be told what they
-    // are, and here is where asking is cheapest.
-    fetch_diff(ctx, false);
-    refresh_code_agents(ctx);
-    resolve_default_model(ctx);
-
-    // Start buffering events before a short opening turn can finish while
-    // the permission read is pending.
-    let events = client.events(&key.chat.0);
-    let client = client.clone();
-    let ctx = *ctx;
-    spawn_code(&ctx, async move {
-        catch_up_permissions(&ctx, &client, &key).await;
-        if key.current(&ctx) {
-            stream_events(&ctx, events, &key).await;
-        }
-    });
-}
-
 /// Replace the transcript with the server's history. Returns false when a
 /// different chat was opened while the fetch was in flight, meaning the
 /// caller must stop touching this chat's state.
@@ -1655,7 +1041,7 @@ async fn load_history(
     match messages {
         Ok(msgs) => {
             apply_history(ctx, &msgs);
-            target::check_delivery(ctx, &msgs);
+            chat_lifecycle::check_delivery(ctx, &msgs);
         }
         Err(e) => show_toast(ctx, format!("History load failed: {e}")),
     }
@@ -2167,52 +1553,6 @@ pub(crate) fn open_code_diff(ctx: &AppCtx) {
     }
 }
 
-/// Ask the chat's own container which model it is configured to run, when
-/// nothing else in the app knows.
-///
-/// A chat's record carries a model only when one was named at creation, and
-/// its session record only after a turn has been sent — so a chat created
-/// without a model and not yet prompted has none anywhere the app can see,
-/// while its container has had one all along: the one `render_chat_config`
-/// wrote into the chat volume. `GET /chat/<id>/config` is that file, resolved.
-///
-/// Silent on every failure path. Not knowing which model runs is exactly where
-/// the app already was, so there is no news in saying so.
-pub(crate) fn resolve_default_model(ctx: &AppCtx) {
-    // Both facts off one guard, and the guard dropped before anything else
-    // touches the signal — the same shape `send_code_prompt` had to be taught.
-    let (chat_id, known) = {
-        let c = ctx.code.chat.peek();
-        (c.chat_id.clone(), c.model.is_some())
-    };
-    if known {
-        return;
-    }
-    let Some(chat_id) = chat_id else {
-        return;
-    };
-    let Some(client) = ctx.code.client.peek().clone() else {
-        return;
-    };
-    let ctx = *ctx;
-    spawn_read(&ctx, Read::DefaultModel, async move {
-        let Ok(Some(model)) = client.default_model(&chat_id).await else {
-            return;
-        };
-        // The reader may have opened another chat, or picked a model, while
-        // the container answered. Either makes this answer the wrong one to
-        // write — same guard `fetch_diff` uses, for the same reason.
-        let mut chat = ctx.code.chat;
-        let mut c = chat.write();
-        if c.chat_id.as_deref() == Some(chat_id.as_str())
-            && c.model.is_none()
-            && !c.model_or_effort_selected_by_user
-        {
-            c.model = Some(model);
-        }
-    });
-}
-
 /// A pull on the review screen needs feedback even if it cannot start.
 pub(crate) fn refresh_code_diff(ctx: &AppCtx) {
     fetch_diff(ctx, true);
@@ -2260,10 +1600,12 @@ fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
         };
     }
     let ctx = *ctx;
-    let epoch = *ctx.code.epoch.peek();
+    let epoch = *ctx.code.code_chat_generation.peek();
     spawn_code(&ctx, async move {
         let result = target.diff(&client).await;
-        if ctx.code.requests.peek().diff_request != request || *ctx.code.epoch.peek() != epoch {
+        if ctx.code.requests.peek().diff_request != request
+            || *ctx.code.code_chat_generation.peek() != epoch
+        {
             return;
         }
         let mut diff = ctx.code.diff;
@@ -2575,11 +1917,11 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
         state.merging = Some(number);
         state.error = None;
     }
-    let epoch = *ctx.code.epoch.peek();
+    let epoch = *ctx.code.code_chat_generation.peek();
     let ctx = *ctx;
     spawn_code(&ctx, async move {
         let result = client.merge_pull(&chat_id, number).await;
-        if *ctx.code.epoch.peek() != epoch {
+        if *ctx.code.code_chat_generation.peek() != epoch {
             return;
         }
         let mut confirmed = result
@@ -2602,7 +1944,7 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
                 let row = matches.next()?;
                 matches.next().is_none().then_some(row)
             });
-            if *ctx.code.epoch.peek() != epoch {
+            if *ctx.code.code_chat_generation.peek() != epoch {
                 return;
             }
             confirmed = result
@@ -2746,153 +2088,6 @@ pub(crate) const fn row_checks_label(pull: &PullRequest) -> Option<(&'static str
         Checks::Passing | Checks::Failing | Checks::Pending => Some(checks_label(pull.checks)),
         Checks::None | Checks::Unknown => None,
     }
-}
-
-/// Everything the new-session composer collected.
-///
-/// A struct rather than five positional arguments because four of them are
-/// `Option<String>`-shaped, and a call site with three `None`s in a row is a
-/// bug waiting to be written.
-pub(crate) struct NewCodeChatSpec {
-    pub repo: String,
-    pub task: String,
-    /// `provider/model`. `None` means the manager's own default, which is the
-    /// one case the model pill allows it.
-    pub model: Option<String>,
-    /// The agent the first turn runs as — what the composer calls the mode.
-    pub agent: Option<String>,
-    /// What the session's branch is cut from. `None` is the repo's default.
-    pub base_branch: Option<String>,
-}
-
-/// Create a new code chat and open it, sending the task as its first prompt.
-///
-/// `files` is passed in rather than read off a tray: the new-session screen has
-/// a tray of its own ([`Ctx::new_attachments`]), and these
-/// have to be lifted out of it before the create, because by the time the
-/// prompt goes out the screen has been replaced by the chat it made. The tray
-/// is emptied here rather than by the composer, so a create that fails leaves
-/// the photos where the reader can still see them.
-pub(crate) fn new_code_chat(
-    ctx: &AppCtx,
-    attempt: RequestId,
-    spec: NewCodeChatSpec,
-    files: Vec<crate::attach::PendingAttachment>,
-) {
-    let Some(client) = ctx.code.client.peek().clone() else {
-        show_toast(ctx, "Code server not connected — check Settings");
-        return;
-    };
-    if let Err(error) = opencode_client::ModelRef::parse(spec.model.as_deref()) {
-        show_toast(ctx, error.to_string());
-        return;
-    }
-    // A queued tap can arrive even after a manager refresh enables retry.
-    {
-        let mut requests = ctx.code.requests;
-        let mut state = requests.write();
-        if state.creation_attempt != attempt || !state.creation.can_start() {
-            return;
-        }
-        state.creation_attempt = attempt.next();
-        state.creation = Creation::Pending;
-    }
-    let ctx = *ctx;
-    spawn_code(&ctx, async move {
-        show_toast(&ctx, format!("Preparing workspace for {}…", spec.repo));
-        let created = client
-            .create_chat(
-                &spec.repo,
-                &spec.task,
-                spec.model.as_deref(),
-                spec.base_branch.as_deref(),
-            )
-            .await;
-        match created {
-            Ok(meta) if !meta.id.trim().is_empty() => {
-                refresh_code_chats(&ctx).await;
-                ctx.code.requests.clone().write().creation = Creation::Ready;
-                let key = select_chat(&ctx, meta);
-                // They are this chat's now, and the screen that held them is
-                // gone. Left behind they would be in the tray of the *next*
-                // new session, whatever repo that one is pointed at.
-                ctx.code.new_attachments.clone().set(Vec::new());
-                // Reconnect must preserve choices made on the creation form.
-                {
-                    let mut chat = ctx.code.chat;
-                    let mut c = chat.write();
-                    if spec.agent.is_some() {
-                        c.agent.clone_from(&spec.agent);
-                        c.agent_selected_by_user = true;
-                    }
-                    c.model.clone_from(&spec.model);
-                    if spec.model.is_some() {
-                        c.model_or_effort_selected_by_user = true;
-                    }
-                }
-                // A first turn always carries text, because the task is also
-                // the session's title — `can_start` is what makes that true,
-                // and an attachment alone cannot start a session for the same
-                // reason. So there is no files-only case to guard for here,
-                // unlike in the chat composer where a photo is a message.
-                if spec.task.trim().is_empty() {
-                    attach_chat(&ctx, key).await;
-                } else {
-                    ctx.code.chat.clone().write().session_id = None;
-                    ctx.code.chat.clone().write().needs_follow = true;
-                    send_code_prompt(&ctx, spec.task, &files);
-                }
-            }
-            Err(
-                e @ opencode_client::CodeError::Status {
-                    status: 400 | 401 | 403 | 404 | 409 | 422 | 429,
-                    ..
-                },
-            ) => {
-                ctx.code.requests.clone().write().creation = Creation::Ready;
-                show_toast(&ctx, format!("Create failed: {}", e.message()));
-            }
-            Ok(_) | Err(_) => {
-                // Titles are not unique. Never choose a prompt target from
-                // a guessed match or issue a second create automatically.
-                ctx.code.requests.clone().write().creation = Creation::AwaitingList;
-                refresh_code_chats(&ctx).await;
-            }
-        }
-    });
-}
-
-#[derive(Default)]
-enum WorkspaceDisposition {
-    #[default]
-    Keep,
-    Purge,
-}
-
-impl WorkspaceDisposition {
-    const fn should_purge(self) -> bool {
-        matches!(self, Self::Purge)
-    }
-}
-
-/// Both confirmation dialogs warn that unpushed work goes with the chat.
-pub(crate) fn delete_code_chat_and_workspace(ctx: &AppCtx, chat_id: String) {
-    let Some(client) = ctx.code.client.peek().clone() else {
-        return;
-    };
-    let ctx = *ctx;
-    spawn_code(&ctx, async move {
-        let purge = WorkspaceDisposition::Purge.should_purge();
-        match client.delete_chat(&chat_id, purge).await {
-            Ok(()) => {
-                update_cache(&ctx, |cache| {
-                    cache.chats.remove(&chat_id);
-                });
-                refresh_code_chats(&ctx).await;
-            }
-            Err(e) => show_toast(&ctx, format!("Delete failed: {e}")),
-        }
-    });
 }
 
 // ----------------------------------------------------------------- cache
