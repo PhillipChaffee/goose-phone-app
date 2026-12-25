@@ -136,6 +136,8 @@ Expected — B’s active turn and approval survive. Changing screens keeps the 
 
 - [ ] **Step 3: Extract transport ownership**
 
+The shared list loader uses the app-wide Goose account and request IDs. This part of Step 3 can land after the draft-render check, while the feature-context move awaits the owner’s test-file decision. The connection move still follows the verified context split.
+
 Move validation, connect, default model lookup, disconnect, reconnect and pump supervision together. Move list lifecycle and latest-only settlement into remote.rs. Preserve guard drops before toasts and owner and request checks before every side effect, including Skills toasts, Extensions warnings and Scheduler polling.
 
 - [ ] **Step 4: Standardize connection names**

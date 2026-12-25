@@ -2,11 +2,29 @@
 
 ## Current status
 
-**Phase 4's mobile cleanup and boundary checks are verified. The Phase 5
-[advisory lint trial](lint.md) has results for all 24 gates.** The original
+**Phase 6 is in progress.** Phase 4's mobile cleanup and Phase 5's boundary
+checks passed. The [advisory lint trial](lint.md) has results for all 24 gates. The original
 [protected reference](protected.json) and [signed Simulator report](mac-verification-results.md#phase-3-89b9fff-24)
 remain the before-picture. The owner subsequently approved [three targeted
 workload reductions](test-scope-review.md).
+
+**Phase 6 · Shared lists.** The [list loader](../../src/state/remote.rs) owns
+request ordering, loading indicators and which replies may publish warnings.
+Twenty-four focused host tests passed in a checkout with the module roots
+moved and existing tests untouched. These include overlapping refreshes,
+retry after failure, partial Skills results and quiet Scheduler polls.
+On the working branch the partial-warning and source-path checks passed.
+The first protected run saw a 582.405 ms interval in the slow mock stream
+during a concurrent build (400 ms target, 180 ms tolerance). After the build
+finished, all 397 protected Rust cases passed with the tests untouched.
+
+**Phase 6 · Feature contexts.** The separately prepared app split compiled
+with strict production Clippy and Rustdoc. Its test build identified 422
+old field references in 49 pre-existing non-frozen test and support files.
+The new draft test adds two more references, bringing the combined candidate
+to 424 across 50 files. Moving the two module files alone also exposed six
+stale source-path references in the citation check. Updating the test
+references awaits the owner's decision.
 
 **Phase 6 · Starting behavior.** The [mounted draft test](../../src/testkit/redraw.rs)
 typed five characters into the Goose composer with a connected mock. Each
