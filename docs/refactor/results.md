@@ -12,7 +12,15 @@ workload reductions](test-scope-review.md).
 now owns listing, opening, renaming and deleting chats, sending messages and
 stopping a turn. All 29 focused tests passed, including draft ownership,
 overlapping lists and retired permission requests. Formatting and strict
-workspace Clippy passed. The list-request naming change is still pending.
+workspace Clippy passed. The list now uses `SessionListRequest::apply_if_current`
+to discard replies from superseded searches.
+
+**Phase 7 · Transcripts and permission prompts.** Goose now groups transcript
+updates and permission decisions in separate modules. The host app suite
+passed all 1,085 cases, including an expired permission prompt and replay of
+two tools with the same label. The new replay case also passed against the
+earlier implementation. Making a raw result overwrite formatted output in a
+scratch checkout caused that case to fail on the displayed text.
 
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection

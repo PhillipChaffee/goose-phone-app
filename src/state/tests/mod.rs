@@ -15,6 +15,16 @@ use super::connection::{
     connect_config, connect_goose, disconnect, pump_for, reconnect_loop, ReplayDrain,
 };
 use super::*;
+use crate::chats::permissions::{
+    abandon_pending_permissions, answer_permission, dismiss_lost_ask, LivePermission,
+};
+use crate::chats::sessions::{
+    open_session, refresh_sessions, reload_chat, rename_session, search_changed, search_sessions,
+    send_prompt, start_chat, start_chat_with_metadata, stop_turn, SessionListRequest,
+};
+use goose_acp_client::{
+    PermissionRequest, SessionInfo, SessionKind, SessionListResponse, SessionQuery, SessionUpdate,
+};
 
 use std::sync::{Arc, Mutex, PoisonError};
 

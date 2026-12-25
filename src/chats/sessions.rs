@@ -10,10 +10,11 @@ use goose_acp_client::{
 };
 use serde_json::Value;
 
+use super::permissions::{abandon_pending_permissions, answer_pending_permissions};
 use crate::state::ownership::{GooseSessionId, Owner, RequestId};
 use crate::state::{
-    abandon_pending_permissions, answer_pending_permissions, connection, mark_gap, show_toast,
-    AppCtx, ChatItem, ChatState, ConfigRequests, ReplayStatus, Screen,
+    connection, mark_gap, show_toast, AppCtx, ChatItem, ChatState, ConfigRequests, ReplayStatus,
+    Screen,
 };
 
 /// One `session/list` request, and what its response may still do when it
@@ -28,8 +29,8 @@ use crate::state::{
 /// beside *today's* query, which is the `-32602` "session list cursor does not
 /// match filters" that [`SessionQuery`] exists to make unreachable. So a fetch
 /// that is no longer the newest writes nowhere.
-pub(crate) struct Fetch {
-    /// Which fetch this is. Compared against `chats.sessions_epoch` when the
+pub(crate) struct SessionListRequest {
+    /// Which fetch this is. Compared against `chats.session_list_generation` when the
     /// response arrives; a mismatch means a later one has claimed the list.
     pub(crate) generation: u64,
     /// The next page of the list on screen, rather than a new list.
@@ -39,7 +40,7 @@ pub(crate) struct Fetch {
     query: SessionQuery,
 }
 
-impl Fetch {
+impl SessionListRequest {
     /// Claim the list for a new request: one generation past `epoch`, which
     /// the caller writes back before it awaits anything.
     pub(crate) const fn claim(epoch: u64, more: bool, query: SessionQuery) -> Self {
@@ -56,7 +57,7 @@ impl Fetch {
     /// A discarded response must not clear the loading flag either, which is
     /// what the return value is for: the fetch that superseded this one is
     /// still running and owns it.
-    pub(crate) fn land(
+    pub(crate) fn apply_if_current(
         &self,
         latest: u64,
         page: SessionListResponse,
@@ -90,7 +91,7 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
     let mut sessions = ctx.chats.sessions;
     let mut next = ctx.chats.sessions_next;
     let mut loading = ctx.chats.sessions_loading;
-    let mut epoch = ctx.chats.sessions_epoch;
+    let mut epoch = ctx.chats.session_list_generation;
 
     // `more` with no next page is not a re-fetch of page one: the list is
     // already whole, so there is nothing to ask for.
@@ -105,7 +106,7 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
 
     // Claim the list. Whatever was already in flight is a previous fetch from
     // this moment on, and finds that out where it lands.
-    let fetch = Fetch::claim(*epoch.peek(), more, query);
+    let fetch = SessionListRequest::claim(*epoch.peek(), more, query);
     epoch.set(fetch.generation);
 
     loading.set(true);
@@ -119,7 +120,7 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
         Ok(page) => {
             let mut list = sessions.write();
             let mut next_page = next.write();
-            if !fetch.land(latest, page, &mut list, &mut next_page) {
+            if !fetch.apply_if_current(latest, page, &mut list, &mut next_page) {
                 return;
             }
         }
@@ -169,7 +170,7 @@ pub(crate) async fn search_sessions(ctx: &AppCtx, query: String) {
     //
     // It closes the sequential case only. A "Load more" that is already in
     // flight would put its cursor back the moment it answers; that one is
-    // [`Fetch`]'s generation, which the refresh below takes out.
+    // [`SessionListRequest`]'s generation, which the refresh below takes out.
     let mut next = ctx.chats.sessions_next;
     next.set(None);
 
@@ -646,7 +647,7 @@ pub(crate) struct GooseTurn {
     pub stop_target: Rc<StopTarget>,
     pub delivery: Delivery,
     pub stop_requested: bool,
-    pub(crate) recovery: Option<UnsentPrompt>,
+    pub(super) recovery: Option<UnsentPrompt>,
 }
 
 // Config request numbers restart when the socket changes.
@@ -673,7 +674,7 @@ impl UnsentPrompt {
 
     // Compare the attachment before folding drops the original bytes.
     // Anything ambiguous stays available for explicit review.
-    pub(crate) fn check_file(&mut self, load: ReplayId, index: usize, chunk: &MessageChunk) {
+    pub(super) fn check_file(&mut self, load: ReplayId, index: usize, chunk: &MessageChunk) {
         let Some(receipt) = &mut self.review else {
             return;
         };
@@ -834,7 +835,7 @@ impl AppCtx {
         }
     }
 
-    pub(crate) fn replay_id(&self) -> ReplayId {
+    pub(super) fn replay_id(&self) -> ReplayId {
         (
             *self.goose_attempt.peek(),
             self.chats.config_requests.peek().session,

@@ -1,6 +1,8 @@
 //! Goose chat sessions, transcripts and composer state.
 
+pub(crate) mod permissions;
 pub(crate) mod sessions;
+pub(crate) mod transcript;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -36,7 +38,7 @@ pub(crate) struct Ctx {
     /// whatever order the server chooses; a response that is no longer the
     /// newest writes nothing at all. The Code tab's `code.epoch` parks a
     /// stale SSE pump the same way, and this is deliberately the same shape.
-    pub sessions_epoch: Signal<u64>,
+    pub session_list_generation: Signal<u64>,
     pub chat: Signal<ChatState>,
     /// Sessions with a turn currently in flight (client-side view).
     pub running_sessions: Signal<HashSet<String>>,
@@ -97,7 +99,7 @@ pub(crate) fn use_ctx() -> Ctx {
         sessions_next: use_signal(|| None),
         sessions_loading: use_signal(|| false),
         sessions_query: use_signal(String::new),
-        sessions_epoch: use_signal(|| 0),
+        session_list_generation: use_signal(|| 0),
         chat: use_signal(ChatState::default),
         running_sessions: use_signal(HashSet::new),
         goose_turns: use_signal(HashMap::new),

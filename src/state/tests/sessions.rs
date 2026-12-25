@@ -161,7 +161,7 @@ fn the_chats_list_pages_from_the_cursor_the_server_minted() {
             "the spinner outlived the page"
         );
         assert_eq!(
-            *ctx.chats.sessions_epoch.peek(),
+            *ctx.chats.session_list_generation.peek(),
             1,
             "the fetch never claimed the list"
         );
@@ -267,7 +267,7 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
     app.settle_until(Duration::from_secs(2), |ctx| {
         *ctx.chats.sessions_loading.peek()
     });
-    app.run(|ctx| ctx.chats.sessions_epoch.clone().set(99));
+    app.run(|ctx| ctx.chats.session_list_generation.clone().set(99));
     app.settle_until(Duration::from_millis(500), |_| false);
     app.run(|ctx| {
         assert_eq!(
@@ -293,14 +293,14 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
     // is one more than there is news.
     app.run(|ctx| {
         ctx.chats.sessions_query.clone().set("late".to_owned());
-        ctx.chats.sessions_epoch.clone().set(0);
+        ctx.chats.session_list_generation.clone().set(0);
         let ctx = *ctx;
         spawn_forever(async move { refresh_sessions(&ctx, false).await });
     });
     app.settle_until(Duration::from_secs(2), |ctx| {
-        *ctx.chats.sessions_epoch.peek() == 1
+        *ctx.chats.session_list_generation.peek() == 1
     });
-    app.run(|ctx| ctx.chats.sessions_epoch.clone().set(99));
+    app.run(|ctx| ctx.chats.session_list_generation.clone().set(99));
     app.settle_until(Duration::from_millis(500), |_| false);
     assert_eq!(
         app.toast(),

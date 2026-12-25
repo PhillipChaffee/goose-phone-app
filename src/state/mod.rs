@@ -1,5 +1,4 @@
-//! App-wide state: connection lifecycle, the event pump that folds ACP
-//! session updates into the chat transcript, and persisted settings.
+//! Shared application state, connection ownership and persisted settings.
 //!
 //! Every task that must outlive the screen that started it (the event pump,
 //! reconnects, RPC calls that navigate, toast timers) is spawned with
@@ -14,31 +13,16 @@ mod remote;
 pub(crate) use remote::ListStatus;
 pub(crate) use remote::{load_remote, RemoteList};
 
-use crate::ask_journal::{self, JournalKey};
 use crate::chats::sessions::Delivery;
-
-#[cfg(test)]
-pub(crate) use crate::chats::sessions::refresh_sessions;
-#[cfg(test)]
-use crate::chats::sessions::{
-    open_session, reload_chat, rename_session, search_changed, search_sessions, send_prompt,
-    start_chat, start_chat_with_metadata, stop_turn, Fetch,
-};
 use dioxus_sdk_storage::StorageBacking as _;
-#[cfg(test)]
-use goose_acp_client::{SessionInfo, SessionKind, SessionListResponse, SessionQuery};
 use ownership::{is_current, Accounts, GooseSessionId, Owner, RequestId};
 use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasher as _, RandomState};
-use std::rc::Rc;
 use std::time::Duration;
 
 use dioxus::dioxus_core::{spawn_forever, Task};
 use dioxus::prelude::*;
-use goose_acp_client::{
-    AcpClient, AcpError, ConfigOption, MessageChunk, PermissionRequest, PermissionToken,
-    SessionUpdate, ToolCallContent, ToolCallUpdate,
-};
+use goose_acp_client::{AcpClient, AcpError, ConfigOption, ToolCallContent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -213,8 +197,8 @@ pub(crate) enum ChatItem {
         /// `content_text()`, byte for byte what it has always been, and the
         /// `<pre>` under every other kind of tool result still renders it; it
         /// is also not derivable from this field, because
-        /// [`apply_tool_update`] falls back to `raw_output` when the content
-        /// array is empty. Two views of one result, and the flat one is the
+        /// the [transcript fold](crate::chats::transcript::apply_update) falls back
+        /// to `raw_output` when the content array is empty. Two views of one result, and the flat one is the
         /// one that must not move.
         ///
         /// A diff is dropped TWICE on the way to a transcript when this is
@@ -464,7 +448,10 @@ impl AppCtx {
 
     // The app can be killed before the next render. Write synchronously,
     // including for changes that remove or acknowledge an open request.
-    fn update_journal(&self, edit: impl FnOnce(&mut Vec<crate::ask_journal::AskRecord>)) {
+    pub(crate) fn update_journal(
+        &self,
+        edit: impl FnOnce(&mut Vec<crate::ask_journal::AskRecord>),
+    ) {
         let mut journal = self.journal();
         let before = journal.peek().clone();
         edit(&mut journal.write());
@@ -491,482 +478,6 @@ impl Settings {
             && self.secret_key == other.secret_key
             && self.fingerprint == other.fingerprint
     }
-}
-
-/// What the journal keeps about an ask, resolved at the moment it arrives.
-///
-/// Both strings are computed here rather than looked up later, because later
-/// is after a reconnect that rebuilt the chat and re-fetched the list. The
-/// title uses the same fallback chain as [`crate::views::chat::PermissionModal`]
-/// so the card names the ask the way the modal named it, and the session name
-/// is resolved the way the modal resolves a foreign session.
-fn ask_record(ctx: &AppCtx, request: &PermissionRequest) -> crate::ask_journal::AskRecord {
-    let title = request
-        .tool_call
-        .title
-        .clone()
-        .or_else(|| request.tool_call.tool_name().map(str::to_string))
-        .unwrap_or_else(|| "Run a tool".to_string());
-    let chat = ctx.chats.chat.peek();
-    let session_title = if chat.session_id.as_deref() == Some(request.session_id.as_str()) {
-        chat.title.clone()
-    } else {
-        ctx.chats
-            .sessions
-            .peek()
-            .iter()
-            .find(|s| s.session_id == request.session_id)
-            .map_or_else(
-                || request.session_id.clone(),
-                goose_acp_client::SessionInfo::display_title,
-            )
-    };
-    crate::ask_journal::AskRecord::open(
-        request.session_id.clone(),
-        session_title,
-        request.tool_call.tool_call_id.clone(),
-        title,
-        now_secs(),
-    )
-}
-
-impl AppCtx {
-    fn journal_scope(&self) -> ownership::ServerScope {
-        self.active_journal.read().as_ref().map_or_else(
-            || self.goose_owner.read().scope.clone(),
-            |(key, _)| key.scope.clone(),
-        )
-    }
-
-    pub(crate) fn journal_key(&self, session_id: &str, tool_call_id: String) -> JournalKey {
-        JournalKey {
-            scope: self.journal_scope(),
-            session: GooseSessionId(session_id.to_owned()),
-            tool_call_id,
-        }
-    }
-}
-
-/// The same tool may be waiting in another account by the time the click lands.
-pub(crate) fn dismiss_lost_ask(ctx: &AppCtx, key: &JournalKey) {
-    if ctx.journal_scope() == key.scope {
-        ctx.update_journal(|entries| ask_journal::acknowledge(entries, key, now_secs()));
-    }
-}
-
-fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
-    // Above the match, so the mark is "a frame for this session reached the
-    // fold" rather than "a frame of a shape this arm happens to handle".
-    // Silent unless a `session/load` for this same session is in flight.
-    #[cfg(debug_assertions)]
-    let report_fold = crate::timing::replay_frame(session_id);
-
-    let mut chat = ctx.chats.chat;
-    let is_current = chat.peek().session_id.as_deref() == Some(session_id);
-
-    match update {
-        SessionUpdate::AgentMessageChunk(chunk) if is_current => {
-            push_chunk(&mut chat, chunk, ChunkKind::Assistant);
-        }
-        SessionUpdate::AgentThoughtChunk(chunk) if is_current => {
-            push_chunk(&mut chat, chunk, ChunkKind::Thought);
-        }
-        SessionUpdate::UserMessageChunk(chunk) if is_current => {
-            if chat.peek().loading() && chunk.content.is_attachment() {
-                let load = ctx.replay_id();
-                let current = chat.peek();
-                // push_user_attachment extends a trailing user bubble or
-                // opens a new one. Match its bytes before it drops them.
-                let index = current.items.len()
-                    - usize::from(matches!(current.items.last(), Some(ChatItem::User { .. })));
-                if let Some(prompt) = ctx
-                    .chats
-                    .goose_turns
-                    .clone()
-                    .write()
-                    .get_mut(session_id)
-                    .and_then(|turn| turn.recovery.as_mut())
-                {
-                    prompt.check_file(load, index, &chunk);
-                }
-                for prompt in ctx
-                    .chats
-                    .unsent_prompts
-                    .clone()
-                    .write()
-                    .iter_mut()
-                    .filter(|item| item.session_id == session_id)
-                {
-                    prompt.check_file(load, index, &chunk);
-                }
-            }
-            push_chunk(&mut chat, chunk, ChunkKind::User);
-        }
-        SessionUpdate::ToolCall(call) if is_current => {
-            let mut c = chat.write();
-            let ChatState {
-                items,
-                marks,
-                last_at,
-                ..
-            } = &mut *c;
-            mark_gap(items.len(), marks, last_at);
-            items.push(ChatItem::Tool {
-                id: call.tool_call_id.clone(),
-                title: call
-                    .title
-                    .clone()
-                    .or_else(|| call.tool_name().map(str::to_string))
-                    .unwrap_or_else(|| "tool".to_string()),
-                kind: call.kind.clone().unwrap_or_else(|| "other".to_string()),
-                status: call.status.clone().unwrap_or_else(|| "pending".to_string()),
-                output: call.content_text(),
-                contents: call.contents(),
-            });
-        }
-        SessionUpdate::ToolCallUpdate(update) if is_current => {
-            apply_tool_update(&mut chat, &update);
-        }
-        SessionUpdate::ConfigOptionUpdate(raw) => {
-            apply_config_update(ctx, session_id, goose_acp_client::config_options_from(&raw));
-        }
-        SessionUpdate::SessionInfoUpdate(info) => {
-            if let Some(title) = info.title {
-                if is_current {
-                    chat.write().title.clone_from(&title);
-                }
-                let mut sessions = ctx.chats.sessions;
-                let mut list = sessions.write();
-                if let Some(entry) = list.iter_mut().find(|s| s.session_id == session_id) {
-                    entry.title = Some(title);
-                }
-            }
-        }
-        _ => {}
-    }
-    #[cfg(debug_assertions)]
-    if let Some(report) = report_fold {
-        report();
-    }
-}
-
-#[derive(Clone, Copy)]
-enum ChunkKind {
-    User,
-    Assistant,
-    Thought,
-}
-
-fn push_chunk(chat: &mut Signal<ChatState>, chunk: MessageChunk, kind: ChunkKind) {
-    // A user chunk that is not text is a file they attached, and it belongs
-    // beside the message rather than inside it as "[image: image/jpeg]",
-    // which is all `text_repr` could ever say about it. Agent chunks keep the
-    // placeholder: an image the agent sends is not an attachment on a turn
-    // the reader made.
-    if matches!(kind, ChunkKind::User) && chunk.content.is_attachment() {
-        push_user_attachment(chat, &chunk.content);
-        return;
-    }
-    let text = chunk.content.text_repr();
-    if text.is_empty() {
-        return;
-    }
-    let message_id = chunk.message_id;
-    let mut c = chat.write();
-
-    // Append to the trailing bubble when it belongs to the same message.
-    match (&kind, c.items.last_mut()) {
-        (
-            ChunkKind::Assistant,
-            Some(ChatItem::Assistant {
-                message_id: last_id,
-                text: last,
-            }),
-        ) if *last_id == message_id || message_id.is_none() => {
-            last.push_str(&text);
-            return;
-        }
-        (
-            ChunkKind::Thought,
-            Some(ChatItem::Thought {
-                message_id: last_id,
-                text: last,
-            }),
-        ) if *last_id == message_id || message_id.is_none() => {
-            last.push_str(&text);
-            return;
-        }
-        (ChunkKind::User, Some(ChatItem::User { text: last, .. })) if message_id.is_none() => {
-            last.push_str(&text);
-            return;
-        }
-        _ => {}
-    }
-
-    let ChatState {
-        items,
-        marks,
-        last_at,
-        ..
-    } = &mut *c;
-    mark_gap(items.len(), marks, last_at);
-    items.push(match kind {
-        ChunkKind::User => ChatItem::User {
-            text,
-            attachments: Vec::new(),
-        },
-        ChunkKind::Assistant => ChatItem::Assistant { message_id, text },
-        ChunkKind::Thought => ChatItem::Thought { message_id, text },
-    });
-}
-
-/// Hang a replayed attachment off the user's turn.
-///
-/// goose sends the message's blocks as separate chunks, and the text one
-/// arrives first, so the bubble is normally already there. When it is not —
-/// a message that is nothing but a photo — the attachment opens one.
-fn push_user_attachment(chat: &mut Signal<ChatState>, block: &goose_acp_client::ContentBlock) {
-    let mut record = crate::attach::from_content_block(block);
-    let mut c = chat.write();
-    // A replayed image is bytes and a mime type and nothing else, so this is
-    // where a photo this phone sent gets its name and its thumbnail back.
-    crate::attach::adopt_sent(&mut c.attach_replay, &mut record);
-    if let Some(ChatItem::User { attachments, .. }) = c.items.last_mut() {
-        attachments.push(record);
-        return;
-    }
-    let ChatState {
-        items,
-        marks,
-        last_at,
-        ..
-    } = &mut *c;
-    mark_gap(items.len(), marks, last_at);
-    items.push(ChatItem::User {
-        text: String::new(),
-        attachments: vec![record],
-    });
-}
-
-fn apply_tool_update(chat: &mut Signal<ChatState>, update: &ToolCallUpdate) {
-    let mut c = chat.write();
-    let Some(ChatItem::Tool {
-        title,
-        kind,
-        status,
-        output,
-        contents,
-        ..
-    }) = c
-        .items
-        .iter_mut()
-        .rev()
-        .find(|item| matches!(item, ChatItem::Tool { id, .. } if *id == update.tool_call_id))
-    else {
-        return;
-    };
-    if let Some(t) = update.title.clone() {
-        *title = t;
-    }
-    if let Some(k) = update.kind.clone() {
-        *kind = k;
-    }
-    if let Some(s) = update.status.clone() {
-        *status = s;
-    }
-    // The structure accumulates the way the string does — an update carries
-    // the entries this beat added, not the whole result over again, so the
-    // last write must not be the only one that survives.
-    //
-    // `contents()` and `content_text()` are two pure reads of the same JSON
-    // and the second is written over the first, so they cannot disagree about
-    // what arrived; the cost is decoding a two-entry array twice per beat.
-    contents.extend(update.contents());
-    let text = update.content_text();
-    if !text.is_empty() {
-        if !output.is_empty() {
-            output.push('\n');
-        }
-        output.push_str(&text);
-    } else if output.is_empty() {
-        if let Some(raw) = update.raw_output.as_ref() {
-            if let Some(s) = raw.as_str() {
-                output.push_str(s);
-            } else if raw.is_object() || raw.is_array() {
-                *output = serde_json::to_string_pretty(raw).unwrap_or_default();
-            }
-        }
-    }
-}
-
-/// Use the same write tracking as a manual decision. All cancellations
-/// must enter the socket FIFO before Stop queues its session/cancel.
-pub(crate) fn answer_pending_permissions(ctx: &AppCtx, session_id: &str) {
-    let targets: Vec<_> = ctx
-        .chats
-        .goose_pending_permissions
-        .peek()
-        .iter()
-        .filter(|req| req.session_id == session_id)
-        .map(|req| LivePermission::capture(ctx, &req.request_id))
-        .collect();
-    for target in targets {
-        answer_permission(ctx, &target, None);
-    }
-}
-
-/// Drop `session_id`'s queued asks without answering them, because there is
-/// nothing to answer *into*.
-///
-/// The distinction from [`answer_pending_permissions`] is not cosmetic.
-/// `respond_permission` on a dead transport pushes a command into a channel
-/// whose receiver is gone; it looks like an answer and is not one. Worse, the
-/// old code path cleared the queue on this route with no record of what had
-/// been in it, which is the silence this branch exists to end.
-///
-/// The journal is deliberately NOT marked here. This runs on whichever of two
-/// tasks the runtime wakes first and it cannot tell a dropped tailnet from a
-/// user pressing Disconnect; the pump's `Disconnected` arm can, because the
-/// transport tells it, so that arm is the single place the decision is made.
-pub(crate) fn abandon_pending_permissions(ctx: &AppCtx, session_id: &str) {
-    let mut permission = ctx.chats.goose_pending_permissions;
-    permission
-        .write()
-        .retain(|req| req.session_id != session_id);
-}
-
-/// The server can reuse a withdrawn ID even on the same connection.
-pub(crate) struct LivePermission {
-    owner: Owner,
-    token: Option<PermissionToken>,
-    request_id: Value,
-}
-
-impl LivePermission {
-    pub(crate) fn capture(ctx: &AppCtx, request_id: &Value) -> Self {
-        Self {
-            owner: ctx.goose_owner.read().clone(),
-            token: ctx.chats.permission_tokens.read().get(request_id).cloned(),
-            request_id: request_id.clone(),
-        }
-    }
-}
-
-fn permission_keys(ctx: &AppCtx, request_id: &Value) -> Rc<[JournalKey]> {
-    ctx.chats
-        .goose_pending_permissions
-        .peek()
-        .iter()
-        .filter(|request| request.request_id == *request_id)
-        .map(|request| ctx.journal_key(&request.session_id, request.tool_call.tool_call_id.clone()))
-        .collect()
-}
-
-/// A server withdrawal is definitive. A local write confirms only that
-/// the response left this client, never that the tool ran.
-fn finish_permission(ctx: &AppCtx, request_id: &Value, result: &Result<(), AcpError>) {
-    ctx.chats
-        .permission_tokens
-        .clone()
-        .write()
-        .remove(request_id);
-    let keys = ctx
-        .chats
-        .permission_writes
-        .clone()
-        .write()
-        .remove(request_id)
-        .unwrap_or_else(|| permission_keys(ctx, request_id));
-    ctx.chats
-        .goose_pending_permissions
-        .clone()
-        .write()
-        .retain(|request| request.request_id != *request_id);
-    if keys.is_empty() {
-        return;
-    }
-    ctx.update_journal(|entries| {
-        for key in keys.iter() {
-            if ctx.journal_scope() != key.scope {
-                continue;
-            }
-            if matches!(result, Ok(()) | Err(AcpError::Config(_))) {
-                ask_journal::resolve(entries, key);
-            } else {
-                ask_journal::interrupt(entries, key, now_secs());
-            }
-        }
-    });
-    match result {
-        Ok(()) | Err(AcpError::Config(_)) => {}
-        Err(AcpError::Closed) => show_toast(
-            ctx,
-            "Could not queue the permission reply. The connection is closed.",
-        ),
-        Err(_) => show_toast(ctx, "Permission write interrupted. The outcome is unknown."),
-    }
-}
-
-pub(crate) fn answer_permission(ctx: &AppCtx, target: &LivePermission, option_id: Option<String>) {
-    if !ctx.owns_goose(&target.owner) {
-        return;
-    }
-    let id = &target.request_id;
-    if ctx.chats.permission_tokens.peek().get(id) != target.token.as_ref()
-        || ctx.chats.permission_writes.peek().contains_key(id)
-        || !ctx
-            .chats
-            .goose_pending_permissions
-            .peek()
-            .iter()
-            .any(|req| {
-                req.request_id == *id
-                    && option_id.as_ref().is_none_or(|choice| {
-                        req.options.iter().any(|option| option.option_id == *choice)
-                    })
-            })
-    {
-        return;
-    }
-    let keys = permission_keys(ctx, id);
-    ctx.update_journal(|entries| {
-        for key in keys.iter() {
-            ask_journal::writing(entries, key);
-        }
-    });
-    ctx.chats
-        .permission_writes
-        .clone()
-        .write()
-        .insert(id.clone(), keys.clone());
-    let delivery = ctx
-        .client
-        .peek()
-        .as_ref()
-        .ok_or(AcpError::Closed)
-        .and_then(|client| {
-            client.enqueue_permission_for(id.clone(), target.token.as_ref(), option_id)
-        });
-    let delivery = match delivery {
-        Ok(delivery) => delivery,
-        Err(error) => return finish_permission(ctx, id, &Err(error)),
-    };
-    let owner = target.owner.clone();
-    let id = id.clone();
-    let ctx = *ctx;
-    spawn_forever(async move {
-        let result = delivery.await;
-        if ctx.owns_goose(&owner)
-            && ctx
-                .chats
-                .permission_writes
-                .peek()
-                .get(&id)
-                .is_some_and(|current| Rc::ptr_eq(current, &keys))
-        {
-            finish_permission(&ctx, &id, &result);
-        }
-    });
 }
 
 /// A pause long enough that the reader wants to know when things resumed.
@@ -1471,7 +982,7 @@ impl ConfigRequest {
     }
 }
 
-fn apply_config_update(ctx: &AppCtx, session_id: &str, options: Vec<ConfigOption>) {
+pub(crate) fn apply_config_update(ctx: &AppCtx, session_id: &str, options: Vec<ConfigOption>) {
     if options.is_empty() {
         return;
     }

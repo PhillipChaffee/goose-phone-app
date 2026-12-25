@@ -9,12 +9,11 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use super::ownership::{AccountChoice, Backend, Owner, RequestId};
-use super::{
-    apply_update, ask_record, finish_permission, now_secs, AppCtx, ChatState, ConfigRequests,
-    ConnState, RemoteList, Settings,
-};
+use super::{now_secs, AppCtx, ChatState, ConfigRequests, ConnState, RemoteList, Settings};
 use crate::ask_journal;
+use crate::chats::permissions::{clear_after_disconnect, finish_permission, receive_permission};
 use crate::chats::sessions::reload_chat;
+use crate::chats::transcript::apply_update;
 
 /// Both Settings actions must reject malformed input before starting a request.
 /// Blank input preserves the client's default certificate verification.
@@ -70,7 +69,7 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
     ctx.chats.goose_pending_permissions.clone().write().clear();
     ctx.chats.permission_tokens.clone().write().clear();
     ctx.chats.permission_writes.clone().write().clear();
-    *ctx.chats.sessions_epoch.clone().write() += 1;
+    *ctx.chats.session_list_generation.clone().write() += 1;
     ctx.chats.sessions_loading.clone().set(false);
     next
 }
@@ -294,13 +293,6 @@ pub(super) async fn pump_for(
     owner: &Owner,
     mut drain: ReplayDrain,
 ) {
-    let mut chat = ctx.chats.chat;
-    let mut permission = ctx.chats.goose_pending_permissions;
-    let mut usage = ctx.chats.usage;
-    let mut conn = ctx.conn;
-    let mut client_slot = ctx.client;
-    let mut running_sessions = ctx.chats.running_sessions;
-
     while let Some((event, token)) = drain.next(&mut events).await {
         if !ctx.owns_goose(owner) {
             break;
@@ -310,142 +302,96 @@ pub(super) async fn pump_for(
                 apply_update(ctx, &session_id, update);
             }
             AcpEvent::GooseUpdate { session_id, update } => {
-                let is_current = chat.peek().session_id.as_deref() == Some(session_id.as_str());
-                if !is_current {
-                    continue;
-                }
-                if update.get("sessionUpdate").and_then(Value::as_str) == Some("usage_update") {
-                    let used = update.get("used").and_then(Value::as_u64);
-                    let limit = update.get("contextLimit").and_then(Value::as_u64);
-                    if let (Some(used), Some(limit)) = (used, limit) {
-                        usage.set(Some((used, limit)));
-                    }
-                }
+                update_usage(ctx, &session_id, &update);
             }
-            AcpEvent::Permission(request) => {
-                // Written down BEFORE it is queued, and that ordering is the
-                // whole design: the case this journal exists for is the app
-                // being killed, and nothing in this process runs at that
-                // moment. See `crate::ask_journal`.
-                let record = ask_record(ctx, &request);
-                ctx.update_journal(|entries| crate::ask_journal::note(entries, record, now_secs()));
-                // Queue, never replace: every request must be answered or the
-                // agent's turn hangs.
-                if let Some(token) = token {
-                    ctx.chats
-                        .permission_tokens
-                        .clone()
-                        .write()
-                        .insert(request.request_id.clone(), token);
-                }
-                permission.write().push(request);
-            }
+            AcpEvent::Permission(request) => receive_permission(ctx, request, token),
             AcpEvent::RequestCancelled { request_id } => {
                 finish_permission(ctx, &request_id, &Ok(()));
             }
             AcpEvent::Disconnected { reason, cause } => {
-                // A SOCKET THIS SIDE CLOSED IS NOT A CONNECTION THAT WAS LOST,
-                // and this arm used to read `want_connected` without asking
-                // which. `close()` has exactly two callers: [`disconnect`],
-                // which drops the flag first, and [`connect_goose`], which closes
-                // the old client in the middle of opening its replacement — so
-                // `Local` with the flag still set means a reconnect is already
-                // in flight, or has already finished. `DisconnectCause` exists
-                // for precisely this distinction and says so at its
-                // declaration: "reconnecting from Settings closes the live
-                // client while that flag is still true, so 'we wanted to be
-                // connected and are not' covers both a dropped tailnet and a
-                // deliberate press of Connect".
-                //
-                // Without the guard this event wiped `ctx.client`, painted
-                // "Connection lost" over a connection that was already up, and
-                // armed a dialler against it. Measured: two calls to `connect_goose` in a
-                // row left the app holding no client and reporting Failed with
-                // a live socket open. With the ramp's sleep still in front of
-                // that dialler the damage was one extra reconnect a couple of
-                // seconds later, which is why it went unnoticed; with the sleep
-                // moved behind the attempt (#319) the same probe made 149
-                // requests before the test gave up, because each replacement
-                // closed the one before it. Bounded rather than merely slowed:
-                // every connection the storm opened was closed by an
-                // `connect_goose`, so every one of those closes is now `Local` and
-                // says nothing.
-                let superseded = cause == DisconnectCause::Local && *ctx.want_connected.peek();
-                if !superseded {
-                    client_slot.set(None);
-                }
-                chat.write().running = false;
-                running_sessions.write().clear();
-
-                // MEASURED (docs/permission-durability.md section 0): the
-                // round is DISCARDED on the server, within 75 seconds, even
-                // when the socket was never closed. There is no declined
-                // tool, no Failed status, no note in the transcript — the
-                // user's prompt and the generated title survive and nothing
-                // else does. The comment that used to stand here said the
-                // server "resolves its own pending permission requests via
-                // the transport-error path", which is the account that run
-                // falsified.
-                //
-                // So clearing the queue is still right — those asks are
-                // unanswerable and a modal over them would be a lie — but it
-                // is local cleanup, not a mirror of anything the server does.
-                // What the journal records, on the other hand, is the loss.
-                //
-                // The journal is marked rather than the queue read, because
-                // by the time this runs the queue is usually already empty:
-                // the transport drains its pending replies before it sends
-                // this event, so `send_prompt`'s post-turn sweep is woken
-                // first and clears the entries for the session it was
-                // running. Reading the queue here would report nothing at all
-                // in the single-session, turn-in-flight case, which is the
-                // whole bug.
-                permission.write().clear();
-                ctx.chats.permission_tokens.clone().write().clear();
-                ctx.chats.permission_writes.clone().write().clear();
-                ctx.update_journal(|entries| {
-                    match cause {
-                        // The user pressed Disconnect, or pressed Connect over
-                        // a live connection. They chose it; nothing to narrate.
-                        DisconnectCause::Local => {
-                            ask_journal::forget_open(entries, now_secs());
-                        }
-                        DisconnectCause::Transport => crate::ask_journal::lose_open(
-                            entries,
-                            crate::ask_journal::LostCause::Connection,
-                            now_secs(),
-                        ),
-                    }
-                });
-                // The turns, the asks and the journal above are all statements
-                // about the socket that died, and they are true whichever kind
-                // of death it was. The badge and the dialler are statements
-                // about the app's connection, and a superseded socket does not
-                // get to make those: `connect_goose` owns both from the moment it
-                // closed this one, and will report its own success or failure.
-                //
-                // A reconnect from Settings that FAILS therefore no longer
-                // arms a retry. It never should have: the retry came from this
-                // event wiping a connection that had just been replaced, and a
-                // first-ever connect that fails has never had one either. The
-                // reader is left on Settings, with the failure on screen and
-                // the button that produced it under their thumb.
-                if !superseded {
-                    if *ctx.want_connected.peek() {
-                        conn.set(ConnState::Failed(format!("Connection lost: {reason}")));
-                        let ctx = *ctx;
-                        let lost = owner.clone();
-                        spawn_forever(async move {
-                            if ctx.owns_goose(&lost) {
-                                reconnect_loop(&ctx).await;
-                            }
-                        });
-                    } else {
-                        conn.set(ConnState::Disconnected);
-                    }
-                }
+                handle_disconnect(ctx, owner, cause, &reason);
                 break;
             }
+        }
+    }
+}
+
+fn update_usage(ctx: &AppCtx, session_id: &str, update: &Value) {
+    if ctx.chats.chat.peek().session_id.as_deref() != Some(session_id)
+        || update.get("sessionUpdate").and_then(Value::as_str) != Some("usage_update")
+    {
+        return;
+    }
+    let used = update.get("used").and_then(Value::as_u64);
+    let limit = update.get("contextLimit").and_then(Value::as_u64);
+    if let (Some(used), Some(limit)) = (used, limit) {
+        let mut usage = ctx.chats.usage;
+        usage.set(Some((used, limit)));
+    }
+}
+
+fn handle_disconnect(ctx: &AppCtx, owner: &Owner, cause: DisconnectCause, reason: &str) {
+    // A SOCKET THIS SIDE CLOSED IS NOT A CONNECTION THAT WAS LOST,
+    // and this arm used to read `want_connected` without asking
+    // which. `close()` has exactly two callers: [`disconnect`],
+    // which drops the flag first, and [`connect_goose`], which closes
+    // the old client in the middle of opening its replacement — so
+    // `Local` with the flag still set means a reconnect is already
+    // in flight, or has already finished. `DisconnectCause` exists
+    // for precisely this distinction and says so at its
+    // declaration: "reconnecting from Settings closes the live
+    // client while that flag is still true, so 'we wanted to be
+    // connected and are not' covers both a dropped tailnet and a
+    // deliberate press of Connect".
+    //
+    // Without the guard this event wiped `ctx.client`, painted
+    // "Connection lost" over a connection that was already up, and
+    // armed a dialler against it. Measured: two calls to `connect_goose` in a
+    // row left the app holding no client and reporting Failed with
+    // a live socket open. With the ramp's sleep still in front of
+    // that dialler the damage was one extra reconnect a couple of
+    // seconds later, which is why it went unnoticed; with the sleep
+    // moved behind the attempt (#319) the same probe made 149
+    // requests before the test gave up, because each replacement
+    // closed the one before it. Bounded rather than merely slowed:
+    // every connection the storm opened was closed by an
+    // `connect_goose`, so every one of those closes is now `Local` and
+    // says nothing.
+    let superseded = cause == DisconnectCause::Local && *ctx.want_connected.peek();
+    if !superseded {
+        ctx.client.clone().set(None);
+    }
+    ctx.chats.chat.clone().write().running = false;
+    ctx.chats.running_sessions.clone().write().clear();
+
+    clear_after_disconnect(ctx, cause);
+    // The turns, the asks and the journal above are all statements
+    // about the socket that died, and they are true whichever kind
+    // of death it was. The badge and the dialler are statements
+    // about the app's connection, and a superseded socket does not
+    // get to make those: `connect_goose` owns both from the moment it
+    // closed this one, and will report its own success or failure.
+    //
+    // A reconnect from Settings that FAILS therefore no longer
+    // arms a retry. It never should have: the retry came from this
+    // event wiping a connection that had just been replaced, and a
+    // first-ever connect that fails has never had one either. The
+    // reader is left on Settings, with the failure on screen and
+    // the button that produced it under their thumb.
+    if !superseded {
+        if *ctx.want_connected.peek() {
+            ctx.conn
+                .clone()
+                .set(ConnState::Failed(format!("Connection lost: {reason}")));
+            let ctx = *ctx;
+            let lost = owner.clone();
+            spawn_forever(async move {
+                if ctx.owns_goose(&lost) {
+                    reconnect_loop(&ctx).await;
+                }
+            });
+        } else {
+            ctx.conn.clone().set(ConnState::Disconnected);
         }
     }
 }

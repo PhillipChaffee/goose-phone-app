@@ -1,6 +1,7 @@
 use super::{goose, Journey};
 use crate::{
     ask_journal::Backing,
+    chats::sessions::refresh_sessions,
     state::{self, Screen},
 };
 use dioxus::prelude::*;
@@ -32,7 +33,7 @@ impl Journey {
         self.screen.with(|ctx| {
             let ctx = *ctx;
             dioxus::dioxus_core::spawn_forever(async move {
-                state::refresh_sessions(&ctx, false).await;
+                refresh_sessions(&ctx, false).await;
                 let _ = send.send(());
             });
         });

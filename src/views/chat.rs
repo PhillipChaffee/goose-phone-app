@@ -4,11 +4,12 @@ use dioxus::prelude::*;
 use goose_acp_client::{ConfigOption, ToolCallContent};
 
 use crate::attach::AttachTarget;
+use crate::chats::permissions::{answer_permission, dismiss_lost_ask, LivePermission};
 use crate::chats::sessions::{send_prompt, start_chat, Delivery};
 use crate::diff::{Block, DiffLine, LineKind};
 use crate::icons::Icon;
 use crate::markdown;
-use crate::state::{answer_permission, use_app_ctx, AppCtx, ChatItem, ReplayStatus, Screen, Usage};
+use crate::state::{use_app_ctx, AppCtx, ChatItem, ReplayStatus, Screen, Usage};
 use crate::views::attach::{attachment_list, AttachButton, AttachTray};
 use crate::views::session_settings::{
     chip_effort, choice_label, mode_icon, option_choices, ChoicePickerSheet, SessionSettingsSheet,
@@ -676,7 +677,7 @@ fn render_lost_asks(ctx: &AppCtx, session_id: Option<&str>) -> Element {
                     "{sentence}"
                     button {
                         class: "btn small secondary",
-                        onclick: move |_| crate::state::dismiss_lost_ask(&ctx, &key),
+                        onclick: move |_| dismiss_lost_ask(&ctx, &key),
                         "Dismiss"
                     }
                 }
@@ -792,7 +793,7 @@ fn tool_run_summary(run: &[ChatItem]) -> String {
 /// position — it has a count and nothing else that is true.
 ///
 /// THE KIND THAT IS NOT A NAME IS `other`, and it arrives by two routes.
-/// `src/state/mod.rs` manufactures it — `call.kind.clone().unwrap_or_else(|| "other"
+/// `src/chats/transcript.rs` manufactures it — `call.kind.clone().unwrap_or_else(|| "other"
 /// .to_string())` — when the wire carries no kind at all, which is what a real
 /// goose does for an `extensionmanager` call; and base ACP's own `ToolKind`
 /// enum has `other` as its catch-all, so a server can send the string too. Both
@@ -852,7 +853,7 @@ fn item_card(index: usize, item: &ChatItem) -> Element {
 /// The Code tab reaches this through the same [`render_transcript`]
 /// (`src/views/code.rs`), so both transcripts are this.
 ///
-/// `push_chunk` (`src/state/mod.rs`) appends a streamed chunk to the trailing
+/// `push_chunk` (`src/chats/transcript.rs`) appends a streamed chunk to the trailing
 /// bubble inside a `chat.write()`, which marks the signal dirty; the item COUNT
 /// does not even change. That re-ran [`render_transcript`], which called this
 /// for every item — and this calls `markdown::to_html` on every Assistant and
@@ -1355,7 +1356,7 @@ pub fn PermissionModal() -> Element {
                                 &option.option_id,
                             ),
                             onclick: {
-                                let target = crate::state::LivePermission::capture(&ctx, &request.request_id);
+                                let target = LivePermission::capture(&ctx, &request.request_id);
                                 let option_id = option.option_id.clone();
                                 move |_| {
                                     answer_permission(

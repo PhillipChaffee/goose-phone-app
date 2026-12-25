@@ -92,7 +92,7 @@ fn a_folded_run_names_what_the_tools_actually_did() {
 /// server and reproducible from nothing in this repo.
 ///
 /// `other` reaches here two ways and both mean "none of the above" —
-/// `src/state/mod.rs` substitutes it when the wire carries no kind (which is
+/// `src/chats/transcript.rs` substitutes it when the wire carries no kind (which is
 /// what goose does for an `extensionmanager` call), and base ACP's own
 /// `ToolKind` has it as the catch-all, so a server can send the word. The
 /// summary line every other kind answers in the app's voice was answering

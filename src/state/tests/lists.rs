@@ -110,11 +110,11 @@ fn a_page_from_a_superseded_fetch_is_written_nowhere() {
     let mut epoch = 0;
 
     // Tapped first.
-    let more = Fetch::claim(epoch, true, SessionQuery::new(&SessionKind::ALL, None));
+    let more = SessionListRequest::claim(epoch, true, SessionQuery::new(&SessionKind::ALL, None));
     epoch = more.generation;
 
     // A quarter of a second of typing later, the search claims the list.
-    let search = Fetch::claim(
+    let search = SessionListRequest::claim(
         epoch,
         false,
         SessionQuery::new(&SessionKind::ALL, Some("deploy")),
@@ -122,7 +122,7 @@ fn a_page_from_a_superseded_fetch_is_written_nowhere() {
     epoch = search.generation;
 
     // And the page from before the search is what answers first.
-    let landed = more.land(
+    let landed = more.apply_if_current(
         epoch,
         page(&["chat_3"], Some("cursor-of-the-unfiltered-list")),
         &mut list,
@@ -134,7 +134,7 @@ fn a_page_from_a_superseded_fetch_is_written_nowhere() {
 
     // The search's own page still lands, and it is the one that decides
     // whether there is a page after it.
-    assert!(search.land(
+    assert!(search.apply_if_current(
         epoch,
         page(&["deploy_1"], Some("cursor-of-deploy")),
         &mut list,
@@ -153,17 +153,17 @@ fn the_newest_fetch_still_lands_whichever_order_they_answer_in() {
     let mut next = None;
     let mut epoch = 0;
 
-    let more = Fetch::claim(epoch, true, SessionQuery::new(&SessionKind::ALL, None));
+    let more = SessionListRequest::claim(epoch, true, SessionQuery::new(&SessionKind::ALL, None));
     epoch = more.generation;
-    let search = Fetch::claim(
+    let search = SessionListRequest::claim(
         epoch,
         false,
         SessionQuery::new(&SessionKind::ALL, Some("deploy")),
     );
     epoch = search.generation;
 
-    assert!(search.land(epoch, page(&["deploy_1"], None), &mut list, &mut next));
-    assert!(!more.land(
+    assert!(search.apply_if_current(epoch, page(&["deploy_1"], None), &mut list, &mut next));
+    assert!(!more.apply_if_current(
         epoch,
         page(&["chat_2"], Some("cursor-of-the-unfiltered-list")),
         &mut list,
@@ -179,8 +179,8 @@ fn the_newest_fetch_still_lands_whichever_order_they_answer_in() {
 fn an_uncontested_load_more_appends() {
     let mut list = page(&["chat_1"], None).sessions;
     let mut next = None;
-    let more = Fetch::claim(0, true, SessionQuery::new(&SessionKind::ALL, None));
-    assert!(more.land(
+    let more = SessionListRequest::claim(0, true, SessionQuery::new(&SessionKind::ALL, None));
+    assert!(more.apply_if_current(
         more.generation,
         page(&["chat_2"], Some("cursor-2")),
         &mut list,

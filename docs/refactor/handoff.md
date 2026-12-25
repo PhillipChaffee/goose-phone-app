@@ -91,7 +91,7 @@ Use the [feature-boundary plan](../superpowers/plans/2026-12-12-feature-boundari
 
 1. Preserve the frozen mobile cases and the [approved future test schedule](test-scope-review.md).
 2. Review the [Phase 5 gate report](lint.md). Keep remaining lint changes scoped to the relevant phases. The [Phase 6 smoke](mac-verification-results.md#phase-6-4601157-27) passed. Schedule the next two-method smoke at the Phase 7 boundary.
-3. Phase 6 separated shared state by feature. The owner approved the Phase 6 updates to paths, imports, field names and in-memory fixture handles that keep each test checking the same behavior. The owner also approved matching the four connection-error expectations to the five “Code server not connected” messages. Consult the owner before changing other expectations or coverage.
+3. Phase 6 separated shared state by feature. The owner approved the Phase 6 updates to paths, imports, field names and in-memory fixture handles that keep each test checking the same behavior. The owner also approved matching the four connection-error expectations to the five “Code server not connected” messages. For Phase 7, the owner approved moving existing private tests with their modules, updating imports, helper names and source paths, and adding the five checks in Tasks 3, 4, 6, 7 and 9. Preserve existing assertions, fixtures and all frozen paths. Consult the owner before other test changes.
 
 The [pinned comparison](visual-reference.md#completed-pinned-comparisons) reproduced all 84 existing Min clipping findings. Private live-server checks, Android emulator verification and accessibility verification remain open. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
 

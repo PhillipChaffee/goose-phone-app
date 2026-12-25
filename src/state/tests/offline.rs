@@ -416,7 +416,7 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
             "an offline refresh left a spinner up"
         );
         assert_eq!(
-            *ctx.chats.sessions_epoch.peek(),
+            *ctx.chats.session_list_generation.peek(),
             0,
             "it claimed the list anyway"
         );

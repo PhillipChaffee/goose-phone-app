@@ -143,7 +143,7 @@ struct Profiles {
 /// server-provided resource IDs enter the filesystem path.
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub(crate) struct StoredKey {
-    pub(super) scope: ServerScope,
+    pub(crate) scope: ServerScope,
     resource_id: String,
 }
 

@@ -170,7 +170,7 @@ git commit -m "isolate connection lifecycle and remote list state"
 - Consumes: `ChatStart`, `ReplayStatus`, `Delivery`, `JournalKey`, `LivePermission` and the connection guard.
 - Produces: `sessions::open_session(ctx: &AppCtx, info: SessionInfo)`, `transcript::apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate)`, `permissions::answer_permission(ctx: &AppCtx, target: &LivePermission, option_id: Option<String>)`.
 
-- [ ] **Step 1: Write `structured_output_precedes_raw_fallback`**
+- [x] **Step 1: Write `structured_output_precedes_raw_fallback`**
 
 Load `src/chats/transcript/tests.rs` as a test-only child via `#[path = "../chats/transcript/tests.rs"]` in `src/state/mod.rs` for the initial test against apply_update. When the transcript module exists, replace this temporary declaration with `#[cfg(test)] mod tests;` there. Start two tools with the same display label and distinct IDs. Deliver structured output then raw fallback for the newer ID. Complete it and replay.
 
@@ -180,27 +180,27 @@ assert_eq!(older_output, "kept");
 assert_eq!(replayed_lines, newer_lines);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one structured_output_precedes_raw_fallback` and `cargo test --locked -p goose-mobile --bin goose-mobile behavior::goose`.
 
 Expected — Original complete and interrupted replay cases pass.
 
-- [ ] **Step 3: Move the session actions**
+- [x] **Step 3: Move the session actions**
 
 Put list, search, rename, creation, resume, send and stop into sessions.rs. Preserve the session_list_generation counter, latest-only application and the first-send contract. Rename Fetch to SessionListRequest and land to apply_if_current with the existing argument and return types.
 
-- [ ] **Step 4: Split the event pump**
+- [x] **Step 4: Split the event pump**
 
 Reject retired owners once before dispatch, then separate usage, permission, cancellation, disconnect and transcript updates. Resolve tools by latest matching ID, apply optional fields independently, append output in order and use raw fallback only for empty output. Move LivePermission and the original-owner check together into permissions.rs. Keep queue and journal effects together. Rerun `python3 scripts/test-inventory.py one behavior::cross_feature::permissions::retired_click_cannot_answer_reused_request_id`.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
 Expected — New tool test, history, pending permissions, late searches, cancellation and both disconnect causes pass.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/chats/sessions.rs src/chats/transcript.rs src/chats/permissions.rs src/chats/transcript/tests.rs src/state/mod.rs src/state/connection.rs src/chats/mod.rs src/ask_journal.rs src/views/sessions.rs src/views/chat.rs

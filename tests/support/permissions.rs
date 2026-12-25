@@ -1,4 +1,5 @@
 use super::Journey;
+use crate::chats::permissions::{answer_permission, LivePermission};
 use crate::state;
 use dioxus::prelude::*;
 use serde_json::Value;
@@ -30,11 +31,11 @@ impl Journey {
 
     pub(crate) fn unoffered_answer(&self) {
         self.screen.with(|ctx| {
-            let target = state::LivePermission::capture(
+            let target = LivePermission::capture(
                 ctx,
                 &ctx.chats.goose_pending_permissions.peek()[0].request_id,
             );
-            state::answer_permission(ctx, &target, Some("allow_once".to_owned()));
+            answer_permission(ctx, &target, Some("allow_once".to_owned()));
         });
     }
 
