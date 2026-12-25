@@ -23,34 +23,7 @@ pub(crate) fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate
             push_chunk(&mut chat, chunk, ChunkKind::Thought);
         }
         SessionUpdate::UserMessageChunk(chunk) if is_current => {
-            if chat.peek().loading() && chunk.content.is_attachment() {
-                let load = ctx.replay_id();
-                let current = chat.peek();
-                // push_user_attachment extends a trailing user bubble or
-                // opens a new one. Match its bytes before it drops them.
-                let index = current.items.len()
-                    - usize::from(matches!(current.items.last(), Some(ChatItem::User { .. })));
-                if let Some(prompt) = ctx
-                    .chats
-                    .goose_turns
-                    .clone()
-                    .write()
-                    .get_mut(session_id)
-                    .and_then(|turn| turn.recovery.as_mut())
-                {
-                    prompt.check_file(load, index, &chunk);
-                }
-                for prompt in ctx
-                    .chats
-                    .unsent_prompts
-                    .clone()
-                    .write()
-                    .iter_mut()
-                    .filter(|item| item.session_id == session_id)
-                {
-                    prompt.check_file(load, index, &chunk);
-                }
-            }
+            check_replayed_attachment(ctx, session_id, &chunk);
             push_chunk(&mut chat, chunk, ChunkKind::User);
         }
         SessionUpdate::ToolCall(call) if is_current => {
@@ -98,6 +71,38 @@ pub(crate) fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate
     #[cfg(debug_assertions)]
     if let Some(report) = report_fold {
         report();
+    }
+}
+
+fn check_replayed_attachment(ctx: &AppCtx, session_id: &str, chunk: &MessageChunk) {
+    if !ctx.chats.chat.peek().loading() || !chunk.content.is_attachment() {
+        return;
+    }
+    let load = ctx.replay_id();
+    let current = ctx.chats.chat.peek();
+    // push_user_attachment extends a trailing user bubble or
+    // opens a new one. Match its bytes before it drops them.
+    let index = current.items.len()
+        - usize::from(matches!(current.items.last(), Some(ChatItem::User { .. })));
+    if let Some(prompt) = ctx
+        .chats
+        .goose_turns
+        .clone()
+        .write()
+        .get_mut(session_id)
+        .and_then(|turn| turn.recovery.as_mut())
+    {
+        prompt.check_file(load, index, chunk);
+    }
+    for prompt in ctx
+        .chats
+        .unsent_prompts
+        .clone()
+        .write()
+        .iter_mut()
+        .filter(|item| item.session_id == session_id)
+    {
+        prompt.check_file(load, index, chunk);
     }
 }
 
@@ -233,20 +238,27 @@ fn apply_tool_update(chat: &mut Signal<ChatState>, update: &ToolCallUpdate) {
     // and the second is written over the first, so they cannot disagree about
     // what arrived; the cost is decoding a two-entry array twice per beat.
     contents.extend(update.contents());
+    append_tool_output(output, update);
+}
+
+fn append_tool_output(output: &mut String, update: &ToolCallUpdate) {
     let text = update.content_text();
     if !text.is_empty() {
         if !output.is_empty() {
             output.push('\n');
         }
         output.push_str(&text);
-    } else if output.is_empty() {
-        if let Some(raw) = update.raw_output.as_ref() {
-            if let Some(s) = raw.as_str() {
-                output.push_str(s);
-            } else if raw.is_object() || raw.is_array() {
-                *output = serde_json::to_string_pretty(raw).unwrap_or_default();
-            }
+        return;
+    }
+    if !output.is_empty() {
+        return;
+    }
+    match update.raw_output.as_ref() {
+        Some(serde_json::Value::String(raw)) => output.push_str(raw),
+        Some(raw) if raw.is_object() || raw.is_array() => {
+            *output = serde_json::to_string_pretty(raw).unwrap_or_default();
         }
+        _ => {}
     }
 }
 
