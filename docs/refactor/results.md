@@ -7,6 +7,15 @@
 reference](protected.json) and [signed Simulator measurements](mac-verification-results.md#phase-3-89b9fff-24)
 remain the reference for the refactor.
 
+**Phase 8 · Starting UI behavior.** On `813b79b`, the scroll diagnostic passed
+in both themes with the software keyboard raised and lowered. The Jump button
+stayed hidden at the bottom, reachable while reading earlier messages, and
+clear of the last message’s controls. The complete output matched the pinned
+scroll log byte for byte. The composer diagnostic and its stylesheet input
+were also byte-identical to the [pinned sweep](visual-reference.md#completed-pinned-comparisons).
+The retained output still records 84 known Min-label clipping findings. Its
+SHA-256 is `a901e5d0861e30fb3932711b063bff5ca4b5d6b67acce44d4e894617cb5d3347`.
+
 **Phase 7 · Platform checks.** Both independent chats passed on their first
 installed run on the same iPhone 17 Simulator executable. With Code offline,
 Goose loaded one session, sent one prompt and displayed the reply in 60.803 s.
