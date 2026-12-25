@@ -114,7 +114,8 @@ git commit -m "separate chat and Code state providers"
 
 **Interfaces:**
 - Consumes: `Owner`, `RequestId`, `RemoteList<T>`, `AppCtx` and the corrected predicates.
-- Produces: `connection::connect_goose(ctx: &AppCtx) -> bool` and `code::connect_code(ctx: &AppCtx) -> bool` are async. `async fn load_remote<T: 'static>(ctx: &AppCtx, slot: Signal<RemoteList<T>>, fetch: impl Future<Output = Result<Vec<T>, AcpError>>)` owns request lifecycle in remote.rs. Keep `accepts_reply` checks in callbacks that publish partial warnings before outer settlement.
+- Produces: `connection::connect_goose(ctx: &AppCtx) -> bool` and `code::connect_code(ctx: &AppCtx) -> bool` are async.
+- Keep the existing four-argument `load_remote(ctx, slot, fetch, rows)` in `remote.rs`. It claims the request and starts the loading state before it returns its future. Only the latest request for the current account may run the row callback that publishes a partial-result warning in Skills or Extensions. Recipes and Scheduler pass their rows through directly.
 
 - [ ] **Step 1: Run `retired_connection_cannot_clear_replacement`**
 
