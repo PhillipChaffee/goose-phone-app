@@ -35,7 +35,7 @@ fn reopen_while_queued(damage: bool) {
     let (entered, parked) = mpsc::channel();
     let (release, held) = mpsc::channel();
     let timeout = Duration::from_secs(20);
-    crate::code::queue_cache_write(
+    crate::code::cache::queue_cache_write(
         format!("hold-review-write-{damage}"),
         Box::new(move || {
             let _ = entered.send(());

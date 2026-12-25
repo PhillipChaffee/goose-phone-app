@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::{AppCtx, Settings};
 use crate::ask_journal::{AskRecord, Backing};
-use crate::code::{CacheBacking, CodeCache};
+use crate::code::cache::{CacheBacking, CodeCache};
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub(crate) struct ServerScope(String);

@@ -62,7 +62,7 @@ impl JournalKey {
 /// It is named here rather than inlined at the call sites because FOUR keys
 /// now share it: this journal, `code_cache` (#220's first
 /// half) and `settings` (#220's second). Three of them name it directly;
-/// `code_cache` reaches it through `crate::code::CacheBacking`, which is this
+/// `code_cache` reaches it through `crate::code::cache::CacheBacking`, which is this
 /// store called from a thread of its own rather than a store of its own (#310).
 ///
 /// AND THIS JOURNAL MUST NOT FOLLOW IT THERE. The module comment above is the

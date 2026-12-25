@@ -5,12 +5,13 @@ use std::collections::{HashMap, HashSet};
 use dioxus::prelude::{ReadableExt as _, WritableExt as _};
 use opencode_client::{ChatMeta, CodeClient, CodeError, MessageWithParts, ModelRef, PromptPart};
 
+use super::cache::{update_cache, write_cache};
 use super::catalogue::{refresh_code_agents, resolve_default_model};
+use super::events::{apply_history, catch_up_permissions, load_history, stream_events};
 use super::target::{CodeChatId, CodeTarget, OpenCodeSessionId};
 use super::{
-    apply_history, catch_up_permissions, fetch_diff, load_history, marks_to_view,
-    refresh_code_chats, refresh_pulls, spawn_code, stream_events, update_cache, write_cache,
-    CodeChatState, CodeScreen, Creation, DiffState, PullsState, StreamKey,
+    fetch_diff, marks_to_view, refresh_code_chats, refresh_pulls, spawn_code, CodeChatState,
+    CodeScreen, Creation, DiffState, PullsState, StreamKey,
 };
 use crate::attach::{self, AttachTarget, PendingAttachment};
 use crate::state::ownership::{is_current, Owner, RequestId};

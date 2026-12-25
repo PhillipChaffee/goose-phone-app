@@ -113,7 +113,7 @@ const NOT_SCANNED: &[&str] = &["src/citations.rs"];
 /// workspace has — which is what makes them citations rather than mistakes.
 const ANOTHER_REPO: &[(&str, &str)] = &[
     ("src/code/mod.rs", "docs/code-agents.md"),
-    ("src/code/mod.rs", "docs/privacy.md"),
+    ("src/code/catalogue.rs", "docs/privacy.md"),
     ("src/code/mod.rs", "scripts/vps/code-agent-manager.py"),
     ("src/extensions.rs", "docs/privacy.md"),
     ("src/skills.rs", "crates/goose/src/skills/mod.rs"),

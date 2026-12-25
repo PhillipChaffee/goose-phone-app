@@ -321,7 +321,7 @@ git commit -m "isolate Code catalogue and chat lifecycle"
 - Consumes: `StreamKey`, `CacheWriteResult`, existing `fold_text_part` and the failed-write fixture.
 - Produces: `events::apply_text(text: &mut String, full: &str, delta: Option<&str>)` for current-stream parts, `cache::write_cache(ctx: &AppCtx)` and `cache::drain_cache_writes()`. Keep incremental part handling separate.
 
-- [ ] **Step 1: Write `late_snapshot_does_not_double_count_deltas`**
+- [x] **Step 1: Write `late_snapshot_does_not_double_count_deltas`**
 
 Register `src/code/events/tests.rs` by test-only path in `src/code/mod.rs` before running it. Exercise the current fold_text_part using a fixture adapter for the calls below. Move the test declaration into events.rs and bind directly to apply_text after extraction. Replay deltas "he", "llo", then a duplicate full update and an authoritative shorter correction. Deliver an old stream snapshot after a replacement is active. Repeat identical text under another message ID.
 
@@ -335,27 +335,27 @@ assert_eq!(text, "he");
 assert_eq!(independent_part_count, 2);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one late_snapshot_does_not_double_count_deltas` and `python3 scripts/test-inventory.py one old_stream_cleanup_cannot_end_a_new_stream`.
 
 Expected — Old stream termination leaves the new listener attached. Capture original full-snapshot semantics before extraction.
 
-- [ ] **Step 3: Move stream processing**
+- [x] **Step 3: Move stream processing**
 
 Separate history selection, delta folding, snapshots, permission catch-up and attachment cleanup. Preserve ordering by part ID and message ID. Reject retired streams before folding. For the current part append a delta or replace with the full snapshot, even a shorter correction. Keep both identical messages if IDs differ.
 
-- [ ] **Step 4: Move cache operations**
+- [x] **Step 4: Move cache operations**
 
 Use `StoredKey` for persisted records. Validate the live `Owner` and request before writes. Retain scoped storage, failure diagnostics, worker lifetime and flush behavior. Verify initial cached render, authoritative reconcile, interrupted stream and a later good write after failure.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
 Expected — The independent part test and all Code behavior pass. No double text or stale write on reconnect.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/code/events.rs src/code/cache.rs src/code/events/tests.rs src/code/mod.rs src/code/chat_lifecycle.rs

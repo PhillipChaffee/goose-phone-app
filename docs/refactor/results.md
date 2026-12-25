@@ -36,6 +36,13 @@ and stopping it. All 240 host behavior cases passed, including switching
 chats before a send, replacing a manager, a refused prompt and a delayed stop.
 Strict Clippy passed.
 
+**Phase 7 · Code messages and saved history.** The [event handler](../../src/code/events.rs)
+keeps streamed text and full snapshots in order. The [cache](../../src/code/cache.rs)
+owns background writes. All 1,086 host app tests passed. The new mounted case
+verified that replacing a stream ignores late text, a full message can correct
+an earlier one, and identical text in two messages remains separate. The frozen
+stream-replacement and failed-cache-write cases passed. Strict Clippy passed.
+
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection
 entry points use their backend names. The eight focused ownership and

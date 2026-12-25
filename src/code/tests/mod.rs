@@ -1,10 +1,11 @@
 mod account_cache;
 mod session_choices;
+use super::events::{fold_part_into, GapSink};
 use super::{
-    checks_label, fold_part_into, merge_permission_report, mergeability_label, poll_tick,
-    pull_state_label, row_checks_label, row_pull_word, status_label, sweep_due, sweep_wanted,
-    ChatItem, ChatMeta, Checks, CodePermission, GapSink, HashMap, HashSet, PermissionReport,
-    PullRequest, PullState, PullsState, Tab, Tick, SWEEP_FLOOR_SECS,
+    checks_label, merge_permission_report, mergeability_label, poll_tick, pull_state_label,
+    row_checks_label, row_pull_word, status_label, sweep_due, sweep_wanted, ChatItem, ChatMeta,
+    Checks, CodePermission, HashMap, HashSet, PermissionReport, PullRequest, PullState, PullsState,
+    Tab, Tick, SWEEP_FLOOR_SECS,
 };
 use opencode_client::{Part, PendingAsk};
 
@@ -31,7 +32,7 @@ use opencode_client::{Part, PendingAsk};
 /// it under a key of its own.
 ///
 /// THE DRAIN IS NOT A SLEEP. Since #310 the write happens on
-/// [`super::CacheBacking`]'s own thread, so "the mount has settled" and
+/// [`super::cache::CacheBacking`]'s own thread, so "the mount has settled" and
 /// "the file is there" are two events rather than one;
 /// [`super::drain_cache_writes`] waits for the second by waiting on the
 /// writer's own condition variable, and would return immediately if the
@@ -62,7 +63,7 @@ fn the_transcript_cache_reaches_the_disk() {
 /// #241 and `CachedChat` is what carries it across a restart, so a diff
 /// that survives the wire and the fold has one more boundary to cross.
 ///
-/// Through [`super::CacheBacking`] rather than through
+/// Through [`super::cache::CacheBacking`] rather than through
 /// `crate::ask_journal::Backing`, since #310, because the test's name says
 /// "the backing it is stored through" and that is now the one the signal is
 /// declared with. The bytes and the file are the same either way — the
@@ -74,10 +75,10 @@ fn the_cached_transcript_survives_the_backing_it_is_stored_through() {
     use dioxus_sdk_storage::StorageBacking as _;
 
     let dir = crate::testkit::storage_dir();
-    let mut cache = super::CodeCache::default();
+    let mut cache = super::cache::CodeCache::default();
     cache.chats.insert(
         "probe-9f2c".to_owned(),
-        super::CachedChat {
+        super::cache::CachedChat {
             title: "Tighten the composer".to_owned(),
             session_id: Some("ses_probe".to_owned()),
             items: vec![ChatItem::Tool {
@@ -98,13 +99,14 @@ fn the_cached_transcript_survives_the_backing_it_is_stored_through() {
             updated: 1_700_000_000,
         },
     );
-    super::CacheBacking::set("code_cache_probe".to_owned(), &cache);
+    super::cache::CacheBacking::set("code_cache_probe".to_owned(), &cache);
     super::drain_cache_writes();
     assert!(
         dir.join("code_cache_probe").is_file(),
         "the cache's backing wrote no file"
     );
-    let read: Option<super::CodeCache> = super::CacheBacking::get(&"code_cache_probe".to_owned());
+    let read: Option<super::cache::CodeCache> =
+        super::cache::CacheBacking::get(&"code_cache_probe".to_owned());
     assert!(
         read == Some(cache),
         "a cached chat lost something on the way through the store"
@@ -175,7 +177,7 @@ fn a_cache_write_leaves_the_caller_and_only_the_last_one_lands() {
 
     let gate = Arc::new(Gate::default());
     let held = Arc::clone(&gate);
-    super::queue_cache_write(
+    super::cache::queue_cache_write(
         "code_cache_ordering_gate".to_owned(),
         Box::new(move || {
             let mut state = held
@@ -196,18 +198,18 @@ fn a_cache_write_leaves_the_caller_and_only_the_last_one_lands() {
 
     let ran = Arc::new(Mutex::new(Vec::new()));
     for n in 1..=3u64 {
-        let mut cache = super::CodeCache::default();
+        let mut cache = super::cache::CodeCache::default();
         cache.chats.insert(
             "burst".to_owned(),
-            super::CachedChat {
+            super::cache::CachedChat {
                 updated: n,
-                ..super::CachedChat::default()
+                ..super::cache::CachedChat::default()
             },
         );
-        super::CacheBacking::set(key.clone(), &cache);
+        super::cache::CacheBacking::set(key.clone(), &cache);
 
         let ran = Arc::clone(&ran);
-        super::queue_cache_write(
+        super::cache::queue_cache_write(
             "code_cache_ordering_count".to_owned(),
             Box::new(move || {
                 ran.lock()
@@ -236,7 +238,7 @@ fn a_cache_write_leaves_the_caller_and_only_the_last_one_lands() {
         vec![3],
         "a write superseded while it was still queued was performed anyway"
     );
-    let read: Option<super::CodeCache> = super::CacheBacking::get(&key);
+    let read: Option<super::cache::CodeCache> = super::cache::CacheBacking::get(&key);
     assert_eq!(
         read.and_then(|it| it.chats.get("burst").map(|entry| entry.updated)),
         Some(3),

@@ -358,7 +358,7 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         key("settings"),
         Settings::default,
     );
-    use_hook(|| crate::code::initialize_cache(key("code_cache")));
+    use_hook(|| crate::code::cache::initialize_cache(key("code_cache")));
     let permission_journal =
         use_signal(|| crate::ask_journal::unassigned(&key("lost_asks"), now_secs()));
     let ctx = AppCtx {
