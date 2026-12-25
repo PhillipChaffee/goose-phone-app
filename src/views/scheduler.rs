@@ -10,7 +10,7 @@
 //! The best thing on either of them is the run history, and it is the part
 //! this file writes least of: `schedules/sessions/list` returns the same
 //! `SessionInfo` the Chats list renders, so a run is a [`ListRow`] that calls
-//! `state::open_session` and replays through the path that already exists.
+//! `chats::sessions::open_session` and replays through the path that already exists.
 
 use std::collections::HashSet;
 

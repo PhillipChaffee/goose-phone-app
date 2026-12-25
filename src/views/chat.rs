@@ -4,13 +4,11 @@ use dioxus::prelude::*;
 use goose_acp_client::{ConfigOption, ToolCallContent};
 
 use crate::attach::AttachTarget;
+use crate::chats::sessions::{send_prompt, start_chat, Delivery};
 use crate::diff::{Block, DiffLine, LineKind};
 use crate::icons::Icon;
 use crate::markdown;
-use crate::state::{
-    answer_permission, send_prompt, start_chat, use_app_ctx, AppCtx, ChatItem, Delivery,
-    ReplayStatus, Screen, Usage,
-};
+use crate::state::{answer_permission, use_app_ctx, AppCtx, ChatItem, ReplayStatus, Screen, Usage};
 use crate::views::attach::{attachment_list, AttachButton, AttachTray};
 use crate::views::session_settings::{
     chip_effort, choice_label, mode_icon, option_choices, ChoicePickerSheet, SessionSettingsSheet,
@@ -93,7 +91,7 @@ pub fn ChatView() -> Element {
                 onclick: move |_| {
                     let mut screen = ctx.screen;
                     screen.set(Screen::Sessions);
-                    spawn_forever(async move { crate::state::refresh_sessions(&ctx, false).await });
+                    spawn_forever(async move { crate::chats::sessions::refresh_sessions(&ctx, false).await });
                 },
                 Icon { name: "chevron-left" }
             }
@@ -185,7 +183,7 @@ pub fn ChatView() -> Element {
                         return;
                     };
                     spawn_forever(async move {
-                        crate::state::rename_session(&ctx, &session_id, &title).await;
+                        crate::chats::sessions::rename_session(&ctx, &session_id, &title).await;
                     });
                 },
             }
@@ -235,7 +233,7 @@ pub fn ChatView() -> Element {
                     let Some(session_id) = ctx.chats.chat.peek().session_id.clone() else {
                         return;
                     };
-                    crate::state::delete_session(&ctx, session_id);
+                    crate::chats::sessions::delete_session(&ctx, session_id);
                 },
             }
         }
@@ -420,7 +418,7 @@ fn RestoreUnsentMessage(session_id: String) -> Element {
         .read()
         .iter()
         .find(|item| item.session_id == session_id)
-        .map(crate::state::UnsentPrompt::uncertain)
+        .map(crate::chats::sessions::UnsentPrompt::uncertain)
     else {
         return rsx! {};
     };

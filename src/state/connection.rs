@@ -10,10 +10,11 @@ use tokio::sync::mpsc;
 
 use super::ownership::{AccountChoice, Backend, Owner, RequestId};
 use super::{
-    apply_update, ask_record, finish_permission, now_secs, reload_chat, AppCtx, ChatState,
-    ConfigRequests, ConnState, RemoteList, Settings,
+    apply_update, ask_record, finish_permission, now_secs, AppCtx, ChatState, ConfigRequests,
+    ConnState, RemoteList, Settings,
 };
 use crate::ask_journal;
+use crate::chats::sessions::reload_chat;
 
 /// Both Settings actions must reject malformed input before starting a request.
 /// Blank input preserves the client's default certificate verification.
@@ -270,7 +271,7 @@ impl ReplayDrain {
     }
 }
 
-pub(super) async fn drain_replay(ctx: &AppCtx, owner: &Owner) {
+pub(crate) async fn drain_replay(ctx: &AppCtx, owner: &Owner) {
     if !ctx.owns_goose(owner) {
         return;
     }

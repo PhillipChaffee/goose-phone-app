@@ -2,11 +2,17 @@
 
 ## Current status
 
-**Phase 6 is complete. Phase 7 starts with Goose session and transcript handling.** Phase 4's mobile cleanup and Phase 5's boundary
+**Phase 6 is complete. Phase 7 is underway.** Phase 4's mobile cleanup and Phase 5's boundary
 checks passed. The [advisory lint trial](lint.md) has results for all 24 gates. The original
 [protected reference](protected.json) and [signed Simulator report](mac-verification-results.md#phase-3-89b9fff-24)
 remain the before-picture. The owner subsequently approved [three targeted
 workload reductions](test-scope-review.md).
+
+**Phase 7 · Goose sessions.** The [session module](../../src/chats/sessions.rs)
+now owns listing, opening, renaming and deleting chats, sending messages and
+stopping a turn. All 29 focused tests passed, including draft ownership,
+overlapping lists and retired permission requests. Formatting and strict
+workspace Clippy passed. The list-request naming change is still pending.
 
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection

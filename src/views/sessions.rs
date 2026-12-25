@@ -2,11 +2,11 @@ use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use goose_acp_client::{SessionInfo, SessionKind};
 
-use crate::icons::Icon;
-use crate::state::{
-    open_session, refresh_sessions, relative_time, rename_session, rfc3339_to_epoch,
-    search_sessions, start_chat, use_app_ctx,
+use crate::chats::sessions::{
+    open_session, refresh_sessions, rename_session, search_sessions, start_chat,
 };
+use crate::icons::Icon;
+use crate::state::{relative_time, rfc3339_to_epoch, use_app_ctx};
 use crate::views::chrome::{ListRow, RowAction, RowFace, SearchField, TopBar};
 use crate::views::{ConfirmDelete, RenameSheet};
 
@@ -163,7 +163,7 @@ pub fn SessionsView() -> Element {
                 on_confirm: move |()| {
                     let session_id = session_id.clone();
                     confirm_delete.set(None);
-                    crate::state::delete_session(&ctx, session_id);
+                    crate::chats::sessions::delete_session(&ctx, session_id);
                 },
             }
         }

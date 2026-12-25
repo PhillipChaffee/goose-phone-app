@@ -74,7 +74,7 @@ pub(crate) const fn dump_key(screen: Screen) -> &'static str {
 /// Absolute, because it is a path on the *server*: a relative one would be
 /// resolved against whatever directory goose happens to be running in, which
 /// is a different project than the user meant — the same check
-/// `state::start_chat_with_metadata` makes before creating a session.
+/// `chats::sessions::start_chat_with_metadata` makes before creating a session.
 ///
 /// `None` is not a failure. goose's `discover_skills` walks the global skill
 /// directories whatever it is given (`crates/goose/src/skills/mod.rs`), so a
@@ -150,7 +150,7 @@ pub(crate) fn prepare_skill_draft(ctx: &AppCtx, name: &str) {
     if ctx.chats.chat.peek().session_id.is_some() {
         // A chat is already open: this belongs in it, rather than in a new
         // session that has none of the context the user just built up.
-        crate::state::claim_chat_navigation(ctx);
+        crate::chats::sessions::claim_chat_navigation(ctx);
         draft.set(text);
         screen.set(HomeScreen::Chat);
         return;
@@ -159,7 +159,7 @@ pub(crate) fn prepare_skill_draft(ctx: &AppCtx, name: &str) {
     // list is where a failure should leave you — not on a detail screen whose
     // button apparently did nothing.
     screen.set(HomeScreen::Sessions);
-    crate::state::start_chat_with_metadata(ctx, text, serde_json::Value::Null);
+    crate::chats::sessions::start_chat_with_metadata(ctx, text, serde_json::Value::Null);
 }
 
 /// The line the composer opens with.

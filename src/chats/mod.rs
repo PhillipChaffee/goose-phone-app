@@ -1,5 +1,7 @@
 //! Goose chat sessions, transcripts and composer state.
 
+pub(crate) mod sessions;
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -12,9 +14,8 @@ use tokio::sync::mpsc;
 
 use crate::ask_journal::JournalKey;
 use crate::state::ownership::RequestId;
-use crate::state::{
-    ChatDraft, ChatState, ConfigRequests, DraftSession, GooseTurn, UnsentPrompt, Usage,
-};
+use crate::state::{ChatState, ConfigRequests, Usage};
+use sessions::{ChatDraft, DraftSession, GooseTurn, UnsentPrompt};
 
 /// Signal handles for Goose chats.
 #[derive(Clone, Copy)]

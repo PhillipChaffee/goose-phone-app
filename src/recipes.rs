@@ -25,8 +25,9 @@ use dioxus::prelude::*;
 use goose_acp_client::RecipeListEntry;
 use serde_json::{json, Value};
 
+use crate::chats::sessions::start_chat_with_metadata;
 use crate::cron::{self, Repeat, Schedule};
-use crate::state::{load_remote, show_toast, start_chat_with_metadata, AppCtx, RemoteList, Tab};
+use crate::state::{load_remote, show_toast, AppCtx, RemoteList, Tab};
 use crate::views::session_settings::{SettingChoice, SettingRow};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

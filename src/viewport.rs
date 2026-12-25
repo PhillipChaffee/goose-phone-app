@@ -444,7 +444,9 @@ pub(crate) fn refresh_named(ctx: &crate::state::AppCtx, which: &str) {
     let ctx = *ctx;
     match which {
         "chats" => {
-            spawn_forever(async move { crate::state::refresh_sessions(&ctx, false).await });
+            spawn_forever(
+                async move { crate::chats::sessions::refresh_sessions(&ctx, false).await },
+            );
         }
         "code" => {
             crate::code::spawn_code(&ctx, async move {

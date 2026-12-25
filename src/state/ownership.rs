@@ -473,7 +473,7 @@ impl AppCtx {
 pub(crate) struct GooseSessionId(pub(crate) String);
 
 impl GooseSessionId {
-    pub(super) fn is_open(&self, ctx: &AppCtx) -> bool {
+    pub(crate) fn is_open(&self, ctx: &AppCtx) -> bool {
         ctx.chats.chat.peek().session_id.as_ref() == Some(&self.0)
     }
 }

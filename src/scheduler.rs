@@ -777,7 +777,7 @@ pub(crate) fn watch(ctx: &AppCtx, info: SessionInfo) {
     let (mut tab, mut screen) = (ctx.tab, ctx.screen);
     tab.set(Tab::Home);
     screen.set(HomeScreen::Chat);
-    crate::state::open_session(ctx, info);
+    crate::chats::sessions::open_session(ctx, info);
 }
 
 /// The socket in here is `pub(crate)` from the waist down.
