@@ -1496,3 +1496,19 @@ Ran `xcodebuild test` on the GooseUITests scheme with parallel testing disabled,
 Ran `xcodebuild test` separately for each exact method on the GooseUITests scheme with parallel testing disabled. Verified each original outcome using `xcresulttool get test-results` on a copy. Each bundle contained one passing assigned method. The original bundles, logs and install digests remain on the Mac.
 
 **Gaps and follow-up.** No setup failure, blocked step, skip or retry occurred. The smoke verifies independent Goose and Code operation on fresh installs. Recovery after a connection drops remains covered by the broader release-candidate matrix.
+
+## phase-7-0631a63-28
+
+**Pass.** Tested `0631a637cc3c4f2c21117f53e648019aa3efa343` in a clean detached worktree. Completed 2026-12-25 at 05:27 UTC. The locked iOS SDK check passed. Both assigned XCTest methods passed on their first execution. Total: two executed, zero failures and zero skips.
+
+| Check | First outcome |
+| --- | --- |
+| iOS SDK | `cargo check --locked -p goose-mobile --target aarch64-apple-ios` exited zero with the iPhoneOS 27.2 SDK. |
+| `IndependentBackendTests/testGooseWithUnreachableCode` | Passed in 60.803 s with only the Goose mock listening. The app loaded the seeded conversation, sent one prompt, displayed the expected reply suffix and completed the turn. XCTest counted one transcript copy of the prompt. The mock recorded one session load and one prompt. |
+| `IndependentBackendTests/testCodeWithoutGoose` | Passed in 42.295 s with only the Code mock listening after a fresh install of the same executable. The two-line draft survived keyboard dismissal and refocus. Send was reachable and enabled with the software keyboard visible. After sending, XCTest counted one sent caption and one completed reply. |
+
+**Build and environment.** Apple silicon Mac, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0 and Dioxus CLI 0.7.10. Used a disposable headless English iPhone 17 on iOS 26.5, Large text and light appearance. Built the loopback mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`. Cleared development seed overrides and built the debug app once with `dx build --ios`. The Goose install and the subsequent Code install independently matched the built executable’s SHA-256, `6fdb80041b1742d1b0987bec4ee62bdd2632262299f05807168d2ab7f54d0b4c`.
+
+**Evidence.** The setup helper confirmed software keyboard appearance and dismissal before the measured installs. Ran `xcodebuild test` with the GooseUITests scheme, parallel testing disabled and one exact method per invocation. On copies of the original bundles, `xcresulttool get test-results` confirmed one assigned pass in each. Both Code bounds attachments placed the bottom of Send at y=454 pt, above Done at y=486 pt and the keyboard at y=583 pt. Original logs and bundles remain on the Mac.
+
+**Gaps and follow-up.** No setup failure, blocker or retry occurred. These checks cover the independent chat paths. Use the release-candidate matrix for broader screen and protocol coverage.
