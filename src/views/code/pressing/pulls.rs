@@ -88,7 +88,7 @@ fn disconnected_code_merge_reports_connection_error_and_closes_confirmation() {
     screen.press("class=\"btn primary\"");
     let html = screen.markup();
     assert!(
-        html.contains("Code plane not connected"),
+        html.contains("Code server not connected"),
         "a merge that never left said nothing: {html:.400}"
     );
     assert!(

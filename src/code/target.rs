@@ -134,7 +134,7 @@ struct Turn {
 /// the submitted input alongside edits made while the request was pending.
 pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttachment]) -> bool {
     let Some(client) = ctx.code.client.peek().clone() else {
-        show_toast(ctx, "Code plane not connected — check Settings");
+        show_toast(ctx, "Code server not connected — check Settings");
         return false;
     };
     let mut chat = ctx.code.chat;

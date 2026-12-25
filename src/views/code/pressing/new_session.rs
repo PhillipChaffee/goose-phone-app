@@ -139,7 +139,7 @@ fn a_session_cannot_be_started_until_a_model_is_picked() {
     screen.press("title=\"Start the session\"");
     let sent = screen.markup();
     assert!(
-        sent.contains("Code plane not connected"),
+        sent.contains("Code server not connected"),
         "a create with no client behind it went silently nowhere: {sent:.400}"
     );
 }

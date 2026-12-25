@@ -2243,7 +2243,7 @@ fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
         return false;
     };
     let Some(client) = ctx.code.client.peek().clone() else {
-        let message = "Code plane not connected — check Settings";
+        let message = "Code server not connected — check Settings";
         ctx.code.diff.clone().write().status = DiffStatus::Failed(message.to_owned());
         if show_start_errors {
             show_toast(ctx, message);
@@ -2380,7 +2380,7 @@ pub(crate) fn refresh_pulls(ctx: &AppCtx) {
         // Written into the screen's state rather than toasted: nothing is
         // visible yet on a chat open, and by the time the reader gets here the
         // toast would be long gone.
-        pulls.write().error = Some("Code plane not connected — check Settings".to_owned());
+        pulls.write().error = Some("Code server not connected — check Settings".to_owned());
         return;
     };
     {
@@ -2557,7 +2557,7 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
         return;
     };
     let Some(client) = ctx.code.client.peek().clone() else {
-        show_toast(ctx, "Code plane not connected — check Settings");
+        show_toast(ctx, "Code server not connected — check Settings");
         return;
     };
     {
@@ -2780,7 +2780,7 @@ pub(crate) fn new_code_chat(
     files: Vec<crate::attach::PendingAttachment>,
 ) {
     let Some(client) = ctx.code.client.peek().clone() else {
-        show_toast(ctx, "Code plane not connected — check Settings");
+        show_toast(ctx, "Code server not connected — check Settings");
         return;
     };
     if let Err(error) = opencode_client::ModelRef::parse(spec.model.as_deref()) {

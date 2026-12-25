@@ -29,8 +29,12 @@ invocation is now in a shell code block.
 The owner approved the six stale path references and all 424 field references
 across 50 test and support files. Review verified the existing inputs,
 expected values, assertions and all 52 in-memory fixture initializers.
-The protected paths were untouched. The owner also approved the four UI test
-expectations for the planned “Code server” connection-error copy.
+All 397 protected Rust cases passed on the published context split.
+
+**Phase 6 · Code connection messages.** The five disconnected actions now use
+“Code server not connected — check Settings” for sending, starting a chat,
+loading a diff, listing pull requests and merging. The four approved host UI
+tests passed on the new wording.
 
 **Phase 6 · Starting behavior.** The [mounted draft test](../../src/chats/tests.rs)
 typed five characters into the Goose composer with a connected mock. Each

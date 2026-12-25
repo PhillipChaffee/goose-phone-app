@@ -466,7 +466,7 @@ fn the_code_planes_pulls_say_why_when_there_is_no_code_plane() {
     screen.with(|ctx| refresh_named(ctx, "pulls"));
     assert_eq!(
         screen.with(|ctx| ctx.code.pulls.peek().error.clone()),
-        Some("Code plane not connected — check Settings".to_owned()),
+        Some("Code server not connected — check Settings".to_owned()),
         "pulling on the pull-request list with no gateway configured left \
          the screen empty and silent"
     );

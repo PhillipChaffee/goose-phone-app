@@ -106,7 +106,7 @@ fn disconnected_code_send_reports_connection_error_and_keeps_draft() {
     screen.press("title=\"Send\"");
     let html = screen.markup();
     assert!(
-        html.contains("Code plane not connected"),
+        html.contains("Code server not connected"),
         "a send that went nowhere said nothing: {html:.400}"
     );
     assert!(
