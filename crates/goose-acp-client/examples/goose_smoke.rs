@@ -1,5 +1,10 @@
-//! Protocol smoke test against a running server:
-//!   cargo run -p goose-acp-client --example goose_smoke -- <http://127.0.0.1:3284> SECRET [--prompt]
+//! Protocol smoke test against a running server. Set `GOOSE_SECRET_KEY` to its secret.
+//!
+//! ```sh
+//! cargo run -p goose-acp-client --example goose_smoke -- http://127.0.0.1:3284 "$GOOSE_SECRET_KEY"
+//! ```
+//!
+//! Append `--prompt` to send a test prompt.
 //!
 //! Set `GOOSED_CERT_FINGERPRINT` to verify a self-signed TLS certificate
 //! for the probe and all WebSocket modes.
