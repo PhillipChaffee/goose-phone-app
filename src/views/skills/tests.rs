@@ -544,13 +544,13 @@ fn the_use_button_types_the_invocation_into_the_open_chat() {
         use_hook(|| {
             connect(&ctx);
             open_deploy(&ctx);
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 ..ChatState::default()
             });
         });
-        let draft = (ctx.chat_draft)();
+        let draft = (ctx.chats.chat_draft)();
         let home = (ctx.tab)() == Tab::Home && (ctx.screen)() == HomeScreen::Chat;
         rsx! {
             super::SkillDetailView {}

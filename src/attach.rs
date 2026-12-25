@@ -608,23 +608,23 @@ pub(crate) fn reading_for(picks: &[Pick], target: AttachTarget, conversation: &s
 /// the two are not the same thing. A read takes seconds. A pick bound
 /// only to "goose" could land in a different chat after navigation.
 ///
-/// The Code tab keys on the chat id and not on `code_epoch`, matching
+/// The Code tab keys on the chat id and not on `code.epoch`, matching
 /// `open_code_chat`: re-opening the same chat deliberately keeps its tray, so
 /// an epoch would throw away a pick that is still for the chat on screen.
 pub(crate) fn conversation_key(ctx: &AppCtx, target: AttachTarget) -> String {
     match target {
-        AttachTarget::Goose => ctx.chat.peek().session_id.clone().unwrap_or_default(),
-        AttachTarget::Code if new_code_composer(*ctx.code_screen.peek()) => {
+        AttachTarget::Goose => ctx.chats.chat.peek().session_id.clone().unwrap_or_default(),
+        AttachTarget::Code if new_code_composer(*ctx.code.screen.peek()) => {
             crate::code::NEW_CONVERSATION.to_owned()
         }
-        AttachTarget::Code => ctx.code_chat.peek().chat_id.clone().unwrap_or_default(),
+        AttachTarget::Code => ctx.code.chat.peek().chat_id.clone().unwrap_or_default(),
     }
 }
 
 /// Whether the code composer on screen is the one for a session that does not
 /// exist yet.
 ///
-/// The new-session composer has no chat of its own, and `code_chat` still
+/// The new-session composer has no chat of its own, and `code.chat` still
 /// holds whichever one you last visited — so without this a photo picked for a
 /// session that does not exist is either dropped as belonging to another
 /// conversation, or worse, accepted into it. It is its own conversation until
@@ -684,17 +684,17 @@ pub(crate) fn picker_tag(ctx: &AppCtx, target: AttachTarget, conversation: &str)
         AttachTarget::Goose => {
             let owner = ctx.goose_owner.read();
             let scope = owner.picker_tag();
-            match ctx.goose_picker_generations.read().get(conversation) {
+            match ctx.chats.goose_picker_generations.read().get(conversation) {
                 Some(generation) => format!("{scope}.{generation}"),
                 None => scope.to_owned(),
             }
         }
-        AttachTarget::Code => ctx.code_owner.read().picker_tag().to_owned(),
+        AttachTarget::Code => ctx.code.owner.read().picker_tag().to_owned(),
     }
 }
 
 pub(crate) fn retire_goose_picks(ctx: &AppCtx, session_id: &str) {
-    let mut generations = ctx.goose_picker_generations;
+    let mut generations = ctx.chats.goose_picker_generations;
     let mut generations = generations.write();
     let generation = generations.entry(session_id.to_owned()).or_default();
     *generation = generation.wrapping_add(1);
@@ -795,9 +795,11 @@ pub(crate) fn tray_of(
     conversation: &str,
 ) -> Signal<Vec<PendingAttachment>> {
     match target {
-        AttachTarget::Goose => ctx.attachments,
-        AttachTarget::Code if conversation == crate::code::NEW_CONVERSATION => ctx.new_attachments,
-        AttachTarget::Code => ctx.code_attachments,
+        AttachTarget::Goose => ctx.chats.attachments,
+        AttachTarget::Code if conversation == crate::code::NEW_CONVERSATION => {
+            ctx.code.new_attachments
+        }
+        AttachTarget::Code => ctx.code.attachments,
     }
 }
 
@@ -1143,12 +1145,12 @@ pub(crate) fn preview_goose_files(
 ) -> Option<String> {
     if files.is_empty()
         || conversation_key(ctx, AttachTarget::Goose) != session_id
-        || !ctx.chat_draft.peek().is_empty()
-        || !ctx.attachments.peek().is_empty()
+        || !ctx.chats.chat_draft.peek().is_empty()
+        || !ctx.chats.attachments.peek().is_empty()
     {
         return None;
     }
-    ctx.attachments.clone().set(files.to_vec());
+    ctx.chats.attachments.clone().set(files.to_vec());
     Some(restored_note(files.len(), files.len()))
 }
 

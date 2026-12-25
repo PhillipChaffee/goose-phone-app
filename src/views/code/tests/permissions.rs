@@ -50,12 +50,12 @@ fn the_modal_stays_out_of_the_way_of_other_chats_asks() {
 
     let elsewhere = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 ..CodeChatState::default()
             });
-            let mut asks = ctx.code_permissions;
+            let mut asks = ctx.code.permissions;
             asks.set(vec![("c2".to_owned(), permission("p1", "Push the branch"))]);
         },
         || rsx! { CodePermissionModal {} },
@@ -74,12 +74,12 @@ fn the_modal_stays_out_of_the_way_of_other_chats_asks() {
 fn the_open_chats_ask_gets_the_modal_and_all_three_answers() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 ..CodeChatState::default()
             });
-            let mut chats = ctx.code_chats;
+            let mut chats = ctx.code.chats;
             chats.set(vec![chat_meta(
                 "c1",
                 "Rotate the cert",
@@ -87,7 +87,7 @@ fn the_open_chats_ask_gets_the_modal_and_all_three_answers() {
                 "agent/c1",
                 "running",
             )]);
-            let mut asks = ctx.code_permissions;
+            let mut asks = ctx.code.permissions;
             let mut first = permission("p1", "Write a file");
             first.metadata = serde_json::json!({ "target": "Cargo.toml" });
             asks.set(vec![
@@ -127,12 +127,12 @@ fn the_open_chats_ask_gets_the_modal_and_all_three_answers() {
 fn an_ask_degrades_to_the_ids_it_has_rather_than_to_blanks() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c9".to_owned()),
                 ..CodeChatState::default()
             });
-            let mut asks = ctx.code_permissions;
+            let mut asks = ctx.code.permissions;
             let mut bare = permission("p1", "");
             bare.kind = "bash".to_owned();
             asks.set(vec![("c9".to_owned(), bare)]);

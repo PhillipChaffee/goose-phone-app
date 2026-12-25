@@ -23,7 +23,7 @@ fn how_a_turn_ended_is_reported_only_when_it_was_not_ordinary() {
             !send_prompt(ctx, String::new(), &[]),
             "an empty message was handed to the transport"
         );
-        assert!(ctx.chat.peek().items.is_empty());
+        assert!(ctx.chats.chat.peek().items.is_empty());
     });
 
     for (stop, said) in [
@@ -40,12 +40,12 @@ fn how_a_turn_ended_is_reported_only_when_it_was_not_ordinary() {
                 "the send never reached the transport"
             );
             assert!(
-                ctx.chat.peek().running,
+                ctx.chats.chat.peek().running,
                 "the composer never showed the turn as running"
             );
-            assert!(ctx.running_sessions.peek().contains("s1"));
+            assert!(ctx.chats.running_sessions.peek().contains("s1"));
         });
-        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().running);
+        app.settle_until(Duration::from_secs(5), |ctx| !ctx.chats.chat.peek().running);
         assert_eq!(
             app.toast().as_deref(),
             said,
@@ -53,7 +53,7 @@ fn how_a_turn_ended_is_reported_only_when_it_was_not_ordinary() {
         );
         app.run(|ctx| {
             assert!(
-                ctx.running_sessions.peek().is_empty(),
+                ctx.chats.running_sessions.peek().is_empty(),
                 "the chats list still shows a turn in flight for `{stop}`"
             );
         });
@@ -94,6 +94,7 @@ fn a_send_that_died_on_the_wire_puts_the_photos_back_in_the_composer() {
     );
     app.run(|ctx| {
         let back: Vec<String> = ctx
+            .chats
             .attachments
             .peek()
             .iter()
@@ -105,7 +106,7 @@ fn a_send_that_died_on_the_wire_puts_the_photos_back_in_the_composer() {
             "a send that never landed ate the photo it was carrying"
         );
         assert!(
-            !ctx.chat.peek().running,
+            !ctx.chats.chat.peek().running,
             "the turn that failed is still spinning"
         );
     });
@@ -142,7 +143,7 @@ fn a_turn_that_ended_cleanly_answers_the_asks_it_left_behind() {
 
     app.run(|ctx| assert!(send_prompt(ctx, "end_turn".to_owned(), &[])));
     app.settle_until(Duration::from_secs(5), |ctx| {
-        ctx.goose_pending_permissions.peek().len() == 1
+        ctx.chats.goose_pending_permissions.peek().len() == 1
     });
     app.settle();
     assert_eq!(
@@ -156,6 +157,7 @@ fn a_turn_that_ended_cleanly_answers_the_asks_it_left_behind() {
     );
     app.run(|ctx| {
         let queued: Vec<String> = ctx
+            .chats
             .goose_pending_permissions
             .peek()
             .iter()
@@ -213,6 +215,7 @@ fn a_turn_that_lost_its_socket_drops_its_asks_without_pretending_to_answer() {
     );
     app.run(|ctx| {
         let queued: Vec<String> = ctx
+            .chats
             .goose_pending_permissions
             .peek()
             .iter()
@@ -269,6 +272,7 @@ fn stopping_a_turn_answers_the_open_asks_before_it_cancels() {
     );
     app.run(|ctx| {
         let queued: Vec<String> = ctx
+            .chats
             .goose_pending_permissions
             .peek()
             .iter()
@@ -333,7 +337,8 @@ fn switching_a_session_option_takes_the_answer_the_agent_gives_back() {
     let _events = app.attach(&server);
     app.open_chat("s1", "Deploy");
     app.run(|ctx| {
-        ctx.config_options
+        ctx.chats
+            .config_options
             .clone()
             .set(serde_json::from_value(json!([wire_option("mode", "auto")])).unwrap());
     });
@@ -347,7 +352,7 @@ fn switching_a_session_option_takes_the_answer_the_agent_gives_back() {
     );
     app.run(|ctx| {
         assert_eq!(
-            ctx.config_options.peek()[0].current_value.as_deref(),
+            ctx.chats.config_options.peek()[0].current_value.as_deref(),
             Some("chat"),
             "the picker still shows the value the tap replaced"
         );
@@ -357,7 +362,7 @@ fn switching_a_session_option_takes_the_answer_the_agent_gives_back() {
     app.settle();
     app.run(|ctx| {
         assert_eq!(
-            ctx.config_options.peek().len(),
+            ctx.chats.config_options.peek().len(),
             1,
             "an answer with no options in it emptied the picker"
         );
@@ -371,7 +376,7 @@ fn switching_a_session_option_takes_the_answer_the_agent_gives_back() {
     );
     app.run(|ctx| {
         assert_eq!(
-            ctx.config_options.peek()[0].current_value.as_deref(),
+            ctx.chats.config_options.peek()[0].current_value.as_deref(),
             Some("chat"),
             "a switch the agent refused was drawn as though it had taken"
         );
@@ -382,7 +387,7 @@ fn switching_a_session_option_takes_the_answer_the_agent_gives_back() {
     // the agent to apply anything to.
     let before = server.count("session/set_config_option");
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState::default());
+        ctx.chats.chat.clone().set(ChatState::default());
         set_config_option(ctx, "mode", "chat");
     });
     app.settle();

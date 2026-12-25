@@ -175,7 +175,8 @@ fn discarding_a_draft_takes_the_photos_with_it() {
     let mut screen = Pressable::mount(
         |ctx| {
             seed_new(ctx);
-            ctx.new_attachments
+            ctx.code
+                .new_attachments
                 .clone()
                 .set(vec![crate::attach::PendingAttachment {
                     record: crate::attach::Attachment {

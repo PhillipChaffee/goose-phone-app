@@ -21,10 +21,10 @@ fn swipe_row() -> Element {
             // One line on purpose: the whole point of the test below is
             // that this never runs, so a body spread over four lines is
             // four lines the coverage report will never account for.
-            onclick: move |_| ctx.chat_draft.clone().set("the row opened it".to_owned()),
+            onclick: move |_| ctx.chats.chat_draft.clone().set("the row opened it".to_owned()),
             super::SwipeDelete {
                 on_delete: move |()| {
-                    let mut asked = ctx.sessions_query;
+                    let mut asked = ctx.chats.sessions_query;
                     asked.set("delete was asked for".to_owned());
                 },
             }
@@ -44,13 +44,13 @@ fn deleting_a_row_does_not_also_open_it() {
     screen.press("Delete");
 
     assert_eq!(
-        screen.with(|ctx| ctx.sessions_query.peek().clone()),
+        screen.with(|ctx| ctx.chats.sessions_query.peek().clone()),
         "delete was asked for",
         "pressing the tray's button never reached `on_delete`, so the only \
              delete a Code session has does nothing at all"
     );
     assert!(
-        screen.with(|ctx| ctx.chat_draft.peek().is_empty()),
+        screen.with(|ctx| ctx.chats.chat_draft.peek().is_empty()),
         "the tap went through the tray and opened the row behind it as \
              well, so deleting a session also navigates into it"
     );
@@ -108,7 +108,7 @@ fn rename_sheet() -> Element {
             heading: "Rename chat",
             value: "Rotate the certificate",
             on_save: move |name: String| {
-                let mut saved = ctx.chat_draft;
+                let mut saved = ctx.chats.chat_draft;
                 saved.set(name);
             },
             on_cancel: move |()| {
@@ -141,7 +141,7 @@ fn the_return_key_saves_the_name_that_was_typed() {
     screen.type_into("class=\"field\"", "  Rotate the wildcard certificate  ");
     screen.enter("class=\"field\"");
     assert_eq!(
-        screen.with(|ctx| ctx.chat_draft.peek().clone()),
+        screen.with(|ctx| ctx.chats.chat_draft.peek().clone()),
         "Rotate the wildcard certificate",
         "Enter in the field did not save the name that was typed, trimmed"
     );
@@ -164,7 +164,7 @@ fn a_blank_title_is_not_a_rename_from_the_keyboard_either() {
 
     screen.enter("class=\"field\"");
     assert!(
-        screen.with(|ctx| ctx.chat_draft.peek().is_empty()),
+        screen.with(|ctx| ctx.chats.chat_draft.peek().is_empty()),
         "Enter saved a blank title, so the session is left with no name at \
              all and the button's disabled state was decoration"
     );
@@ -181,7 +181,7 @@ fn a_tap_outside_the_rename_sheet_cancels_it() {
         "tapping outside the sheet did not dismiss it"
     );
     assert!(
-        screen.with(|ctx| ctx.chat_draft.peek().is_empty()),
+        screen.with(|ctx| ctx.chats.chat_draft.peek().is_empty()),
         "the dismissal saved the name on its way out as well"
     );
 }

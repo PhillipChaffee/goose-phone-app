@@ -127,14 +127,14 @@ pub(super) fn permission(id: &str, title: &str) -> CodePermission {
 }
 
 pub(super) fn connect(ctx: &AppCtx) {
-    let mut conn = ctx.code_conn;
+    let mut conn = ctx.code.conn;
     conn.set(ConnState::Connected {
         agent: "opencode".to_owned(),
     });
 }
 
 pub(super) fn seed_repos(ctx: &AppCtx) {
-    let mut repos = ctx.code_repos;
+    let mut repos = ctx.code.repos;
     repos.set(vec![
         repo("PhillipChaffee/personal-ai-setup", false),
         repo("PhillipChaffee/scratch", true),
@@ -188,7 +188,7 @@ pub(super) fn seed_three_files(ctx: &AppCtx) {
             ..FileView::default()
         },
     );
-    let mut diff = ctx.code_diff;
+    let mut diff = ctx.code.diff;
     diff.set(DiffState {
         status: DiffStatus::Ready,
         last_good: Some(files),

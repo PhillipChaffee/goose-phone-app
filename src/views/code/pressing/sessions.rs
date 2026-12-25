@@ -83,7 +83,7 @@ fn retry_dials_again_rather_than_only_clearing_the_message() {
     let _alone = alone();
     let mut screen = Pressable::mount(
         |ctx| {
-            let mut conn = ctx.code_conn;
+            let mut conn = ctx.code.conn;
             conn.set(ConnState::Failed("tls handshake failed".to_owned()));
         },
         sessions_probe,

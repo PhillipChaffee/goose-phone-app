@@ -2,13 +2,13 @@ use super::*;
 
 fn seed_review(ctx: &AppCtx) {
     open_chat(ctx);
-    ctx.code_screen.clone().set(CodeScreen::Diff);
+    ctx.code.screen.clone().set(CodeScreen::Diff);
     seed_three_files(ctx);
 }
 
 fn seed_deleted_file(ctx: &AppCtx) {
-    ctx.code_screen.clone().set(CodeScreen::Diff);
-    let mut diff = ctx.code_diff;
+    ctx.code.screen.clone().set(CodeScreen::Diff);
+    let mut diff = ctx.code.diff;
     diff.set(DiffState {
         status: DiffStatus::Ready,
         last_good: Some(vec![diff_file(
@@ -23,8 +23,8 @@ fn seed_deleted_file(ctx: &AppCtx) {
 }
 
 fn seed_gapped_file(ctx: &AppCtx) {
-    ctx.code_screen.clone().set(CodeScreen::Diff);
-    let mut diff = ctx.code_diff;
+    ctx.code.screen.clone().set(CodeScreen::Diff);
+    let mut diff = ctx.code.diff;
     diff.set(DiffState {
         status: DiffStatus::Ready,
         last_good: Some(vec![diff_file(

@@ -96,9 +96,9 @@ impl Journey {
     pub(crate) fn draft(&self) -> String {
         self.screen.with(|ctx| {
             if self.code {
-                ctx.code_draft.peek().clone()
+                ctx.code.draft.peek().clone()
             } else {
-                ctx.chat_draft.peek().clone()
+                ctx.chats.chat_draft.peek().clone()
             }
         })
     }

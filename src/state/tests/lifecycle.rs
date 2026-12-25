@@ -113,7 +113,7 @@ fn the_app_opens_disconnected_on_settings() {
         assert!(ctx.client.peek().is_none());
         assert!(!*ctx.drawer_open.peek());
         assert!(
-            *ctx.code_diff_wrap.peek(),
+            *ctx.code.diff_wrap.peek(),
             "the review screen soft-wraps until somebody turns it off"
         );
     });

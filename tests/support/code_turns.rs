@@ -26,7 +26,8 @@ impl Journey {
         send(self.screen.dom());
         self.screen.with(|ctx| {
             let next = ctx
-                .code_chats
+                .code
+                .chats
                 .peek()
                 .iter()
                 .find(|chat| chat.id == "notes-1")

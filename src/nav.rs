@@ -117,19 +117,19 @@ pub(crate) const CODE: Destination = Destination {
     // A Code-only connection in Settings must open the selected manager’s
     // list even when a previous account left a chat open.
     go_root: |ctx| {
-        let (mut tab, mut screen) = (ctx.tab, ctx.code_screen);
+        let (mut tab, mut screen) = (ctx.tab, ctx.code.screen);
         tab.set(Tab::Code);
         screen.set(CodeScreen::List);
     },
-    at_root: |ctx| (ctx.tab)() == Tab::Code && (ctx.code_screen)() == CodeScreen::List,
-    screen: |ctx| match (ctx.code_screen)() {
+    at_root: |ctx| (ctx.tab)() == Tab::Code && (ctx.code.screen)() == CodeScreen::List,
+    screen: |ctx| match (ctx.code.screen)() {
         CodeScreen::List => rsx! { views::code::CodeSessionsView {} },
         CodeScreen::New => rsx! { views::code::CodeNewView {} },
         CodeScreen::Chat => rsx! { views::code::CodeChatView {} },
         CodeScreen::Diff => rsx! { views::code::CodeDiffView {} },
         CodeScreen::Pulls => rsx! { views::code::CodePullsView {} },
     },
-    key: |ctx| ((ctx.tab)() == Tab::Code).then(|| code_key((ctx.code_screen)())),
+    key: |ctx| ((ctx.tab)() == Tab::Code).then(|| code_key((ctx.code.screen)())),
 };
 
 /// Every drawer destination, in drawer order.

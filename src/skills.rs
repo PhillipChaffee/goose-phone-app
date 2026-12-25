@@ -144,10 +144,10 @@ pub(crate) fn close(ctx: &AppCtx) {
 /// composer opens with the invocation already typed and the cursor where the
 /// user's half goes.
 pub(crate) fn prepare_skill_draft(ctx: &AppCtx, name: &str) {
-    let (mut draft, mut tab, mut screen) = (ctx.chat_draft, ctx.tab, ctx.screen);
+    let (mut draft, mut tab, mut screen) = (ctx.chats.chat_draft, ctx.tab, ctx.screen);
     let text = draft_for(name);
     tab.set(Tab::Home);
-    if ctx.chat.peek().session_id.is_some() {
+    if ctx.chats.chat.peek().session_id.is_some() {
         // A chat is already open: this belongs in it, rather than in a new
         // session that has none of the context the user just built up.
         crate::state::claim_chat_navigation(ctx);

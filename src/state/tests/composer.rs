@@ -1,7 +1,7 @@
 use super::*;
 
 fn model_chip(ctx: &AppCtx) -> Option<(String, bool)> {
-    let options = ctx.config_options.peek();
+    let options = ctx.chats.config_options.peek();
     let option = options.iter().find(|o| o.config_id == "model")?;
     Some((option.current_label()?.to_owned(), option.is_adjustable()))
 }
@@ -80,7 +80,9 @@ fn a_real_session_load_reply_gives_the_composer_a_model() {
     )
     .unwrap();
     app.run(|ctx| open_session(ctx, info));
-    app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
+    app.settle_until(Duration::from_secs(5), |ctx| {
+        !ctx.chats.chat.peek().loading()
+    });
 
     assert_eq!(
         app.run(model_chip),
@@ -92,6 +94,7 @@ fn a_real_session_load_reply_gives_the_composer_a_model() {
     // session settings sheet empty.
     app.run(|ctx| {
         let ids: Vec<String> = ctx
+            .chats
             .config_options
             .peek()
             .iter()
@@ -233,7 +236,7 @@ fn the_open_conversations_options_are_not_replaced_by_the_default() {
     app.settle();
     app.run(|ctx| {
         assert_eq!(
-            ctx.config_options.peek()[0].current_value.as_deref(),
+            ctx.chats.config_options.peek()[0].current_value.as_deref(),
             Some("sonnet"),
             "the conversation on screen was overwritten by the server's default"
         );
@@ -279,12 +282,12 @@ fn a_new_chat_carries_its_reason_to_the_server_and_opens_what_comes_back() {
             matches!(*ctx.screen.peek(), Screen::Settings),
             "a chat that was never created was navigated into"
         );
-        assert!(ctx.chat.peek().session_id.is_none());
+        assert!(ctx.chats.chat.peek().session_id.is_none());
     });
 
     app.run(|ctx| {
-        ctx.usage.clone().set(Some((10, 100)));
-        ctx.attachments.clone().set(vec![pending("roof.jpg")]);
+        ctx.chats.usage.clone().set(Some((10, 100)));
+        ctx.chats.attachments.clone().set(vec![pending("roof.jpg")]);
         start_chat_with_metadata(ctx, String::new(), json!({"recipeId": "standup"}));
     });
     app.settle_until(Duration::from_secs(5), |ctx| {
@@ -297,7 +300,7 @@ fn a_new_chat_carries_its_reason_to_the_server_and_opens_what_comes_back() {
         "the reason the session exists did not travel with the request that created it"
     );
     app.run(|ctx| {
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert_eq!(chat.session_id.as_deref(), Some("s_new"));
         assert_eq!(
             chat.cwd, "/srv/work",
@@ -306,16 +309,16 @@ fn a_new_chat_carries_its_reason_to_the_server_and_opens_what_comes_back() {
         assert_eq!(chat.title, "New chat");
         assert!(!chat.loading() && !chat.running);
         assert_eq!(
-            ctx.config_options.peek()[0].config_id,
+            ctx.chats.config_options.peek()[0].config_id,
             "mode",
             "the options `session/new` answered with were thrown away"
         );
         assert!(
-            ctx.attachments.peek().is_empty(),
+            ctx.chats.attachments.peek().is_empty(),
             "a photo picked for the last chat is sitting in the new one's tray"
         );
         assert_eq!(
-            *ctx.usage.peek(),
+            *ctx.chats.usage.peek(),
             None,
             "the last chat's context meter is still on screen"
         );

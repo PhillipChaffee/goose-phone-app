@@ -337,7 +337,7 @@ fn session(id: &str, title: &str) -> SessionInfo {
 /// Two chats on screen, which is what makes the search box, the rows and
 /// their trays exist at all.
 fn two_chats(ctx: &AppCtx) {
-    let mut sessions = ctx.sessions;
+    let mut sessions = ctx.chats.sessions;
     sessions.set(vec![
         session("s-1", "Rotate the certificate"),
         session("s-2", "Rewrite the audit"),
@@ -349,7 +349,7 @@ fn a_page_with_more_behind_it(ctx: &AppCtx) {
     two_chats(ctx);
     let page: SessionListResponse =
         serde_json::from_value(json!({ "sessions": [], "nextCursor": "page-2" })).unwrap();
-    let mut next = ctx.sessions_next;
+    let mut next = ctx.chats.sessions_next;
     next.set(SessionQuery::new(&SessionKind::ALL, None).next_page(&page));
 }
 
@@ -373,7 +373,8 @@ fn toast_says(ctx: &AppCtx, phrase: &str) -> bool {
 }
 
 fn titles(ctx: &AppCtx) -> Vec<String> {
-    ctx.sessions
+    ctx.chats
+        .sessions
         .peek()
         .iter()
         .map(SessionInfo::display_title)
@@ -403,7 +404,7 @@ fn typing_in_the_search_box_asks_the_server_for_that_search() {
     screen.settle_for(80);
 
     assert_eq!(
-        screen.with(|ctx| ctx.sessions_query.peek().clone()),
+        screen.with(|ctx| ctx.chats.sessions_query.peek().clone()),
         "deploy",
         "the query the rest of the app reads never moved, so leaving this \
          screen and coming back would show an unfiltered list under a \
@@ -474,7 +475,7 @@ fn a_tap_on_a_row_opens_that_rows_chat() {
     screen.press("Rewrite the audit");
 
     screen.with(|ctx| {
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert_eq!(
             chat.session_id.as_deref(),
             Some("s-2"),
@@ -771,7 +772,7 @@ fn exactly_one_control_starts_a_new_chat_and_it_says_what_is_missing() {
 #[test]
 fn the_new_chat_button_opens_the_chat_the_server_made() {
     fn wanted_a_connection_without_opening_anything(ctx: &AppCtx) -> bool {
-        toast_says(ctx, "Not connected") && ctx.chat.peek().session_id.is_none()
+        toast_says(ctx, "Not connected") && ctx.chats.chat.peek().session_id.is_none()
     }
     let candidate_count = every_element(
         two_chats_and_a_working_dir,
@@ -799,7 +800,7 @@ fn the_new_chat_button_opens_the_chat_the_server_made() {
     );
     screen.with(|ctx| {
         assert_eq!(
-            ctx.chat.peek().session_id.as_deref(),
+            ctx.chats.chat.peek().session_id.as_deref(),
             Some("s-new"),
             "the server made a session and the app never opened it"
         );

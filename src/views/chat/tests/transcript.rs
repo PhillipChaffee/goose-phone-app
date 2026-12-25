@@ -235,7 +235,7 @@ fn tool(id: &str, title: &str, kind: &str, status: &str) -> ChatItem {
 #[test]
 fn the_chat_header_names_the_open_session() {
     let seed: fn(&crate::state::AppCtx) = |ctx| {
-        let mut chat = ctx.chat;
+        let mut chat = ctx.chats.chat;
         chat.set(ChatState {
             session_id: Some("s-1".to_owned()),
             title: "Rotate the tailnet certificate".to_owned(),
@@ -259,7 +259,7 @@ fn the_chat_header_names_the_open_session() {
 fn each_kind_of_transcript_entry_renders_as_its_own_card() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![
@@ -332,7 +332,7 @@ fn each_kind_of_transcript_entry_renders_as_its_own_card() {
 fn a_file_edit_is_a_diff_card_and_not_a_pre_full_of_new_text() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![ChatItem::Tool {
@@ -411,7 +411,7 @@ fn a_file_edit_is_a_diff_card_and_not_a_pre_full_of_new_text() {
 fn a_new_file_and_a_deleted_one_say_which_they_are() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![ChatItem::Tool {
@@ -472,7 +472,7 @@ fn a_new_file_and_a_deleted_one_say_which_they_are() {
 fn an_edit_the_card_had_to_cut_keeps_the_flat_output_beside_it() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             // Every line different, so there is nothing to collapse and
             // the budget is what stops it.
             let old = numbered("old", 200);
@@ -522,7 +522,7 @@ fn an_edit_the_card_had_to_cut_keeps_the_flat_output_beside_it() {
 fn an_edit_inside_a_long_file_collapses_what_did_not_change() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             let old = numbered("line", 60);
             let new = old.replace("line 30\n", "LINE 30\n");
             let mut chat_state = ChatState {
@@ -568,7 +568,7 @@ fn an_edit_inside_a_long_file_collapses_what_did_not_change() {
 fn a_photo_sent_without_words_draws_no_empty_strip_under_it() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![ChatItem::User {
@@ -600,7 +600,7 @@ fn a_photo_sent_without_words_draws_no_empty_strip_under_it() {
 fn each_tool_row_keeps_its_glyph_when_an_unknown_kind_arrives() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![
@@ -624,7 +624,7 @@ fn each_tool_row_keeps_its_glyph_when_an_unknown_kind_arrives() {
 fn a_run_of_finished_tools_folds_into_one_openable_line() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![
@@ -657,7 +657,7 @@ fn a_run_of_finished_tools_folds_into_one_openable_line() {
 fn a_run_holding_a_failure_stays_open() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![
@@ -692,7 +692,7 @@ fn a_run_holding_a_failure_stays_open() {
 fn a_single_tool_call_is_not_worth_folding() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![
@@ -725,7 +725,7 @@ fn a_single_tool_call_is_not_worth_folding() {
 fn a_pause_in_the_conversation_is_marked_with_the_time_it_resumed() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![

@@ -47,7 +47,7 @@ fn missing_directory_keeps_draft() {
         0,
         "validation queued a prompt"
     );
-    let draft = app.run(|ctx| ctx.chat_draft.peek().clone());
+    let draft = app.run(|ctx| ctx.chats.chat_draft.peek().clone());
     assert_eq!(draft, DRAFT);
 }
 
@@ -76,7 +76,7 @@ fn refused_create_restores_draft() {
         });
         // A previous validation message can still be visible during this request.
         ctx.toast.clone().set(Some(VALIDATION_TOAST.to_owned()));
-        ctx.chat_draft.clone().set(DRAFT.to_owned());
+        ctx.chats.chat_draft.clone().set(DRAFT.to_owned());
         start_chat(ctx);
     });
     app.settle_until(WAIT, |_| server.count("session/new") > 0);
@@ -98,7 +98,7 @@ fn refused_create_restores_draft() {
             matches!(*ctx.screen.peek(), Screen::Settings),
             "a chat that was never created was navigated into"
         );
-        ctx.chat_draft.peek().clone()
+        ctx.chats.chat_draft.peek().clone()
     });
     assert_eq!(server.count("session/new"), 1);
     assert_eq!(server.count("session/prompt"), 0);

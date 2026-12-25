@@ -201,7 +201,7 @@ impl Pressable {
 /// app". Every field is here because some assertion below would otherwise
 /// have nothing to stand on.
 fn probe(ctx: &AppCtx) -> Element {
-    let screen = match (ctx.code_screen)() {
+    let screen = match (ctx.code.screen)() {
         CodeScreen::List => "list",
         CodeScreen::New => "new",
         CodeScreen::Chat => "chat",
@@ -210,9 +210,9 @@ fn probe(ctx: &AppCtx) -> Element {
     };
     let toast = (ctx.toast)().unwrap_or_default();
     let drawer = (ctx.drawer_open)();
-    let drafts = ctx.new_attachments.read().len();
-    let pulls_error = ctx.code_pulls.read().error.clone().unwrap_or_default();
-    let open = ctx.code_chat.read().title.clone();
+    let drafts = ctx.code.new_attachments.read().len();
+    let pulls_error = ctx.code.pulls.read().error.clone().unwrap_or_default();
+    let open = ctx.code.chat.read().title.clone();
     rsx! {
         p { class: "probe",
             "{screen}|{toast}|{drawer}|new:{drafts}|open:{open}|pulls:{pulls_error}"
@@ -272,7 +272,7 @@ fn modal_probe() -> Element {
 
 /// A client that exists and can reach nothing.
 ///
-/// The half of `crate::code` behind `ctx.code_client` is unreachable
+/// The half of `crate::code` behind `ctx.code.client` is unreachable
 /// without one — `send_code_prompt` returns false, `merge_pull` toasts,
 /// `answer_code_permission` returns before it has taken the ask off the
 /// queue — so a press against an empty slot can only ever assert the
@@ -286,12 +286,12 @@ fn stub_client(ctx: &AppCtx) {
         password: "secret".to_owned(),
     })
     .expect("a client for a non-empty base");
-    ctx.code_client.clone().set(Some(client));
+    ctx.code.client.clone().set(Some(client));
 }
 
 fn seed_list(ctx: &AppCtx) {
     connect(ctx);
-    let mut chats = ctx.code_chats;
+    let mut chats = ctx.code.chats;
     chats.set(vec![
         chat_meta("c1", "Rotate the cert", "acme/infra", "agent/c1", "running"),
         chat_meta("c2", "Tidy the audit", "acme/tools", "", "stopped"),
@@ -301,7 +301,7 @@ fn seed_list(ctx: &AppCtx) {
 fn seed_list_with_ask(ctx: &AppCtx) {
     seed_list(ctx);
     stub_client(ctx);
-    let mut asks = ctx.code_permissions;
+    let mut asks = ctx.code.permissions;
     asks.set(vec![
         ("c1".to_owned(), permission("p1", "Write to src/main.rs")),
         ("c1".to_owned(), permission("p2", "Run cargo test")),
@@ -310,12 +310,12 @@ fn seed_list_with_ask(ctx: &AppCtx) {
 
 fn seed_modal(ctx: &AppCtx) {
     stub_client(ctx);
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     chat.set(CodeChatState {
         chat_id: Some("c1".to_owned()),
         ..CodeChatState::default()
     });
-    let mut asks = ctx.code_permissions;
+    let mut asks = ctx.code.permissions;
     asks.set(vec![
         ("c1".to_owned(), permission("p1", "Write a file")),
         ("c1".to_owned(), permission("p2", "Run cargo test")),
@@ -324,7 +324,7 @@ fn seed_modal(ctx: &AppCtx) {
 
 fn seed_new(ctx: &AppCtx) {
     seed_repos(ctx);
-    let mut branches = ctx.code_branches;
+    let mut branches = ctx.code.branches;
     branches.set(crate::code::BranchList {
         repo: "PhillipChaffee/personal-ai-setup".to_owned(),
         default: Some("main".to_owned()),
@@ -332,9 +332,9 @@ fn seed_new(ctx: &AppCtx) {
         truncated: false,
         status: crate::code::PickerStatus::Loaded,
     });
-    let mut models = ctx.code_models;
+    let mut models = ctx.code.models;
     models.set(vec![sonnet()]);
-    let mut agents = ctx.code_agents;
+    let mut agents = ctx.code.agents;
     agents.set(vec![
         agent("build", AgentMode::Primary, None),
         agent("plan", AgentMode::Primary, None),
@@ -344,8 +344,8 @@ fn seed_new(ctx: &AppCtx) {
 /// A chat screen the reader has arrived on, so "the press left the screen
 /// where it was" is a claim with something behind it.
 fn open_chat(ctx: &AppCtx) {
-    ctx.code_screen.clone().set(CodeScreen::Chat);
-    let mut chat = ctx.code_chat;
+    ctx.code.screen.clone().set(CodeScreen::Chat);
+    let mut chat = ctx.code.chat;
     chat.set(CodeChatState {
         chat_id: Some("c1".to_owned()),
         session_id: Some("s-1".to_owned()),
@@ -366,22 +366,22 @@ fn open_chat(ctx: &AppCtx) {
 /// Two models rather than one because `SettingRow::select` demotes a
 /// one-item list to a fact — with nothing to choose between, the row is
 /// where the setting is stuck rather than a control. And
-/// `code_agents_from` because that is what says the held list belongs to
+/// `code.agents_from` because that is what says the held list belongs to
 /// THIS chat; without it `ensure_code_agents` throws the seeded list away
 /// and asks the container again, which is a fair reading of an empty
 /// `agents_from` and not the state under test.
 fn seed_chat(ctx: &AppCtx) {
     stub_client(ctx);
     open_chat(ctx);
-    let mut models = ctx.code_models;
+    let mut models = ctx.code.models;
     models.set(vec![
         sonnet(),
         model("anthropic", "claude-opus-4", "Claude Opus 4"),
     ]);
-    let mut agents = ctx.code_agents;
+    let mut agents = ctx.code.agents;
     agents.set(vec![
         agent("build", AgentMode::Primary, None),
         agent("plan", AgentMode::Primary, None),
     ]);
-    ctx.code_agents_from.clone().set("c1".to_owned());
+    ctx.code.agents_from.clone().set("c1".to_owned());
 }

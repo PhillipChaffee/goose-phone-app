@@ -12,7 +12,7 @@ const TRUNCATED_LINE_PATCH: &str = "@@ -1,1 +1,1 @@\n-old\n+new\n\\ No newline a
 fn a_diff_band_shows_the_path_the_counts_and_the_lines() {
     let html = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -112,7 +112,7 @@ fn a_finished_review_stops_offering_the_bulk_mark() {
                     },
                 );
             }
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(files),
@@ -138,7 +138,7 @@ fn a_finished_review_stops_offering_the_bulk_mark() {
 fn the_bodies_not_worth_rendering_say_so_in_their_own_words() {
     let html = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![
@@ -196,7 +196,7 @@ fn a_deletion_hands_its_lines_over_when_they_are_asked_for() {
                     ..FileView::default()
                 },
             );
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -227,7 +227,7 @@ fn a_deletion_hands_its_lines_over_when_they_are_asked_for() {
 fn an_added_file_and_a_file_with_no_trailing_newline_both_say_so() {
     let html = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -260,7 +260,7 @@ fn an_added_file_and_a_file_with_no_trailing_newline_both_say_so() {
 fn an_untouched_middle_collapses_into_a_band_that_says_how_much() {
     let html = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -305,7 +305,7 @@ fn expanding_a_band_gives_lines_back_from_both_of_its_ends() {
                     ..FileView::default()
                 },
             );
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -341,7 +341,7 @@ fn render_capped(patch: String) -> String {
     render_seeded(
         |ctx| {
             let patch = CAPPED_PATCH.with(|slot| slot.borrow().clone());
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -407,7 +407,7 @@ fn a_capped_render_says_whether_it_dropped_changes_or_only_context() {
 fn an_empty_review_says_which_kind_of_empty_it_is() {
     let broken = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Failed("container is not responding".to_owned()),
                 ..DiffState::default()
@@ -427,7 +427,7 @@ fn an_empty_review_says_which_kind_of_empty_it_is() {
 
     let inflight = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Loading,
                 ..DiffState::default()
@@ -450,7 +450,7 @@ fn an_empty_review_says_which_kind_of_empty_it_is() {
 
     let clean = render_seeded(
         |ctx| {
-            ctx.code_diff.clone().set(DiffState {
+            ctx.code.diff.clone().set(DiffState {
                 last_good: Some(Vec::new()),
                 status: DiffStatus::Ready,
                 ..DiffState::default()
@@ -471,7 +471,7 @@ fn an_empty_review_says_which_kind_of_empty_it_is() {
 fn the_wrap_toggle_reaches_the_body_and_the_control_names_the_other_way() {
     let wrapped = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -497,9 +497,9 @@ fn the_wrap_toggle_reaches_the_body_and_the_control_names_the_other_way() {
 
     let scrolling = render_seeded(
         |ctx| {
-            let mut wrap = ctx.code_diff_wrap;
+            let mut wrap = ctx.code.diff_wrap;
             wrap.set(false);
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -530,7 +530,7 @@ fn the_wrap_toggle_reaches_the_body_and_the_control_names_the_other_way() {
 fn a_review_with_no_diff_read_names_the_chat_instead() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 title: "Rotate the cert".to_owned(),
                 ..CodeChatState::default()

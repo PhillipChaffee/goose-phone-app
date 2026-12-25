@@ -91,7 +91,7 @@ Use the [feature-boundary plan](../superpowers/plans/2026-12-12-feature-boundari
 
 1. Preserve the frozen mobile cases and the [approved future test schedule](test-scope-review.md).
 2. Review the [Phase 5 gate report](lint.md). Keep remaining lint changes scoped to the relevant phases. Schedule the next two-method smoke at the Phase 6 boundary.
-3. Phase 6 separates shared state by feature. Consult the owner about necessary edits to existing test paths, fixtures or handles before making them.
+3. Phase 6 separates shared state by feature. The owner approved the Phase 6 updates to paths, imports, field names and in-memory fixture handles that keep each test checking the same behavior. The owner also approved matching the four connection-error expectations to the five “Code server not connected” messages. Consult the owner before changing other expectations or coverage.
 
 The [pinned comparison](visual-reference.md#completed-pinned-comparisons) reproduced all 84 existing Min clipping findings. Private live-server checks, Android emulator verification and accessibility verification remain open. Confirm their latest status from the repository. Never mark unavailable device checks as passed.
 

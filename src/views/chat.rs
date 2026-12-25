@@ -27,13 +27,13 @@ const SCROLL_ID: &str = "chat-scroll";
 #[component]
 pub fn ChatView() -> Element {
     let ctx = use_app_ctx();
-    let chat = (ctx.chat)();
-    let usage = (ctx.usage)();
+    let chat = (ctx.chats.chat)();
+    let usage = (ctx.chats.usage)();
 
     // Keep the transcript pinned to the bottom as content streams in. The
     // chat signal is read INSIDE the effect so it re-runs on every change.
     use_effect(move || {
-        let _ = ctx.chat.read().items.len();
+        let _ = ctx.chats.chat.read().items.len();
         crate::viewport::pin_transcript(SCROLL_ID);
     });
 
@@ -43,6 +43,7 @@ pub fn ChatView() -> Element {
     // of them subscribes to a signal that changes on every streamed token.
     let conversation = chat.session_id.clone().unwrap_or_default();
     let delivery = ctx
+        .chats
         .goose_turns
         .read()
         .get(&conversation)
@@ -53,7 +54,7 @@ pub fn ChatView() -> Element {
     // mode, model and thinking effort today. Reading the list rather than
     // naming ids means a fifth option upstream appears without an app
     // change, and one goose stops sending disappears honestly.
-    let config = (ctx.config_options)();
+    let config = (ctx.chats.config_options)();
     let chip_label = config
         .iter()
         .find(|o| o.config_id == "model")
@@ -127,7 +128,7 @@ pub fn ChatView() -> Element {
                 }
             }
             {render_lost_asks(&ctx, chat.session_id.as_deref())}
-            for option in config.iter().filter(|option| ctx.config_requests.read().unconfirmed(option)) {
+            for option in config.iter().filter(|option| ctx.chats.config_requests.read().unconfirmed(option)) {
                 p { class: "error-box warn", "{option.name} change unconfirmed" }
             }
             if running {
@@ -180,7 +181,7 @@ pub fn ChatView() -> Element {
                 on_cancel: move |()| rename.set(false),
                 on_save: move |title: String| {
                     rename.set(false);
-                    let Some(session_id) = ctx.chat.peek().session_id.clone() else {
+                    let Some(session_id) = ctx.chats.chat.peek().session_id.clone() else {
                         return;
                     };
                     spawn_forever(async move {
@@ -231,7 +232,7 @@ pub fn ChatView() -> Element {
                 on_cancel: move |()| confirm_delete.set(false),
                 on_confirm: move |()| {
                     confirm_delete.set(false);
-                    let Some(session_id) = ctx.chat.peek().session_id.clone() else {
+                    let Some(session_id) = ctx.chats.chat.peek().session_id.clone() else {
                         return;
                     };
                     crate::state::delete_session(&ctx, session_id);
@@ -244,7 +245,7 @@ pub fn ChatView() -> Element {
 /// THE THING YOU TYPE INTO, and its own component because of what a keystroke
 /// costs when the draft read shares a scope with the transcript.
 ///
-/// `value: "{draft}"` is a read of `AppCtx::chat_draft`, so whichever scope
+/// `value: "{draft}"` is a read of `ctx.chats.chat_draft`, so whichever scope
 /// performs that read is the scope one character marks dirty. [`ChatView`]'s
 /// own body must not perform it: that body calls [`render_transcript`],
 /// which hands every item to [`TranscriptItem`], which calls
@@ -266,7 +267,7 @@ pub fn ChatView() -> Element {
 /// EVERYTHING ELSE ARRIVES AS PROPS rather than being read off the context
 /// here, extending the rule `conversation` was already passed down under. A
 /// prop that has not changed is a render dioxus skips, so a streamed token —
-/// which writes `ctx.chat` and re-renders [`ChatView`] — does not re-render
+/// which writes `ctx.chats.chat` and re-renders [`ChatView`] — does not re-render
 /// this at all, as long as none of the chips' words changed. `crowding` is
 /// passed already bucketed for the same reason: a usage update that does not
 /// move the percent must not reach this scope.
@@ -289,10 +290,11 @@ fn ChatCompose(
 ) -> Element {
     let ctx = use_app_ctx();
     // Not a `use_signal`: the draft outlives this screen (see
-    // `AppCtx::chat_draft`).
-    let mut draft = ctx.chat_draft;
+    // `ctx.chats.chat_draft`).
+    let mut draft = ctx.chats.chat_draft;
     let stop = if running {
-        ctx.goose_turns
+        ctx.chats
+            .goose_turns
             .read()
             .get(&conversation)
             .map(|turn| (turn.stop_target.clone(), turn.stop_requested))
@@ -305,7 +307,7 @@ fn ChatCompose(
         let text = draft.peek().trim().to_string();
         // A message can be attachments alone — a photo with nothing to say
         // about it is still a message.
-        let files = ctx.attachments.peek().clone();
+        let files = ctx.chats.attachments.peek().clone();
         if text.is_empty() && files.is_empty() {
             return;
         }
@@ -413,7 +415,7 @@ fn ChatCompose(
 #[component]
 fn RestoreUnsentMessage(session_id: String) -> Element {
     let ctx = use_app_ctx();
-    let unsent = ctx.unsent_prompts;
+    let unsent = ctx.chats.unsent_prompts;
     let Some(uncertain) = unsent
         .read()
         .iter()
@@ -1290,7 +1292,7 @@ pub(crate) fn format_tokens(n: u64) -> String {
 #[component]
 pub fn PermissionModal() -> Element {
     let ctx = use_app_ctx();
-    let queue = (ctx.goose_pending_permissions)();
+    let queue = (ctx.chats.goose_pending_permissions)();
     let Some(request) = queue.first().cloned() else {
         return rsx! {};
     };
@@ -1309,11 +1311,11 @@ pub fn PermissionModal() -> Element {
         .unwrap_or_default();
 
     // Show which session is asking when it isn't the one on screen.
-    let current = ctx.chat.read().session_id.clone();
+    let current = ctx.chats.chat.read().session_id.clone();
     let session_label = if current.as_deref() == Some(request.session_id.as_str()) {
         None
     } else {
-        let sessions = ctx.sessions.read();
+        let sessions = ctx.chats.sessions.read();
         let name = sessions
             .iter()
             .find(|s| s.session_id == request.session_id)
@@ -1325,6 +1327,7 @@ pub fn PermissionModal() -> Element {
     };
     let pending_more = queue.len().saturating_sub(1);
     let writing = ctx
+        .chats
         .permission_writes
         .read()
         .contains_key(&request.request_id);

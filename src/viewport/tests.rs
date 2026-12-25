@@ -456,7 +456,7 @@ fn the_code_planes_pulls_say_why_when_there_is_no_code_plane() {
     let _alone = alone();
     let screen = Pressable::mount(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.write().chat_id = Some("chat-1".to_owned());
             chat.write().session_list_empty = true;
         },
@@ -465,7 +465,7 @@ fn the_code_planes_pulls_say_why_when_there_is_no_code_plane() {
 
     screen.with(|ctx| refresh_named(ctx, "pulls"));
     assert_eq!(
-        screen.with(|ctx| ctx.code_pulls.peek().error.clone()),
+        screen.with(|ctx| ctx.code.pulls.peek().error.clone()),
         Some("Code plane not connected — check Settings".to_owned()),
         "pulling on the pull-request list with no gateway configured left \
          the screen empty and silent"
@@ -497,7 +497,7 @@ fn pulling_the_code_list_reports_a_gateway_it_cannot_reach() {
                 password: String::new(),
             })
             .expect("a client for a base URL that is not blank");
-            let mut code = ctx.code_client;
+            let mut code = ctx.code.client;
             code.set(Some(client));
         },
         || rsx! { div {} },
@@ -514,7 +514,7 @@ fn pulling_the_code_list_reports_a_gateway_it_cannot_reach() {
          — the arm either fetched nothing or swallowed the reason"
     );
     assert!(
-        !screen.with(|ctx| (ctx.code_chats_loading)()),
+        !screen.with(|ctx| (ctx.code.chats_loading)()),
         "the spinner is still turning after the fetch came back"
     );
 }

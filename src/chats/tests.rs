@@ -38,7 +38,7 @@ fn child_scope(dom: &VirtualDom, parent: ScopeId, name: &str) -> ScopeId {
 fn draft_only_redraws_the_composer() {
     let mut app = Mounted::mount(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             let mut state = chat.write();
             state.session_id = Some("writing".into());
             state.items.push(ChatItem::Assistant {
@@ -58,7 +58,7 @@ fn draft_only_redraws_the_composer() {
 
     for text in ["d", "dr", "dra", "draf", "draft"] {
         app.type_into("Message goose…", text);
-        assert_eq!(app.with(|ctx| ctx.chat_draft.peek().clone()), text);
+        assert_eq!(app.with(|ctx| ctx.chats.chat_draft.peek().clone()), text);
         assert!(
             app.html().contains(&format!(r#"value="{text}""#)),
             "rendered draft: {text}"

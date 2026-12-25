@@ -44,14 +44,14 @@ use opencode_client::{
 #[component]
 pub fn CodeSessionsView() -> Element {
     let ctx = use_app_ctx();
-    let chats = (ctx.code_chats)();
-    let loading = (ctx.code_chats_loading)();
-    let conn = (ctx.code_conn)();
+    let chats = (ctx.code.chats)();
+    let loading = (ctx.code.chats_loading)();
+    let conn = (ctx.code.conn)();
     let mut confirm_delete = use_signal(|| None::<String>);
 
     // First visit: connect with saved settings and start the list poll.
     use_hook(|| {
-        if ctx.code_client.peek().is_none()
+        if ctx.code.client.peek().is_none()
             && !ctx.settings.peek().code_server_url.trim().is_empty()
         {
             spawn_forever(async move {
@@ -62,14 +62,14 @@ pub fn CodeSessionsView() -> Element {
         }
     });
 
-    let selected_chat_id = ctx.code_chat.read().chat_id.clone();
-    let turn_in_progress = ctx.code_chat.read().turn_in_progress;
-    let asks = (ctx.code_permissions)();
+    let selected_chat_id = ctx.code.chat.read().chat_id.clone();
+    let turn_in_progress = ctx.code.chat.read().turn_in_progress;
+    let asks = (ctx.code.permissions)();
     // Read once for the whole list rather than once per row, and read here
     // rather than inside `render_code_row` so that the row stays a function of
     // its arguments. This is also what subscribes the list to the plane-wide
     // sweep, so a build that turns red repaints the rows without a navigation.
-    let plane_pulls = (ctx.code_pulls)();
+    let plane_pulls = (ctx.code.pulls)();
 
     rsx! {
         header { class: "topbar",
@@ -161,7 +161,7 @@ pub fn CodeSessionsView() -> Element {
             button {
                 class: "fab",
                 onclick: move |_| {
-                    let mut screen = ctx.code_screen;
+                    let mut screen = ctx.code.screen;
                     screen.set(CodeScreen::New);
                 },
                 Icon { name: "plus" }
@@ -362,7 +362,7 @@ fn code_chip_label(reference: Option<&str>, models: &[ModelInfo]) -> String {
 /// the same reason on each — it is a chip in the composer row now.
 fn code_setting_rows(ctx: &AppCtx, models: &[ModelInfo], loading: bool) -> Vec<SettingRow> {
     let (current, effort) = {
-        let chat = ctx.code_chat.peek();
+        let chat = ctx.code.chat.peek();
         (chat.model.clone(), chat.effort.clone())
     };
     let allow_free = open_chat_allows_free_models(ctx);
@@ -594,10 +594,10 @@ fn model_choices(offered: &[&ModelInfo]) -> Vec<SettingChoice> {
 #[component]
 pub fn CodePermissionModal() -> Element {
     let ctx = use_app_ctx();
-    let queue = (ctx.code_permissions)();
+    let queue = (ctx.code.permissions)();
     // peek, not read: the modal is remounted when the queue changes, and
     // subscribing to the open chat would rebuild it on every streamed token.
-    let open = ctx.code_chat.peek().chat_id.clone();
+    let open = ctx.code.chat.peek().chat_id.clone();
     let mut mine = queue
         .iter()
         .filter(|(cid, _)| Some(cid.as_str()) == open.as_deref());
@@ -612,7 +612,7 @@ pub fn CodePermissionModal() -> Element {
         serde_json::to_string_pretty(&perm.metadata).unwrap_or_default()
     };
     let chat_label = {
-        let chats = ctx.code_chats.read();
+        let chats = ctx.code.chats.read();
         chats
             .iter()
             .find(|c| c.id == chat_id)
@@ -888,12 +888,12 @@ pub fn CodeNewView() -> Element {
     use crate::code::Creation;
 
     let ctx = use_app_ctx();
-    let repos = (ctx.code_repos)();
-    let models = (ctx.code_models)();
-    let models_loading = (ctx.code_models_loading)();
-    let agents = (ctx.code_agents)();
-    let agents_loading = (ctx.code_agents_loading)();
-    let branches = (ctx.code_branches)();
+    let repos = (ctx.code.repos)();
+    let models = (ctx.code.models)();
+    let models_loading = (ctx.code.models_loading)();
+    let agents = (ctx.code.agents)();
+    let agents_loading = (ctx.code.agents_loading)();
+    let branches = (ctx.code.branches)();
 
     let repo = use_signal(String::new);
     let mut branch = use_signal(|| None::<String>);
@@ -902,7 +902,7 @@ pub fn CodeNewView() -> Element {
     let mut task = use_signal(String::new);
     let mut sheet = use_signal(|| None::<NewPill>);
 
-    if (ctx.code_repos_status)() == crate::code::PickerStatus::Loaded
+    if (ctx.code.repos_status)() == crate::code::PickerStatus::Loaded
         && !repo.peek().is_empty()
         && !repos.iter().any(|entry| entry.name == *repo.peek())
     {
@@ -951,12 +951,12 @@ pub fn CodeNewView() -> Element {
                 title: "Discard this session",
                 "aria-label": "Discard this session",
                 onclick: move |_| {
-                    let mut screen = ctx.code_screen;
+                    let mut screen = ctx.code.screen;
                     // Discard means discard: the draft dies with the scope,
                     // and so must the photos picked beside it. They are in a
                     // tray of their own, so this cannot reach into the chat
                     // you were last in.
-                    ctx.new_attachments.clone().set(Vec::new());
+                    ctx.code.new_attachments.clone().set(Vec::new());
                     screen.set(CodeScreen::List);
                 },
                 Icon { name: "close" }
@@ -980,7 +980,7 @@ pub fn CodeNewView() -> Element {
             if creation == Creation::AwaitingList {
                 button {
                     class: "btn secondary",
-                    disabled: (ctx.code_chats_loading)(),
+                    disabled: (ctx.code.chats_loading)(),
                     onclick: move |_| {
                         crate::code::spawn_code(&ctx, async move {
                             refresh_code_chats(&ctx).await;
@@ -996,10 +996,10 @@ pub fn CodeNewView() -> Element {
                     max_height: "20vh",
                     overflow_y: "auto",
                     p { "Creation uncertain. Check these sessions before starting another." }
-                    if ctx.code_chats.read().is_empty() {
+                    if ctx.code.chats.read().is_empty() {
                         p { "No sessions found." }
                     }
-                    for chat in ctx.code_chats.read().iter() {
+                    for chat in ctx.code.chats.read().iter() {
                         div { key: "{chat.id}",
                             strong { "{chat.title}" }
                             if let Some(location) = chat_where(&chat.repo, &chat.branch) {
@@ -1093,7 +1093,7 @@ pub fn CodeNewView() -> Element {
                         // prompt goes out this screen is gone, replaced by the
                         // chat it made. `new_code_chat` empties the tray once
                         // the create has succeeded.
-                        let files = ctx.new_attachments.peek().clone();
+                        let files = ctx.code.new_attachments.peek().clone();
                         new_code_chat(
                             &ctx,
                             attempt,
@@ -1201,8 +1201,8 @@ fn new_session_sheet(
                     subtitle: "from the brain's allowlist",
                     choices: repo_choices(lists.repos),
                     current: Some((s.repo)()),
-                    empty: empty_repos((ctx.code_repos_status)()),
-                    onretry: ((ctx.code_repos_status)() == crate::code::PickerStatus::Failed)
+                    empty: empty_repos((ctx.code.repos_status)()),
+                    onretry: ((ctx.code.repos_status)() == crate::code::PickerStatus::Failed)
                         .then(|| EventHandler::new(move |()| crate::code::retry_code_repos(&ctx))),
                     onchoose: move |value: String| {
                         choose_repo(&ctx, &value, s.repo, s.branch, s.model);
@@ -1371,10 +1371,10 @@ const fn action_chips(diff: Option<bool>, pulls: Option<bool>) -> (bool, bool) {
 #[component]
 pub fn CodeChatView() -> Element {
     let ctx = use_app_ctx();
-    let chat = (ctx.code_chat)();
+    let chat = (ctx.code.chat)();
 
     use_effect(move || {
-        let _ = ctx.code_chat.read().items.len();
+        let _ = ctx.code.chat.read().items.len();
         crate::viewport::pin_transcript(SCROLL_ID);
     });
 
@@ -1385,13 +1385,13 @@ pub fn CodeChatView() -> Element {
     // composer for why it is passed down rather than read inside the pieces.
     let conversation = chat.chat_id.clone().unwrap_or_default();
 
-    let models = (ctx.code_models)();
-    let models_loading = (ctx.code_models_loading)();
-    let agents = (ctx.code_agents)();
-    let agents_loading = (ctx.code_agents_loading)();
+    let models = (ctx.code.models)();
+    let models_loading = (ctx.code.models_loading)();
+    let agents = (ctx.code.agents)();
+    let agents_loading = (ctx.code.agents_loading)();
     let mut sheet = use_signal(|| false);
     let mut mode_sheet = use_signal(|| false);
-    let epoch = (ctx.code_epoch)();
+    let epoch = (ctx.code.epoch)();
     let mut chat_confirm_delete = use_signal(|| None::<u64>);
     let mut menu = use_signal(|| None::<u64>);
     let chip_label = code_chip_label(chat.model.as_deref(), &models);
@@ -1413,7 +1413,7 @@ pub fn CodeChatView() -> Element {
     // an answer backs it, so a diff nobody has read says "Diff" and not
     // "+0 −0".
     let (diff_answer, diff_totals) = {
-        let d = ctx.code_diff.read();
+        let d = ctx.code.diff.read();
         let has = (!d.files().is_empty()).then(|| d.totals());
         (
             (matches!(d.status, DiffStatus::Ready | DiffStatus::Refreshing))
@@ -1422,7 +1422,7 @@ pub fn CodeChatView() -> Element {
         )
     };
     let (pulls_answer, pull_count) = {
-        let p = ctx.code_pulls.read();
+        let p = ctx.code.pulls.read();
         let count = p.loaded.then(|| p.pulls.len());
         (count.map(|n| n > 0), count)
     };
@@ -1433,7 +1433,7 @@ pub fn CodeChatView() -> Element {
             button {
                 class: "icon-btn back",
                 onclick: move |_| {
-                    let mut screen = ctx.code_screen;
+                    let mut screen = ctx.code.screen;
                     screen.set(CodeScreen::List);
                     crate::code::spawn_code(&ctx, async move {
                         refresh_code_chats(&ctx).await;
@@ -1462,7 +1462,7 @@ pub fn CodeChatView() -> Element {
                     class: "icon-btn",
                     title: "New session",
                     onclick: move |_| {
-                        let mut screen = ctx.code_screen;
+                        let mut screen = ctx.code.screen;
                         screen.set(CodeScreen::New);
                     },
                     Icon { name: "plus" }
@@ -1612,14 +1612,14 @@ pub fn CodeChatView() -> Element {
                        branch that has not been pushed goes with them.",
                 on_cancel: move |()| chat_confirm_delete.set(None),
                 on_confirm: move |()| {
-                    if *ctx.code_epoch.peek() != epoch || *chat_confirm_delete.peek() != Some(epoch) {
+                    if *ctx.code.epoch.peek() != epoch || *chat_confirm_delete.peek() != Some(epoch) {
                         return;
                     }
                     chat_confirm_delete.set(None);
-                    let Some(id) = ctx.code_chat.peek().chat_id.clone() else {
+                    let Some(id) = ctx.code.chat.peek().chat_id.clone() else {
                         return;
                     };
-                    ctx.code_screen.clone().set(CodeScreen::List);
+                    ctx.code.screen.clone().set(CodeScreen::List);
                     delete_code_chat_and_workspace(&ctx, id);
                 },
             }
@@ -1630,17 +1630,17 @@ pub fn CodeChatView() -> Element {
 /// THE THING YOU TYPE INTO on the code half, its own component for the reason
 /// the goose composer (`ChatCompose`, `src/views/chat.rs`) is: `value:
 /// "{draft}"` is a read of
-/// `AppCtx::code_draft`, and whichever scope performs it is the scope one
+/// `ctx.code.draft`, and whichever scope performs it is the scope one
 /// character marks dirty. In [`CodeChatView`] that was the scope that also
 /// calls [`render_transcript`] — the same shared renderer, so the same
 /// per-keystroke re-parse of every Assistant and Thought item in the session.
 ///
-/// The draft stays on `AppCtx` here too, and `AppCtx::code_draft` names a
+/// The draft stays on `AppCtx` here too, and `ctx.code.draft` names a
 /// second reason of its own: the review screen is a screen, so opening it
 /// unmounts this component, and the workflow the review screen exists for is
 /// "type a correction, go check what the agent changed, come back and send".
 ///
-/// `waking` is a prop rather than a read of `ctx.code_chat`, like everything
+/// `waking` is a prop rather than a read of `ctx.code.chat`, like everything
 /// else here, because the point is to keep a signal that changes on every
 /// streamed part out of this scope entirely.
 #[component]
@@ -1658,12 +1658,12 @@ fn CodeCompose(
 ) -> Element {
     let ctx = use_app_ctx();
     // Not a `use_signal`: the draft outlives this screen (see
-    // `AppCtx::code_draft`).
-    let mut draft = ctx.code_draft;
+    // `ctx.code.draft`).
+    let mut draft = ctx.code.draft;
 
     let mut submit = move || {
         let text = draft.peek().trim().to_string();
-        let files = ctx.code_attachments.peek().clone();
+        let files = ctx.code.attachments.peek().clone();
         if text.is_empty() && files.is_empty() {
             return;
         }
@@ -1675,7 +1675,7 @@ fn CodeCompose(
             // Your own message always takes you back to the bottom, whatever
             // you had scrolled up to read.
             crate::viewport::scroll_to_bottom(SCROLL_ID);
-            ctx.code_attachments.clone().set(Vec::new());
+            ctx.code.attachments.clone().set(Vec::new());
         }
     };
 
@@ -1771,11 +1771,11 @@ fn CodeCompose(
 /// scrollport, now one that starts at the screen's edge.
 /// What the review screen counts under its own name.
 fn diff_subtitle(ctx: &AppCtx) -> String {
-    let diff = ctx.code_diff.read();
+    let diff = ctx.code.diff.read();
     let total = diff.files().len();
     let (added, removed) = diff.totals();
     if total == 0 {
-        ctx.code_chat.read().title.clone()
+        ctx.code.chat.read().title.clone()
     } else if total == 1 {
         format!("1 file · +{added} −{removed}")
     } else {
@@ -1786,8 +1786,8 @@ fn diff_subtitle(ctx: &AppCtx) -> String {
 #[component]
 pub fn CodeDiffView() -> Element {
     let ctx = use_app_ctx();
-    let diff = (ctx.code_diff)();
-    let wrap = (ctx.code_diff_wrap)();
+    let diff = (ctx.code.diff)();
+    let wrap = (ctx.code.diff_wrap)();
 
     let total = diff.files().len();
     let reviewed = diff.reviewed_file_count();
@@ -1805,7 +1805,7 @@ pub fn CodeDiffView() -> Element {
             button {
                 class: "icon-btn back",
                 onclick: move |_| {
-                    let mut screen = ctx.code_screen;
+                    let mut screen = ctx.code.screen;
                     screen.set(CodeScreen::Chat);
                 },
                 Icon { name: "chevron-left" }
@@ -1820,7 +1820,7 @@ pub fn CodeDiffView() -> Element {
                     title: if wrap { "Scroll long lines instead of wrapping" } else { "Wrap long lines" },
                     "aria-pressed": "{wrap}",
                     onclick: move |_| {
-                        let mut w = ctx.code_diff_wrap;
+                        let mut w = ctx.code.diff_wrap;
                         let next = !*w.peek();
                         w.set(next);
                     },
@@ -2101,7 +2101,7 @@ fn diff_rows(ctx: &AppCtx, state: &DiffState, file: &DiffFile) -> Vec<Element> {
 /// that is fast asleep and does not wake it by being looked at.
 /// Which branch's pull requests these are.
 fn pulls_subtitle(ctx: &AppCtx) -> String {
-    let chat = ctx.code_chat.read();
+    let chat = ctx.code.chat.read();
     match (chat.repo.as_str(), chat.branch.as_str()) {
         ("", "") => chat.title.clone(),
         (repo, "") => repo.to_owned(),
@@ -2113,7 +2113,7 @@ fn pulls_subtitle(ctx: &AppCtx) -> String {
 #[component]
 pub fn CodePullsView() -> Element {
     let ctx = use_app_ctx();
-    let state = (ctx.code_pulls)();
+    let state = (ctx.code.pulls)();
     let mut confirm = use_signal(|| None::<u64>);
 
     let subtitle = pulls_subtitle(&ctx);
@@ -2135,7 +2135,7 @@ pub fn CodePullsView() -> Element {
             button {
                 class: "icon-btn back",
                 onclick: move |_| {
-                    let mut screen = ctx.code_screen;
+                    let mut screen = ctx.code.screen;
                     screen.set(CodeScreen::Chat);
                 },
                 Icon { name: "chevron-left" }
@@ -2309,7 +2309,7 @@ mod tests;
 /// So this dispatches real events into a live `VirtualDom` and renders again.
 /// WHAT A PRESS IS ALLOWED TO REACH. Every handler here ends in
 /// `crate::code`, and every one of those functions goes through
-/// `ctx.code_client`. Left `None`, each has a documented refusal — a toast, an
+/// `ctx.code.client`. Left `None`, each has a documented refusal — a toast, an
 /// error written into the screen's own state — and that refusal is a thing a
 /// reader sees, so it is asserted rather than avoided. Where a press has to
 /// get PAST that guard, [`stub_client`] puts a real `CodeClient` in the slot

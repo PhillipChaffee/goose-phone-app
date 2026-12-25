@@ -3,7 +3,7 @@ use super::*;
 // -------------------------------------------------------- the chat screen
 
 fn seed_open_chat(ctx: &AppCtx) {
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     chat.set(CodeChatState {
         chat_id: Some("c1".to_owned()),
         title: "Rotate the Tailscale cert".to_owned(),
@@ -57,7 +57,7 @@ fn an_open_code_chat_names_itself_and_where_it_is() {
 fn a_waking_chat_says_the_transcript_is_cached_and_closes_the_composer() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 title: "Rotate the cert".to_owned(),
@@ -85,7 +85,7 @@ fn a_waking_chat_says_the_transcript_is_cached_and_closes_the_composer() {
 fn loading_history_is_said_only_when_there_is_nothing_to_show() {
     let cold = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 loading: true,
@@ -101,7 +101,7 @@ fn loading_history_is_said_only_when_there_is_nothing_to_show() {
 
     let warm = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 loading: true,
@@ -128,7 +128,7 @@ fn loading_history_is_said_only_when_there_is_nothing_to_show() {
 fn a_running_turn_swaps_send_for_stop() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 turn_in_progress: true,
@@ -174,7 +174,7 @@ fn the_action_chips_carry_numbers_only_once_there_is_an_answer() {
 
     let answered = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![
@@ -183,7 +183,7 @@ fn the_action_chips_carry_numbers_only_once_there_is_an_answer() {
                 ]),
                 ..DiffState::default()
             });
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 pulls: vec![
                     pull(42, "Rotate", PullState::Open, Checks::Passing, Some(true)),
@@ -233,13 +233,13 @@ fn a_half_that_answered_empty_loses_its_chip_and_an_unanswered_one_never_does() 
 fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
     let nothing = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(Vec::new()),
                 ..DiffState::default()
             });
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 loaded: true,
                 ..PullsState::default()
@@ -255,7 +255,7 @@ fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
 
     let only_diff = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(vec![diff_file(
@@ -267,7 +267,7 @@ fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
                 )]),
                 ..DiffState::default()
             });
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 loaded: true,
                 ..PullsState::default()
@@ -288,13 +288,13 @@ fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
 
     let only_pulls = render_seeded(
         |ctx| {
-            let mut diff = ctx.code_diff;
+            let mut diff = ctx.code.diff;
             diff.set(DiffState {
                 status: DiffStatus::Ready,
                 last_good: Some(Vec::new()),
                 ..DiffState::default()
             });
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 pulls: vec![pull(
                     42,
@@ -329,11 +329,11 @@ fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
 fn the_composer_chips_name_what_the_next_message_runs_on() {
     let html = render_seeded(
         |ctx| {
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             models.set(vec![sonnet()]);
-            let mut agents = ctx.code_agents;
+            let mut agents = ctx.code.agents;
             agents.set(vec![agent("plan", AgentMode::Primary, None)]);
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 model: Some("anthropic/claude-sonnet-4-5".to_owned()),

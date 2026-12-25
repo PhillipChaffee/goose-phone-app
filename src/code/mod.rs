@@ -35,6 +35,163 @@ use crate::diff::{DiffLine, Gap};
 use crate::state::ownership::{is_current, AccountChoice, Backend, Owner, RequestId};
 use crate::state::{show_toast, AppCtx, ChatItem, ConnState, Settings, Tab};
 
+/// Signal handles for Code.
+#[derive(Clone, Copy)]
+pub(crate) struct Ctx {
+    pub screen: Signal<CodeScreen>,
+    pub client: Signal<Option<CodeClient>>,
+    pub owner: Signal<Owner>,
+    pub connect_request: Signal<RequestId>,
+    pub requests: Signal<CodeRequests>,
+    pub conn: Signal<ConnState>,
+    pub chats: Signal<Vec<ChatMeta>>,
+    pub chats_loading: Signal<bool>,
+    pub repos: Signal<Vec<opencode_client::RepoEntry>>,
+    pub repos_status: Signal<PickerStatus>,
+    /// The chat servers' model catalogue — names, context windows and
+    /// thinking-effort tiers. Fetched once, on the first open of a picker that
+    /// needs it, and kept for the app's whole run. The new-session screen has
+    /// no chat of its own, so it borrows a running one to ask
+    /// (`crate::code::catalogue_donor`).
+    pub models: Signal<Vec<opencode_client::ModelInfo>>,
+    pub models_loading: Signal<bool>,
+    /// The open chat's agents — what the composer's mode chip picks between,
+    /// and what its label is resolved out of.
+    ///
+    /// Fetched quietly as part of opening a chat, because a chip that names
+    /// the mode has to be told what the modes are; the tap on the chip is a
+    /// loud retry for the case where that failed. Dropped when another chat is
+    /// opened, because a repository can define agents of its own.
+    pub agents: Signal<Vec<opencode_client::Agent>>,
+    /// The id of the chat whose container answered `code.agents`, or empty.
+    ///
+    /// The list is a *repository's* as much as a server's, so "some list is
+    /// already here" is not the same question as "the right list is here". The
+    /// new-session screen is where the difference shows: it borrows a
+    /// container to ask, and without this it would keep showing the agents of
+    /// whichever chat was last opened however many times its repo pill moved.
+    pub agents_from: Signal<String>,
+    pub agents_loading: Signal<bool>,
+    /// The branches of the repo the new-session screen is pointed at.
+    /// Answered by the manager from GitHub with its own credential, so it
+    /// wakes no container — the same plane `code.pulls` is fetched on.
+    pub branches: Signal<BranchList>,
+    pub chat: Signal<CodeChatState>,
+    /// Pending permission asks from code chats, tagged by chat id. A separate
+    /// queue from `chats.goose_pending_permissions` by construction: goose and `OpenCode` ids can
+    /// never collide or be cross-answered.
+    ///
+    /// The open chat's asks arrive on its event stream; every other chat's
+    /// come from the manager's aggregate over running containers
+    /// (`crate::code::refresh_code_permissions`).
+    pub permissions: Signal<Vec<(String, CodePermission)>>,
+    /// Requests answered locally or remotely, kept until the
+    /// server stops reporting them as pending.
+    ///
+    /// The aggregate is a snapshot: one taken a moment before a reply landed
+    /// still lists the ask, and merging it would put the panel back under the
+    /// thumb that just dismissed it. A tombstone that clears itself when the
+    /// server agrees is the smallest thing that cannot get stuck — and a
+    /// reply that *fails* removes its own, so an ask still blocking the agent
+    /// comes back rather than being hidden by a lie.
+    pub answered: Signal<HashSet<PermissionKey>>,
+    /// On-device transcript cache — instant open while a chat's container
+    /// wakes, read-only offline. Server history stays authoritative.
+    pub cache: Signal<Option<Signal<CodeCache>>>,
+    /// Bumped whenever a different code chat is opened; stale SSE pumps
+    /// observe the change and exit.
+    ///
+    /// Not the list poll's business, and it used to be: reading this on the
+    /// ten-second tick meant the first tap on any row retired the loop that
+    /// carries the pending-ask aggregate, and nothing ever started another.
+    /// The poll has `code.poll` for that.
+    pub epoch: Signal<u64>,
+    /// Generation of the chat-list poll loop. A loop retires when a newer one
+    /// takes its place, and for no other reason.
+    pub poll: Signal<u64>,
+    /// The chat whose SSE stream is pumping events into the app, if any.
+    ///
+    /// Which is not the same question as "which chat is open": `code.chat`
+    /// keeps its chat id after you back out to the list, and a stream can die
+    /// for good while it does. This says who is genuinely speaking for a
+    /// chat, and so who the manager's aggregate must not overrule — and, the
+    /// moment the stream ends, must take back over
+    /// (`crate::code::merge_permission_report`).
+    pub stream: Signal<Option<StreamKey>>,
+    /// The review screen's state for the open chat. Deliberately not a field
+    /// on `CodeChatState`: the chat screen clones its whole state on every
+    /// keystroke, and parsed whole-file patches are the largest thing this
+    /// tab holds.
+    pub diff: Signal<DiffState>,
+    /// The pull-request screen's state for the open chat: what this chat's
+    /// branch has open on GitHub. Fetched on chat open — the route is the
+    /// manager's own GitHub call and never reaches the container, so unlike
+    /// the diff it costs nothing and does not wait for a wake.
+    pub pulls: Signal<PullsState>,
+    /// Review screen: soft-wrap long code lines (the default) or scroll them
+    /// horizontally. One switch for the whole screen rather than one per
+    /// file, so flipping it does not leave a handful of independent scroll
+    /// offsets to chase. Session-scoped on purpose — it is an escape hatch
+    /// for a particular diff, not a setting.
+    pub diff_wrap: Signal<bool>,
+    /// What is typed in the code composer but not yet sent.
+    ///
+    /// Not component-local, because the review screen is a screen: opening it
+    /// unmounts `CodeChatView` and a `use_signal` draft dies with the scope.
+    /// The one workflow the review screen exists for — type a correction, go
+    /// check what the agent actually changed, come back and send — was the
+    /// one that silently lost what you had written.
+    pub draft: Signal<String>,
+    /// Files picked in the code composer and not yet sent. Separate from
+    /// `chats.attachments` for the same reason `code.draft` is separate from the
+    /// goose draft: they are different conversations.
+    pub attachments: Signal<Vec<crate::attach::PendingAttachment>>,
+    /// Files picked on the new-session composer and not yet sent.
+    ///
+    /// Its own tray for the same reason it has its own conversation key
+    /// (`crate::code::NEW_CONVERSATION`): the session it belongs to does not
+    /// exist yet, and `code.attachments` belongs to whichever chat was last
+    /// opened. Sharing one Vec put a photo picked in that chat into the tray
+    /// of a new session pointed at a different repo — and, sent, into its
+    /// first prompt. `conversation_key` only ever gated the *arrival* of a
+    /// pick; what a tray already holds needed the same line drawn through it.
+    pub new_attachments: Signal<Vec<crate::attach::PendingAttachment>>,
+}
+
+pub(crate) fn use_ctx() -> Ctx {
+    Ctx {
+        screen: use_signal(|| CodeScreen::List),
+        client: use_signal(|| None),
+        owner: use_signal(Default::default),
+        connect_request: use_signal(Default::default),
+        requests: use_signal(Default::default),
+        conn: use_signal(|| ConnState::Disconnected),
+        chats: use_signal(Vec::new),
+        chats_loading: use_signal(|| false),
+        repos: use_signal(Vec::new),
+        repos_status: use_signal(PickerStatus::default),
+        models: use_signal(Vec::new),
+        models_loading: use_signal(|| false),
+        agents: use_signal(Vec::new),
+        agents_from: use_signal(String::new),
+        agents_loading: use_signal(|| false),
+        branches: use_signal(BranchList::default),
+        chat: use_signal(CodeChatState::default),
+        permissions: use_signal(Vec::new),
+        answered: use_signal(HashSet::new),
+        cache: use_signal(|| None),
+        epoch: use_signal(|| 0),
+        poll: use_signal(|| 0),
+        stream: use_signal(|| None),
+        diff: use_signal(DiffState::default),
+        pulls: use_signal(PullsState::default),
+        diff_wrap: use_signal(|| true),
+        draft: use_signal(String::new),
+        attachments: use_signal(Vec::new),
+        new_attachments: use_signal(Vec::new),
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CodeScreen {
     List,
@@ -52,7 +209,7 @@ pub(crate) enum CodeScreen {
 ///
 /// `conversation_key` normally answers with the open chat's id, and on this
 /// screen there is no open chat — the last one you visited is still in
-/// `code_chat`, and its id would make a photo picked here land in it. It also
+/// `code.chat`, and its id would make a photo picked here land in it. It also
 /// selects the tray those picks sit in (`crate::attach::tray_of`), which is
 /// the half that keeps the two composers' held files apart rather than only
 /// their arriving ones.
@@ -441,7 +598,7 @@ impl Creation {
 }
 
 pub(crate) fn creation(ctx: &AppCtx) -> (Creation, RequestId) {
-    let requests = ctx.code_requests.read();
+    let requests = ctx.code.requests.read();
     (requests.creation, requests.creation_attempt)
 }
 
@@ -463,7 +620,7 @@ pub(crate) struct CodeRequests {
 /// Dropping its senders wakes a sleeping poll or idle event stream. Biased
 /// selection also discards replies already ready on the replacement tick.
 pub(crate) fn spawn_code(ctx: &AppCtx, task: impl std::future::Future<Output = ()> + 'static) {
-    let mut retired = ctx.code_requests.peek().retired.subscribe();
+    let mut retired = ctx.code.requests.peek().retired.subscribe();
     spawn_forever(async move {
         tokio::select! {
             biased;
@@ -475,7 +632,7 @@ pub(crate) fn spawn_code(ctx: &AppCtx, task: impl std::future::Future<Output = (
 
 async fn latest(ctx: &AppCtx, read: Read, task: impl std::future::Future<Output = ()>) {
     let mut superseded = {
-        let mut requests = ctx.code_requests;
+        let mut requests = ctx.code.requests;
         let mut state = requests.write();
         let sender = state.reads.entry(read).or_default();
         sender.send_modify(|id| *id = id.next());
@@ -497,66 +654,69 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     let owner = if changed {
         Owner::fresh()
     } else {
-        ctx.code_owner.peek().reconnected()
+        ctx.code.owner.peek().reconnected()
     };
-    ctx.code_owner.clone().set(owner);
-    ctx.code_client.clone().set(None);
-    ctx.code_epoch
+    ctx.code.owner.clone().set(owner);
+    ctx.code.client.clone().set(None);
+    ctx.code
+        .epoch
         .clone()
         .with_mut(|id| *id = id.wrapping_add(1));
-    ctx.code_poll
+    ctx.code
+        .poll
         .clone()
         .with_mut(|id| *id = id.wrapping_add(1));
     if !changed {
         // Retiring the connection cancels the POST or its check. The next
         // report must be free to show an ask still waiting on that manager.
-        let requests = ctx.code_requests.peek();
-        ctx.code_answered
+        let requests = ctx.code.requests.peek();
+        ctx.code
+            .answered
             .clone()
             .write()
             .retain(|key| !requests.pending_answers.contains_key(key));
     }
-    ctx.code_requests.clone().set(CodeRequests::default());
-    ctx.code_stream.clone().set(None);
-    ctx.code_chats_loading.clone().set(false);
-    ctx.code_models_loading.clone().set(false);
-    ctx.code_agents_loading.clone().set(false);
-    ctx.code_repos_status.clone().set(PickerStatus::Idle);
+    ctx.code.requests.clone().set(CodeRequests::default());
+    ctx.code.stream.clone().set(None);
+    ctx.code.chats_loading.clone().set(false);
+    ctx.code.models_loading.clone().set(false);
+    ctx.code.agents_loading.clone().set(false);
+    ctx.code.repos_status.clone().set(PickerStatus::Idle);
     if !changed {
         // Retiring the connection cancels its tasks before their reply handlers run.
-        ctx.code_diff.clone().write().interrupt_refresh();
-        if ctx.code_branches.peek().status == PickerStatus::Loading {
-            ctx.code_branches.clone().set(BranchList::default());
+        ctx.code.diff.clone().write().interrupt_refresh();
+        if ctx.code.branches.peek().status == PickerStatus::Loading {
+            ctx.code.branches.clone().set(BranchList::default());
         }
         return;
     }
-    ctx.code_cache.clone().set(None);
+    ctx.code.cache.clone().set(None);
     crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Code);
-    ctx.code_screen.clone().set(CodeScreen::List);
-    ctx.code_chats.clone().set(Vec::new());
-    ctx.code_repos.clone().set(Vec::new());
-    ctx.code_models.clone().set(Vec::new());
-    ctx.code_agents.clone().set(Vec::new());
-    ctx.code_agents_from.clone().set(String::new());
-    ctx.code_branches.clone().set(BranchList::default());
-    ctx.code_chat.clone().set(CodeChatState::default());
-    ctx.code_permissions.clone().set(Vec::new());
-    ctx.code_answered.clone().set(HashSet::new());
-    ctx.code_diff.clone().set(DiffState::default());
-    ctx.code_pulls.clone().set(PullsState::default());
-    ctx.code_draft.clone().set(String::new());
-    ctx.code_attachments.clone().set(Vec::new());
-    ctx.new_attachments.clone().set(Vec::new());
+    ctx.code.screen.clone().set(CodeScreen::List);
+    ctx.code.chats.clone().set(Vec::new());
+    ctx.code.repos.clone().set(Vec::new());
+    ctx.code.models.clone().set(Vec::new());
+    ctx.code.agents.clone().set(Vec::new());
+    ctx.code.agents_from.clone().set(String::new());
+    ctx.code.branches.clone().set(BranchList::default());
+    ctx.code.chat.clone().set(CodeChatState::default());
+    ctx.code.permissions.clone().set(Vec::new());
+    ctx.code.answered.clone().set(HashSet::new());
+    ctx.code.diff.clone().set(DiffState::default());
+    ctx.code.pulls.clone().set(PullsState::default());
+    ctx.code.draft.clone().set(String::new());
+    ctx.code.attachments.clone().set(Vec::new());
+    ctx.code.new_attachments.clone().set(Vec::new());
 }
 
 /// A failed replacement leaves the saved settings intact. The automatic
 /// connection path must not silently dial those old settings.
 pub(crate) fn needs_code_settings(ctx: &AppCtx) -> bool {
-    ctx.code_requests.peek().blocked
+    ctx.code.requests.peek().blocked
 }
 
 pub(crate) async fn code_connect(ctx: &AppCtx) -> bool {
-    if needs_code_settings(ctx) || matches!(*ctx.code_conn.peek(), ConnState::Connecting) {
+    if needs_code_settings(ctx) || matches!(*ctx.code.conn.peek(), ConnState::Connecting) {
         return false;
     }
     let settings = ctx.settings.peek().clone();
@@ -574,17 +734,17 @@ pub(crate) async fn replace_code(
         saved.code_server_url != draft.code_server_url || saved.code_password != draft.code_password
     };
     if draft.code_server_url.is_empty() && draft.code_password.is_empty() {
-        let next = ctx.code_connect_request.peek().next();
-        ctx.code_connect_request.clone().set(next);
+        let next = ctx.code.connect_request.peek().next();
+        ctx.code.connect_request.clone().set(next);
         retire_manager(ctx, true);
-        ctx.code_conn.clone().set(ConnState::Disconnected);
+        ctx.code.conn.clone().set(ConnState::Disconnected);
         let mut settings = ctx.settings;
         let mut saved = settings.write();
         saved.code_server_url.clear();
         saved.code_password.clear();
         return true;
     }
-    if !changed && ctx.code_client.peek().is_some() {
+    if !changed && ctx.code.client.peek().is_some() {
         return true;
     }
     let connected = connect_manager(ctx, draft, changed, choice, on_bound).await;
@@ -601,16 +761,16 @@ async fn connect_manager(
     choice: AccountChoice,
     on_bound: impl FnOnce(),
 ) -> bool {
-    let attempt = ctx.code_connect_request.peek().next();
-    ctx.code_connect_request.clone().set(attempt);
+    let attempt = ctx.code.connect_request.peek().next();
+    ctx.code.connect_request.clone().set(attempt);
     let replacing = changed
         && (!ctx.settings.peek().code_server_url.is_empty()
-            || ctx.code_client.peek().is_some()
-            || ctx.code_cache.peek().is_some()
-            || matches!(*ctx.code_conn.peek(), ConnState::Connecting));
+            || ctx.code.client.peek().is_some()
+            || ctx.code.cache.peek().is_some()
+            || matches!(*ctx.code.conn.peek(), ConnState::Connecting));
     retire_manager(ctx, replacing);
-    let owner = ctx.code_owner.peek().clone();
-    let mut conn = ctx.code_conn;
+    let owner = ctx.code.owner.peek().clone();
+    let mut conn = ctx.code.conn;
     conn.set(ConnState::Connecting);
     let result = async {
         let client = CodeClient::new(&CodeConfig {
@@ -621,19 +781,19 @@ async fn connect_manager(
         Ok::<_, opencode_client::CodeError>((client, health))
     }
     .await;
-    if *ctx.code_connect_request.peek() != attempt {
+    if *ctx.code.connect_request.peek() != attempt {
         return false;
     }
     let (client, health) = match result {
         Ok(pair) => pair,
         Err(error) => {
-            ctx.code_requests.clone().write().blocked = changed;
+            ctx.code.requests.clone().write().blocked = changed;
             conn.set(ConnState::Failed(error.to_string()));
             return false;
         }
     };
     if let Err(reason) = ctx.bind_account(Backend::Code, draft, choice) {
-        ctx.code_requests.clone().write().blocked = true;
+        ctx.code.requests.clone().write().blocked = true;
         conn.set(ConnState::Failed(reason));
         return false;
     }
@@ -643,43 +803,43 @@ async fn connect_manager(
         saved.code_server_url.clone_from(&draft.code_server_url);
         saved.code_password.clone_from(&draft.code_password);
     }
-    ctx.code_client.clone().set(Some(client));
+    ctx.code.client.clone().set(Some(client));
     let active = health.get("active").and_then(Value::as_u64).unwrap_or(0);
     conn.set(ConnState::Connected {
         agent: format!("code agents ({active} active)"),
     });
     // The choice has already taken effect even if a refresh later stalls.
-    ctx.code_repos_status.clone().set(PickerStatus::Loading);
+    ctx.code.repos_status.clone().set(PickerStatus::Loading);
     on_bound();
     refresh_code_chats(ctx).await;
-    if !is_current(&ctx.code_owner.peek(), &owner) {
+    if !is_current(&ctx.code.owner.peek(), &owner) {
         return false;
     }
     refresh_repos(ctx).await;
-    if !is_current(&ctx.code_owner.peek(), &owner) {
+    if !is_current(&ctx.code.owner.peek(), &owner) {
         return false;
     }
     refresh_code_permissions(ctx).await;
-    is_current(&ctx.code_owner.peek(), &owner)
+    is_current(&ctx.code.owner.peek(), &owner)
 }
 
 pub(crate) async fn refresh_code_chats(ctx: &AppCtx) {
     latest(ctx, Read::Chats, async {
-        let Some(client) = ctx.code_client.peek().clone() else {
+        let Some(client) = ctx.code.client.peek().clone() else {
             return;
         };
-        let mut chats = ctx.code_chats;
-        let mut loading = ctx.code_chats_loading;
+        let mut chats = ctx.code.chats;
+        let mut loading = ctx.code.chats_loading;
         loading.set(true);
         match client.chats().await {
             Ok(list) => {
                 chats.set(list);
-                if ctx.code_requests.peek().creation == Creation::AwaitingList {
-                    ctx.code_requests.clone().write().creation = Creation::Listed;
+                if ctx.code.requests.peek().creation == Creation::AwaitingList {
+                    ctx.code.requests.clone().write().creation = Creation::Listed;
                     show_toast(ctx, "Creation uncertain. Check the session list before starting another session.");
                 }
             }
-            Err(_) if ctx.code_requests.peek().creation == Creation::AwaitingList => {
+            Err(_) if ctx.code.requests.peek().creation == Creation::AwaitingList => {
                 show_toast(ctx, "Creation uncertain. Refresh the session list before trying again.");
             }
             Err(e) => show_toast(ctx, format!("Failed to list code chats: {e}")),
@@ -696,33 +856,33 @@ pub(crate) async fn refresh_code_chats(ctx: &AppCtx) {
 }
 
 async fn refresh_repos(ctx: &AppCtx) {
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
-    let owner = ctx.code_owner.peek().clone();
+    let owner = ctx.code.owner.peek().clone();
     let result = client.repos().await;
-    if !is_current(&ctx.code_owner.peek(), &owner) {
+    if !is_current(&ctx.code.owner.peek(), &owner) {
         return;
     }
     let status = match result {
         Ok(list) => {
             if !list
                 .iter()
-                .any(|entry| entry.name == ctx.code_branches.peek().repo)
+                .any(|entry| entry.name == ctx.code.branches.peek().repo)
             {
-                ctx.code_branches.clone().set(BranchList::default());
+                ctx.code.branches.clone().set(BranchList::default());
             }
-            ctx.code_repos.clone().set(list);
+            ctx.code.repos.clone().set(list);
             PickerStatus::Loaded
         }
         Err(error) => PickerStatus::failure(&error),
     };
-    ctx.code_repos_status.clone().set(status);
+    ctx.code.repos_status.clone().set(status);
 }
 
 pub(crate) fn retry_code_repos(ctx: &AppCtx) {
-    if *ctx.code_repos_status.peek() == PickerStatus::Failed && ctx.code_client.peek().is_some() {
-        ctx.code_repos_status.clone().set(PickerStatus::Loading);
+    if *ctx.code.repos_status.peek() == PickerStatus::Failed && ctx.code.client.peek().is_some() {
+        ctx.code.repos_status.clone().set(PickerStatus::Loading);
         let ctx = *ctx;
         spawn_code(&ctx, async move { refresh_repos(&ctx).await });
     }
@@ -738,7 +898,7 @@ pub(crate) fn retry_code_repos(ctx: &AppCtx) {
 /// not a compromise — a container that is down has no live turn to park.
 pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
     latest(ctx, Read::Permissions, async {
-        let Some(client) = ctx.code_client.peek().clone() else {
+        let Some(client) = ctx.code.client.peek().clone() else {
             return;
         };
         // Silent on failure, deliberately: this runs on a timer, and a manager
@@ -752,9 +912,9 @@ pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
         };
         // The chat with a live event stream, which is not the same as the chat
         // that was opened last — see `stream_events`.
-        let streaming = ctx.code_stream.peek();
-        let mut queue = ctx.code_permissions;
-        let mut answered = ctx.code_answered;
+        let streaming = ctx.code.stream.peek();
+        let mut queue = ctx.code.permissions;
+        let mut answered = ctx.code.answered;
         merge_permission_report(
             &mut queue.write(),
             &mut answered.write(),
@@ -762,7 +922,8 @@ pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
             streaming.as_ref().map(|key| key.chat.0.as_str()),
         );
         // A reachable snapshot can also confirm expiry while a reply is in flight.
-        ctx.code_requests
+        ctx.code
+            .requests
             .clone()
             .write()
             .pending_answers
@@ -799,7 +960,7 @@ impl PermissionKey {
 /// it: that stream is both faster and ordered, and a snapshot taken before an
 /// ask arrived would otherwise blink it out of the modal for a poll interval.
 /// *Live* is the load-bearing word. This used to read "the chat that is
-/// open", taken from `code_chat`, which is never cleared — so the last chat
+/// open", taken from `code.chat`, which is never cleared — so the last chat
 /// you visited was excluded for the rest of the session, including after its
 /// stream had died and left nothing else to speak for it. The chat most
 /// likely to be blocked was the one chat the aggregate was forbidden to
@@ -853,7 +1014,7 @@ fn merge_permission_report(
 /// and two loops on the same cadence would only mean two ways for the list to
 /// be internally inconsistent.
 pub(crate) fn start_code_poll(ctx: &AppCtx) {
-    let mut generation = ctx.code_poll;
+    let mut generation = ctx.code.poll;
     let mine = generation.peek().wrapping_add(1);
     generation.set(mine);
     let ctx = *ctx;
@@ -862,9 +1023,9 @@ pub(crate) fn start_code_poll(ctx: &AppCtx) {
             tokio::time::sleep(Duration::from_secs(10)).await;
             match poll_tick(
                 mine,
-                *ctx.code_poll.peek(),
+                *ctx.code.poll.peek(),
                 *ctx.tab.peek(),
-                ctx.code_client.peek().is_some(),
+                ctx.code.client.peek().is_some(),
             ) {
                 Tick::Retire => return,
                 Tick::Idle => continue,
@@ -890,7 +1051,7 @@ enum Tick {
 /// A poll loop retires for a newer poll loop, and for nothing else.
 ///
 /// Spelled out as a function so the one input it must not have is visibly
-/// absent from the signature. It used to read `code_epoch`, which counts chat
+/// absent from the signature. It used to read `code.epoch`, which counts chat
 /// *opens* — so the first tap on any row retired the loop, and neither caller
 /// of `start_code_poll` can fire twice (both are gated on a connection that
 /// is made once). From that tap on, the aggregate was fetched only by a pull
@@ -931,7 +1092,8 @@ pub(crate) fn is_free_model(reference: &str) -> bool {
 /// selected on it, which is the same rule the settings sheet applies to the
 /// one a chat is on.
 pub(crate) fn repo_allows_free_models(ctx: &AppCtx, repo: &str) -> bool {
-    ctx.code_repos
+    ctx.code
+        .repos
         .peek()
         .iter()
         .any(|r| r.name == repo && r.public_throwaway)
@@ -939,7 +1101,7 @@ pub(crate) fn repo_allows_free_models(ctx: &AppCtx, repo: &str) -> bool {
 
 /// The same question about the chat that is open.
 pub(crate) fn open_chat_allows_free_models(ctx: &AppCtx) -> bool {
-    let repo = ctx.code_chat.peek().repo.clone();
+    let repo = ctx.code.chat.peek().repo.clone();
     repo_allows_free_models(ctx, &repo)
 }
 
@@ -954,11 +1116,12 @@ pub(crate) fn open_chat_allows_free_models(ctx: &AppCtx) -> bool {
 /// listed — and that one does wake, which is the price of the catalogue living
 /// where it lives.
 fn catalogue_donor(ctx: &AppCtx) -> Option<String> {
-    let chats = ctx.code_chats.peek();
+    let chats = ctx.code.chats.peek();
     if let Some(running) = chats.iter().find(|c| c.is_container_running()) {
         return Some(running.id.clone());
     }
-    ctx.code_chat
+    ctx.code
+        .chat
         .peek()
         .chat_id
         .clone()
@@ -972,7 +1135,7 @@ fn catalogue_donor(ctx: &AppCtx) -> Option<String> {
 /// one of them is opened and not before. The answer is app-wide and kept for
 /// the session, so the cost is paid once per app run.
 pub(crate) fn ensure_code_models(ctx: &AppCtx) {
-    let Some(chat_id) = ctx.code_chat.peek().chat_id.clone() else {
+    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
         return;
     };
     fetch_models(ctx, chat_id);
@@ -988,21 +1151,21 @@ pub(crate) fn ensure_code_catalogue(ctx: &AppCtx) {
 }
 
 fn fetch_models(ctx: &AppCtx, chat_id: String) {
-    if !ctx.code_models.peek().is_empty() || *ctx.code_models_loading.peek() {
+    if !ctx.code.models.peek().is_empty() || *ctx.code.models_loading.peek() {
         return;
     }
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
-    let mut loading = ctx.code_models_loading;
+    let mut loading = ctx.code.models_loading;
     loading.set(true);
     let ctx = *ctx;
     spawn_read(&ctx, Read::Models, async move {
         match client.models(&chat_id).await {
-            Ok(models) => ctx.code_models.clone().set(models),
+            Ok(models) => ctx.code.models.clone().set(models),
             Err(e) => show_toast(&ctx, format!("Model list unavailable: {e}")),
         }
-        ctx.code_models_loading.clone().set(false);
+        ctx.code.models_loading.clone().set(false);
     });
 }
 
@@ -1013,7 +1176,7 @@ fn fetch_models(ctx: &AppCtx, chat_id: String) {
 /// after a *failed* open it retries and says why, which is what the loud half
 /// is for.
 pub(crate) fn ensure_code_agents(ctx: &AppCtx) {
-    let Some(chat_id) = ctx.code_chat.peek().chat_id.clone() else {
+    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
         return;
     };
     fetch_agents(ctx, chat_id, true);
@@ -1032,7 +1195,7 @@ pub(crate) fn ensure_code_agents(ctx: &AppCtx) {
 /// Quiet is load-bearing: an `OpenCode` build predating the route answers 404,
 /// and a loud fetch here would toast on every single chat open.
 pub(crate) fn refresh_code_agents(ctx: &AppCtx) {
-    let Some(chat_id) = ctx.code_chat.peek().chat_id.clone() else {
+    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
         return;
     };
     fetch_agents(ctx, chat_id, false);
@@ -1057,7 +1220,7 @@ pub(crate) fn ensure_code_agent_list(ctx: &AppCtx, repo: &str) {
 /// running before stopped, and only then anybody's.
 fn agent_donor(ctx: &AppCtx, repo: &str) -> Option<String> {
     let own = {
-        let chats = ctx.code_chats.peek();
+        let chats = ctx.code.chats.peek();
         chats
             .iter()
             .find(|c| c.repo == repo && c.is_container_running())
@@ -1075,11 +1238,12 @@ fn agent_donor(ctx: &AppCtx, repo: &str) -> Option<String> {
 /// repo's" and "the donor is no longer in the list", which want the same
 /// silence.
 pub(crate) fn borrowed_agents_from(ctx: &AppCtx, repo: &str) -> Option<String> {
-    let from = ctx.code_agents_from.peek().clone();
+    let from = ctx.code.agents_from.peek().clone();
     if from.is_empty() {
         return None;
     }
-    ctx.code_chats
+    ctx.code
+        .chats
         .peek()
         .iter()
         .find(|c| c.id == from)
@@ -1093,23 +1257,23 @@ pub(crate) fn borrowed_agents_from(ctx: &AppCtx, repo: &str) -> Option<String> {
 /// because agents can be defined by the repository (`.opencode/agent/`), so
 /// one chat's are not necessarily another's.
 ///
-/// `code_agents_from` is what makes that checkable. Without it the guard below
+/// `code.agents_from` is what makes that checkable. Without it the guard below
 /// reads "some list is already here", which on the new-session screen made the
 /// mode pill a no-op that showed the last chat you opened whatever repo you
 /// had since chosen.
 fn fetch_agents(ctx: &AppCtx, chat_id: String, loud: bool) {
-    let held_from = ctx.code_agents_from.peek().clone();
+    let held_from = ctx.code.agents_from.peek().clone();
     if held_from == chat_id
-        && (!ctx.code_agents.peek().is_empty() || *ctx.code_agents_loading.peek())
+        && (!ctx.code.agents.peek().is_empty() || *ctx.code.agents_loading.peek())
     {
         return;
     }
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
-    ctx.code_agents_from.clone().set(chat_id.clone());
-    ctx.code_agents.clone().set(Vec::new());
-    let mut loading = ctx.code_agents_loading;
+    ctx.code.agents_from.clone().set(chat_id.clone());
+    ctx.code.agents.clone().set(Vec::new());
+    let mut loading = ctx.code.agents_loading;
     loading.set(true);
     let ctx = *ctx;
     spawn_read(&ctx, Read::Agents, async move {
@@ -1117,18 +1281,18 @@ fn fetch_agents(ctx: &AppCtx, chat_id: String, loud: bool) {
         // The reader may have opened a chat, or pointed the new-session screen
         // at another repo, while the container answered — either makes this
         // the wrong list to write. Same guard `ensure_code_branches` uses.
-        if *ctx.code_agents_from.peek() != chat_id {
+        if *ctx.code.agents_from.peek() != chat_id {
             return;
         }
         match answer {
-            Ok(agents) => ctx.code_agents.clone().set(agents),
+            Ok(agents) => ctx.code.agents.clone().set(agents),
             Err(e) => {
                 if loud {
                     show_toast(&ctx, format!("Mode list unavailable: {e}"));
                 }
             }
         }
-        ctx.code_agents_loading.clone().set(false);
+        ctx.code.agents_loading.clone().set(false);
     });
 }
 
@@ -1144,15 +1308,15 @@ pub(crate) fn ensure_code_branches(ctx: &AppCtx, repo: &str) {
         return;
     }
     {
-        let held = ctx.code_branches.peek();
+        let held = ctx.code.branches.peek();
         if held.repo == repo && held.status != PickerStatus::Idle {
             return;
         }
     }
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
-    ctx.code_branches.clone().set(BranchList {
+    ctx.code.branches.clone().set(BranchList {
         repo: repo.to_owned(),
         status: PickerStatus::Loading,
         ..BranchList::default()
@@ -1160,7 +1324,7 @@ pub(crate) fn ensure_code_branches(ctx: &AppCtx, repo: &str) {
     let (ctx, repo) = (*ctx, repo.to_owned());
     spawn_read(&ctx, Read::Branches, async move {
         let answer = client.branches(&repo).await;
-        let mut slot = ctx.code_branches;
+        let mut slot = ctx.code.branches;
         if slot.peek().repo != repo {
             return;
         }
@@ -1182,7 +1346,7 @@ pub(crate) fn ensure_code_branches(ctx: &AppCtx, repo: &str) {
 }
 
 pub(crate) fn retry_code_branches(ctx: &AppCtx, repo: &str) {
-    let mut branches = ctx.code_branches;
+    let mut branches = ctx.code.branches;
     if branches.peek().repo == repo && branches.peek().status == PickerStatus::Failed {
         branches.write().status = PickerStatus::Idle;
         ensure_code_branches(ctx, repo);
@@ -1197,7 +1361,7 @@ pub(crate) fn retry_code_branches(ctx: &AppCtx, repo: &str) {
 ///
 /// [`Agent::name`]: opencode_client::Agent::name
 pub(crate) fn set_code_agent(ctx: &AppCtx, agent: &str) {
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     let mut c = chat.write();
     c.agent_selected_by_user = true;
     c.agent = Some(agent.to_owned());
@@ -1205,7 +1369,7 @@ pub(crate) fn set_code_agent(ctx: &AppCtx, agent: &str) {
 
 /// Point the open chat's next turn at `reference` (`provider/model`).
 pub(crate) fn set_code_model(ctx: &AppCtx, reference: &str) {
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     let mut c = chat.write();
     if c.model.as_deref() == Some(reference) {
         // Still a choice, even when it names what was already there: it means
@@ -1223,7 +1387,7 @@ pub(crate) fn set_code_model(ctx: &AppCtx, reference: &str) {
 
 /// Set the open chat's thinking-effort tier; `None` is the model's default.
 pub(crate) fn set_code_effort(ctx: &AppCtx, effort: Option<&str>) {
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     let mut c = chat.write();
     c.model_or_effort_selected_by_user = true;
     c.effort = effort.map(str::to_owned);
@@ -1242,21 +1406,21 @@ pub(crate) struct StreamKey {
 
 impl StreamKey {
     fn begin(ctx: &AppCtx, chat: target::CodeChatId) -> Self {
-        let request = ctx.code_requests.peek().stream_request.next();
-        ctx.code_requests.clone().write().stream_request = request;
+        let request = ctx.code.requests.peek().stream_request.next();
+        ctx.code.requests.clone().write().stream_request = request;
         // The aggregate covers this chat until the new pump takes over.
-        ctx.code_stream.clone().set(None);
+        ctx.code.stream.clone().set(None);
         Self {
-            owner: ctx.code_owner.peek().clone(),
+            owner: ctx.code.owner.peek().clone(),
             chat,
             request,
         }
     }
 
     fn current(&self, ctx: &AppCtx) -> bool {
-        is_current(&ctx.code_owner.peek(), &self.owner)
-            && ctx.code_requests.peek().stream_request == self.request
-            && ctx.code_chat.peek().chat_id.as_ref() == Some(&self.chat.0)
+        is_current(&ctx.code.owner.peek(), &self.owner)
+            && ctx.code.requests.peek().stream_request == self.request
+            && ctx.code.chat.peek().chat_id.as_ref() == Some(&self.chat.0)
     }
 }
 
@@ -1269,9 +1433,9 @@ pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
 }
 
 fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
-    let mut chat = ctx.code_chat;
-    let mut screen = ctx.code_screen;
-    let mut epoch = ctx.code_epoch;
+    let mut chat = ctx.code.chat;
+    let mut screen = ctx.code.screen;
+    let mut epoch = ctx.code.epoch;
     let new_epoch = *epoch.peek() + 1;
     epoch.set(new_epoch);
 
@@ -1279,27 +1443,28 @@ fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
     // screen (that is the point of hoisting it out of the view) but must not
     // follow you into a different conversation — and neither must a photo
     // picked for it.
-    if ctx.code_chat.peek().chat_id.as_deref() != Some(meta.id.as_str()) {
-        ctx.code_draft.clone().set(String::new());
-        ctx.code_attachments.clone().set(Vec::new());
+    if ctx.code.chat.peek().chat_id.as_deref() != Some(meta.id.as_str()) {
+        ctx.code.draft.clone().set(String::new());
+        ctx.code.attachments.clone().set(Vec::new());
     }
 
     // Agents can come from the repository (`.opencode/agent/`), so the list
     // is per chat in a way the model catalogue is not. Dropping it here — and
     // with it the note of which container answered — is what makes the next
     // `ensure_code_agents` ask this chat's server.
-    ctx.code_agents.clone().set(Vec::new());
-    ctx.code_agents_from.clone().set(String::new());
+    ctx.code.agents.clone().set(Vec::new());
+    ctx.code.agents_from.clone().set(String::new());
 
     let cached = ctx
-        .code_cache
+        .code
+        .cache
         .peek()
         .as_ref()
         .and_then(|cache| cache.peek().chats.get(&meta.id).cloned());
     let waking = !meta.is_container_running();
     // The review starts empty (the diff is fetched on demand) but not
     // forgetful: the marks come back off the cache.
-    ctx.code_diff.clone().set(DiffState {
+    ctx.code.diff.clone().set(DiffState {
         view: cached
             .as_ref()
             .map(|c| marks_to_view(&c.diff_seen))
@@ -1352,10 +1517,10 @@ fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
     // the whole list on every open and then not refill it for five minutes,
     // which is the sweep floor working against the thing it protects.
     let (by_chat, swept) = {
-        let p = ctx.code_pulls.peek();
+        let p = ctx.code.pulls.peek();
         (p.by_chat.clone(), p.swept)
     };
-    ctx.code_pulls.clone().set(PullsState {
+    ctx.code.pulls.clone().set(PullsState {
         by_chat,
         swept,
         ..PullsState::default()
@@ -1388,10 +1553,10 @@ async fn attach_chat(ctx: &AppCtx, key: StreamKey) {
     if !key.current(ctx) {
         return;
     }
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
 
     // Resolve the chat's session: prefer the cached one when the server
     // still knows it, else the first existing, else none yet (created on
@@ -1484,7 +1649,7 @@ async fn load_history(
     session_id: &str,
 ) -> bool {
     let messages = client.messages(&key.chat.0, session_id).await;
-    if !key.current(ctx) || ctx.code_chat.peek().session_id.as_deref() != Some(session_id) {
+    if !key.current(ctx) || ctx.code.chat.peek().session_id.as_deref() != Some(session_id) {
         return false;
     }
     match messages {
@@ -1503,11 +1668,11 @@ fn apply_history(ctx: &AppCtx, msgs: &[MessageWithParts]) {
     // a transcript this tab clones on every keystroke. Without this
     // the photos on screen turn into chips a second after the chat
     // opens (`crate::attach`).
-    let thumbs = crate::attach::thumbnail_index(&ctx.code_chat.peek().items);
+    let thumbs = crate::attach::thumbnail_index(&ctx.code.chat.peek().items);
     let (mut items, part_index, roles, running) = fold_history(msgs);
     crate::attach::restore_thumbnails(&thumbs, &mut items);
     {
-        let mut chat = ctx.code_chat;
+        let mut chat = ctx.code.chat;
         let mut c = chat.write();
         c.history_loaded = true;
         c.optimistic_index = None;
@@ -1538,8 +1703,8 @@ fn queue_permission(ctx: &AppCtx, chat_id: &str, ask: CodePermission) {
         return;
     }
     let key = PermissionKey::new(chat_id, &ask);
-    let mut queue = ctx.code_permissions;
-    if !ctx.code_answered.peek().contains(&key)
+    let mut queue = ctx.code.permissions;
+    if !ctx.code.answered.peek().contains(&key)
         && !queue.peek().iter().any(|(chat, p)| key.matches(chat, p))
     {
         queue.write().push((key.chat, ask));
@@ -1549,9 +1714,10 @@ fn queue_permission(ctx: &AppCtx, chat_id: &str, ask: CodePermission) {
 /// The event names only the chat-local ID. Record the complete targets
 /// we know so an older snapshot or a late rejection cannot restore them.
 fn permission_replied(ctx: &AppCtx, chat_id: &str, id: &str) {
-    let mut answered = ctx.code_answered;
+    let mut answered = ctx.code.answered;
     let mut settled = answered.write();
-    ctx.code_requests
+    ctx.code
+        .requests
         .clone()
         .write()
         .pending_answers
@@ -1562,7 +1728,7 @@ fn permission_replied(ctx: &AppCtx, chat_id: &str, id: &str) {
             }
             true
         });
-    ctx.code_permissions.clone().write().retain(|(chat, ask)| {
+    ctx.code.permissions.clone().write().retain(|(chat, ask)| {
         if chat == chat_id && ask.id == id {
             settled.insert(PermissionKey::new(chat, ask));
             return false;
@@ -1587,7 +1753,7 @@ async fn stream_events(
     events: tokio::sync::mpsc::Receiver<CodeEvent>,
     key: &StreamKey,
 ) {
-    let mut live = ctx.code_stream;
+    let mut live = ctx.code.stream;
     live.set(Some(key.clone()));
     pump_events(ctx, events, key).await;
     // Not an unconditional clear: a re-attach that has already claimed the
@@ -1612,18 +1778,20 @@ async fn pump_events(
         match event {
             CodeEvent::PartUpdated { part, delta } => {
                 let is_current = ctx
-                    .code_chat
+                    .code
+                    .chat
                     .peek()
                     .session_id
                     .as_deref()
                     .is_some_and(|sid| sid == part.session_id);
                 if is_current {
-                    fold_part(&mut ctx.code_chat.clone(), &part, delta.as_deref());
+                    fold_part(&mut ctx.code.chat.clone(), &part, delta.as_deref());
                 }
             }
             CodeEvent::MessageUpdated { info } => {
                 if !info.id.is_empty() {
-                    ctx.code_chat
+                    ctx.code
+                        .chat
                         .clone()
                         .write()
                         .roles
@@ -1633,7 +1801,7 @@ async fn pump_events(
             CodeEvent::PermissionAsked(p) => queue_permission(ctx, chat_id, p),
             CodeEvent::PermissionReplied { id } => permission_replied(ctx, chat_id, &id),
             CodeEvent::SessionIdle { session_id: sid } => {
-                let mut c = ctx.code_chat;
+                let mut c = ctx.code.chat;
                 if c.peek().session_id.as_deref() == Some(sid.as_str()) {
                     c.write().turn_in_progress = false;
                     write_cache(ctx);
@@ -1650,7 +1818,7 @@ async fn pump_events(
                 // Container spin-down, network blip, or gateway restart.
                 // Re-attach (which also transparently wakes) after a pause,
                 // unless the user has moved on.
-                ctx.code_chat.clone().write().turn_in_progress = false;
+                ctx.code.chat.clone().write().turn_in_progress = false;
                 write_cache(ctx);
                 let ctx = *ctx;
                 let key = key.clone();
@@ -1961,26 +2129,27 @@ pub(crate) fn ask_label(perm: &CodePermission) -> String {
 /// card in the list — a modal thrown over the screen about a chat you are not
 /// in is the aggregate shouting rather than reporting.
 ///
-/// "Reading", not "opened last": `code_chat` keeps its chat id when you back
+/// "Reading", not "opened last": `code.chat` keeps its chat id when you back
 /// out to the list, and the aggregate now speaks for a chat whose stream has
-/// ended, so asking `code_chat` alone would throw the modal over the very
+/// ended, so asking `code.chat` alone would throw the modal over the very
 /// list whose card is already showing that ask with the same two answers on
 /// it.
 pub(crate) fn open_chat_has_ask(ctx: &AppCtx) -> bool {
     // peek throughout, read on the queue: this decides whether the root
-    // renders the modal, and subscribing to `code_chat` would re-run the
+    // renders the modal, and subscribing to `code.chat` would re-run the
     // whole app on every streamed token. The screen and the tab are safe to
     // peek because the root already reads both to pick what to render.
     if *ctx.tab.peek() != Tab::Code {
         return false;
     }
-    if !matches!(*ctx.code_screen.peek(), CodeScreen::Chat | CodeScreen::Diff) {
+    if !matches!(*ctx.code.screen.peek(), CodeScreen::Chat | CodeScreen::Diff) {
         return false;
     }
-    let Some(open) = ctx.code_chat.peek().chat_id.clone() else {
+    let Some(open) = ctx.code.chat.peek().chat_id.clone() else {
         return false;
     };
-    ctx.code_permissions
+    ctx.code
+        .permissions
         .read()
         .iter()
         .any(|(cid, _)| *cid == open)
@@ -1994,7 +2163,7 @@ pub(crate) fn open_chat_has_ask(ctx: &AppCtx) -> bool {
 pub(crate) fn open_code_diff(ctx: &AppCtx) {
     let request_started = fetch_diff(ctx, true);
     if request_started {
-        ctx.code_screen.clone().set(CodeScreen::Diff);
+        ctx.code.screen.clone().set(CodeScreen::Diff);
     }
 }
 
@@ -2013,7 +2182,7 @@ pub(crate) fn resolve_default_model(ctx: &AppCtx) {
     // Both facts off one guard, and the guard dropped before anything else
     // touches the signal — the same shape `send_code_prompt` had to be taught.
     let (chat_id, known) = {
-        let c = ctx.code_chat.peek();
+        let c = ctx.code.chat.peek();
         (c.chat_id.clone(), c.model.is_some())
     };
     if known {
@@ -2022,7 +2191,7 @@ pub(crate) fn resolve_default_model(ctx: &AppCtx) {
     let Some(chat_id) = chat_id else {
         return;
     };
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
     let ctx = *ctx;
@@ -2033,7 +2202,7 @@ pub(crate) fn resolve_default_model(ctx: &AppCtx) {
         // The reader may have opened another chat, or picked a model, while
         // the container answered. Either makes this answer the wrong one to
         // write — same guard `fetch_diff` uses, for the same reason.
-        let mut chat = ctx.code_chat;
+        let mut chat = ctx.code.chat;
         let mut c = chat.write();
         if c.chat_id.as_deref() == Some(chat_id.as_str())
             && c.model.is_none()
@@ -2053,19 +2222,19 @@ pub(crate) fn refresh_code_diff(ctx: &AppCtx) {
 /// must commit in user order even if their tasks first run in reverse.
 fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
     let request = {
-        let mut requests = ctx.code_requests;
+        let mut requests = ctx.code.requests;
         let mut state = requests.write();
         state.diff_request = state.diff_request.next();
         state.diff_request
     };
     let Some(target) = target::CodeTarget::current(ctx) else {
         // Until the list arrives, a missing ID says nothing about the tree.
-        let message = if ctx.code_chat.peek().session_list_empty {
-            ctx.code_diff.clone().write().apply_files(Vec::new());
+        let message = if ctx.code.chat.peek().session_list_empty {
+            ctx.code.diff.clone().write().apply_files(Vec::new());
             "No changes yet — the chat has no session"
         } else {
             let message = "Cannot read changes until the session is available.";
-            ctx.code_diff.clone().write().status = DiffStatus::Failed(message.to_owned());
+            ctx.code.diff.clone().write().status = DiffStatus::Failed(message.to_owned());
             message
         };
         if show_start_errors {
@@ -2073,16 +2242,16 @@ fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
         }
         return false;
     };
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         let message = "Code plane not connected — check Settings";
-        ctx.code_diff.clone().write().status = DiffStatus::Failed(message.to_owned());
+        ctx.code.diff.clone().write().status = DiffStatus::Failed(message.to_owned());
         if show_start_errors {
             show_toast(ctx, message);
         }
         return false;
     };
     {
-        let mut diff = ctx.code_diff;
+        let mut diff = ctx.code.diff;
         let mut d = diff.write();
         d.status = if d.last_good.is_some() {
             DiffStatus::Refreshing
@@ -2091,13 +2260,13 @@ fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
         };
     }
     let ctx = *ctx;
-    let epoch = *ctx.code_epoch.peek();
+    let epoch = *ctx.code.epoch.peek();
     spawn_code(&ctx, async move {
         let result = target.diff(&client).await;
-        if ctx.code_requests.peek().diff_request != request || *ctx.code_epoch.peek() != epoch {
+        if ctx.code.requests.peek().diff_request != request || *ctx.code.epoch.peek() != epoch {
             return;
         }
-        let mut diff = ctx.code_diff;
+        let mut diff = ctx.code.diff;
         if !target.matches_chat(&ctx) {
             // The session can change while its replacement history is loading.
             diff.write().interrupt_refresh();
@@ -2115,7 +2284,7 @@ fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
 /// Fold or unfold one file's card. Independent of whether it is marked
 /// reviewed, and independent of every other file.
 pub(crate) fn toggle_diff_file(ctx: &AppCtx, path: &str) {
-    let mut diff = ctx.code_diff;
+    let mut diff = ctx.code.diff;
     let open = {
         let d = diff.peek();
         d.files()
@@ -2130,7 +2299,7 @@ pub(crate) fn toggle_diff_file(ctx: &AppCtx, path: &str) {
 /// Mark a file reviewed, or clear the mark. Marking also folds the card,
 /// which is the point: a finished file stops occupying the scroll.
 pub(crate) fn toggle_diff_reviewed(ctx: &AppCtx, path: &str, fingerprint: u64) {
-    let mut diff = ctx.code_diff;
+    let mut diff = ctx.code.diff;
     {
         let mut d = diff.write();
         let entry = d.view.entry(path.to_owned()).or_default();
@@ -2146,7 +2315,7 @@ pub(crate) fn toggle_diff_reviewed(ctx: &AppCtx, path: &str, fingerprint: u64) {
 }
 
 pub(crate) fn mark_all_diff_reviewed(ctx: &AppCtx) {
-    let mut diff = ctx.code_diff;
+    let mut diff = ctx.code.diff;
     {
         let mut d = diff.write();
         let marks: Vec<(String, u64)> = d
@@ -2165,7 +2334,7 @@ pub(crate) fn mark_all_diff_reviewed(ctx: &AppCtx) {
 
 /// Give back part of a collapsed band of unchanged lines.
 pub(crate) fn expand_diff_gap(ctx: &AppCtx, path: &str, key: usize, hidden: usize) {
-    let mut diff = ctx.code_diff;
+    let mut diff = ctx.code.diff;
     let mut d = diff.write();
     let entry = d.view.entry(path.to_owned()).or_default();
     let revealed = entry.expanded.entry(key).or_insert(0);
@@ -2175,7 +2344,7 @@ pub(crate) fn expand_diff_gap(ctx: &AppCtx, path: &str, key: usize, hidden: usiz
 /// Show the body of a deleted file, which is otherwise a count rather than
 /// several hundred red rows nobody reads line by line.
 pub(crate) fn reveal_removed_lines(ctx: &AppCtx, path: &str) {
-    let mut diff = ctx.code_diff;
+    let mut diff = ctx.code.diff;
     diff.write()
         .view
         .entry(path.to_owned())
@@ -2187,7 +2356,7 @@ pub(crate) fn reveal_removed_lines(ctx: &AppCtx, path: &str) {
 
 /// Open the pull-request screen and refresh it.
 pub(crate) fn open_code_pulls(ctx: &AppCtx) {
-    ctx.code_screen.clone().set(CodeScreen::Pulls);
+    ctx.code.screen.clone().set(CodeScreen::Pulls);
     refresh_pulls(ctx);
 }
 
@@ -2200,14 +2369,14 @@ pub(crate) fn open_code_pulls(ctx: &AppCtx) {
 pub(crate) fn refresh_pulls(ctx: &AppCtx) {
     // A merge reconciles its own row. A concurrent list could overwrite
     // the manager's answer with the state from before the write.
-    if ctx.code_pulls.peek().merging.is_some() {
+    if ctx.code.pulls.peek().merging.is_some() {
         return;
     }
-    let Some(chat_id) = ctx.code_chat.peek().chat_id.clone() else {
+    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
         return;
     };
-    let mut pulls = ctx.code_pulls;
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let mut pulls = ctx.code.pulls;
+    let Some(client) = ctx.code.client.peek().clone() else {
         // Written into the screen's state rather than toasted: nothing is
         // visible yet on a chat open, and by the time the reader gets here the
         // toast would be long gone.
@@ -2224,10 +2393,10 @@ pub(crate) fn refresh_pulls(ctx: &AppCtx) {
         let result = client.pulls(&chat_id).await;
         // Another chat may have been opened while GitHub was answering; its
         // branch has its own pull requests and these are not them.
-        if ctx.code_chat.peek().chat_id.as_deref() != Some(chat_id.as_str()) {
+        if ctx.code.chat.peek().chat_id.as_deref() != Some(chat_id.as_str()) {
             return;
         }
-        let mut pulls = ctx.code_pulls;
+        let mut pulls = ctx.code.pulls;
         let mut p = pulls.write();
         p.loading = false;
         match result {
@@ -2327,14 +2496,14 @@ const fn sweep_wanted(chats: usize, swept: u64, now: u64) -> bool {
 /// manager omits a chat it could not answer for rather than sending it an empty
 /// list, an empty list means "nothing is open", and the two must not collapse.
 pub(crate) fn refresh_plane_pulls(ctx: &AppCtx) {
-    let mut pulls = ctx.code_pulls;
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let mut pulls = ctx.code.pulls;
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
     let now = now_secs();
     {
         let mut p = pulls.write();
-        if !sweep_wanted(ctx.code_chats.peek().len(), p.swept, now) {
+        if !sweep_wanted(ctx.code.chats.peek().len(), p.swept, now) {
             return;
         }
         // `swept` is claimed here rather than when the sweep finishes, so the
@@ -2350,15 +2519,15 @@ pub(crate) fn refresh_plane_pulls(ctx: &AppCtx) {
             // saying that every branch on it has no pull request.
             return;
         };
-        if ctx.code_client.peek().is_none() {
+        if ctx.code.client.peek().is_none() {
             return;
         }
         // A deleted chat's answer would otherwise sit in the map for the life
         // of the process, and its id can be reused. Applied to the merged map
         // so that a chat the manager has and this app has not listed yet does
         // not accumulate either.
-        let live: HashSet<String> = ctx.code_chats.peek().iter().map(|c| c.id.clone()).collect();
-        let mut slot = ctx.code_pulls;
+        let live: HashSet<String> = ctx.code.chats.peek().iter().map(|c| c.id.clone()).collect();
+        let mut slot = ctx.code.pulls;
         let mut p = slot.write();
         p.by_chat.extend(by_chat);
         p.by_chat.retain(|id, _| live.contains(id));
@@ -2384,15 +2553,15 @@ fn confirmed_merge(number: u64, outcome: &MergeOutcome) -> bool {
 
 /// Merge one of this chat's pull requests. Confirmed before it gets here.
 pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
-    let Some(chat_id) = ctx.code_chat.peek().chat_id.clone() else {
+    let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
         return;
     };
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         show_toast(ctx, "Code plane not connected — check Settings");
         return;
     };
     {
-        let mut pulls = ctx.code_pulls;
+        let mut pulls = ctx.code.pulls;
         let mut state = pulls.write();
         if state.merging.is_some()
             || state.loading
@@ -2406,11 +2575,11 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
         state.merging = Some(number);
         state.error = None;
     }
-    let epoch = *ctx.code_epoch.peek();
+    let epoch = *ctx.code.epoch.peek();
     let ctx = *ctx;
     spawn_code(&ctx, async move {
         let result = client.merge_pull(&chat_id, number).await;
-        if *ctx.code_epoch.peek() != epoch {
+        if *ctx.code.epoch.peek() != epoch {
             return;
         }
         let mut confirmed = result
@@ -2422,7 +2591,7 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
             .and_then(|outcome| outcome.pull.clone());
         if !confirmed {
             // A slow read must not hide a refusal or imply a second write.
-            ctx.code_pulls.clone().write().error = Some(match &result {
+            ctx.code.pulls.clone().write().error = Some(match &result {
                 Err(error @ opencode_client::CodeError::Status { .. }) => error.message(),
                 _ => format!("Merge #{number} unconfirmed"),
             });
@@ -2433,7 +2602,7 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
                 let row = matches.next()?;
                 matches.next().is_none().then_some(row)
             });
-            if *ctx.code_epoch.peek() != epoch {
+            if *ctx.code.epoch.peek() != epoch {
                 return;
             }
             confirmed = result
@@ -2443,7 +2612,7 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
                     .as_ref()
                     .is_some_and(|pull| pull.state == PullState::Merged);
         }
-        let mut pulls = ctx.code_pulls;
+        let mut pulls = ctx.code.pulls;
         let mut state = pulls.write();
         state.merging = None;
         // A plane sweep may have supplied newer information about other
@@ -2599,7 +2768,7 @@ pub(crate) struct NewCodeChatSpec {
 /// Create a new code chat and open it, sending the task as its first prompt.
 ///
 /// `files` is passed in rather than read off a tray: the new-session screen has
-/// a tray of its own ([`crate::state::AppCtx::new_attachments`]), and these
+/// a tray of its own ([`Ctx::new_attachments`]), and these
 /// have to be lifted out of it before the create, because by the time the
 /// prompt goes out the screen has been replaced by the chat it made. The tray
 /// is emptied here rather than by the composer, so a create that fails leaves
@@ -2610,7 +2779,7 @@ pub(crate) fn new_code_chat(
     spec: NewCodeChatSpec,
     files: Vec<crate::attach::PendingAttachment>,
 ) {
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         show_toast(ctx, "Code plane not connected — check Settings");
         return;
     };
@@ -2620,7 +2789,7 @@ pub(crate) fn new_code_chat(
     }
     // A queued tap can arrive even after a manager refresh enables retry.
     {
-        let mut requests = ctx.code_requests;
+        let mut requests = ctx.code.requests;
         let mut state = requests.write();
         if state.creation_attempt != attempt || !state.creation.can_start() {
             return;
@@ -2642,15 +2811,15 @@ pub(crate) fn new_code_chat(
         match created {
             Ok(meta) if !meta.id.trim().is_empty() => {
                 refresh_code_chats(&ctx).await;
-                ctx.code_requests.clone().write().creation = Creation::Ready;
+                ctx.code.requests.clone().write().creation = Creation::Ready;
                 let key = select_chat(&ctx, meta);
                 // They are this chat's now, and the screen that held them is
                 // gone. Left behind they would be in the tray of the *next*
                 // new session, whatever repo that one is pointed at.
-                ctx.new_attachments.clone().set(Vec::new());
+                ctx.code.new_attachments.clone().set(Vec::new());
                 // Reconnect must preserve choices made on the creation form.
                 {
-                    let mut chat = ctx.code_chat;
+                    let mut chat = ctx.code.chat;
                     let mut c = chat.write();
                     if spec.agent.is_some() {
                         c.agent.clone_from(&spec.agent);
@@ -2669,8 +2838,8 @@ pub(crate) fn new_code_chat(
                 if spec.task.trim().is_empty() {
                     attach_chat(&ctx, key).await;
                 } else {
-                    ctx.code_chat.clone().write().session_id = None;
-                    ctx.code_chat.clone().write().needs_follow = true;
+                    ctx.code.chat.clone().write().session_id = None;
+                    ctx.code.chat.clone().write().needs_follow = true;
                     send_code_prompt(&ctx, spec.task, &files);
                 }
             }
@@ -2680,13 +2849,13 @@ pub(crate) fn new_code_chat(
                     ..
                 },
             ) => {
-                ctx.code_requests.clone().write().creation = Creation::Ready;
+                ctx.code.requests.clone().write().creation = Creation::Ready;
                 show_toast(&ctx, format!("Create failed: {}", e.message()));
             }
             Ok(_) | Err(_) => {
                 // Titles are not unique. Never choose a prompt target from
                 // a guessed match or issue a second create automatically.
-                ctx.code_requests.clone().write().creation = Creation::AwaitingList;
+                ctx.code.requests.clone().write().creation = Creation::AwaitingList;
                 refresh_code_chats(&ctx).await;
             }
         }
@@ -2708,7 +2877,7 @@ impl WorkspaceDisposition {
 
 /// Both confirmation dialogs warn that unpushed work goes with the chat.
 pub(crate) fn delete_code_chat_and_workspace(ctx: &AppCtx, chat_id: String) {
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
     let ctx = *ctx;
@@ -2738,7 +2907,7 @@ pub(crate) fn initialize_cache(key: String) {
     }
 }
 
-/// The store the `code_cache` signal is written through: the same files
+/// The store the `code.cache` signal is written through: the same files
 /// [`crate::ask_journal::Backing`] writes, on a thread that is not the one
 /// drawing the screen.
 ///
@@ -3011,7 +3180,7 @@ pub(crate) fn drain_cache_writes() -> HashMap<String, CacheWriteResult> {
 /// Write-through of the open chat's transcript into the persisted cache,
 /// truncated and LRU-capped.
 pub(crate) fn write_cache(ctx: &AppCtx) {
-    let chat = ctx.code_chat.peek();
+    let chat = ctx.code.chat.peek();
     let Some(chat_id) = chat.chat_id.clone() else {
         return;
     };
@@ -3026,7 +3195,7 @@ pub(crate) fn write_cache(ctx: &AppCtx) {
         title: chat.title.clone(),
         session_id: chat.session_id.clone(),
         items,
-        diff_seen: ctx.code_diff.peek().marks(),
+        diff_seen: ctx.code.diff.peek().marks(),
         updated: now_secs(),
     };
     drop(chat);
@@ -3048,7 +3217,7 @@ pub(crate) fn write_cache(ctx: &AppCtx) {
 }
 
 fn update_cache(ctx: &AppCtx, update: impl FnOnce(&mut CodeCache)) {
-    if let Some(mut cache) = *ctx.code_cache.peek() {
+    if let Some(mut cache) = *ctx.code.cache.peek() {
         update(&mut cache.write());
     }
 }

@@ -46,7 +46,7 @@ fn connected(ctx: &AppCtx) {
 /// Connected, wanting to be, with a turn running somewhere.
 fn connected_with_a_turn_running(ctx: &AppCtx) {
     connected(ctx);
-    let (mut want, mut running) = (ctx.want_connected, ctx.running_sessions);
+    let (mut want, mut running) = (ctx.want_connected, ctx.chats.running_sessions);
     want.set(true);
     running.write().insert("s-1".to_owned());
 }

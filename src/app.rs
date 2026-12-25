@@ -25,7 +25,7 @@ pub fn App() -> Element {
     // doing. Only the ask belonging to the chat on screen is worth
     // interrupting for, which includes not interrupting the list with the
     // chat you were reading a moment ago (`open_chat_has_ask`).
-    let goose_permission_open = !ctx.goose_pending_permissions.read().is_empty();
+    let goose_permission_open = !ctx.chats.goose_pending_permissions.read().is_empty();
     let code_permission_open = crate::code::open_chat_has_ask(&ctx);
 
     rsx! {

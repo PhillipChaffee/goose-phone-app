@@ -3,14 +3,14 @@ use super::*;
 fn seed_chat_no_session(ctx: &AppCtx) {
     stub_client(ctx);
     open_chat(ctx);
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     chat.write().session_id = None;
     chat.write().session_list_empty = true;
 }
 
 fn seed_running_chat(ctx: &AppCtx) {
     seed_chat(ctx);
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     chat.write().turn_in_progress = true;
 }
 
@@ -18,7 +18,7 @@ fn seed_running_chat(ctx: &AppCtx) {
 /// record has not landed, so there is no id to act on.
 fn seed_unopened_chat(ctx: &AppCtx) {
     stub_client(ctx);
-    ctx.code_screen.clone().set(CodeScreen::Chat);
+    ctx.code.screen.clone().set(CodeScreen::Chat);
 }
 
 // -------------------------------------------------------- the chat screen

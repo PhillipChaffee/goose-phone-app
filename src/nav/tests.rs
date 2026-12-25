@@ -72,7 +72,7 @@ fn per_destination(mut line: impl FnMut(&'static Destination) -> String) -> Stri
 /// Settings is deliberately absent: it has no stack: one screen, which is
 /// its own detail. The tests that call this say so in their expectations.
 fn push_detail(ctx: &AppCtx, id: &str) {
-    let (mut screen, mut code) = (ctx.screen, ctx.code_screen);
+    let (mut screen, mut code) = (ctx.screen, ctx.code.screen);
     let (mut recipes, mut skills) = (ctx.recipes.screen, ctx.skills.screen);
     let (mut scheduler, mut extensions) = (ctx.scheduler.screen, ctx.extensions.screen);
     match id {
@@ -281,7 +281,7 @@ fn a_pushed_screen_is_not_where_the_drawer_says_you_are() {
 fn every_screen_reports_the_key_the_gallery_captured_it_under() {
     assert_eq!(
         ask(|ctx| {
-            let (mut tab, mut screen, mut code) = (ctx.tab, ctx.screen, ctx.code_screen);
+            let (mut tab, mut screen, mut code) = (ctx.tab, ctx.screen, ctx.code.screen);
             let mut keys = Vec::new();
             let claim = |ctx: &AppCtx| {
                 DESTINATIONS
@@ -387,7 +387,7 @@ fn every_destination_renders_its_own_root_heading() {
 fn every_destination_renders_its_own_detail_heading() {
     let markup = show(|ctx| {
         let ctx = *ctx;
-        let (mut chat, mut code_chat) = (ctx.chat, ctx.code_chat);
+        let (mut chat, mut code_chat) = (ctx.chats.chat, ctx.code.chat);
         chat.write().title = "Rotating the Tailscale cert".to_owned();
         code_chat.write().title = "Waking the worktree".to_owned();
         for dest in DESTINATIONS {
@@ -407,7 +407,7 @@ fn every_destination_renders_its_own_detail_heading() {
 #[test]
 fn each_code_screen_has_its_own_accessible_name() {
     fn render_code(ctx: &AppCtx, at: CodeScreen) -> Element {
-        let (mut screen, mut chat) = (ctx.code_screen, ctx.code_chat);
+        let (mut screen, mut chat) = (ctx.code.screen, ctx.code.chat);
         screen.set(at);
         chat.write().title = "Waking the worktree".to_owned();
         (CODE.screen)(ctx)

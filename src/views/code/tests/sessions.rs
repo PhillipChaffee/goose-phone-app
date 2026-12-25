@@ -31,7 +31,7 @@ fn a_code_row_states_the_repo_the_branch_and_what_the_container_is_doing() {
     let html = render_seeded(
         |ctx| {
             connect(ctx);
-            let mut chats = ctx.code_chats;
+            let mut chats = ctx.code.chats;
             chats.set(vec![
                 chat_meta(
                     "c1",
@@ -86,7 +86,7 @@ fn a_row_whose_branch_has_a_red_build_no_longer_looks_like_a_green_one() {
     let html = render_seeded(
         |ctx| {
             connect(ctx);
-            let mut chats = ctx.code_chats;
+            let mut chats = ctx.code.chats;
             chats.set(vec![
                 chat_meta(
                     "red",
@@ -110,7 +110,7 @@ fn a_row_whose_branch_has_a_red_build_no_longer_looks_like_a_green_one() {
                     "stopped",
                 ),
             ]);
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             let mut state = PullsState::default();
             state.by_chat.insert(
                 "red".to_owned(),
@@ -174,7 +174,7 @@ fn a_row_with_an_ask_stops_claiming_it_is_idle() {
     let html = render_seeded(
         |ctx| {
             connect(ctx);
-            let mut chats = ctx.code_chats;
+            let mut chats = ctx.code.chats;
             chats.set(vec![chat_meta(
                 "c1",
                 "Rotate the cert",
@@ -182,7 +182,7 @@ fn a_row_with_an_ask_stops_claiming_it_is_idle() {
                 "agent/c1",
                 "running",
             )]);
-            let mut asks = ctx.code_permissions;
+            let mut asks = ctx.code.permissions;
             asks.set(vec![
                 ("c1".to_owned(), permission("p1", "Write to src/main.rs")),
                 ("c1".to_owned(), permission("p2", "Run cargo test")),
@@ -232,7 +232,7 @@ fn a_row_with_an_ask_stops_claiming_it_is_idle() {
 fn a_failed_code_connection_shows_the_error_and_a_way_back() {
     let html = render_seeded(
         |ctx| {
-            let mut conn = ctx.code_conn;
+            let mut conn = ctx.code.conn;
             conn.set(ConnState::Failed("tls handshake failed".to_owned()));
         },
         || rsx! { CodeSessionsView {} },
@@ -264,7 +264,7 @@ fn a_failed_code_connection_shows_the_error_and_a_way_back() {
 fn a_connecting_code_tab_claims_nothing_yet() {
     let html = render_seeded(
         |ctx| {
-            let mut conn = ctx.code_conn;
+            let mut conn = ctx.code.conn;
             conn.set(ConnState::Connecting);
         },
         || rsx! { CodeSessionsView {} },
@@ -301,7 +301,7 @@ fn empty_code_chat_list_shows_start_prompt_only_after_loading() {
     let inflight = render_seeded(
         |ctx| {
             connect(ctx);
-            let mut loading = ctx.code_chats_loading;
+            let mut loading = ctx.code.chats_loading;
             loading.set(true);
         },
         || rsx! { CodeSessionsView {} },
@@ -325,12 +325,12 @@ fn the_chat_the_app_has_open_is_the_only_one_that_can_read_as_working() {
     let html = render_seeded(
         |ctx| {
             connect(ctx);
-            let mut chats = ctx.code_chats;
+            let mut chats = ctx.code.chats;
             chats.set(vec![
                 chat_meta("c1", "Rotating", "acme/infra", "agent/c1", "running"),
                 chat_meta("c2", "Idle work", "acme/tools", "agent/c2", "running"),
             ]);
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 chat_id: Some("c1".to_owned()),
                 turn_in_progress: true,

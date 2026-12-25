@@ -705,7 +705,7 @@ fn an_open_chat_is_borrowed_for_the_handshake_rather_than_a_new_session() {
     let (mut h, server) = Harness::connected(happy);
     h.set_working_dir("/srv/goose");
     h.with(|ctx| {
-        ctx.chat.clone().set(crate::state::ChatState {
+        ctx.chats.chat.clone().set(crate::state::ChatState {
             session_id: Some("s-live".to_owned()),
             ..crate::state::ChatState::default()
         });

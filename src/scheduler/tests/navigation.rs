@@ -104,7 +104,7 @@ fn watching_a_run_moves_to_the_tab_that_draws_the_transcript() {
             "the chat was opened on the Scheduler tab, which does not draw it"
         );
         assert!(matches!(*ctx.screen.peek(), HomeScreen::Chat));
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert_eq!(chat.session_id.as_deref(), Some("run-1"));
         assert_eq!(
             chat.cwd, "/home/demo",

@@ -325,7 +325,7 @@ fn moved_to_the_repo_it_is_already_on() -> Element {
 }
 
 fn seed_two_repos(ctx: &AppCtx) {
-    let mut repos = ctx.code_repos;
+    let mut repos = ctx.code.repos;
     repos.set(vec![
         repo("acme/infra", false),
         repo("PhillipChaffee/scratch", true),

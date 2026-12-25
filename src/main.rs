@@ -16,6 +16,8 @@ mod ask_journal;
 
 mod attach;
 
+mod chats;
+
 #[cfg(test)]
 #[path = "../tests/behavior/mod.rs"]
 mod behavior;

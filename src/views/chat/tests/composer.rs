@@ -221,7 +221,7 @@ fn effort_option(values: &[&str]) -> ConfigOption {
 fn loading_replay_shows_history_message_and_disables_send() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 replay: Some(crate::state::ReplayStatus::Loading),
@@ -260,7 +260,7 @@ fn loading_replay_shows_history_message_and_disables_send() {
 fn a_running_turn_shows_the_dots_and_offers_stop_in_place_of_send() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 running: true,
@@ -300,7 +300,7 @@ fn a_running_turn_shows_the_dots_and_offers_stop_in_place_of_send() {
 fn the_composer_names_the_model_its_effort_and_the_mode() {
     let html = render_seeded(
         |ctx| {
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![
                 model_option(),
                 mode_option(),
@@ -391,7 +391,7 @@ fn the_mode_chip_speaks_the_apps_words_whatever_the_wire_sent() {
 fn an_effort_the_model_never_had_stays_off_the_chip() {
     let html = render_seeded(
         |ctx| {
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option(), effort_option(&["off"])]);
         },
         chat(),
@@ -419,7 +419,7 @@ fn an_effort_the_model_never_had_stays_off_the_chip() {
 fn the_context_readout_reaches_the_composer_only_when_the_window_is_nearly_full() {
     let crowded = render_seeded(
         |ctx| {
-            let mut usage = ctx.usage;
+            let mut usage = ctx.chats.usage;
             usage.set(Some((190_000, 200_000)));
         },
         chat(),
@@ -431,7 +431,7 @@ fn the_context_readout_reaches_the_composer_only_when_the_window_is_nearly_full(
 
     let roomy = render_seeded(
         |ctx| {
-            let mut usage = ctx.usage;
+            let mut usage = ctx.chats.usage;
             usage.set(Some((20_000, 200_000)));
         },
         chat(),

@@ -738,7 +738,7 @@ pub(crate) fn add_from_catalog(ctx: &AppCtx, index: usize, values: Vec<String>) 
         return;
     }
 
-    let session_id = ctx.chat.peek().session_id.clone();
+    let session_id = ctx.chats.chat.peek().session_id.clone();
     let cwd = handshake_cwd(&ctx);
     let mut busy = ctx.extensions.busy;
     busy.set(true);

@@ -10,7 +10,7 @@ use super::*;
 fn opening_a_different_chat_leaves_the_last_ones_draft_and_tray_behind() {
     let app = App::mount();
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("s1".to_owned()),
             title: "Deploy".to_owned(),
             items: vec![ChatItem::User {
@@ -22,22 +22,24 @@ fn opening_a_different_chat_leaves_the_last_ones_draft_and_tray_behind() {
             }],
             ..ChatState::default()
         });
-        ctx.chat_draft.clone().set("half typed".to_owned());
-        ctx.attachments
+        ctx.chats.chat_draft.clone().set("half typed".to_owned());
+        ctx.chats
+            .attachments
             .clone()
             .set(vec![crate::attach::PendingAttachment {
                 record: crate::attach::Attachment::default(),
                 data: "QUJD".to_owned(),
                 text: None,
             }]);
-        ctx.running_sessions
+        ctx.chats
+            .running_sessions
             .clone()
             .set(std::iter::once("s2".to_owned()).collect());
-        ctx.usage.clone().set(Some((10, 100)));
+        ctx.chats.usage.clone().set(Some((10, 100)));
 
         open_session(ctx, session("s2", None));
 
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert!(matches!(*ctx.screen.peek(), Screen::Chat));
         assert_eq!(chat.session_id.as_deref(), Some("s2"));
         assert_eq!(
@@ -59,13 +61,16 @@ fn opening_a_different_chat_leaves_the_last_ones_draft_and_tray_behind() {
             "another conversation's photos are waiting to be adopted here"
         );
         assert_eq!(
-            *ctx.chat_draft.peek(),
+            *ctx.chats.chat_draft.peek(),
             "",
             "half a message followed the reader out"
         );
-        assert!(ctx.attachments.peek().is_empty(), "the tray followed too");
+        assert!(
+            ctx.chats.attachments.peek().is_empty(),
+            "the tray followed too"
+        );
         assert_eq!(
-            *ctx.usage.peek(),
+            *ctx.chats.usage.peek(),
             None,
             "the old chat's context meter is still up"
         );
@@ -81,7 +86,7 @@ fn opening_a_different_chat_leaves_the_last_ones_draft_and_tray_behind() {
 fn reopening_the_same_chat_keeps_what_was_typed_and_what_was_sent() {
     let app = App::mount();
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("s3".to_owned()),
             title: "Roof".to_owned(),
             cwd: "/srv/app".to_owned(),
@@ -96,7 +101,7 @@ fn reopening_the_same_chat_keeps_what_was_typed_and_what_was_sent() {
             }],
             ..ChatState::default()
         });
-        ctx.chat_draft.clone().set("keep me".to_owned());
+        ctx.chats.chat_draft.clone().set("keep me".to_owned());
         // The gesture this is about is performed from a list, and on the
         // phone that list is a screen of its own.
         ctx.screen.clone().set(Screen::Sessions);
@@ -106,7 +111,7 @@ fn reopening_the_same_chat_keeps_what_was_typed_and_what_was_sent() {
                 .unwrap();
         open_session(ctx, info);
 
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert!(
             matches!(*ctx.screen.peek(), Screen::Chat),
             "the row that was clicked did not open the chat it names"
@@ -124,7 +129,7 @@ fn reopening_the_same_chat_keeps_what_was_typed_and_what_was_sent() {
         assert_eq!(chat.title, "Roof");
         assert_eq!(chat.cwd, "/srv/app");
         assert_eq!(
-            *ctx.chat_draft.peek(),
+            *ctx.chats.chat_draft.peek(),
             "keep me",
             "leaving a chat and coming back ate what was being written"
         );
@@ -146,7 +151,9 @@ fn reopening_the_open_chat_asks_the_server_for_nothing() {
     let info = session("chat_7", Some("Roof"));
 
     app.run(|ctx| open_session(ctx, info.clone()));
-    app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
+    app.settle_until(Duration::from_secs(5), |ctx| {
+        !ctx.chats.chat.peek().loading()
+    });
     pump_events(
         &app,
         vec![notify(
@@ -196,10 +203,10 @@ fn a_chat_whose_replay_never_landed_is_asked_for_again() {
         "the offline open is the setup for this test and it did not happen"
     );
     app.run(|ctx| {
-        assert!(!ctx.chat.peek().loading(), "the spinner is still up");
+        assert!(!ctx.chats.chat.peek().loading(), "the spinner is still up");
         open_session(ctx, session("s2", Some("Nightly standup")));
         assert!(
-            ctx.chat.peek().loading(),
+            ctx.chats.chat.peek().loading(),
             "the second try was refused, so the only way back into an empty \
              chat is to open a different one first"
         );
@@ -213,7 +220,7 @@ fn a_chat_whose_replay_never_landed_is_asked_for_again() {
 fn reopening_a_chat_mid_replay_restarts_it_and_keeps_the_photos() {
     let app = App::mount();
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("s3".to_owned()),
             replay: Some(ReplayStatus::Loading),
             items: vec![ChatItem::User {
@@ -227,11 +234,11 @@ fn reopening_a_chat_mid_replay_restarts_it_and_keeps_the_photos() {
             }],
             ..ChatState::default()
         });
-        ctx.chat_draft.clone().set("keep me".to_owned());
+        ctx.chats.chat_draft.clone().set("keep me".to_owned());
 
         open_session(ctx, session("s3", Some("Roof")));
 
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert!(chat.items.is_empty(), "the restarted replay will double up");
         assert!(chat.loading());
         let carried: Vec<&str> = chat.attach_replay.iter().map(|a| a.name.as_str()).collect();
@@ -241,7 +248,7 @@ fn reopening_a_chat_mid_replay_restarts_it_and_keeps_the_photos() {
             "the replay has nothing to give the photo its name back with"
         );
         assert_eq!(
-            *ctx.chat_draft.peek(),
+            *ctx.chats.chat_draft.peek(),
             "keep me",
             "the conversation did not change, so the draft should not have"
         );
@@ -256,7 +263,7 @@ fn reopening_a_chat_mid_replay_restarts_it_and_keeps_the_photos() {
 fn opening_chat_offline_stops_loading_and_prompts_reconnect() {
     let mut app = App::mount();
     app.run(|ctx| open_session(ctx, session("s2", Some("Nightly standup"))));
-    assert!(app.run(|ctx| ctx.chat.peek().loading()));
+    assert!(app.run(|ctx| ctx.chats.chat.peek().loading()));
     assert_eq!(app.toast(), None, "nothing has been tried yet");
 
     app.drain();
@@ -265,7 +272,7 @@ fn opening_chat_offline_stops_loading_and_prompts_reconnect() {
         Some("Not connected — reconnect in Settings")
     );
     assert!(
-        !app.run(|ctx| ctx.chat.peek().loading()),
+        !app.run(|ctx| ctx.chats.chat.peek().loading()),
         "the chat is stuck showing a replay that will never arrive"
     );
 }
@@ -326,7 +333,7 @@ fn a_send_that_cannot_reach_the_transport_keeps_the_message() {
         // about it either.
         assert!(!send_prompt(ctx, "hello".to_owned(), &[]));
         assert_eq!(*ctx.toast.peek(), None);
-        assert!(ctx.chat.peek().items.is_empty());
+        assert!(ctx.chats.chat.peek().items.is_empty());
     });
 
     app.open_chat("s1", "Deploy");
@@ -337,11 +344,11 @@ fn a_send_that_cannot_reach_the_transport_keeps_the_message() {
             Some("Not connected — reconnect in Settings")
         );
         assert!(
-            ctx.chat.peek().items.is_empty(),
+            ctx.chats.chat.peek().items.is_empty(),
             "the message was drawn into the transcript as though it had been sent"
         );
         assert!(
-            !ctx.chat.peek().running,
+            !ctx.chats.chat.peek().running,
             "a turn that never started is spinning"
         );
     });
@@ -362,7 +369,7 @@ fn stopping_a_turn_with_no_socket_does_not_swallow_the_open_asks() {
     app.run(|ctx| {
         stop_turn(ctx);
         assert_eq!(
-            ctx.goose_pending_permissions.peek().len(),
+            ctx.chats.goose_pending_permissions.peek().len(),
             1,
             "the ask was dropped unanswered"
         );
@@ -370,9 +377,9 @@ fn stopping_a_turn_with_no_socket_does_not_swallow_the_open_asks() {
 
     // And with no chat open there is not even a session to cancel.
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState::default());
+        ctx.chats.chat.clone().set(ChatState::default());
         stop_turn(ctx);
-        assert_eq!(ctx.goose_pending_permissions.peek().len(), 1);
+        assert_eq!(ctx.chats.goose_pending_permissions.peek().len(), 1);
     });
 }
 
@@ -383,10 +390,11 @@ fn stopping_a_turn_with_no_socket_does_not_swallow_the_open_asks() {
 fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
     let app = App::mount();
     app.run(|ctx| {
-        ctx.sessions
+        ctx.chats
+            .sessions
             .clone()
             .set(vec![session("s1", Some("old name"))]);
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("s1".to_owned()),
             title: "old name".to_owned(),
             items: vec![ChatItem::Assistant {
@@ -395,7 +403,8 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
             }],
             ..ChatState::default()
         });
-        ctx.config_options
+        ctx.chats
+            .config_options
             .clone()
             .set(serde_json::from_value(json!([{"id": "mode", "name": "Mode"}])).unwrap());
 
@@ -403,10 +412,14 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
         // never take back down.
         refresh_sessions(ctx, false).now_or_never().unwrap();
         assert!(
-            !*ctx.sessions_loading.peek(),
+            !*ctx.chats.sessions_loading.peek(),
             "an offline refresh left a spinner up"
         );
-        assert_eq!(*ctx.sessions_epoch.peek(), 0, "it claimed the list anyway");
+        assert_eq!(
+            *ctx.chats.sessions_epoch.peek(),
+            0,
+            "it claimed the list anyway"
+        );
 
         // A rename that never reached the server must not rewrite the row.
         rename_session(ctx, "s1", "  ").now_or_never().unwrap();
@@ -414,27 +427,27 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
             .now_or_never()
             .unwrap();
         assert_eq!(
-            ctx.sessions.peek()[0].title.as_deref(),
+            ctx.chats.sessions.peek()[0].title.as_deref(),
             Some("old name"),
             "the row shows a name the server never agreed to"
         );
-        assert_eq!(ctx.chat.peek().title, "old name");
+        assert_eq!(ctx.chats.chat.peek().title, "old name");
 
         // A reload must not clear the transcript it cannot replace.
         reload_chat(ctx, "s1".to_owned(), "/srv".to_owned())
             .now_or_never()
             .unwrap();
         assert_eq!(
-            transcript(&ctx.chat.peek().items),
+            transcript(&ctx.chats.chat.peek().items),
             ["assistant:-:yesterday's answer"],
             "an offline reload blanked the chat and left it blank"
         );
-        assert!(!ctx.chat.peek().loading());
+        assert!(!ctx.chats.chat.peek().loading());
 
         // And a tap on the mode chip must not redraw it as though it took.
         set_config_option(ctx, "mode", "chat");
-        assert_eq!(ctx.config_options.peek()[0].config_id, "mode");
-        assert_eq!(ctx.config_options.peek().len(), 1);
+        assert_eq!(ctx.chats.config_options.peek()[0].config_id, "mode");
+        assert_eq!(ctx.chats.config_options.peek().len(), 1);
     });
 }
 
@@ -452,14 +465,14 @@ fn changing_the_search_retires_the_page_that_belonged_to_the_last_one() {
             .next_page(&page(&["chat_1"], Some("cursor-of-deploy")));
         assert!(armed.is_some(), "the fixture never armed the button");
 
-        ctx.sessions_query.clone().set("deploy".to_owned());
-        ctx.sessions_next.clone().set(armed.clone());
+        ctx.chats.sessions_query.clone().set("deploy".to_owned());
+        ctx.chats.sessions_next.clone().set(armed.clone());
 
         search_sessions(ctx, "  deploy ".to_owned())
             .now_or_never()
             .unwrap();
         assert_eq!(
-            *ctx.sessions_next.peek(),
+            *ctx.chats.sessions_next.peek(),
             armed,
             "a trailing space threw away the page the reader was about to ask for"
         );
@@ -467,9 +480,9 @@ fn changing_the_search_retires_the_page_that_belonged_to_the_last_one() {
         search_sessions(ctx, "rollback".to_owned())
             .now_or_never()
             .unwrap();
-        assert_eq!(*ctx.sessions_query.peek(), "rollback");
+        assert_eq!(*ctx.chats.sessions_query.peek(), "rollback");
         assert_eq!(
-            *ctx.sessions_next.peek(),
+            *ctx.chats.sessions_next.peek(),
             None,
             "\"Load more\" is still armed with the previous search's cursor"
         );

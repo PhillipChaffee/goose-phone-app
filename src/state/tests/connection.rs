@@ -232,7 +232,7 @@ fn a_dropped_tailnet_dials_back_out_and_replays_the_open_chat() {
             ..Settings::default()
         });
         ctx.want_connected.clone().set(true);
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("s1".to_owned()),
             cwd: "/srv/work".to_owned(),
             title: "Deploy".to_owned(),
@@ -254,7 +254,7 @@ fn a_dropped_tailnet_dials_back_out_and_replays_the_open_chat() {
     // The first attempt goes out with no rung of the ramp in front of it,
     // so the budget is slack for the round trips and nothing else.
     app.settle_until(Duration::from_secs(15), |ctx| {
-        !ctx.config_options.peek().is_empty()
+        !ctx.chats.config_options.peek().is_empty()
     });
 
     app.run(|ctx| {
@@ -263,7 +263,7 @@ fn a_dropped_tailnet_dials_back_out_and_replays_the_open_chat() {
             "the phone never dialled back out"
         );
         assert!(ctx.client.peek().is_some());
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert!(
             chat.items.is_empty(),
             "the transcript survived the reconnect, so the replay lands underneath \
@@ -271,7 +271,7 @@ fn a_dropped_tailnet_dials_back_out_and_replays_the_open_chat() {
         );
         assert!(!chat.loading(), "the replay's spinner was never taken down");
         assert_eq!(
-            ctx.config_options.peek()[0].config_id,
+            ctx.chats.config_options.peek()[0].config_id,
             "model",
             "the options the reload answered with were dropped, so the model \
              picker stays empty until the agent happens to push another set"

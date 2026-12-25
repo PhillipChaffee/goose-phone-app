@@ -20,8 +20,6 @@
 //! dev-dependency so a view test can say what the view PUT ON SCREEN, and the
 //! 95% bar means something.
 
-mod redraw;
-
 use dioxus::prelude::*;
 
 use crate::state::AppCtx;
@@ -520,7 +518,7 @@ mod tests {
 
         let seeded = render_seeded(
             |ctx| {
-                let mut sessions = ctx.sessions;
+                let mut sessions = ctx.chats.sessions;
                 sessions.set(vec![goose_acp_client::SessionInfo {
                     session_id: "s-1".to_owned(),
                     cwd: None,
@@ -740,7 +738,7 @@ mod tests {
     fn one_mount_does_not_leak_into_the_next() {
         let seeded = render_seeded(
             |ctx| {
-                let mut sessions = ctx.sessions;
+                let mut sessions = ctx.chats.sessions;
                 sessions.set(vec![goose_acp_client::SessionInfo {
                     session_id: "s-1".to_owned(),
                     cwd: None,

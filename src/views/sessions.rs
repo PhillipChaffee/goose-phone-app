@@ -14,9 +14,9 @@ use crate::views::{ConfirmDelete, RenameSheet};
 pub fn SessionsView() -> Element {
     let ctx = use_app_ctx();
     let sessions = ctx.listed_sessions();
-    let loading = (ctx.sessions_loading)();
-    let query = (ctx.sessions_query)();
-    let has_more = ctx.sessions_next.read().is_some();
+    let loading = (ctx.chats.sessions_loading)();
+    let query = (ctx.chats.sessions_query)();
+    let has_more = ctx.chats.sessions_next.read().is_some();
     let mut confirm_delete = use_signal(|| None::<String>);
     let mut rename = use_signal(|| None::<(String, String)>);
 

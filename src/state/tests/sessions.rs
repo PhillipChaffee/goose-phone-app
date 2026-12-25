@@ -39,8 +39,8 @@ fn a_replay_that_answers_after_the_reader_moved_on_writes_nothing() {
          one they are now reading"
     );
     app.run(|ctx| {
-        assert_eq!(ctx.chat.peek().session_id.as_deref(), Some("quick"));
-        assert!(!ctx.chat.peek().loading());
+        assert_eq!(ctx.chats.chat.peek().session_id.as_deref(), Some("quick"));
+        assert!(!ctx.chats.chat.peek().loading());
     });
     assert_eq!(server.count("session/load"), 2);
 
@@ -53,7 +53,7 @@ fn a_replay_that_answers_after_the_reader_moved_on_writes_nothing() {
     });
     app.settle_until(Duration::from_millis(80), |_| false);
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("quick".to_owned()),
             replay: Some(ReplayStatus::Loading),
             ..ChatState::default()
@@ -63,7 +63,7 @@ fn a_replay_that_answers_after_the_reader_moved_on_writes_nothing() {
     assert_eq!(app.toast(), None, "the same failure, one function over");
     app.run(|ctx| {
         assert!(
-            ctx.chat.peek().loading(),
+            ctx.chats.chat.peek().loading(),
             "a reload belonging to a chat the reader had left took down the \
              spinner of the chat that replaced it"
         );
@@ -86,7 +86,7 @@ fn refused_session_reload_reports_error_and_preserves_replay_attachments() {
     let server = serve(refuses);
     let _events = app.attach(&server);
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("s1".to_owned()),
             cwd: "/srv".to_owned(),
             items: vec![ChatItem::User {
@@ -109,7 +109,7 @@ fn refused_session_reload_reports_error_and_preserves_replay_attachments() {
         "a replay that never happened left the chat blank and said nothing"
     );
     app.run(|ctx| {
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         assert!(
             !chat.loading(),
             "the chat is stuck showing a replay that is not coming"
@@ -151,17 +151,17 @@ fn the_chats_list_pages_from_the_cursor_the_server_minted() {
 
     app.drive(|ctx| async move { refresh_sessions(&ctx, false).await });
     app.run(|ctx| {
-        assert_eq!(ids(&ctx.sessions.peek()), ["chat_1"]);
+        assert_eq!(ids(&ctx.chats.sessions.peek()), ["chat_1"]);
         assert!(
-            ctx.sessions_next.peek().is_some(),
+            ctx.chats.sessions_next.peek().is_some(),
             "the server offered another page and \"Load more\" is not armed"
         );
         assert!(
-            !*ctx.sessions_loading.peek(),
+            !*ctx.chats.sessions_loading.peek(),
             "the spinner outlived the page"
         );
         assert_eq!(
-            *ctx.sessions_epoch.peek(),
+            *ctx.chats.sessions_epoch.peek(),
             1,
             "the fetch never claimed the list"
         );
@@ -178,12 +178,12 @@ fn the_chats_list_pages_from_the_cursor_the_server_minted() {
     app.drive(|ctx| async move { refresh_sessions(&ctx, true).await });
     app.run(|ctx| {
         assert_eq!(
-            ids(&ctx.sessions.peek()),
+            ids(&ctx.chats.sessions.peek()),
             ["chat_1", "chat_2"],
             "\"Load more\" replaced the list instead of adding to it"
         );
         assert_eq!(
-            *ctx.sessions_next.peek(),
+            *ctx.chats.sessions_next.peek(),
             None,
             "the last page still offers one after it"
         );
@@ -230,10 +230,11 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
     let server = serve(contrary);
     let _events = app.attach(&server);
     app.run(|ctx| {
-        ctx.sessions
+        ctx.chats
+            .sessions
             .clone()
             .set(vec![session("chat_1", Some("Deploy"))]);
-        ctx.sessions_query.clone().set("boom".to_owned());
+        ctx.chats.sessions_query.clone().set("boom".to_owned());
     });
 
     // A failure over a list you can still read is a toast, and the rows
@@ -247,39 +248,41 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
     );
     app.run(|ctx| {
         assert_eq!(
-            ids(&ctx.sessions.peek()),
+            ids(&ctx.chats.sessions.peek()),
             ["chat_1"],
             "a failed refresh emptied the list the reader was looking at"
         );
-        assert!(!*ctx.sessions_loading.peek());
+        assert!(!*ctx.chats.sessions_loading.peek());
     });
 
     // A page that answers after a newer fetch has claimed the list writes
     // nowhere: not the rows, not the cursor, and not the spinner — that one
     // belongs to the fetch which superseded it and is still running.
     app.run(|ctx| {
-        ctx.sessions_query.clone().set(String::new());
+        ctx.chats.sessions_query.clone().set(String::new());
         ctx.toast.clone().set(None);
         let ctx = *ctx;
         spawn_forever(async move { refresh_sessions(&ctx, false).await });
     });
-    app.settle_until(Duration::from_secs(2), |ctx| *ctx.sessions_loading.peek());
-    app.run(|ctx| ctx.sessions_epoch.clone().set(99));
+    app.settle_until(Duration::from_secs(2), |ctx| {
+        *ctx.chats.sessions_loading.peek()
+    });
+    app.run(|ctx| ctx.chats.sessions_epoch.clone().set(99));
     app.settle_until(Duration::from_millis(500), |_| false);
     app.run(|ctx| {
         assert_eq!(
-            ids(&ctx.sessions.peek()),
+            ids(&ctx.chats.sessions.peek()),
             ["chat_1"],
             "a superseded page landed in the list under another search's rows"
         );
         assert_eq!(
-            *ctx.sessions_next.peek(),
+            *ctx.chats.sessions_next.peek(),
             None,
             "and re-armed \"Load more\" with a cursor minted under filters \
              nobody is looking at any more"
         );
         assert!(
-            *ctx.sessions_loading.peek(),
+            *ctx.chats.sessions_loading.peek(),
             "the superseded fetch took down a spinner belonging to the fetch \
              that replaced it"
         );
@@ -289,15 +292,15 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
     // superseded it will report its own, and two sentences about one list
     // is one more than there is news.
     app.run(|ctx| {
-        ctx.sessions_query.clone().set("late".to_owned());
-        ctx.sessions_epoch.clone().set(0);
+        ctx.chats.sessions_query.clone().set("late".to_owned());
+        ctx.chats.sessions_epoch.clone().set(0);
         let ctx = *ctx;
         spawn_forever(async move { refresh_sessions(&ctx, false).await });
     });
     app.settle_until(Duration::from_secs(2), |ctx| {
-        *ctx.sessions_epoch.peek() == 1
+        *ctx.chats.sessions_epoch.peek() == 1
     });
-    app.run(|ctx| ctx.sessions_epoch.clone().set(99));
+    app.run(|ctx| ctx.chats.sessions_epoch.clone().set(99));
     app.settle_until(Duration::from_millis(500), |_| false);
     assert_eq!(
         app.toast(),
@@ -324,7 +327,7 @@ fn a_rename_the_server_agreed_to_reaches_both_the_row_and_the_bar() {
     let server = serve(picky);
     let _events = app.attach(&server);
     app.run(|ctx| {
-        ctx.sessions.clone().set(vec![
+        ctx.chats.sessions.clone().set(vec![
             session("s1", Some("quick question")),
             session("s2", None),
         ]);
@@ -339,6 +342,7 @@ fn a_rename_the_server_agreed_to_reaches_both_the_row_and_the_bar() {
     );
     app.run(|ctx| {
         let titles: Vec<Option<String>> = ctx
+            .chats
             .sessions
             .peek()
             .iter()
@@ -350,7 +354,7 @@ fn a_rename_the_server_agreed_to_reaches_both_the_row_and_the_bar() {
             "the rename reached the wrong row, or every row"
         );
         assert_eq!(
-            ctx.chat.peek().title,
+            ctx.chats.chat.peek().title,
             "Tailscale cert rotation",
             "the bar over the chat being renamed still shows the old name"
         );
@@ -364,7 +368,7 @@ fn a_rename_the_server_agreed_to_reaches_both_the_row_and_the_bar() {
     );
     app.run(|ctx| {
         assert_eq!(
-            ctx.sessions.peek()[0].title.as_deref(),
+            ctx.chats.sessions.peek()[0].title.as_deref(),
             Some("Tailscale cert rotation"),
             "the row shows a name the server refused"
         );
@@ -396,7 +400,9 @@ fn opening_a_chat_replays_it_and_takes_the_agents_options_off_the_reply() {
     )
     .unwrap();
     app.run(|ctx| open_session(ctx, info));
-    app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
+    app.settle_until(Duration::from_secs(5), |ctx| {
+        !ctx.chats.chat.peek().loading()
+    });
     assert_eq!(
         server.params("session/load", 0),
         json!({"sessionId": "s2", "cwd": "/srv/work", "mcpServers": []}),
@@ -405,7 +411,7 @@ fn opening_a_chat_replays_it_and_takes_the_agents_options_off_the_reply() {
     assert_eq!(app.toast(), None, "a replay that worked reported itself");
     app.run(|ctx| {
         assert_eq!(
-            ctx.config_options.peek()[0].config_id,
+            ctx.chats.config_options.peek()[0].config_id,
             "model",
             "the picker is empty over a session whose load listed its models"
         );
@@ -421,7 +427,7 @@ fn opening_a_chat_replays_it_and_takes_the_agents_options_off_the_reply() {
     );
     app.run(|ctx| {
         assert!(
-            !ctx.chat.peek().loading(),
+            !ctx.chats.chat.peek().loading(),
             "the chat is stuck on a replay that will never arrive"
         );
     });
@@ -480,13 +486,15 @@ fn replay_folds_the_transcript_before_session_load_completes() {
     assert!(app.dial(&server));
     app.run(|ctx| open_session(ctx, session("chat_1", Some("Roof"))));
     app.settle_until(Duration::from_secs(5), |ctx| {
-        !ctx.chat.peek().items.is_empty()
+        !ctx.chats.chat.peek().items.is_empty()
     });
     assert_eq!(app.items(), ["assistant:-:The roof is fine."]);
-    assert!(app.run(|ctx| ctx.chat.peek().loading()));
+    assert!(app.run(|ctx| ctx.chats.chat.peek().loading()));
 
     ack.send(()).unwrap();
-    app.settle_until(Duration::from_secs(5), |ctx| !ctx.chat.peek().loading());
-    assert!(app.run(|ctx| ctx.chat.peek().replay == Some(ReplayStatus::Complete)));
+    app.settle_until(Duration::from_secs(5), |ctx| {
+        !ctx.chats.chat.peek().loading()
+    });
+    assert!(app.run(|ctx| ctx.chats.chat.peek().replay == Some(ReplayStatus::Complete)));
     assert_eq!(app.items(), ["assistant:-:The roof is fine."]);
 }

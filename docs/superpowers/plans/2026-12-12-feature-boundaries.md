@@ -77,15 +77,15 @@ Run `python3 scripts/test-inventory.py one draft_only_redraws_the_composer`
 
 Expected — The current journeys pass. Verify the counter by intentionally reading the draft in the test transcript before removing that read.
 
-- [ ] **Step 3: Change module roots**
+- [x] **Step 3: Change module roots**
 
 Move state.rs and code.rs into their mod.rs files, retaining children including ownership, target and private tests. Declare chats in main.rs. Rebase readers and relative includes. Verify a move-only build first.
 
-- [ ] **Step 4: Move signals by ownership**
+- [x] **Step 4: Move signals by ownership**
 
 Construct contexts unconditionally using the existing Skills pattern. Migrate Goose draft, tray, selection, transcript, pending decisions and status first, then Code catalogue, chat, creation, review and stream signals. Keep app-wide settings and shell navigation in AppCtx. Adapt memory_ctx without changing fixtures.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -96,7 +96,7 @@ cargo test --locked --workspace
 
 Expected — Render counts and workspace pass. No whole-context subscription or extra provider per screen.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/state/mod.rs src/chats/mod.rs src/code/mod.rs src/chats/tests.rs src/state.rs src/code.rs src/main.rs src/app.rs src/serverkit.rs src/testkit.rs
@@ -136,13 +136,13 @@ Expected — B’s active turn and approval survive. Changing screens keeps the 
 
 - [ ] **Step 3: Extract transport ownership**
 
-The shared list loader uses the app-wide Goose account and request IDs. This part of Step 3 can land after the draft-render check, while the feature-context move awaits the owner’s test-file decision. The connection move still follows the verified context split.
+The shared list loader uses the app-wide Goose account and request IDs. This part of Step 3 landed after the draft-render check at `1402634`. The owner subsequently approved the feature-context reference updates. The connection move still follows the verified context split.
 
 Move validation, connect, default model lookup, disconnect, reconnect and pump supervision together. Move list lifecycle and latest-only settlement into remote.rs. Preserve guard drops before toasts and owner and request checks before every side effect, including Skills toasts, Extensions warnings and Scheduler polling.
 
 - [ ] **Step 4: Standardize connection names**
 
-Rename establish and code_connect after the move. Replace five “Code plane” errors with “Code server” where approved and keep `BRAIN_HOST` stable. Verify failure copy on both mobile platforms.
+Rename establish and code_connect after the move. Use the approved “Code server” wording in the five connection errors and their four existing test expectations and keep `BRAIN_HOST` stable. Verify failure copy on both mobile platforms.
 
 - [ ] **Step 5: Verify the result**
 

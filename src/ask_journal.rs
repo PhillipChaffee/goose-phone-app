@@ -236,7 +236,7 @@ pub(crate) fn interrupt(journal: &mut [AskRecord], key: &JournalKey, now: i64) {
 
 /// The connection died under us with asks still open.
 ///
-/// Every `Open` entry, not just the ones still sitting in `ctx.goose_pending_permissions`.
+/// Every `Open` entry, not just the ones still sitting in `ctx.chats.goose_pending_permissions`.
 /// The queue is drained by whichever of two tasks the runtime wakes first
 /// (`send_prompt`'s post-turn sweep, or the pump's `Disconnected` arm), and a
 /// design that read the queue here would report nothing at all in the single

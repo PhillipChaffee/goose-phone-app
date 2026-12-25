@@ -70,13 +70,13 @@ fn every_check_state_has_its_own_sentence_and_a_missing_base_still_reads() {
 fn a_pull_row_states_where_it_stands_and_offers_merge_only_where_it_works() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 repo: "acme/infra".to_owned(),
                 branch: "agent/c1".to_owned(),
                 ..CodeChatState::default()
             });
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 pulls: vec![
                     pull(
@@ -134,7 +134,7 @@ fn a_pull_row_states_where_it_stands_and_offers_merge_only_where_it_works() {
 fn a_merge_in_flight_is_reported_on_its_own_row() {
     let html = render_seeded(
         |ctx| {
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 pulls: vec![
                     pull(42, "Rotate", PullState::Open, Checks::Passing, Some(true)),
@@ -171,7 +171,7 @@ fn a_merge_in_flight_is_reported_on_its_own_row() {
 fn a_mergeability_github_has_not_worked_out_reads_as_a_wait() {
     let html = render_seeded(
         |ctx| {
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 pulls: vec![
                     pull(42, "Rotate", PullState::Open, Checks::Unknown, None),
@@ -216,7 +216,7 @@ fn a_mergeability_github_has_not_worked_out_reads_as_a_wait() {
 fn an_empty_pull_screen_says_which_kind_of_empty_it_is() {
     let broken = render_seeded(
         |ctx| {
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 error: Some("GitHub said 403".to_owned()),
                 ..PullsState::default()
@@ -235,7 +235,7 @@ fn an_empty_pull_screen_says_which_kind_of_empty_it_is() {
 
     let inflight = render_seeded(
         |ctx| {
-            let mut pulls = ctx.code_pulls;
+            let mut pulls = ctx.code.pulls;
             pulls.set(PullsState {
                 loading: true,
                 ..PullsState::default()
@@ -269,7 +269,7 @@ fn pulls_subtitle_probe() -> Element {
 fn the_pull_screen_names_whatever_it_can_of_the_branch_it_is_scoped_to() {
     let both = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 repo: "acme/infra".to_owned(),
                 branch: "agent/c1".to_owned(),
@@ -285,7 +285,7 @@ fn the_pull_screen_names_whatever_it_can_of_the_branch_it_is_scoped_to() {
 
     let repo_only = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 repo: "acme/infra".to_owned(),
                 ..CodeChatState::default()
@@ -300,7 +300,7 @@ fn the_pull_screen_names_whatever_it_can_of_the_branch_it_is_scoped_to() {
 
     let branch_only = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 branch: "agent/c1".to_owned(),
                 ..CodeChatState::default()
@@ -315,7 +315,7 @@ fn the_pull_screen_names_whatever_it_can_of_the_branch_it_is_scoped_to() {
 
     let neither = render_seeded(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 title: "Rotate the cert".to_owned(),
                 ..CodeChatState::default()

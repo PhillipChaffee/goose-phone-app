@@ -987,7 +987,7 @@ fn the_chat_with_a_live_stream_is_left_to_it() {
 }
 
 /// Exactly the streaming chat is exempt, and no other. The chat you last
-/// visited keeps its id in `code_chat` for the rest of the session, and
+/// visited keeps its id in `code.chat` for the rest of the session, and
 /// excluding *that* left the chat most likely to be blocked as the one
 /// chat nothing was allowed to report: its stream can end for good, and
 /// the aggregate was still standing back for it.
@@ -1035,7 +1035,7 @@ fn a_repeated_snapshot_does_not_duplicate_a_card() {
 // ------------------------------------------------------ the poll's life
 
 /// The loop that carries the aggregate retires for a newer loop and for
-/// nothing else. It used to retire on `code_epoch`, which counts chat
+/// nothing else. It used to retire on `code.epoch`, which counts chat
 /// opens — so the first tap on a row stopped the only thing fetching the
 /// asks, and neither caller of `start_code_poll` can fire a second time.
 #[test]
@@ -1101,8 +1101,8 @@ fn diff_refresh_interrupted_before_a_new_request_keeps_last_good_files() {
 
     crate::testkit::with_ctx(
         |ctx| {
-            ctx.code_chat.clone().write().chat_id = Some("chat_a".to_owned());
-            ctx.code_diff.clone().set(DiffState {
+            ctx.code.chat.clone().write().chat_id = Some("chat_a".to_owned());
+            ctx.code.diff.clone().set(DiffState {
                 status: DiffStatus::Refreshing,
                 last_good: Some(vec![opencode_client::FileDiff {
                     file: "a.rs".to_owned(),
@@ -1114,17 +1114,17 @@ fn diff_refresh_interrupted_before_a_new_request_keeps_last_good_files() {
         },
         |ctx| {
             let check = || {
-                let diff = ctx.code_diff.peek();
+                let diff = ctx.code.diff.peek();
                 assert!(matches!(diff.status, DiffStatus::Failed(_)));
                 assert_eq!(diff.files()[0].info.file, "a.rs");
             };
             super::retire_manager(ctx, false);
             check();
-            ctx.code_diff.clone().write().status = DiffStatus::Refreshing;
+            ctx.code.diff.clone().write().status = DiffStatus::Refreshing;
             assert!(!super::fetch_diff(ctx, false));
             check();
-            ctx.code_diff.clone().write().status = DiffStatus::Refreshing;
-            ctx.code_chat.clone().write().session_id = Some("session_a".to_owned());
+            ctx.code.diff.clone().write().status = DiffStatus::Refreshing;
+            ctx.code.chat.clone().write().session_id = Some("session_a".to_owned());
             assert!(!super::fetch_diff(ctx, false));
             check();
         },
@@ -1148,7 +1148,7 @@ fn missing_session_marks_diff_loaded_and_empty() {
 
     crate::testkit::with_ctx(
         |ctx| {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(super::CodeChatState {
                 chat_id: Some("chat_a".to_owned()),
                 session_id: None,
@@ -1158,11 +1158,11 @@ fn missing_session_marks_diff_loaded_and_empty() {
         },
         |ctx| {
             assert!(
-                ctx.code_diff.peek().last_good.is_none(),
+                ctx.code.diff.peek().last_good.is_none(),
                 "a chat starts having asked nothing"
             );
             super::fetch_diff(ctx, false);
-            let diff = ctx.code_diff.peek();
+            let diff = ctx.code.diff.peek();
             assert!(
                 diff.last_good.is_some(),
                 "no session is an answer — there is no tree to have \

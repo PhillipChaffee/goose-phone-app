@@ -7,8 +7,8 @@ use super::*;
 /// open/closed state is local to the chat view and no seed can reach it.
 fn settings_sheet_probe() -> Element {
     let ctx = use_app_ctx();
-    let models = (ctx.code_models)();
-    let loading = (ctx.code_models_loading)();
+    let models = (ctx.code.models)();
+    let loading = (ctx.code.models_loading)();
     rsx! {
         SessionSettingsSheet {
             backend: "code agent",
@@ -51,7 +51,7 @@ fn a_settings_sheet_with_no_catalogue_states_what_it_does_not_know() {
 fn a_settings_sheet_waiting_on_the_catalogue_says_it_is_waiting() {
     let html = render_seeded(
         |ctx| {
-            let mut loading = ctx.code_models_loading;
+            let mut loading = ctx.code.models_loading;
             loading.set(true);
         },
         settings_sheet_probe,
@@ -69,9 +69,9 @@ fn a_settings_sheet_waiting_on_the_catalogue_says_it_is_waiting() {
 fn a_recognised_model_fills_in_all_three_rows() {
     let html = render_seeded(
         |ctx| {
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             models.set(vec![sonnet(), model("opencode", "kimi-k2", "Kimi K2")]);
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 model: Some("anthropic/claude-sonnet-4-5".to_owned()),
                 effort: Some("high".to_owned()),
@@ -113,11 +113,11 @@ fn a_recognised_model_fills_in_all_three_rows() {
 fn a_model_without_tiers_says_it_has_none() {
     let html = render_seeded(
         |ctx| {
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             let mut kimi = model("opencode", "kimi-k2", "Kimi K2");
             kimi.limit = ModelLimit { context: 128_000.0 };
             models.set(vec![kimi]);
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 model: Some("opencode/kimi-k2".to_owned()),
                 ..CodeChatState::default()
@@ -144,9 +144,9 @@ fn a_model_without_tiers_says_it_has_none() {
 fn a_model_outside_the_catalogue_is_named_as_such() {
     let html = render_seeded(
         |ctx| {
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             models.set(vec![sonnet()]);
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 model: Some("opencode/ghost-model".to_owned()),
                 ..CodeChatState::default()
@@ -174,7 +174,7 @@ fn a_model_outside_the_catalogue_is_named_as_such() {
 fn a_chat_with_no_model_named_explains_what_will_run() {
     let html = render_seeded(
         |ctx| {
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             models.set(vec![sonnet()]);
         },
         settings_sheet_probe,
@@ -191,14 +191,14 @@ fn a_chat_with_no_model_named_explains_what_will_run() {
 fn the_withheld_sentence_outranks_the_other_model_notes() {
     let html = render_seeded(
         |ctx| {
-            let mut repos = ctx.code_repos;
+            let mut repos = ctx.code.repos;
             repos.set(vec![repo("acme/infra", false)]);
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             models.set(vec![
                 sonnet(),
                 model("opencode", "big-pickle", "Big Pickle"),
             ]);
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             chat.set(CodeChatState {
                 repo: "acme/infra".to_owned(),
                 ..CodeChatState::default()

@@ -18,15 +18,21 @@ The first protected run saw a 582.405 ms interval in the slow mock stream
 during a concurrent build (400 ms target, 180 ms tolerance). After the build
 finished, all 397 protected Rust cases passed with the tests untouched.
 
-**Phase 6 · Feature contexts.** The separately prepared app split compiled
-with strict production Clippy and Rustdoc. Its test build identified 422
-old field references in 49 pre-existing non-frozen test and support files.
-The new draft test adds two more references, bringing the combined candidate
-to 424 across 50 files. Moving the two module files alone also exposed six
-stale source-path references in the citation check. Updating the test
-references awaits the owner's decision.
+**Phase 6 · Feature contexts.** The [Goose](../../src/chats/mod.rs) and
+[Code](../../src/code/mod.rs) contexts own 23 and 29 signal handles. The root
+still provides both contexts once. The [mounted draft test](../../src/chats/tests.rs)
+passed after the split. All 1,523 Rust workspace tests passed with zero skips,
+as did formatting and strict workspace Clippy. The first Clippy run found a
+pre-existing documentation warning in the renamed Goose smoke example. Its
+invocation is now in a shell code block.
 
-**Phase 6 · Starting behavior.** The [mounted draft test](../../src/testkit/redraw.rs)
+The owner approved the six stale path references and all 424 field references
+across 50 test and support files. Review verified the existing inputs,
+expected values, assertions and all 52 in-memory fixture initializers.
+The protected paths were untouched. The owner also approved the four UI test
+expectations for the planned “Code server” connection-error copy.
+
+**Phase 6 · Starting behavior.** The [mounted draft test](../../src/chats/tests.rs)
 typed five characters into the Goose composer with a connected mock. Each
 character appeared in the input. The composer rendered five more times, the
 transcript stayed at its initial render, and the mock received zero prompts.
@@ -45,9 +51,7 @@ failures or skips.
 lines, regions and functions. Four Rust files exceed 1,000 effective lines,
 and 37 functions exceed the complexity limit of 15. The [report](lint.md)
 lists the failures, the initial coverage output-path error and its verified
-recovery. Existing CI gates remain active. Source-only moves in Phase 6
-need mechanical updates to existing test references and fixtures. Consult the
-owner before changing them.
+recovery. Existing CI gates remain active. Phase 6 has owner approval to update the test references and fixture handles affected by the module moves.
 
 **Phase 4 · Boundary checks.** The [signed Mac report](mac-verification-results.md#phase-4-db90c49-25)
 for `db90c49` passed the iOS SDK build and both installed smoke checks on the

@@ -27,9 +27,9 @@ pub(crate) struct CodeTarget {
 
 impl CodeTarget {
     pub(super) fn current(ctx: &AppCtx) -> Option<Self> {
-        let c = ctx.code_chat.peek();
+        let c = ctx.code.chat.peek();
         Some(Self {
-            owner: ctx.code_owner.peek().clone(),
+            owner: ctx.code.owner.peek().clone(),
             chat: CodeChatId(c.chat_id.clone()?),
             session: OpenCodeSessionId(c.session_id.clone()?),
         })
@@ -43,12 +43,12 @@ impl CodeTarget {
     }
 
     fn selected(&self, ctx: &AppCtx, turn: RequestId) -> bool {
-        self.matches_chat(ctx) && ctx.code_chat.peek().turn_id == turn
+        self.matches_chat(ctx) && ctx.code.chat.peek().turn_id == turn
     }
 
     pub(super) fn matches_chat(&self, ctx: &AppCtx) -> bool {
-        let c = ctx.code_chat.peek();
-        is_current(&ctx.code_owner.peek(), &self.owner)
+        let c = ctx.code.chat.peek();
+        is_current(&ctx.code.owner.peek(), &self.owner)
             && c.chat_id.as_ref() == Some(&self.chat.0)
             && c.session_id.as_ref() == Some(&self.session.0)
     }
@@ -70,13 +70,14 @@ struct Recovery {
 }
 
 pub(super) fn recover(ctx: &AppCtx) {
-    let c = ctx.code_chat.peek();
+    let c = ctx.code.chat.peek();
     let Some(chat) = c.chat_id.clone().map(CodeChatId) else {
         return;
     };
     let session = c.session_id.clone().map(OpenCodeSessionId);
     let unchecked = session.as_ref().is_some_and(|id| {
-        ctx.code_requests
+        ctx.code
+            .requests
             .peek()
             .turns
             .unchecked
@@ -84,14 +85,14 @@ pub(super) fn recover(ctx: &AppCtx) {
     });
     drop(c);
     if unchecked {
-        ctx.code_chat.clone().write().delivery_uncertain = true;
+        ctx.code.chat.clone().write().delivery_uncertain = true;
         return;
     }
     if attach::conversation_key(ctx, AttachTarget::Code) != chat.0 {
         return;
     }
     let saved = {
-        let mut requests = ctx.code_requests;
+        let mut requests = ctx.code.requests;
         let mut state = requests.write();
         let recovery = &mut state.turns.recovery;
         recovery
@@ -99,9 +100,9 @@ pub(super) fn recover(ctx: &AppCtx) {
             .or_else(|| recovery.remove(&(chat.clone(), None)))
     };
     if let Some(saved) = saved {
-        ctx.code_chat.clone().write().delivery_uncertain = saved.uncertain;
+        ctx.code.chat.clone().write().delivery_uncertain = saved.uncertain;
         if !saved.text.is_empty() {
-            let mut draft = ctx.code_draft;
+            let mut draft = ctx.code.draft;
             let mut current = draft.write();
             if !current.is_empty() {
                 current.insert(0, '\n');
@@ -132,11 +133,11 @@ struct Turn {
 /// Local acceptance lets the composer clear its own draft. A refusal restores
 /// the submitted input alongside edits made while the request was pending.
 pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttachment]) -> bool {
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         show_toast(ctx, "Code plane not connected — check Settings");
         return false;
     };
-    let mut chat = ctx.code_chat;
+    let mut chat = ctx.code.chat;
     let mut c = chat.write();
     let Some(chat_id) = c
         .chat_id
@@ -157,7 +158,8 @@ pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttac
         }
     };
     if c.session_id.as_ref().is_some_and(|id| {
-        ctx.code_requests
+        ctx.code
+            .requests
             .peek()
             .turns
             .unchecked
@@ -170,7 +172,7 @@ pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttac
         return false;
     }
     let id = {
-        let mut requests = ctx.code_requests;
+        let mut requests = ctx.code.requests;
         let mut state = requests.write();
         let turns = &mut state.turns;
         if turns.pending.contains_key(&chat_id) {
@@ -188,10 +190,10 @@ pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttac
         c.session_attempt = c.session_attempt.next();
     }
     let turn = Turn {
-        owner: ctx.code_owner.peek().clone(),
+        owner: ctx.code.owner.peek().clone(),
         chat: chat_id,
         id,
-        epoch: *ctx.code_epoch.peek(),
+        epoch: *ctx.code.epoch.peek(),
         session: c
             .session_id
             .clone()
@@ -201,7 +203,7 @@ pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttac
         needs_follow: c.needs_follow,
         model,
         variant: c.effort.clone(),
-        agent: opencode_client::resolve_agent(c.agent.as_deref(), &ctx.code_agents.peek())
+        agent: opencode_client::resolve_agent(c.agent.as_deref(), &ctx.code.agents.peek())
             .map(str::to_owned),
         text,
         files: files.to_vec(),
@@ -213,10 +215,10 @@ pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttac
         let owner = turn.owner.clone();
         let key = turn.chat.clone();
         turn.submit(&ctx, client).await;
-        if is_current(&ctx.code_owner.peek(), &owner)
-            && ctx.code_requests.peek().turns.pending.get(&key) == Some(&id)
+        if is_current(&ctx.code.owner.peek(), &owner)
+            && ctx.code.requests.peek().turns.pending.get(&key) == Some(&id)
         {
-            ctx.code_requests.clone().write().turns.pending.remove(&key);
+            ctx.code.requests.clone().write().turns.pending.remove(&key);
         }
     });
     true
@@ -224,8 +226,8 @@ pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttac
 
 impl Turn {
     fn current(&self, ctx: &AppCtx) -> bool {
-        is_current(&ctx.code_owner.peek(), &self.owner)
-            && ctx.code_requests.peek().turns.pending.get(&self.chat) == Some(&self.id)
+        is_current(&ctx.code.owner.peek(), &self.owner)
+            && ctx.code.requests.peek().turns.pending.get(&self.chat) == Some(&self.id)
     }
 
     async fn resolve(
@@ -265,7 +267,7 @@ impl Turn {
 
     fn preview(&self, ctx: &AppCtx, target: &CodeTarget) {
         if target.selected(ctx, self.id) {
-            let mut chat = ctx.code_chat;
+            let mut chat = ctx.code.chat;
             let mut c = chat.write();
             c.optimistic_index = Some(c.items.len());
             let CodeChatState {
@@ -279,7 +281,7 @@ impl Turn {
                 text: self.text.clone(),
                 attachments: attach::records(&self.files),
             });
-            ctx.code_diff.clone().write().status = super::DiffStatus::Initial;
+            ctx.code.diff.clone().write().status = super::DiffStatus::Initial;
         }
     }
 
@@ -301,8 +303,8 @@ impl Turn {
             session: session.clone(),
         };
         self.session = Some(session);
-        if *ctx.code_epoch.peek() == self.epoch {
-            ctx.code_chat.clone().write().session_id = Some(target.session.0.clone());
+        if *ctx.code.epoch.peek() == self.epoch {
+            ctx.code.chat.clone().write().session_id = Some(target.session.0.clone());
             if self.needs_follow {
                 let key = super::StreamKey::begin(ctx, self.chat.clone());
                 load_history(ctx, &client, &key, &target.session.0).await;
@@ -310,7 +312,7 @@ impl Turn {
                     return;
                 }
                 if key.current(ctx) && target.selected(ctx, self.id) {
-                    let mut chat = ctx.code_chat;
+                    let mut chat = ctx.code.chat;
                     let mut c = chat.write();
                     c.loading = false;
                     c.waking = false;
@@ -341,7 +343,7 @@ impl Turn {
         match result {
             Ok(()) => {
                 if target.selected(ctx, self.id) {
-                    ctx.code_chat.clone().write().optimistic_index = None;
+                    ctx.code.chat.clone().write().optimistic_index = None;
                     write_cache(ctx);
                 }
             }
@@ -381,12 +383,13 @@ impl Turn {
             self.failed(ctx, "Delivery uncertain".into(), true);
         } else {
             if target.selected(ctx, self.id) {
-                let mut chat = ctx.code_chat;
+                let mut chat = ctx.code.chat;
                 let mut c = chat.write();
                 c.turn_in_progress = false;
                 c.delivery_uncertain = true;
             }
-            ctx.code_requests
+            ctx.code
+                .requests
                 .clone()
                 .write()
                 .turns
@@ -396,8 +399,8 @@ impl Turn {
     }
 
     fn failed(self, ctx: &AppCtx, reason: String, uncertain: bool) {
-        if ctx.code_chat.peek().turn_id == self.id && *ctx.code_epoch.peek() == self.epoch {
-            let mut chat = ctx.code_chat;
+        if ctx.code.chat.peek().turn_id == self.id && *ctx.code.epoch.peek() == self.epoch {
+            let mut chat = ctx.code.chat;
             let mut c = chat.write();
             c.turn_in_progress = false;
             c.loading = false;
@@ -419,10 +422,10 @@ impl Turn {
             }
         }
         let selected = {
-            let c = ctx.code_chat.peek();
+            let c = ctx.code.chat.peek();
             c.chat_id.as_ref() == Some(&self.chat.0) && !c.loading
         };
-        ctx.code_requests.clone().write().turns.recovery.insert(
+        ctx.code.requests.clone().write().turns.recovery.insert(
             (self.chat, self.session),
             Recovery {
                 text: self.text,
@@ -440,21 +443,22 @@ impl Turn {
 // If even the verification read failed, keep the original input out of the
 // composer until a successful history load can check it.
 pub(super) fn check_delivery(ctx: &AppCtx, messages: &[MessageWithParts]) {
-    let c = ctx.code_chat.peek();
+    let c = ctx.code.chat.peek();
     let (Some(chat), Some(session)) = (c.chat_id.clone(), c.session_id.clone()) else {
         return;
     };
     drop(c);
     let session = OpenCodeSessionId(session);
     let pending = ctx
-        .code_requests
+        .code
+        .requests
         .clone()
         .write()
         .turns
         .unchecked
         .remove(&(CodeChatId(chat), session.clone()));
     if let Some(turn) = pending {
-        ctx.code_chat.clone().write().delivery_uncertain = false;
+        ctx.code.chat.clone().write().delivery_uncertain = false;
         let parts = attach::code_parts(&turn.text, &turn.files);
         if !messages
             .iter()
@@ -509,7 +513,7 @@ fn received(
 }
 
 pub(crate) fn stop_code_turn(ctx: &AppCtx) {
-    let c = ctx.code_chat.peek();
+    let c = ctx.code.chat.peek();
     let (Some(chat), Some(session)) = (c.chat_id.clone(), c.session_id.clone()) else {
         return;
     };
@@ -517,26 +521,26 @@ pub(crate) fn stop_code_turn(ctx: &AppCtx) {
         return;
     }
     let target = CodeTarget {
-        owner: ctx.code_owner.peek().clone(),
+        owner: ctx.code.owner.peek().clone(),
         chat: CodeChatId(chat),
         session: OpenCodeSessionId(session),
     };
     let turn = c.turn_id;
-    let epoch = *ctx.code_epoch.peek();
+    let epoch = *ctx.code.epoch.peek();
     drop(c);
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
     let ctx = *ctx;
     spawn_code(&ctx, async move {
         let result = client.abort(&target.chat.0, &target.session.0).await;
-        if *ctx.code_epoch.peek() != epoch || !target.selected(&ctx, turn) {
+        if *ctx.code.epoch.peek() != epoch || !target.selected(&ctx, turn) {
             return;
         }
         if let Err(e) = result {
             show_toast(&ctx, format!("Stop failed: {e}"));
         } else {
-            ctx.code_chat.clone().write().turn_in_progress = false;
+            ctx.code.chat.clone().write().turn_in_progress = false;
         }
     });
 }
@@ -566,7 +570,7 @@ pub(crate) fn permission_target(
 ) -> (CodeTarget, PermissionId) {
     (
         CodeTarget {
-            owner: ctx.code_owner.peek().clone(),
+            owner: ctx.code.owner.peek().clone(),
             chat: CodeChatId(chat.to_owned()),
             session: OpenCodeSessionId(ask.session_id.clone()),
         },
@@ -580,10 +584,10 @@ pub(crate) fn answer_code_permission(
     id: PermissionId,
     decision: CodeDecision,
 ) {
-    let Some(client) = ctx.code_client.peek().clone() else {
+    let Some(client) = ctx.code.client.peek().clone() else {
         return;
     };
-    if !is_current(&ctx.code_owner.peek(), &target.owner) {
+    if !is_current(&ctx.code.owner.peek(), &target.owner) {
         return;
     }
     let key = super::PermissionKey {
@@ -591,7 +595,7 @@ pub(crate) fn answer_code_permission(
         session_id: target.session.0,
         id: id.0,
     };
-    let mut queue = ctx.code_permissions;
+    let mut queue = ctx.code.permissions;
     let Some(index) = queue
         .peek()
         .iter()
@@ -605,9 +609,9 @@ pub(crate) fn answer_code_permission(
         show_toast(ctx, "Permission reply failed: missing request details");
         return;
     }
-    ctx.code_answered.clone().write().insert(key.clone());
+    ctx.code.answered.clone().write().insert(key.clone());
     let attempt = {
-        let mut requests = ctx.code_requests;
+        let mut requests = ctx.code.requests;
         let mut state = requests.write();
         let next = state.permission_attempt.next();
         state.permission_attempt = next;
@@ -617,7 +621,7 @@ pub(crate) fn answer_code_permission(
 
     let ctx = *ctx;
     spawn_code(&ctx, async move {
-        let current = || ctx.code_requests.peek().pending_answers.get(&key) == Some(&attempt);
+        let current = || ctx.code.requests.peek().pending_answers.get(&key) == Some(&attempt);
         let result = client
             .reply_permission(&key.chat, &key.session_id, &key.id, decision.as_wire())
             .await;
@@ -644,13 +648,14 @@ pub(crate) fn answer_code_permission(
         if !current() {
             return;
         }
-        ctx.code_requests
+        ctx.code
+            .requests
             .clone()
             .write()
             .pending_answers
             .remove(&key);
         if let Some(ask) = retry {
-            ctx.code_answered.clone().write().remove(&key);
+            ctx.code.answered.clone().write().remove(&key);
             queue.write().push((key.chat, ask));
         }
     });

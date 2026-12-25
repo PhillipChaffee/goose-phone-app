@@ -308,7 +308,7 @@ fn using_a_skill_from_an_open_chat_fills_that_chats_composer() {
     let (mut h, server) = Harness::connected(hands_back_a_session);
     h.set_working_dir("/srv/goose");
     h.with(|ctx| {
-        ctx.chat.clone().set(crate::state::ChatState {
+        ctx.chats.chat.clone().set(crate::state::ChatState {
             session_id: Some("s-live".to_owned()),
             ..crate::state::ChatState::default()
         });
@@ -316,7 +316,7 @@ fn using_a_skill_from_an_open_chat_fills_that_chats_composer() {
     h.act(|ctx| prepare_skill_draft(ctx, "code-review"));
 
     h.with(|ctx| {
-        assert_eq!(*ctx.chat_draft.peek(), "Use the code-review skill: ");
+        assert_eq!(*ctx.chats.chat_draft.peek(), "Use the code-review skill: ");
         assert!(matches!(*ctx.tab.peek(), Tab::Home));
         assert!(
             matches!(*ctx.screen.peek(), HomeScreen::Chat),
@@ -352,12 +352,12 @@ fn using_a_skill_with_no_chat_open_starts_one_from_the_chats_list() {
     assert_eq!(server.count("session/new"), 1);
     assert_eq!(server.params("session/new", 0)["cwd"], json!("/srv/goose"));
     h.with(|ctx| {
-        assert_eq!(*ctx.chat_draft.peek(), "Use the deploy skill: ");
+        assert_eq!(*ctx.chats.chat_draft.peek(), "Use the deploy skill: ");
         assert!(
             matches!(*ctx.screen.peek(), HomeScreen::Chat),
             "the session was created and nothing navigated to it"
         );
-        assert_eq!(ctx.chat.peek().session_id.as_deref(), Some("s-new"));
+        assert_eq!(ctx.chats.chat.peek().session_id.as_deref(), Some("s-new"));
     });
 }
 

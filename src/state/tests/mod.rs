@@ -307,7 +307,7 @@ impl App {
     /// Put a chat on screen, the way `open_session` would have.
     fn open_chat(&self, session_id: &str, title: &str) {
         self.run(|ctx| {
-            ctx.chat.clone().set(ChatState {
+            ctx.chats.chat.clone().set(ChatState {
                 session_id: Some(session_id.to_owned()),
                 title: title.to_owned(),
                 ..ChatState::default()
@@ -316,7 +316,7 @@ impl App {
     }
 
     fn items(&self) -> Vec<String> {
-        self.run(|ctx| transcript(&ctx.chat.peek().items))
+        self.run(|ctx| transcript(&ctx.chats.chat.peek().items))
     }
 
     fn toast(&self) -> Option<String> {

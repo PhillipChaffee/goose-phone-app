@@ -32,7 +32,7 @@ impl Journey {
         self.screen.with(|ctx| {
             let target = state::LivePermission::capture(
                 ctx,
-                &ctx.goose_pending_permissions.peek()[0].request_id,
+                &ctx.chats.goose_pending_permissions.peek()[0].request_id,
             );
             state::answer_permission(ctx, &target, Some("allow_once".to_owned()));
         });

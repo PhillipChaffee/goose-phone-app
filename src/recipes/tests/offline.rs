@@ -74,7 +74,7 @@ fn going_back_to_the_list_lets_go_of_the_recipe_it_was_showing() {
 fn opening_a_recipe_shows_it_and_starts_nothing() {
     let h = Harness::offline();
     h.with(|ctx| {
-        let (mut draft, mut tab) = (ctx.chat_draft, ctx.tab);
+        let (mut draft, mut tab) = (ctx.chats.chat_draft, ctx.tab);
         draft.set("half a message to someone else".to_owned());
         tab.set(Tab::Recipes);
     });
@@ -98,7 +98,7 @@ fn opening_a_recipe_shows_it_and_starts_nothing() {
              for"
         );
         assert_eq!(
-            ctx.chat_draft.peek().as_str(),
+            ctx.chats.chat_draft.peek().as_str(),
             "half a message to someone else",
             "opening a recipe overwrote the composer — that is what \
              running one does"
@@ -397,7 +397,7 @@ fn running_a_recipe_pre_fills_the_composer_and_follows_the_chat() {
     h.act(|ctx| start_chat_from_recipe(ctx, &entry));
     h.with(|ctx| {
         assert_eq!(
-            ctx.chat_draft.peek().as_str(),
+            ctx.chats.chat_draft.peek().as_str(),
             "Summarise {{ repo }} since {{ tag }}.",
             "the prompt reached the composer changed, so the reader is \
              not reading what the recipe actually says"
@@ -422,13 +422,13 @@ fn a_recipe_with_no_prompt_does_not_inherit_the_last_thing_you_typed() {
     let mut h = Harness::offline();
     let entry = entry(&plain(), &Value::Null);
     h.with(|ctx| {
-        let mut draft = ctx.chat_draft;
+        let mut draft = ctx.chats.chat_draft;
         draft.set("rm -rf the staging bucket".to_owned());
     });
     h.act(|ctx| start_chat_from_recipe(ctx, &entry));
     h.with(|ctx| {
         assert_eq!(
-            ctx.chat_draft.peek().as_str(),
+            ctx.chats.chat_draft.peek().as_str(),
             "",
             "a recipe with no prompt opened its session with someone \
              else's half-written message in the composer"

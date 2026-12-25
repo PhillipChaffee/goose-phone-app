@@ -11,7 +11,7 @@ fn the_new_screen_settles_a_repo_and_a_branch_before_anything_is_tapped() {
     let html = render_seeded(
         |ctx| {
             seed_repos(ctx);
-            let mut branches = ctx.code_branches;
+            let mut branches = ctx.code.branches;
             branches.set(BranchList {
                 repo: "PhillipChaffee/personal-ai-setup".to_owned(),
                 default: Some("main".to_owned()),
@@ -57,7 +57,7 @@ fn the_new_screens_mode_pill_names_an_agent_the_server_really_has() {
     let html = render_seeded(
         |ctx| {
             seed_repos(ctx);
-            let mut agents = ctx.code_agents;
+            let mut agents = ctx.code.agents;
             agents.set(vec![
                 agent("plan", AgentMode::Primary, None),
                 agent("review", AgentMode::Primary, None),
@@ -95,7 +95,7 @@ fn new_sheet(pill: Option<NewPill>, repo: &str) -> NewSheet {
 fn repo_sheet_probe() -> Element {
     let ctx = use_app_ctx();
     let sheet = new_sheet(Some(NewPill::Repo), "PhillipChaffee/personal-ai-setup");
-    let repos = (ctx.code_repos)();
+    let repos = (ctx.code.repos)();
     let branches = BranchList::default();
     new_session_sheet(
         &ctx,
@@ -114,7 +114,7 @@ fn repo_sheet_probe() -> Element {
 fn branch_sheet_probe() -> Element {
     let ctx = use_app_ctx();
     let sheet = new_sheet(Some(NewPill::Branch), "acme/infra");
-    let branches = (ctx.code_branches)();
+    let branches = (ctx.code.branches)();
     new_session_sheet(
         &ctx,
         sheet,
@@ -132,8 +132,8 @@ fn branch_sheet_probe() -> Element {
 fn model_sheet_probe() -> Element {
     let ctx = use_app_ctx();
     let sheet = new_sheet(Some(NewPill::Model), "acme/infra");
-    let models = (ctx.code_models)();
-    let loading = (ctx.code_models_loading)();
+    let models = (ctx.code.models)();
+    let loading = (ctx.code.models_loading)();
     let branches = BranchList::default();
     new_session_sheet(
         &ctx,
@@ -152,8 +152,8 @@ fn model_sheet_probe() -> Element {
 fn mode_sheet_probe() -> Element {
     let ctx = use_app_ctx();
     let sheet = new_sheet(Some(NewPill::Mode), "acme/infra");
-    let agents = (ctx.code_agents)();
-    let loading = (ctx.code_agents_loading)();
+    let agents = (ctx.code.agents)();
+    let loading = (ctx.code.agents_loading)();
     let branches = BranchList::default();
     new_session_sheet(
         &ctx,
@@ -227,7 +227,7 @@ fn the_repo_sheet_counts_the_allowlist_and_states_each_owner() {
 fn a_truncated_branch_list_says_it_is_truncated() {
     let html = render_seeded(
         |ctx| {
-            let mut branches = ctx.code_branches;
+            let mut branches = ctx.code.branches;
             branches.set(BranchList {
                 repo: "acme/infra".to_owned(),
                 default: Some("main".to_owned()),
@@ -262,7 +262,7 @@ fn a_truncated_branch_list_says_it_is_truncated() {
 fn an_empty_branch_sheet_tells_a_wait_from_a_dead_end() {
     let inflight = render_seeded(
         |ctx| {
-            let mut branches = ctx.code_branches;
+            let mut branches = ctx.code.branches;
             branches.set(BranchList {
                 repo: "acme/infra".to_owned(),
                 status: crate::code::PickerStatus::Loading,
@@ -278,7 +278,7 @@ fn an_empty_branch_sheet_tells_a_wait_from_a_dead_end() {
 
     let settled = render_seeded(
         |ctx| {
-            let mut branches = ctx.code_branches;
+            let mut branches = ctx.code.branches;
             branches.set(BranchList {
                 repo: "acme/infra".to_owned(),
                 status: crate::code::PickerStatus::Unsupported,
@@ -304,7 +304,7 @@ fn an_empty_branch_sheet_tells_a_wait_from_a_dead_end() {
 fn a_model_sheet_in_flight_offers_nothing_and_says_why() {
     let html = render_seeded(
         |ctx| {
-            let mut loading = ctx.code_models_loading;
+            let mut loading = ctx.code.models_loading;
             loading.set(true);
         },
         model_sheet_probe,
@@ -328,7 +328,7 @@ fn a_model_sheet_in_flight_offers_nothing_and_says_why() {
 fn a_catalogue_a_private_repo_may_not_see_names_the_way_out() {
     let html = render_seeded(
         |ctx| {
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             models.set(vec![
                 model("opencode", "big-pickle", "Big Pickle"),
                 model("opencode", "grok-code-free", "Grok Code Free"),
@@ -353,7 +353,7 @@ fn a_catalogue_a_private_repo_may_not_see_names_the_way_out() {
 fn a_part_withheld_catalogue_lists_the_rest_and_says_what_went() {
     let html = render_seeded(
         |ctx| {
-            let mut models = ctx.code_models;
+            let mut models = ctx.code.models;
             models.set(vec![
                 model("anthropic", "claude-sonnet-4-5", "Claude Sonnet 4.5"),
                 model("opencode", "big-pickle", "Big Pickle"),
@@ -385,14 +385,14 @@ fn a_part_withheld_catalogue_lists_the_rest_and_says_what_went() {
 fn a_borrowed_agent_list_says_whose_it_is() {
     let borrowed = render_seeded(
         |ctx| {
-            let mut agents = ctx.code_agents;
+            let mut agents = ctx.code.agents;
             agents.set(vec![
                 agent("build", AgentMode::Primary, Some("Full tool access.")),
                 agent("reviewer", AgentMode::Subagent, None),
             ]);
-            let mut from = ctx.code_agents_from;
+            let mut from = ctx.code.agents_from;
             from.set("c9".to_owned());
-            let mut chats = ctx.code_chats;
+            let mut chats = ctx.code.chats;
             chats.set(vec![chat_meta(
                 "c9",
                 "Other work",
@@ -419,7 +419,7 @@ fn a_borrowed_agent_list_says_whose_it_is() {
 
     let own = render_seeded(
         |ctx| {
-            let mut agents = ctx.code_agents;
+            let mut agents = ctx.code.agents;
             agents.set(vec![agent("build", AgentMode::Primary, None)]);
         },
         mode_sheet_probe,
@@ -437,7 +437,7 @@ fn a_borrowed_agent_list_says_whose_it_is() {
 fn an_empty_mode_sheet_tells_a_wait_from_a_server_with_none() {
     let inflight = render_seeded(
         |ctx| {
-            let mut loading = ctx.code_agents_loading;
+            let mut loading = ctx.code.agents_loading;
             loading.set(true);
         },
         mode_sheet_probe,

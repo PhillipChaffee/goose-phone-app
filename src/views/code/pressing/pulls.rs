@@ -2,8 +2,8 @@ use super::*;
 
 fn seed_pulls(ctx: &AppCtx) {
     open_chat(ctx);
-    ctx.code_screen.clone().set(CodeScreen::Pulls);
-    let mut pulls = ctx.code_pulls;
+    ctx.code.screen.clone().set(CodeScreen::Pulls);
+    let mut pulls = ctx.code.pulls;
     pulls.set(PullsState {
         pulls: vec![pull(
             42,
@@ -19,7 +19,7 @@ fn seed_pulls(ctx: &AppCtx) {
 
 fn seed_pull_without_a_url(ctx: &AppCtx) {
     seed_pulls(ctx);
-    let mut pulls = ctx.code_pulls;
+    let mut pulls = ctx.code.pulls;
     pulls.write().pulls[0].url = String::new();
 }
 

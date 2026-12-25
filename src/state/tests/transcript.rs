@@ -107,7 +107,7 @@ fn a_thought_and_a_reply_do_not_share_a_bubble() {
 fn a_replayed_photo_hangs_off_the_message_rather_than_becoming_its_text() {
     let app = App::mount();
     app.run(|ctx| {
-        ctx.chat.clone().set(ChatState {
+        ctx.chats.chat.clone().set(ChatState {
             session_id: Some("s1".to_owned()),
             attach_replay: vec![crate::attach::Attachment {
                 name: "roof.jpg".to_owned(),
@@ -147,7 +147,7 @@ fn a_replayed_photo_hangs_off_the_message_rather_than_becoming_its_text() {
         "the photo either became text of its own or opened a second turn"
     );
     assert_eq!(
-        app.run(|ctx| ctx.chat.peek().items.len()),
+        app.run(|ctx| ctx.chats.chat.peek().items.len()),
         1,
         "one message with a photo is one turn, not two"
     );
@@ -270,7 +270,7 @@ fn a_tool_call_carrying_a_diff_keeps_the_old_side_of_it() {
     );
 
     let diffs = app.run(|ctx| {
-        let items = ctx.chat.peek().items.clone();
+        let items = ctx.chats.chat.peek().items.clone();
         let ChatItem::Tool { contents, .. } = items.first().expect("the tool item") else {
             panic!("the first item is not a tool call")
         };
@@ -416,7 +416,7 @@ fn a_generated_title_reaches_both_the_chat_and_its_row() {
     let app = App::mount();
     app.open_chat("s1", "quick question");
     app.run(|ctx| {
-        ctx.sessions.clone().set(vec![
+        ctx.chats.sessions.clone().set(vec![
             session("s1", Some("quick question")),
             session("s2", None),
         ]);
@@ -441,8 +441,9 @@ fn a_generated_title_reaches_both_the_chat_and_its_row() {
         ],
     );
     app.run(|ctx| {
-        assert_eq!(ctx.chat.peek().title, "Tailscale cert rotation");
+        assert_eq!(ctx.chats.chat.peek().title, "Tailscale cert rotation");
         let titles: Vec<Option<String>> = ctx
+            .chats
             .sessions
             .peek()
             .iter()
@@ -477,7 +478,10 @@ fn the_context_meter_follows_the_open_chat_only() {
             json!({"sessionUpdate": "usage_update", "used": 12_000, "contextLimit": 200_000}),
         )],
     );
-    assert_eq!(app.run(|ctx| *ctx.usage.peek()), Some((12_000, 200_000)));
+    assert_eq!(
+        app.run(|ctx| *ctx.chats.usage.peek()),
+        Some((12_000, 200_000))
+    );
 
     pump_events(
         &app,
@@ -494,7 +498,7 @@ fn the_context_meter_follows_the_open_chat_only() {
         ],
     );
     assert_eq!(
-        app.run(|ctx| *ctx.usage.peek()),
+        app.run(|ctx| *ctx.chats.usage.peek()),
         Some((12_000, 200_000)),
         "the meter moved for something that was not this chat's usage"
     );
@@ -520,7 +524,7 @@ fn a_pushed_option_set_replaces_the_picker_and_an_empty_one_does_not() {
         )],
     );
     app.run(|ctx| {
-        let opts = ctx.config_options.peek();
+        let opts = ctx.chats.config_options.peek();
         assert_eq!(opts.len(), 1);
         assert_eq!(opts[0].config_id, "model");
         assert_eq!(opts[0].current_label(), Some("Sonnet"));
@@ -543,7 +547,7 @@ fn a_pushed_option_set_replaces_the_picker_and_an_empty_one_does_not() {
         ],
     );
     app.run(|ctx| {
-        let opts = ctx.config_options.peek();
+        let opts = ctx.chats.config_options.peek();
         assert_eq!(opts.len(), 1);
         assert_eq!(
             opts[0].config_id, "mode",
@@ -570,9 +574,9 @@ fn a_generated_title_reaches_the_bar_with_no_row_to_put_it_in() {
         )],
     );
     app.run(|ctx| {
-        assert_eq!(ctx.chat.peek().title, "Tailscale cert rotation");
+        assert_eq!(ctx.chats.chat.peek().title, "Tailscale cert rotation");
         assert!(
-            ctx.sessions.peek().is_empty(),
+            ctx.chats.sessions.peek().is_empty(),
             "a row was invented in a list that has never been fetched"
         );
     });

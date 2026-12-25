@@ -68,7 +68,7 @@ fn use_poll(ctx: &AppCtx) {
             // loop retires when the tab changes.
             let overlay = ctx.scheduler.sheet.peek().is_open()
                 || *ctx.drawer_open.peek()
-                || !ctx.goose_pending_permissions.peek().is_empty();
+                || !ctx.chats.goose_pending_permissions.peek().is_empty();
             let tick = scheduler::poll_tick(
                 mine,
                 *ctx.scheduler.poll.peek(),

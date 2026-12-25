@@ -11,7 +11,8 @@ fn an_ask_is_written_down_under_a_name_the_reader_will_recognise() {
     let app = App::mount();
     app.open_chat("s1", "Deploy");
     app.run(|ctx| {
-        ctx.sessions
+        ctx.chats
+            .sessions
             .clone()
             .set(vec![session("s2", Some("Nightly standup"))]);
     });
@@ -53,7 +54,8 @@ fn an_ask_is_written_down_under_a_name_the_reader_will_recognise() {
     // Queued in arrival order and never replaced: each one blocks a turn
     // until it is answered, so dropping one hangs the agent.
     let queued: Vec<String> = app.run(|ctx| {
-        ctx.goose_pending_permissions
+        ctx.chats
+            .goose_pending_permissions
             .peek()
             .iter()
             .map(|p| p.tool_call.tool_call_id.clone())
@@ -157,7 +159,8 @@ fn an_ask_the_agent_takes_back_leaves_nothing_behind() {
     let left: Vec<String> = app.journal().into_iter().map(|r| r.tool_call_id).collect();
     assert_eq!(left, ["t2"], "the withdrawn ask is still being reported");
     let queued: Vec<String> = app.run(|ctx| {
-        ctx.goose_pending_permissions
+        ctx.chats
+            .goose_pending_permissions
             .peek()
             .iter()
             .map(|p| p.tool_call.tool_call_id.clone())
@@ -177,10 +180,11 @@ fn a_dropped_connection_is_recorded_as_a_lost_round() {
     app.open_chat("s1", "Deploy");
     app.run(|ctx| {
         ctx.want_connected.clone().set(true);
-        ctx.running_sessions
+        ctx.chats
+            .running_sessions
             .clone()
             .set(std::iter::once("s1".to_owned()).collect());
-        ctx.chat.clone().write().running = true;
+        ctx.chats.chat.clone().write().running = true;
     });
     pump_events(
         &app,
@@ -208,12 +212,15 @@ fn a_dropped_connection_is_recorded_as_a_lost_round() {
     ));
     app.run(|ctx| {
         assert!(
-            ctx.goose_pending_permissions.peek().is_empty(),
+            ctx.chats.goose_pending_permissions.peek().is_empty(),
             "an unanswerable ask is still on screen"
         );
         assert!(ctx.client.peek().is_none());
-        assert!(!ctx.chat.peek().running, "the spinner outlived the socket");
-        assert!(ctx.running_sessions.peek().is_empty());
+        assert!(
+            !ctx.chats.chat.peek().running,
+            "the spinner outlived the socket"
+        );
+        assert!(ctx.chats.running_sessions.peek().is_empty());
         match &*ctx.conn.peek() {
             ConnState::Failed(message) => {
                 assert_eq!(message, "Connection lost: socket closed");
@@ -371,7 +378,8 @@ fn abandoning_a_dead_sessions_asks_leaves_the_verdict_to_the_pump() {
     app.run(|ctx| abandon_pending_permissions(ctx, "s1"));
 
     let queued: Vec<String> = app.run(|ctx| {
-        ctx.goose_pending_permissions
+        ctx.chats
+            .goose_pending_permissions
             .peek()
             .iter()
             .map(|p| p.tool_call.tool_call_id.clone())
@@ -415,7 +423,8 @@ fn answering_an_ask_clears_it_from_the_queue_and_the_journal() {
     app.settle();
 
     let queued: Vec<String> = app.run(|ctx| {
-        ctx.goose_pending_permissions
+        ctx.chats
+            .goose_pending_permissions
             .peek()
             .iter()
             .map(|p| p.tool_call.tool_call_id.clone())

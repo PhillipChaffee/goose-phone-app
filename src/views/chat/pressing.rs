@@ -210,7 +210,7 @@ pub(crate) fn alone() -> std::sync::MutexGuard<'static, ()> {
 /// A conversation that exists, so the composer and the transcript are on
 /// their live arms rather than their empty ones.
 fn open_chat(ctx: &AppCtx) {
-    let mut chat = ctx.chat;
+    let mut chat = ctx.chats.chat;
     chat.set(ChatState {
         session_id: Some("s-1".to_owned()),
         title: "Rotate the certificate".to_owned(),
@@ -277,7 +277,7 @@ fn open_chat_on_a_live_socket(ctx: &AppCtx) {
 fn a_listed_chat_on_a_live_socket(ctx: &AppCtx) {
     ctx.screen.clone().set(Screen::Chat);
     open_chat_on_a_live_socket(ctx);
-    let mut sessions = ctx.sessions;
+    let mut sessions = ctx.chats.sessions;
     sessions.set(vec![
         goose_acp_client::SessionInfo {
             session_id: "s-1".to_owned(),
@@ -301,7 +301,7 @@ fn chat_and_sessions() -> Element {
     let ctx = crate::state::use_app_ctx();
     let toast = (ctx.toast)().unwrap_or_default();
     let left = (ctx.screen)() == Screen::Sessions;
-    let listed: Vec<String> = (ctx.sessions)()
+    let listed: Vec<String> = (ctx.chats.sessions)()
         .iter()
         .map(|info| info.session_id.clone())
         .collect();
@@ -464,7 +464,7 @@ fn the_composers_chip_opens_the_sheet_it_summarises() {
     let mut screen = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option(), mode_option()]);
         },
         chat(),
@@ -511,7 +511,7 @@ fn the_mode_chip_opens_a_picker_of_the_agents_own_modes() {
     let mut screen = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option(), mode_option()]);
         },
         chat(),
@@ -567,7 +567,7 @@ fn a_send_that_never_starts_keeps_what_you_typed() {
     let mut screen = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut draft = ctx.chat_draft;
+            let mut draft = ctx.chats.chat_draft;
             draft.set("roll the certificate".to_owned());
         },
         chat_and_state,
@@ -610,7 +610,7 @@ fn enter_sends_and_shift_enter_writes_a_new_line() {
     let _alone = alone();
     let seed: fn(&AppCtx) = |ctx| {
         open_chat(ctx);
-        let mut draft = ctx.chat_draft;
+        let mut draft = ctx.chats.chat_draft;
         draft.set("roll the certificate".to_owned());
     };
 
@@ -685,7 +685,7 @@ fn answering_the_front_of_the_queue_reveals_the_ask_behind_it() {
     let _alone = alone();
     let mut screen = Pressable::mount(
         |ctx| {
-            let mut queue = ctx.goose_pending_permissions;
+            let mut queue = ctx.chats.goose_pending_permissions;
             let mut first = permission_ask("s-1", Some("shell · uname -a"));
             first.request_id = serde_json::Value::from(1);
             let mut second = permission_ask("s-1", Some("shell · rm -rf /"));
@@ -782,7 +782,7 @@ fn a_folded_run_keeps_the_cards_it_folded() {
     let _alone = alone();
     let screen = Pressable::mount(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 items: vec![
@@ -830,7 +830,7 @@ fn the_settings_sheet_hands_a_rename_over_rather_than_stacking_on_top_of_it() {
     let mut screen = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option()]);
         },
         chat(),
@@ -872,7 +872,7 @@ fn renaming_saves_on_the_button_and_puts_the_sheet_away() {
     let mut screen = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option()]);
         },
         chat(),
@@ -905,7 +905,7 @@ fn a_settings_row_drills_into_its_values_and_comes_back() {
     let _alone = alone();
     let mut screen = Pressable::mount(
         |ctx| {
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option()]);
         },
         chat(),
@@ -946,7 +946,7 @@ fn choosing_a_mode_applies_it_and_puts_the_picker_away() {
     let mut screen = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option(), mode_option()]);
         },
         chat(),
@@ -972,7 +972,7 @@ fn a_tap_beside_a_sheet_closes_it() {
     let mut settings = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option(), mode_option()]);
         },
         chat(),
@@ -988,7 +988,7 @@ fn a_tap_beside_a_sheet_closes_it() {
     let mut mode = Pressable::mount(
         |ctx| {
             open_chat(ctx);
-            let mut config = ctx.config_options;
+            let mut config = ctx.chats.config_options;
             config.set(vec![model_option(), mode_option()]);
         },
         chat(),
@@ -1065,7 +1065,7 @@ fn stop_does_not_pretend_to_have_stopped_a_turn_it_could_not_reach() {
     let _alone = alone();
     let mut screen = Pressable::mount(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 running: true,

@@ -118,7 +118,7 @@ fn sheet_word(sheet: &Sheet) -> String {
 /// Where the app ended up: the chat it opened, or that it did not move.
 fn place_word(ctx: &AppCtx) -> String {
     if (ctx.tab)() == Tab::Home && (ctx.screen)() == crate::state::Screen::Chat {
-        let chat = ctx.chat.peek();
+        let chat = ctx.chats.chat.peek();
         return format!(
             "home/chat/{}",
             chat.session_id.as_deref().unwrap_or("nothing")
@@ -346,7 +346,7 @@ fn state_lines(ctx: &AppCtx) -> Vec<String> {
         format!("toast={}", (ctx.toast)().unwrap_or_default()),
         format!(
             "chat={}",
-            (ctx.chat)()
+            (ctx.chats.chat)()
                 .session_id
                 .unwrap_or_else(|| "nothing".to_owned())
         ),

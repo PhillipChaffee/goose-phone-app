@@ -82,7 +82,7 @@ fn a_permission_button_never_reads_as_a_wire_identifier() {
 fn an_ask_lost_with_the_connection_is_narrated_in_the_chat_it_belonged_to() {
     let html = render_seeded(
         |ctx| {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 title: "Rotate the certificate".to_owned(),
@@ -163,7 +163,7 @@ fn an_empty_permission_queue_puts_no_backdrop_over_the_app() {
 fn the_permission_modal_names_the_tool_its_input_and_the_queue_behind_it() {
     let html = render_seeded(
         |ctx| {
-            let mut queue = ctx.goose_pending_permissions;
+            let mut queue = ctx.chats.goose_pending_permissions;
             let mut first = permission_ask("s-1", Some("shell · uname -a"));
             first.tool_call.raw_input = Some(serde_json::json!({ "command": "uname -a" }));
             queue.set(vec![
@@ -171,7 +171,7 @@ fn the_permission_modal_names_the_tool_its_input_and_the_queue_behind_it() {
                 permission_ask("s-1", Some("write")),
                 permission_ask("s-1", Some("read")),
             ]);
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 ..ChatState::default()
@@ -221,7 +221,7 @@ fn the_permission_modal_names_the_tool_its_input_and_the_queue_behind_it() {
 fn an_ask_from_another_session_says_which_one() {
     let named = render_seeded(
         |ctx| {
-            let mut sessions = ctx.sessions;
+            let mut sessions = ctx.chats.sessions;
             sessions.set(vec![SessionInfo {
                 session_id: "s-2".to_owned(),
                 cwd: None,
@@ -229,9 +229,9 @@ fn an_ask_from_another_session_says_which_one() {
                 updated_at: None,
                 meta: None,
             }]);
-            let mut queue = ctx.goose_pending_permissions;
+            let mut queue = ctx.chats.goose_pending_permissions;
             queue.set(vec![permission_ask("s-2", Some("shell · rm -rf /"))]);
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 ..ChatState::default()
@@ -248,9 +248,9 @@ fn an_ask_from_another_session_says_which_one() {
 
     let unnamed = render_seeded(
         |ctx| {
-            let mut queue = ctx.goose_pending_permissions;
+            let mut queue = ctx.chats.goose_pending_permissions;
             queue.set(vec![permission_ask("s-2", Some("shell · rm -rf /"))]);
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             chat.set(ChatState {
                 session_id: Some("s-1".to_owned()),
                 ..ChatState::default()
@@ -273,7 +273,7 @@ fn an_ask_from_another_session_says_which_one() {
 fn an_untitled_tool_call_is_still_named_in_the_modal() {
     let from_meta = render_seeded(
         |ctx| {
-            let mut queue = ctx.goose_pending_permissions;
+            let mut queue = ctx.chats.goose_pending_permissions;
             let mut request = permission_ask("s-1", None);
             request.tool_call.meta = Some(serde_json::json!({
                 "goose": { "toolCall": { "toolName": "developer__shell" } }
@@ -289,7 +289,7 @@ fn an_untitled_tool_call_is_still_named_in_the_modal() {
 
     let nameless = render_seeded(
         |ctx| {
-            let mut queue = ctx.goose_pending_permissions;
+            let mut queue = ctx.chats.goose_pending_permissions;
             queue.set(vec![permission_ask("s-1", None)]);
         },
         modal(),

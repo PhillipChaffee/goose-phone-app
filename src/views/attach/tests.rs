@@ -32,7 +32,7 @@ fn pending(name: &str, mime: &str, size: u64, thumb: &str) -> PendingAttachment 
 /// One photo and one document, in that order, in the goose composer's
 /// tray.
 fn two_files(ctx: &AppCtx) {
-    let mut tray = ctx.attachments;
+    let mut tray = ctx.chats.attachments;
     tray.set(vec![
         pending("IMG_0042.jpg", "image/jpeg", 18_003, "THUMBBYTES"),
         pending("spec.pdf", "application/pdf", 1_200, ""),
@@ -206,7 +206,7 @@ fn a_photo_shows_its_picture_and_a_document_shows_an_icon() {
 #[test]
 fn a_file_of_unknown_size_says_nothing_rather_than_zero() {
     fn sizeless(ctx: &AppCtx) {
-        let mut tray = ctx.attachments;
+        let mut tray = ctx.chats.attachments;
         tray.set(vec![pending("linked.txt", "text/plain", 0, "")]);
     }
     let html = render_seeded(sizeless, goose_tray);

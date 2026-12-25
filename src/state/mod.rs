@@ -40,7 +40,7 @@ pub(crate) enum Screen {
 }
 
 /// Which destination's stack is on screen. Each tab keeps its own navigation
-/// state (`AppCtx::screen` for Home, `AppCtx::code_screen` for Code), so
+/// state (`AppCtx::screen` for Home, `code.screen` for Code), so
 /// switching tabs never resets where you were.
 ///
 /// The routing that reads this is `src/nav.rs`; a feature adds a variant here
@@ -298,51 +298,6 @@ pub(crate) struct AppCtx {
     pub conn: Signal<ConnState>,
     pub client: Signal<Option<AcpClient>>,
     pub want_connected: Signal<bool>,
-    pub sessions: Signal<Vec<SessionInfo>>,
-    /// The request that would fetch the *next* page of the chats list, or
-    /// `None` when the list is complete. It carries the filters as well as
-    /// the cursor because the server refuses a cursor that arrives beside
-    /// different filters — see [`SessionQuery`].
-    pub sessions_next: Signal<Option<SessionQuery>>,
-    pub sessions_loading: Signal<bool>,
-    /// What is typed in the chats search box. Not component-local: the field
-    /// debounces into it, and the "Load more" button a screen away has to ask
-    /// what is being searched before it asks for another page.
-    pub sessions_query: Signal<String>,
-    /// Which `session/list` fetch owns the list. Two can be in flight at once
-    /// — tap "Load more", then type in the search box — and they answer in
-    /// whatever order the server chooses; a response that is no longer the
-    /// newest writes nothing at all. The Code tab's `code_epoch` below parks a
-    /// stale SSE pump the same way, and this is deliberately the same shape.
-    pub sessions_epoch: Signal<u64>,
-    pub chat: Signal<ChatState>,
-    /// Sessions with a turn currently in flight (client-side view).
-    pub running_sessions: Signal<HashSet<String>>,
-    /// Each session has one active turn. Keep its recovery in the same
-    /// account across a reconnect, including while another chat is open.
-    pub goose_turns: Signal<HashMap<String, GooseTurn>>,
-    pub replay_drain: Signal<Option<mpsc::UnboundedSender<tokio::sync::oneshot::Sender<()>>>>,
-    /// A session/new reply can reuse an ID. Keep its identity after the
-    /// first prompt succeeds so pending deletes still match the same chat.
-    pub session_creations: Signal<HashMap<String, RequestId>>,
-    /// A local row makes a newly created draft reachable before Goose
-    /// includes it in session/list.
-    pub draft_sessions: Signal<HashMap<String, DraftSession>>,
-    /// Only inactive composers live here. An existing chat can have
-    /// unsent input without acquiring a local row.
-    pub chat_drafts: Signal<HashMap<String, ChatDraft>>,
-    /// A picker can outlive an observed deletion and reuse of the same
-    /// session ID within one local account.
-    pub goose_picker_generations: Signal<HashMap<String, u64>>,
-    /// FIFO of unanswered `session/request_permission` requests. Every entry
-    /// MUST eventually be answered (or the transport dropped) — the agent's
-    /// turn blocks on it.
-    pub goose_pending_permissions: Signal<Vec<PermissionRequest>>,
-    /// The actor assigns a new token even if the server reuses an ID.
-    pub permission_tokens: Signal<HashMap<Value, PermissionToken>>,
-    /// A completion belongs to one specific write, even if a cancellation
-    /// frees its request ID for reuse before the task wakes up.
-    pub permission_writes: Signal<HashMap<Value, Rc<[JournalKey]>>>,
     /// Asks whose answer never reached goose, and what became of the round
     /// they belonged to.
     ///
@@ -357,32 +312,8 @@ pub(crate) struct AppCtx {
     /// file with no fsync and no atomic rename, so the blast radius of a torn
     /// write has to be the journal.
     pub permission_journal: Signal<Vec<crate::ask_journal::AskRecord>>,
-    pub usage: Signal<Option<Usage>>,
-    /// Session config the agent offers — provider, model, mode, thinking
-    /// effort — with the model list already in it. Arrives with session/new
-    /// and `session/load`, and is refreshed by `config_option_update`.
-    pub config_options: Signal<Vec<ConfigOption>>,
-    pub config_requests: Signal<ConfigRequests>,
-    /// What is typed in the goose composer but not yet sent.
-    ///
-    /// Not component-local, for the same reason `code_draft` below is not:
-    /// navigating away unmounts the view and a `use_signal` draft dies with
-    /// the scope. Two of the screens arriving after this one fill it in from
-    /// elsewhere — a recipe's prompt, a scheduled run's instructions — which
-    /// only works if the draft outlives the screen that shows it.
-    pub chat_draft: Signal<String>,
-    /// A later open or create supersedes a pending request to navigate.
-    pub chat_start_request: Signal<RequestId>,
-    pub unsent_prompts: Signal<Vec<UnsentPrompt>>,
     pub toast: Signal<Option<String>>,
     pub toast_timer: Signal<ToastTimer>,
-    /// Files picked in the goose composer and not yet sent.
-    ///
-    /// On the context rather than in the view because the picker is one
-    /// document-level listener installed at the app root (`src/attach.rs`
-    /// says why the gesture has to live there), and it has to be able to hand
-    /// what it read to a composer it does not own.
-    pub attachments: Signal<Vec<crate::attach::PendingAttachment>>,
     /// The picks the browser is still reading. Held so the tray can say so:
     /// resizing three photos takes seconds, and a composer that just sits
     /// there is indistinguishable from one that lost the pick.
@@ -392,142 +323,16 @@ pub(crate) struct AppCtx {
     /// in — see `crate::attach::Pick`.
     pub attach_reading: Signal<Vec<crate::attach::Pick>>,
 
-    // ---- Code tab (per-chat OpenCode containers on the brain; src/code/mod.rs) ----
     pub tab: Signal<Tab>,
     /// The navigation drawer. It replaced a bottom tab bar, which cost 100px
     /// of every screen to show two destinations.
     pub drawer_open: Signal<bool>,
-    pub code_screen: Signal<crate::code::CodeScreen>,
-    pub code_client: Signal<Option<opencode_client::CodeClient>>,
-    pub code_owner: Signal<ownership::Owner>,
-    pub code_connect_request: Signal<ownership::RequestId>,
-    pub code_requests: Signal<crate::code::CodeRequests>,
-    pub code_conn: Signal<ConnState>,
-    pub code_chats: Signal<Vec<opencode_client::ChatMeta>>,
-    pub code_chats_loading: Signal<bool>,
-    pub code_repos: Signal<Vec<opencode_client::RepoEntry>>,
-    pub code_repos_status: Signal<crate::code::PickerStatus>,
-    /// The chat servers' model catalogue — names, context windows and
-    /// thinking-effort tiers. Fetched once, on the first open of a picker that
-    /// needs it, and kept for the app's whole run. The new-session screen has
-    /// no chat of its own, so it borrows a running one to ask
-    /// (`crate::code::catalogue_donor`).
-    pub code_models: Signal<Vec<opencode_client::ModelInfo>>,
-    pub code_models_loading: Signal<bool>,
-    /// The open chat's agents — what the composer's mode chip picks between,
-    /// and what its label is resolved out of.
-    ///
-    /// Fetched quietly as part of opening a chat, because a chip that names
-    /// the mode has to be told what the modes are; the tap on the chip is a
-    /// loud retry for the case where that failed. Dropped when another chat is
-    /// opened, because a repository can define agents of its own.
-    pub code_agents: Signal<Vec<opencode_client::Agent>>,
-    /// The id of the chat whose container answered `code_agents`, or empty.
-    ///
-    /// The list is a *repository's* as much as a server's, so "some list is
-    /// already here" is not the same question as "the right list is here". The
-    /// new-session screen is where the difference shows: it borrows a
-    /// container to ask, and without this it would keep showing the agents of
-    /// whichever chat was last opened however many times its repo pill moved.
-    pub code_agents_from: Signal<String>,
-    pub code_agents_loading: Signal<bool>,
-    /// The branches of the repo the new-session screen is pointed at.
-    /// Answered by the manager from GitHub with its own credential, so it
-    /// wakes no container — the same plane `code_pulls` is fetched on.
-    pub code_branches: Signal<crate::code::BranchList>,
-    pub code_chat: Signal<crate::code::CodeChatState>,
-    /// Pending permission asks from code chats, tagged by chat id. A separate
-    /// queue from `goose_pending_permissions` by construction: goose and `OpenCode` ids can
-    /// never collide or be cross-answered.
-    ///
-    /// The open chat's asks arrive on its event stream; every other chat's
-    /// come from the manager's aggregate over running containers
-    /// (`crate::code::refresh_code_permissions`).
-    pub code_permissions: Signal<Vec<(String, opencode_client::CodePermission)>>,
-    /// Requests answered locally or remotely, kept until the
-    /// server stops reporting them as pending.
-    ///
-    /// The aggregate is a snapshot: one taken a moment before a reply landed
-    /// still lists the ask, and merging it would put the panel back under the
-    /// thumb that just dismissed it. A tombstone that clears itself when the
-    /// server agrees is the smallest thing that cannot get stuck — and a
-    /// reply that *fails* removes its own, so an ask still blocking the agent
-    /// comes back rather than being hidden by a lie.
-    pub code_answered: Signal<HashSet<crate::code::PermissionKey>>,
-    /// On-device transcript cache — instant open while a chat's container
-    /// wakes, read-only offline. Server history stays authoritative.
-    pub code_cache: Signal<Option<Signal<crate::code::CodeCache>>>,
-    /// Bumped whenever a different code chat is opened; stale SSE pumps
-    /// observe the change and exit.
-    ///
-    /// Not the list poll's business, and it used to be: reading this on the
-    /// ten-second tick meant the first tap on any row retired the loop that
-    /// carries the pending-ask aggregate, and nothing ever started another.
-    /// The poll has `code_poll` for that.
-    pub code_epoch: Signal<u64>,
-    /// Generation of the chat-list poll loop. A loop retires when a newer one
-    /// takes its place, and for no other reason.
-    pub code_poll: Signal<u64>,
-    /// The chat whose SSE stream is pumping events into the app, if any.
-    ///
-    /// Which is not the same question as "which chat is open": `code_chat`
-    /// keeps its chat id after you back out to the list, and a stream can die
-    /// for good while it does. This says who is genuinely speaking for a
-    /// chat, and so who the manager's aggregate must not overrule — and, the
-    /// moment the stream ends, must take back over
-    /// (`crate::code::merge_permission_report`).
-    pub code_stream: Signal<Option<crate::code::StreamKey>>,
-    /// The review screen's state for the open chat. Deliberately not a field
-    /// on `CodeChatState`: the chat screen clones its whole state on every
-    /// keystroke, and parsed whole-file patches are the largest thing this
-    /// tab holds.
-    pub code_diff: Signal<crate::code::DiffState>,
-    /// The pull-request screen's state for the open chat: what this chat's
-    /// branch has open on GitHub. Fetched on chat open — the route is the
-    /// manager's own GitHub call and never reaches the container, so unlike
-    /// the diff it costs nothing and does not wait for a wake.
-    pub code_pulls: Signal<crate::code::PullsState>,
-    /// Review screen: soft-wrap long code lines (the default) or scroll them
-    /// horizontally. One switch for the whole screen rather than one per
-    /// file, so flipping it does not leave a handful of independent scroll
-    /// offsets to chase. Session-scoped on purpose — it is an escape hatch
-    /// for a particular diff, not a setting.
-    pub code_diff_wrap: Signal<bool>,
-    /// What is typed in the code composer but not yet sent.
-    ///
-    /// Not component-local, because the review screen is a screen: opening it
-    /// unmounts `CodeChatView` and a `use_signal` draft dies with the scope.
-    /// The one workflow the review screen exists for — type a correction, go
-    /// check what the agent actually changed, come back and send — was the
-    /// one that silently lost what you had written.
-    pub code_draft: Signal<String>,
-    /// Files picked in the code composer and not yet sent. Separate from
-    /// `attachments` for the same reason `code_draft` is separate from the
-    /// goose draft: they are different conversations.
-    pub code_attachments: Signal<Vec<crate::attach::PendingAttachment>>,
-    /// Files picked on the new-session composer and not yet sent.
-    ///
-    /// Its own tray for the same reason it has its own conversation key
-    /// (`crate::code::NEW_CONVERSATION`): the session it belongs to does not
-    /// exist yet, and `code_attachments` belongs to whichever chat was last
-    /// opened. Sharing one Vec put a photo picked in that chat into the tray
-    /// of a new session pointed at a different repo — and, sent, into its
-    /// first prompt. `conversation_key` only ever gated the *arrival* of a
-    /// pick; what a tray already holds needed the same line drawn through it.
-    pub new_attachments: Signal<Vec<crate::attach::PendingAttachment>>,
-    // ---- one field per feature, each a Copy struct from its own module ----
-    //
-    // A feature's state is a struct it defines and this holds, rather than a
-    // handful of loose signals: five branches adding five fields to one
-    // struct merge, five branches adding thirty do not.
+    pub chats: crate::chats::Ctx,
+    pub code: crate::code::Ctx,
     pub recipes: crate::recipes::Ctx,
     pub skills: crate::skills::Ctx,
     pub scheduler: crate::scheduler::Ctx,
     pub extensions: crate::extensions::Ctx,
-    // Session history (PR 7) contributes no struct: its state is the chats
-    // list, which was already here as `sessions*` above. A second home for
-    // the same three signals would be the merge hazard this region exists to
-    // avoid rather than an instance of the pattern.
 }
 
 pub(crate) fn use_app_ctx_provider() -> AppCtx {
@@ -560,7 +365,6 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         Settings::default,
     );
     use_hook(|| crate::code::initialize_cache(key("code_cache")));
-    let code_cache = use_signal(|| None);
     let permission_journal =
         use_signal(|| crate::ask_journal::unassigned(&key("lost_asks"), now_secs()));
     let ctx = AppCtx {
@@ -575,64 +379,14 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         conn: use_signal(|| ConnState::Disconnected),
         client: use_signal(|| None),
         want_connected: use_signal(|| false),
-        sessions: use_signal(Vec::new),
-        sessions_next: use_signal(|| None),
-        sessions_loading: use_signal(|| false),
-        sessions_query: use_signal(String::new),
-        sessions_epoch: use_signal(|| 0),
-        chat: use_signal(ChatState::default),
-        running_sessions: use_signal(HashSet::new),
-        goose_turns: use_signal(HashMap::new),
-        replay_drain: use_signal(|| None),
-        session_creations: use_signal(Default::default),
-        draft_sessions: use_signal(Default::default),
-        chat_drafts: use_signal(Default::default),
-        goose_picker_generations: use_signal(Default::default),
-        goose_pending_permissions: use_signal(Vec::new),
-        permission_tokens: use_signal(HashMap::new),
-        permission_writes: use_signal(HashMap::new),
+        chats: crate::chats::use_ctx(),
         permission_journal,
-        usage: use_signal(|| None),
-        config_options: use_signal(Vec::new),
-        config_requests: use_signal(ConfigRequests::default),
-        chat_draft: use_signal(String::new),
-        chat_start_request: use_signal(Default::default),
-        unsent_prompts: use_signal(Vec::new),
         toast: use_signal(|| None),
         toast_timer: use_signal(Default::default),
-        attachments: use_signal(Vec::new),
         attach_reading: use_signal(Vec::new),
         tab: use_signal(|| Tab::Home),
         drawer_open: use_signal(|| false),
-        code_screen: use_signal(|| crate::code::CodeScreen::List),
-        code_client: use_signal(|| None),
-        code_owner: use_signal(Default::default),
-        code_connect_request: use_signal(Default::default),
-        code_requests: use_signal(Default::default),
-        code_conn: use_signal(|| ConnState::Disconnected),
-        code_chats: use_signal(Vec::new),
-        code_chats_loading: use_signal(|| false),
-        code_repos: use_signal(Vec::new),
-        code_repos_status: use_signal(crate::code::PickerStatus::default),
-        code_models: use_signal(Vec::new),
-        code_models_loading: use_signal(|| false),
-        code_agents: use_signal(Vec::new),
-        code_agents_from: use_signal(String::new),
-        code_agents_loading: use_signal(|| false),
-        code_branches: use_signal(crate::code::BranchList::default),
-        code_chat: use_signal(crate::code::CodeChatState::default),
-        code_permissions: use_signal(Vec::new),
-        code_answered: use_signal(HashSet::new),
-        code_cache,
-        code_epoch: use_signal(|| 0),
-        code_poll: use_signal(|| 0),
-        code_stream: use_signal(|| None),
-        code_diff: use_signal(crate::code::DiffState::default),
-        code_pulls: use_signal(crate::code::PullsState::default),
-        code_diff_wrap: use_signal(|| true),
-        code_draft: use_signal(String::new),
-        code_attachments: use_signal(Vec::new),
-        new_attachments: use_signal(Vec::new),
+        code: crate::code::use_ctx(),
 
         extensions: crate::extensions::use_ctx(),
         // One line per feature, each calling its own module's hook. There was
@@ -755,7 +509,10 @@ pub(crate) async fn establish_with_settings(
 }
 
 fn invalidate_connection(ctx: &AppCtx) -> RequestId {
-    ctx.config_requests.clone().set(ConfigRequests::default());
+    ctx.chats
+        .config_requests
+        .clone()
+        .set(ConfigRequests::default());
     let next = ctx.goose_attempt.peek().next();
     ctx.goose_attempt.clone().set(next);
     ctx.recipes.list.clone().write().retire();
@@ -773,35 +530,35 @@ fn invalidate_connection(ctx: &AppCtx) -> RequestId {
         ctx.client.clone().set(None);
         ctx.update_journal(|entries| ask_journal::forget_open(entries, now_secs()));
     }
-    ctx.replay_drain.clone().set(None);
+    ctx.chats.replay_drain.clone().set(None);
     ctx.interrupt_turns();
-    ctx.running_sessions.clone().write().clear();
-    ctx.chat.clone().write().running = false;
-    ctx.goose_pending_permissions.clone().write().clear();
-    ctx.permission_tokens.clone().write().clear();
-    ctx.permission_writes.clone().write().clear();
-    *ctx.sessions_epoch.clone().write() += 1;
-    ctx.sessions_loading.clone().set(false);
+    ctx.chats.running_sessions.clone().write().clear();
+    ctx.chats.chat.clone().write().running = false;
+    ctx.chats.goose_pending_permissions.clone().write().clear();
+    ctx.chats.permission_tokens.clone().write().clear();
+    ctx.chats.permission_writes.clone().write().clear();
+    *ctx.chats.sessions_epoch.clone().write() += 1;
+    ctx.chats.sessions_loading.clone().set(false);
     next
 }
 
 fn end_goose_login(ctx: &AppCtx) {
     ctx.goose_login.clone().set(false);
     ctx.goose_owner.clone().set(Owner::fresh());
-    ctx.sessions.clone().write().clear();
-    ctx.sessions_next.clone().set(None);
-    ctx.sessions_query.clone().write().clear();
-    ctx.chat.clone().set(ChatState::default());
-    ctx.chat_draft.clone().write().clear();
-    ctx.unsent_prompts.clone().write().clear();
-    ctx.goose_turns.clone().write().clear();
-    ctx.session_creations.clone().write().clear();
-    ctx.draft_sessions.clone().write().clear();
-    ctx.chat_drafts.clone().write().clear();
-    ctx.goose_picker_generations.clone().write().clear();
-    ctx.attachments.clone().write().clear();
-    ctx.usage.clone().set(None);
-    ctx.config_options.clone().write().clear();
+    ctx.chats.sessions.clone().write().clear();
+    ctx.chats.sessions_next.clone().set(None);
+    ctx.chats.sessions_query.clone().write().clear();
+    ctx.chats.chat.clone().set(ChatState::default());
+    ctx.chats.chat_draft.clone().write().clear();
+    ctx.chats.unsent_prompts.clone().write().clear();
+    ctx.chats.goose_turns.clone().write().clear();
+    ctx.chats.session_creations.clone().write().clear();
+    ctx.chats.draft_sessions.clone().write().clear();
+    ctx.chats.chat_drafts.clone().write().clear();
+    ctx.chats.goose_picker_generations.clone().write().clear();
+    ctx.chats.attachments.clone().write().clear();
+    ctx.chats.usage.clone().set(None);
+    ctx.chats.config_options.clone().write().clear();
     ctx.active_journal.clone().set(None);
     ctx.permission_journal.clone().write().clear();
     crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Goose);
@@ -954,7 +711,7 @@ struct ReplayDrain {
 impl ReplayDrain {
     fn new(ctx: &AppCtx) -> Self {
         let (tx, requests) = mpsc::unbounded_channel();
-        ctx.replay_drain.clone().set(Some(tx));
+        ctx.chats.replay_drain.clone().set(Some(tx));
         Self {
             requests,
             pending: None,
@@ -987,6 +744,7 @@ async fn drain_replay(ctx: &AppCtx, owner: &Owner) {
     }
     let (tx, done) = tokio::sync::oneshot::channel();
     if ctx
+        .chats
         .replay_drain
         .peek()
         .as_ref()
@@ -1003,12 +761,12 @@ async fn pump_for(
     owner: &Owner,
     mut drain: ReplayDrain,
 ) {
-    let mut chat = ctx.chat;
-    let mut permission = ctx.goose_pending_permissions;
-    let mut usage = ctx.usage;
+    let mut chat = ctx.chats.chat;
+    let mut permission = ctx.chats.goose_pending_permissions;
+    let mut usage = ctx.chats.usage;
     let mut conn = ctx.conn;
     let mut client_slot = ctx.client;
-    let mut running_sessions = ctx.running_sessions;
+    let mut running_sessions = ctx.chats.running_sessions;
 
     while let Some((event, token)) = drain.next(&mut events).await {
         if !ctx.owns_goose(owner) {
@@ -1041,7 +799,8 @@ async fn pump_for(
                 // Queue, never replace: every request must be answered or the
                 // agent's turn hangs.
                 if let Some(token) = token {
-                    ctx.permission_tokens
+                    ctx.chats
+                        .permission_tokens
                         .clone()
                         .write()
                         .insert(request.request_id.clone(), token);
@@ -1109,8 +868,8 @@ async fn pump_for(
                 // in the single-session, turn-in-flight case, which is the
                 // whole bug.
                 permission.write().clear();
-                ctx.permission_tokens.clone().write().clear();
-                ctx.permission_writes.clone().write().clear();
+                ctx.chats.permission_tokens.clone().write().clear();
+                ctx.chats.permission_writes.clone().write().clear();
                 ctx.update_journal(|entries| {
                     match cause {
                         // The user pressed Disconnect, or pressed Connect over
@@ -1172,11 +931,12 @@ fn ask_record(ctx: &AppCtx, request: &PermissionRequest) -> crate::ask_journal::
         .clone()
         .or_else(|| request.tool_call.tool_name().map(str::to_string))
         .unwrap_or_else(|| "Run a tool".to_string());
-    let chat = ctx.chat.peek();
+    let chat = ctx.chats.chat.peek();
     let session_title = if chat.session_id.as_deref() == Some(request.session_id.as_str()) {
         chat.title.clone()
     } else {
-        ctx.sessions
+        ctx.chats
+            .sessions
             .peek()
             .iter()
             .find(|s| s.session_id == request.session_id)
@@ -1271,7 +1031,7 @@ async fn reconnect_loop(ctx: &AppCtx) {
         if establish(ctx).await {
             // Replay the open chat so the transcript is rebuilt.
             let (session_id, cwd) = {
-                let chat = ctx.chat.peek();
+                let chat = ctx.chats.chat.peek();
                 (chat.session_id.clone(), chat.cwd.clone())
             };
             // Reloaded whatever screen is showing, and the guard that used to
@@ -1298,7 +1058,7 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     let Some(client) = ctx.client.peek().clone() else {
         return;
     };
-    let mut chat = ctx.chat;
+    let mut chat = ctx.chats.chat;
     {
         let mut c = chat.write();
         let carry = crate::attach::sent_attachments(&c.items);
@@ -1316,7 +1076,7 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     crate::timing::watch_replay("session/load.reload", &session_id, t);
     let owner = ctx.goose_owner.peek().clone();
     let config_revision = ConfigRequests::begin_load(ctx);
-    let load = ctx.config_requests.peek().session;
+    let load = ctx.chats.config_requests.peek().session;
     let result = client.session_load(&session_id, &cwd).await;
     #[cfg(debug_assertions)]
     let returned = crate::timing::start();
@@ -1327,7 +1087,7 @@ async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     #[cfg(debug_assertions)]
     crate::timing::replay_resolved("session/load.reload", t, returned);
     if chat.peek().session_id.as_deref() == Some(session_id.as_str())
-        && ctx.config_requests.peek().session == load
+        && ctx.chats.config_requests.peek().session == load
     {
         ctx.finish_replay(&session_id, result.is_ok());
         match result {
@@ -1344,7 +1104,7 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
     #[cfg(debug_assertions)]
     let report_fold = crate::timing::replay_frame(session_id);
 
-    let mut chat = ctx.chat;
+    let mut chat = ctx.chats.chat;
     let is_current = chat.peek().session_id.as_deref() == Some(session_id);
 
     match update {
@@ -1363,6 +1123,7 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
                 let index = current.items.len()
                     - usize::from(matches!(current.items.last(), Some(ChatItem::User { .. })));
                 if let Some(prompt) = ctx
+                    .chats
                     .goose_turns
                     .clone()
                     .write()
@@ -1372,6 +1133,7 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
                     prompt.check_file(load, index, &chunk);
                 }
                 for prompt in ctx
+                    .chats
                     .unsent_prompts
                     .clone()
                     .write()
@@ -1416,7 +1178,7 @@ fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
                 if is_current {
                     chat.write().title.clone_from(&title);
                 }
-                let mut sessions = ctx.sessions;
+                let mut sessions = ctx.chats.sessions;
                 let mut list = sessions.write();
                 if let Some(entry) = list.iter_mut().find(|s| s.session_id == session_id) {
                     entry.title = Some(title);
@@ -1593,7 +1355,7 @@ fn apply_tool_update(chat: &mut Signal<ChatState>, update: &ToolCallUpdate) {
 /// match filters" that [`SessionQuery`] exists to make unreachable. So a fetch
 /// that is no longer the newest writes nowhere.
 struct Fetch {
-    /// Which fetch this is. Compared against `AppCtx::sessions_epoch` when the
+    /// Which fetch this is. Compared against `chats.sessions_epoch` when the
     /// response arrives; a mismatch means a later one has claimed the list.
     generation: u64,
     /// The next page of the list on screen, rather than a new list.
@@ -1651,10 +1413,10 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
     let Some(client) = ctx.client.peek().clone() else {
         return;
     };
-    let mut sessions = ctx.sessions;
-    let mut next = ctx.sessions_next;
-    let mut loading = ctx.sessions_loading;
-    let mut epoch = ctx.sessions_epoch;
+    let mut sessions = ctx.chats.sessions;
+    let mut next = ctx.chats.sessions_next;
+    let mut loading = ctx.chats.sessions_loading;
+    let mut epoch = ctx.chats.sessions_epoch;
 
     // `more` with no next page is not a re-fetch of page one: the list is
     // already whole, so there is nothing to ask for.
@@ -1664,7 +1426,7 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
         };
         query
     } else {
-        SessionQuery::new(&SessionKind::ALL, Some(&ctx.sessions_query.peek()))
+        SessionQuery::new(&SessionKind::ALL, Some(&ctx.chats.sessions_query.peek()))
     };
 
     // Claim the list. Whatever was already in flight is a previous fetch from
@@ -1715,7 +1477,7 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
 /// terms. It does not look at titles, so a chat named "Deploy" does not match
 /// "deploy" unless somebody said the word inside it.
 pub(crate) async fn search_sessions(ctx: &AppCtx, query: String) {
-    let mut current = ctx.sessions_query;
+    let mut current = ctx.chats.sessions_query;
     if !search_changed(&current.peek(), &query) {
         return;
     }
@@ -1734,7 +1496,7 @@ pub(crate) async fn search_sessions(ctx: &AppCtx, query: String) {
     // It closes the sequential case only. A "Load more" that is already in
     // flight would put its cursor back the moment it answers; that one is
     // [`Fetch`]'s generation, which the refresh below takes out.
-    let mut next = ctx.sessions_next;
+    let mut next = ctx.chats.sessions_next;
     next.set(None);
 
     refresh_sessions(ctx, false).await;
@@ -1768,14 +1530,14 @@ impl AppCtx {
     /// Only include local drafts outside message search. Real rows win even
     /// when a listing arrives before the pending prompt reply.
     pub(crate) fn listed_sessions(&self) -> Vec<SessionInfo> {
-        let mut sessions = (self.sessions)();
-        if self.sessions_query.read().trim().is_empty() {
-            for (id, draft) in self.draft_sessions.read().iter() {
+        let mut sessions = (self.chats.sessions)();
+        if self.chats.sessions_query.read().trim().is_empty() {
+            for (id, draft) in self.chats.draft_sessions.read().iter() {
                 let visible = draft.keep_empty
-                    || self.chat_drafts.read().contains_key(id)
-                    || (self.chat.read().session_id.as_ref() == Some(id)
-                        && (!self.chat_draft.read().is_empty()
-                            || !self.attachments.read().is_empty()));
+                    || self.chats.chat_drafts.read().contains_key(id)
+                    || (self.chats.chat.read().session_id.as_ref() == Some(id)
+                        && (!self.chats.chat_draft.read().is_empty()
+                            || !self.chats.attachments.read().is_empty()));
                 if !visible {
                     continue;
                 }
@@ -1794,17 +1556,18 @@ impl AppCtx {
     }
 
     fn switch_chat_draft(&self, session_id: &str) {
-        let mut drafts = self.chat_drafts;
+        let mut drafts = self.chats.chat_drafts;
         let mut drafts = drafts.write();
-        let mut composer = self.chat_draft;
+        let mut composer = self.chats.chat_draft;
         let mut text = composer.write();
-        let mut tray = self.attachments;
+        let mut tray = self.chats.attachments;
         let mut files = tray.write();
         // The preview still belongs to its recovery. Only independently
         // picked files should come back with the user's current text.
-        let preview = UnsentPrompt::take_preview(&mut self.unsent_prompts.clone().write());
+        let preview = UnsentPrompt::take_preview(&mut self.chats.unsent_prompts.clone().write());
         files.drain(..preview);
         if let Some(previous) = self
+            .chats
             .chat
             .peek()
             .session_id
@@ -1825,26 +1588,36 @@ impl AppCtx {
     }
 
     fn session_creation(&self, session_id: &str) -> Option<RequestId> {
-        self.session_creations.peek().get(session_id).copied()
+        self.chats.session_creations.peek().get(session_id).copied()
     }
 
     // A successful delete or a new creation bearing the same ID retires
     // every pending recovery for the previous chat.
     fn forget_session(&self, session_id: &str) {
-        self.session_creations.clone().write().remove(session_id);
-        self.goose_turns.clone().write().remove(session_id);
-        self.draft_sessions.clone().write().remove(session_id);
-        self.chat_drafts.clone().write().remove(session_id);
+        self.chats
+            .session_creations
+            .clone()
+            .write()
+            .remove(session_id);
+        self.chats.goose_turns.clone().write().remove(session_id);
+        self.chats.draft_sessions.clone().write().remove(session_id);
+        self.chats.chat_drafts.clone().write().remove(session_id);
         crate::attach::retire_goose_picks(self, session_id);
-        self.unsent_prompts
+        self.chats
+            .unsent_prompts
             .clone()
             .write()
             .retain(|entry| entry.session_id != session_id);
-        self.sessions
+        self.chats
+            .sessions
             .clone()
             .write()
             .retain(|row| row.session_id != session_id);
-        self.running_sessions.clone().write().remove(session_id);
+        self.chats
+            .running_sessions
+            .clone()
+            .write()
+            .remove(session_id);
     }
 }
 
@@ -1869,9 +1642,9 @@ pub(crate) fn delete_session(ctx: &AppCtx, session_id: String) {
         }
         ctx.forget_session(&session_id);
         if GooseSessionId(session_id).is_open(&ctx) {
-            ctx.chat.clone().set(ChatState::default());
-            ctx.chat_draft.clone().write().clear();
-            ctx.attachments.clone().write().clear();
+            ctx.chats.chat.clone().set(ChatState::default());
+            ctx.chats.chat_draft.clone().write().clear();
+            ctx.chats.attachments.clone().write().clear();
             if *ctx.screen.peek() == Screen::Chat {
                 ctx.screen.clone().set(Screen::Sessions);
             }
@@ -1904,10 +1677,10 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
         return;
     }
 
-    if let Some(draft) = ctx.draft_sessions.clone().write().get_mut(session_id) {
+    if let Some(draft) = ctx.chats.draft_sessions.clone().write().get_mut(session_id) {
         title.clone_into(&mut draft.title);
     }
-    let mut sessions = ctx.sessions;
+    let mut sessions = ctx.chats.sessions;
     for info in sessions
         .write()
         .iter_mut()
@@ -1918,7 +1691,7 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
     // The chat screen holds its own copy of the title for its bar, so a rename
     // from the list has to reach it as well — and one from the sheet inside it
     // has to reach the list.
-    let mut chat = ctx.chat;
+    let mut chat = ctx.chats.chat;
     if chat.peek().session_id.as_deref() == Some(session_id) {
         title.clone_into(&mut chat.write().title);
     }
@@ -1930,13 +1703,13 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
 pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     claim_chat_navigation(ctx);
     let mut screen = ctx.screen;
-    let mut chat = ctx.chat;
-    let mut usage = ctx.usage;
+    let mut chat = ctx.chats.chat;
+    let mut usage = ctx.chats.usage;
     let cwd = info.cwd.clone().unwrap_or_else(|| "/".to_string());
-    let running = ctx.running_sessions.peek().contains(&info.session_id);
+    let running = ctx.chats.running_sessions.peek().contains(&info.session_id);
 
     let (same_session, worth_keeping) = {
-        let current = ctx.chat.peek();
+        let current = ctx.chats.chat.peek();
         let same = current.session_id.as_deref() == Some(info.session_id.as_str());
         let warm = match current.replay {
             Some(status) => status == ReplayStatus::Complete,
@@ -1961,7 +1734,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     // is still running — but each of those still ends in a replay that has to
     // hand the photos back their names.
     let carry = if same_session {
-        let current = ctx.chat.peek();
+        let current = ctx.chats.chat.peek();
         let mut photos = crate::attach::sent_attachments(&current.items);
         photos.extend_from_slice(&current.attach_replay);
         photos
@@ -1974,7 +1747,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         ctx.switch_chat_draft(&info.session_id);
     }
     let config_revision = ConfigRequests::begin_load(ctx);
-    let load = ctx.config_requests.peek().session;
+    let load = ctx.chats.config_requests.peek().session;
     chat.set(ChatState {
         marks: Vec::new(),
         last_at: 0,
@@ -1994,11 +1767,11 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     let session = GooseSessionId(info.session_id);
     let owner = ctx.goose_owner.peek().clone();
     spawn_forever(async move {
-        if !ctx.owns_goose(&owner) || ctx.config_requests.peek().session != load {
+        if !ctx.owns_goose(&owner) || ctx.chats.config_requests.peek().session != load {
             return;
         }
         let Some(client) = ctx.client.peek().clone() else {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             if session.is_open(&ctx) {
                 chat.write().replay = Some(ReplayStatus::Incomplete);
             }
@@ -2020,7 +1793,7 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         }
         #[cfg(debug_assertions)]
         crate::timing::replay_resolved("session/load", t, returned);
-        if session.is_open(&ctx) && ctx.config_requests.peek().session == load {
+        if session.is_open(&ctx) && ctx.chats.config_requests.peek().session == load {
             ctx.finish_replay(&session.0, result.is_ok());
             match result {
                 Ok(raw) => ConfigRequests::apply_load(&ctx, config_revision, &raw),
@@ -2032,8 +1805,8 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
 
 /// A newer choice of chat supersedes navigation from an older create.
 pub(crate) fn claim_chat_navigation(ctx: &AppCtx) -> RequestId {
-    let request = ctx.chat_start_request.peek().next();
-    ctx.chat_start_request.clone().set(request);
+    let request = ctx.chats.chat_start_request.peek().next();
+    ctx.chats.chat_start_request.clone().set(request);
     request
 }
 
@@ -2067,8 +1840,8 @@ impl ChatStart {
     // Prepare an offline draft only when there is no conversation to displace.
     fn recover_offline(self, ctx: &AppCtx) {
         if let Self::Draft { text, .. } = self {
-            if ctx.chat.peek().session_id.is_none() {
-                ctx.chat_draft.clone().set(text);
+            if ctx.chats.chat.peek().session_id.is_none() {
+                ctx.chats.chat_draft.clone().set(text);
             }
         }
     }
@@ -2117,16 +1890,17 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         };
         let session = GooseSessionId(resp.session_id);
         ctx.forget_session(&session.0);
-        ctx.session_creations
+        ctx.chats
+            .session_creations
             .clone()
             .write()
             .insert(session.0.clone(), request);
-        let open = *ctx.chat_start_request.peek() == request;
+        let open = *ctx.chats.chat_start_request.peek() == request;
         let prepared = match intent {
             ChatStart::Draft { text, .. } if !text.is_empty() => Some(text),
             _ => None,
         };
-        ctx.draft_sessions.clone().write().insert(
+        ctx.chats.draft_sessions.clone().write().insert(
             session.0.clone(),
             DraftSession {
                 cwd: working_dir.clone(),
@@ -2135,7 +1909,7 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
             },
         );
         if let Some(text) = prepared {
-            ctx.chat_drafts.clone().write().insert(
+            ctx.chats.chat_drafts.clone().write().insert(
                 session.0.clone(),
                 ChatDraft {
                     text,
@@ -2146,16 +1920,16 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
         // Superseded navigation stays put. If Goose reused the current
         // ID, replace its old transcript, composer and tray on this route.
         if open || session.is_open(&ctx) {
-            ctx.config_requests.clone().write().retire();
-            ctx.config_options.clone().set(resp.config_options);
+            ctx.chats.config_requests.clone().write().retire();
+            ctx.chats.config_options.clone().set(resp.config_options);
             ctx.switch_chat_draft(&session.0);
-            ctx.chat.clone().set(ChatState {
+            ctx.chats.chat.clone().set(ChatState {
                 session_id: Some(session.0),
                 cwd: working_dir,
                 title: "New chat".to_owned(),
                 ..ChatState::default()
             });
-            ctx.usage.clone().set(None);
+            ctx.chats.usage.clone().set(None);
             if open {
                 ctx.screen.clone().set(Screen::Chat);
             }
@@ -2183,6 +1957,7 @@ impl StopTarget {
         if ctx.owns_goose(&self.owner)
             && self.session.is_open(ctx)
             && ctx
+                .chats
                 .goose_turns
                 .peek()
                 .get(&self.session.0)
@@ -2284,12 +2059,13 @@ impl UnsentPrompt {
 
 impl AppCtx {
     pub(crate) fn clear_goose_tray(&self) {
-        UnsentPrompt::take_preview(&mut self.unsent_prompts.clone().write());
-        self.attachments.clone().write().clear();
+        UnsentPrompt::take_preview(&mut self.chats.unsent_prompts.clone().write());
+        self.chats.attachments.clone().write().clear();
     }
 
     pub(crate) fn removed_goose_file(&self, index: usize) {
         if let Some(item) = self
+            .chats
             .unsent_prompts
             .clone()
             .write()
@@ -2301,11 +2077,11 @@ impl AppCtx {
     }
 
     pub(crate) fn restore_unsent_message(&self, session_id: &str) {
-        if self.chat.peek().session_id.as_deref() != Some(session_id) {
+        if self.chats.chat.peek().session_id.as_deref() != Some(session_id) {
             return;
         }
-        let mut composer = self.chat_draft;
-        let mut entries = self.unsent_prompts;
+        let mut composer = self.chats.chat_draft;
+        let mut entries = self.chats.unsent_prompts;
         let mut entries = entries.write();
         let Some(index) = entries
             .iter()
@@ -2317,7 +2093,7 @@ impl AppCtx {
             // A preview belongs to its own recovery, even if we are
             // restoring a different one. Park only independent picks.
             let preview = UnsentPrompt::take_preview(&mut entries);
-            let mut tray = self.attachments;
+            let mut tray = self.chats.attachments;
             let mut tray = tray.write();
             tray.drain(..preview);
             std::mem::swap(&mut *tray, &mut entries[index].files);
@@ -2333,12 +2109,12 @@ impl AppCtx {
     // A new socket can retire the old owner before its prompt task wakes.
     // Recover on the owner transition, never from a stale completion.
     fn interrupt_turns(&self) {
-        let mut chat = self.chat;
+        let mut chat = self.chats.chat;
         let mut chat = chat.write();
         if chat.loading() || chat.running {
             chat.replay = Some(ReplayStatus::Incomplete);
         }
-        for turn in self.goose_turns.clone().write().values_mut() {
+        for turn in self.chats.goose_turns.clone().write().values_mut() {
             if turn.delivery == Delivery::Pending {
                 turn.delivery = Delivery::Unknown;
             }
@@ -2346,8 +2122,8 @@ impl AppCtx {
     }
 
     fn finish_turn(&self, session_id: &str, delivery: Delivery) -> String {
-        if self.chat.peek().session_id.as_deref() == Some(session_id) {
-            let mut chat = self.chat;
+        if self.chats.chat.peek().session_id.as_deref() == Some(session_id) {
+            let mut chat = self.chats.chat;
             let mut chat = chat.write();
             chat.running = false;
             if let Some((_, state @ Delivery::Pending)) = chat.deliveries.last_mut() {
@@ -2357,7 +2133,7 @@ impl AppCtx {
                 chat.replay = Some(ReplayStatus::Incomplete);
             }
         }
-        let mut turns = self.goose_turns;
+        let mut turns = self.chats.goose_turns;
         let mut turns = turns.write();
         let Some(turn) = turns.get_mut(session_id) else {
             return String::new();
@@ -2373,7 +2149,7 @@ impl AppCtx {
                 if note.is_some() {
                     prompt.preview_files = prompt.files.len();
                 }
-                self.unsent_prompts.clone().write().push(prompt);
+                self.chats.unsent_prompts.clone().write().push(prompt);
                 note.unwrap_or_default()
             }
             Delivery::Confirmed => {
@@ -2387,12 +2163,12 @@ impl AppCtx {
     fn replay_id(&self) -> ReplayId {
         (
             *self.goose_attempt.peek(),
-            self.config_requests.peek().session,
+            self.chats.config_requests.peek().session,
         )
     }
 
     fn finish_replay(&self, session_id: &str, complete: bool) {
-        self.chat.clone().write().replay = Some(if complete {
+        self.chats.chat.clone().write().replay = Some(if complete {
             ReplayStatus::Complete
         } else {
             ReplayStatus::Incomplete
@@ -2400,9 +2176,9 @@ impl AppCtx {
         if !complete {
             return;
         }
-        let mut entries = self.unsent_prompts;
+        let mut entries = self.chats.unsent_prompts;
         let mut entries = entries.write();
-        if let Some(turn) = self.goose_turns.clone().write().get_mut(session_id) {
+        if let Some(turn) = self.chats.goose_turns.clone().write().get_mut(session_id) {
             if turn.delivery == Delivery::Unknown {
                 if let Some(prompt) = turn.recovery.take() {
                     entries.push(prompt);
@@ -2411,7 +2187,7 @@ impl AppCtx {
         }
         // A receipt can appear on a later reconnect. Keep evidence with
         // each review entry until the user reviews it or Goose returns it.
-        let chat = self.chat.peek();
+        let chat = self.chats.chat.peek();
         let load = self.replay_id();
         let mut claimed = HashSet::new();
         entries.retain_mut(|item| {
@@ -2440,10 +2216,11 @@ pub(crate) fn send_prompt(
     text: String,
     files: &[crate::attach::PendingAttachment],
 ) -> bool {
-    let Some(session_id) = ctx.chat.peek().session_id.clone() else {
+    let Some(session_id) = ctx.chats.chat.peek().session_id.clone() else {
         return false;
     };
-    if !ctx.chat.peek().can_send() || ctx.running_sessions.peek().contains(&session_id) {
+    if !ctx.chats.chat.peek().can_send() || ctx.chats.running_sessions.peek().contains(&session_id)
+    {
         return false;
     }
     let Some(client) = ctx.client.peek().clone() else {
@@ -2460,11 +2237,17 @@ pub(crate) fn send_prompt(
 
 impl PromptTarget {
     fn begin_turn(&self, ctx: &AppCtx, text: String, files: &[crate::attach::PendingAttachment]) {
-        if let Some(draft) = ctx.draft_sessions.clone().write().get_mut(&self.session.0) {
+        if let Some(draft) = ctx
+            .chats
+            .draft_sessions
+            .clone()
+            .write()
+            .get_mut(&self.session.0)
+        {
             draft.keep_empty = true;
         }
         let previous_users = if self.session.is_open(ctx) {
-            let chat = ctx.chat.peek();
+            let chat = ctx.chats.chat.peek();
             let users = chat
                 .items
                 .iter()
@@ -2480,7 +2263,7 @@ impl PromptTarget {
             0
         };
         // Sending a preview directly consumes its matching backup once.
-        let mut recoveries = ctx.unsent_prompts;
+        let mut recoveries = ctx.chats.unsent_prompts;
         let preview = recoveries.peek().iter().position(|item| {
             item.preview_files > 0
                 && item.preview_files == files.len()
@@ -2491,7 +2274,7 @@ impl PromptTarget {
         if let Some(index) = preview {
             recoveries.write().remove(index);
         }
-        ctx.goose_turns.clone().write().insert(
+        ctx.chats.goose_turns.clone().write().insert(
             self.session.0.clone(),
             GooseTurn {
                 stop_target: Rc::new(StopTarget {
@@ -2521,7 +2304,7 @@ impl PromptTarget {
         }
         self.begin_turn(ctx, text.clone(), files);
         if self.session.is_open(ctx) {
-            let mut chat = ctx.chat;
+            let mut chat = ctx.chats.chat;
             let mut c = chat.write();
             let ChatState {
                 items,
@@ -2543,7 +2326,7 @@ impl PromptTarget {
             owner,
             session: GooseSessionId(session_id),
         } = self;
-        let mut running_sessions = ctx.running_sessions;
+        let mut running_sessions = ctx.chats.running_sessions;
         running_sessions.write().insert(session_id.clone());
 
         let request = ctx.session_creation(&session_id);
@@ -2565,9 +2348,13 @@ impl PromptTarget {
             };
             let note = ctx.finish_turn(&session_id, delivery);
             if delivery == Delivery::Confirmed && request.is_some() {
-                ctx.draft_sessions.clone().write().remove(&session_id);
+                ctx.chats.draft_sessions.clone().write().remove(&session_id);
             }
-            ctx.running_sessions.clone().write().remove(&session_id);
+            ctx.chats
+                .running_sessions
+                .clone()
+                .write()
+                .remove(&session_id);
             // The turn is over; deal with any permission prompt it left behind.
             // Which of the two ways depends on whether there is still a socket:
             // `AcpError::Closed` is exactly what the transport's own drain sends
@@ -2579,7 +2366,7 @@ impl PromptTarget {
                 _ => answer_pending_permissions(&ctx, &session_id),
             }
 
-            if ctx.chat.peek().session_id.as_deref() != Some(&session_id) {
+            if ctx.chats.chat.peek().session_id.as_deref() != Some(&session_id) {
                 return;
             }
             match result {
@@ -2603,13 +2390,13 @@ impl PromptTarget {
 /// session is answered "cancelled" FIRST (the frames travel in order, so the
 /// parked run unparks and then observes the cancel), matching goose Desktop.
 pub(crate) fn stop_turn(ctx: &AppCtx) {
-    let Some(session_id) = ctx.chat.peek().session_id.clone() else {
+    let Some(session_id) = ctx.chats.chat.peek().session_id.clone() else {
         return;
     };
     let Some(client) = ctx.client.peek().clone() else {
         return;
     };
-    if let Some(turn) = ctx.goose_turns.clone().write().get_mut(&session_id) {
+    if let Some(turn) = ctx.chats.goose_turns.clone().write().get_mut(&session_id) {
         if turn.delivery != Delivery::Pending || turn.stop_requested {
             return;
         }
@@ -2623,6 +2410,7 @@ pub(crate) fn stop_turn(ctx: &AppCtx) {
 /// must enter the socket FIFO before Stop queues its session/cancel.
 fn answer_pending_permissions(ctx: &AppCtx, session_id: &str) {
     let targets: Vec<_> = ctx
+        .chats
         .goose_pending_permissions
         .peek()
         .iter()
@@ -2648,7 +2436,7 @@ fn answer_pending_permissions(ctx: &AppCtx, session_id: &str) {
 /// user pressing Disconnect; the pump's `Disconnected` arm can, because the
 /// transport tells it, so that arm is the single place the decision is made.
 fn abandon_pending_permissions(ctx: &AppCtx, session_id: &str) {
-    let mut permission = ctx.goose_pending_permissions;
+    let mut permission = ctx.chats.goose_pending_permissions;
     permission
         .write()
         .retain(|req| req.session_id != session_id);
@@ -2665,14 +2453,15 @@ impl LivePermission {
     pub(crate) fn capture(ctx: &AppCtx, request_id: &Value) -> Self {
         Self {
             owner: ctx.goose_owner.read().clone(),
-            token: ctx.permission_tokens.read().get(request_id).cloned(),
+            token: ctx.chats.permission_tokens.read().get(request_id).cloned(),
             request_id: request_id.clone(),
         }
     }
 }
 
 fn permission_keys(ctx: &AppCtx, request_id: &Value) -> Rc<[JournalKey]> {
-    ctx.goose_pending_permissions
+    ctx.chats
+        .goose_pending_permissions
         .peek()
         .iter()
         .filter(|request| request.request_id == *request_id)
@@ -2683,14 +2472,20 @@ fn permission_keys(ctx: &AppCtx, request_id: &Value) -> Rc<[JournalKey]> {
 /// A server withdrawal is definitive. A local write confirms only that
 /// the response left this client, never that the tool ran.
 fn finish_permission(ctx: &AppCtx, request_id: &Value, result: &Result<(), AcpError>) {
-    ctx.permission_tokens.clone().write().remove(request_id);
+    ctx.chats
+        .permission_tokens
+        .clone()
+        .write()
+        .remove(request_id);
     let keys = ctx
+        .chats
         .permission_writes
         .clone()
         .write()
         .remove(request_id)
         .unwrap_or_else(|| permission_keys(ctx, request_id));
-    ctx.goose_pending_permissions
+    ctx.chats
+        .goose_pending_permissions
         .clone()
         .write()
         .retain(|request| request.request_id != *request_id);
@@ -2724,14 +2519,19 @@ pub(crate) fn answer_permission(ctx: &AppCtx, target: &LivePermission, option_id
         return;
     }
     let id = &target.request_id;
-    if ctx.permission_tokens.peek().get(id) != target.token.as_ref()
-        || ctx.permission_writes.peek().contains_key(id)
-        || !ctx.goose_pending_permissions.peek().iter().any(|req| {
-            req.request_id == *id
-                && option_id.as_ref().is_none_or(|choice| {
-                    req.options.iter().any(|option| option.option_id == *choice)
-                })
-        })
+    if ctx.chats.permission_tokens.peek().get(id) != target.token.as_ref()
+        || ctx.chats.permission_writes.peek().contains_key(id)
+        || !ctx
+            .chats
+            .goose_pending_permissions
+            .peek()
+            .iter()
+            .any(|req| {
+                req.request_id == *id
+                    && option_id.as_ref().is_none_or(|choice| {
+                        req.options.iter().any(|option| option.option_id == *choice)
+                    })
+            })
     {
         return;
     }
@@ -2741,7 +2541,8 @@ pub(crate) fn answer_permission(ctx: &AppCtx, target: &LivePermission, option_id
             ask_journal::writing(entries, key);
         }
     });
-    ctx.permission_writes
+    ctx.chats
+        .permission_writes
         .clone()
         .write()
         .insert(id.clone(), keys.clone());
@@ -2764,6 +2565,7 @@ pub(crate) fn answer_permission(ctx: &AppCtx, target: &LivePermission, option_id
         let result = delivery.await;
         if ctx.owns_goose(&owner)
             && ctx
+                .chats
                 .permission_writes
                 .peek()
                 .get(&id)
@@ -2987,16 +2789,17 @@ impl ConfigRequests {
     }
 
     fn begin_load(ctx: &AppCtx) -> RequestId {
-        ctx.config_options.clone().write().clear();
-        let mut requests = ctx.config_requests;
+        ctx.chats.config_options.clone().write().clear();
+        let mut requests = ctx.chats.config_requests;
         let mut requests = requests.write();
         requests.retire();
         requests.revision
     }
 
     fn apply_load(ctx: &AppCtx, revision: RequestId, raw: &Value) {
-        if ctx.config_requests.peek().revision == revision {
-            ctx.config_options
+        if ctx.chats.config_requests.peek().revision == revision {
+            ctx.chats
+                .config_options
                 .clone()
                 .set(goose_acp_client::config_options_from(raw));
         }
@@ -3086,7 +2889,7 @@ struct ConfigRequest {
 
 impl ConfigRequest {
     fn start(ctx: &AppCtx, session_id: &str, option: &str, value: &str) -> Self {
-        let mut requests = ctx.config_requests;
+        let mut requests = ctx.chats.config_requests;
         let mut requests = requests.write();
         requests.sequence = requests.sequence.next();
         let target = GooseSessionId(session_id.to_owned());
@@ -3110,10 +2913,10 @@ impl ConfigRequest {
         if !ctx.owns_goose(&self.owner) {
             return false;
         }
-        let Some(active) = ctx.chat.peek().session_id.clone() else {
+        let Some(active) = ctx.chats.chat.peek().session_id.clone() else {
             return false;
         };
-        let requests = ctx.config_requests.peek();
+        let requests = ctx.chats.config_requests.peek();
         self.session == Some(requests.session)
             && requests.latest.get(&self.option).is_some_and(|latest| {
                 accepts_config_reply(&GooseSessionId(active), &self.target, *latest, self.id)
@@ -3147,7 +2950,7 @@ impl ConfigRequest {
     // intent, and preserve provider -> model -> effort dependencies when
     // merging snapshots that overlap another confirmation.
     fn confirm(&self, ctx: &AppCtx, options: &[ConfigOption]) -> bool {
-        let mut requests = ctx.config_requests;
+        let mut requests = ctx.chats.config_requests;
         let mut requests = requests.write();
         if !self.target.is_open(ctx)
             || self.session != Some(requests.session)
@@ -3156,7 +2959,7 @@ impl ConfigRequest {
         {
             return false;
         }
-        let mut merged = ctx.config_options.peek().clone();
+        let mut merged = ctx.chats.config_options.peek().clone();
         let full = requests.revision == self.revision;
         if full {
             merged.retain(|option| {
@@ -3197,7 +3000,7 @@ impl ConfigRequest {
             }
         }
         requests.revision = requests.revision.next();
-        ctx.config_options.clone().set(merged);
+        ctx.chats.config_options.clone().set(merged);
         true
     }
 
@@ -3205,17 +3008,21 @@ impl ConfigRequest {
         if !ctx.owns_goose(&self.owner) {
             return false;
         }
-        ctx.config_requests.clone().write().finish(self.id, result);
+        ctx.chats
+            .config_requests
+            .clone()
+            .write()
+            .finish(self.id, result);
         if let Ok(options) = result {
             return self.confirm(ctx, options);
         }
-        if !self.current(ctx) || self.superseded(&ctx.config_requests.peek(), &self.option) {
+        if !self.current(ctx) || self.superseded(&ctx.chats.config_requests.peek(), &self.option) {
             return false;
         }
         if matches!(result, Err(AcpError::Timeout)) {
-            let mut requests = ctx.config_requests;
+            let mut requests = ctx.chats.config_requests;
             let mut requests = requests.write();
-            for option in ctx.config_options.peek().iter() {
+            for option in ctx.chats.config_options.peek().iter() {
                 if self.affects(&option.config_id) && !self.superseded(&requests, &option.config_id)
                 {
                     requests
@@ -3247,9 +3054,9 @@ impl ConfigRequest {
             return;
         }
         let Some(meta) = info.meta else { return };
-        let mut requests = ctx.config_requests;
+        let mut requests = ctx.chats.config_requests;
         let mut requests = requests.write();
-        for option in ctx.config_options.clone().write().iter_mut() {
+        for option in ctx.chats.config_options.clone().write().iter_mut() {
             let field = &option.config_id;
             if requests.unconfirmed.get(field) != Some(&self.id) {
                 continue;
@@ -3275,21 +3082,21 @@ fn apply_config_update(ctx: &AppCtx, session_id: &str, options: Vec<ConfigOption
     if options.is_empty() {
         return;
     }
-    let mut requests = ctx.config_requests;
+    let mut requests = ctx.chats.config_requests;
     let echo = requests.write().take_echo(session_id, &options);
     if let Some(request) = echo {
         request.confirm(ctx, &options);
     } else {
         let mut requests = requests.write();
         requests.revision = requests.revision.next();
-        if ctx.chat.peek().session_id.as_deref() == Some(session_id) {
+        if ctx.chats.chat.peek().session_id.as_deref() == Some(session_id) {
             requests.unconfirmed.retain(|id, _| {
                 !options
                     .iter()
                     .any(|option| option.config_id == *id && option.current_value.is_some())
             });
         }
-        ctx.config_options.clone().set(options);
+        ctx.chats.config_options.clone().set(options);
     }
 }
 
@@ -3298,7 +3105,7 @@ pub(crate) fn set_config_option(ctx: &AppCtx, config_id: &str, value: &str) {
     let Some(client) = ctx.client.peek().clone() else {
         return;
     };
-    let Some(session_id) = ctx.chat.peek().session_id.clone() else {
+    let Some(session_id) = ctx.chats.chat.peek().session_id.clone() else {
         return;
     };
     let ctx = *ctx;

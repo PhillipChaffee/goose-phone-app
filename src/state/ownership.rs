@@ -289,7 +289,7 @@ impl Accounts {
                     entry.save_to_storage_on_change();
                     *entry.data()
                 });
-                ctx.code_cache.clone().set(Some(*cache));
+                ctx.code.cache.clone().set(Some(*cache));
             }
         }
         Ok(())
@@ -457,7 +457,7 @@ impl AppCtx {
                     self.permission_journal.clone().set(Vec::new());
                 }
                 Backend::Code => {
-                    self.code_cache.clone().set(Some(Signal::new_in_scope(
+                    self.code.cache.clone().set(Some(Signal::new_in_scope(
                         CodeCache::default(),
                         ScopeId::ROOT,
                     )));
@@ -474,7 +474,7 @@ pub(crate) struct GooseSessionId(pub(crate) String);
 
 impl GooseSessionId {
     pub(super) fn is_open(&self, ctx: &AppCtx) -> bool {
-        ctx.chat.peek().session_id.as_ref() == Some(&self.0)
+        ctx.chats.chat.peek().session_id.as_ref() == Some(&self.0)
     }
 }
 

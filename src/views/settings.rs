@@ -165,7 +165,7 @@ pub fn SettingsView() -> Element {
     let update_code = move |candidate: &Settings| {
         let active = ctx.settings.peek();
         code_account.peek().is_some()
-            || matches!(*ctx.code_conn.peek(), ConnState::Connecting)
+            || matches!(*ctx.code.conn.peek(), ConnState::Connecting)
             || candidate.code_server_url != active.code_server_url
             || candidate.code_password != active.code_password
     };
@@ -212,7 +212,7 @@ pub fn SettingsView() -> Element {
                 let code = candidate.clone();
                 spawn_forever(async move {
                     if !crate::code::replace_code(&ctx, &code, code_choice, code_bound).await
-                        && matches!(*ctx.code_conn.peek(), ConnState::Failed(_))
+                        && matches!(*ctx.code.conn.peek(), ConnState::Failed(_))
                     {
                         show_toast(&ctx, "Could not connect to Code. Check Settings.");
                     }
@@ -236,7 +236,7 @@ pub fn SettingsView() -> Element {
     // cannot undo that afterwards, so it asks first. Only when there is
     // something to lose: with nothing running this button is unchanged.
     let mut confirm_reconnect = use_signal(|| false);
-    let running = !ctx.running_sessions.read().is_empty();
+    let running = !ctx.chats.running_sessions.read().is_empty();
     let on_connect = move |_| {
         if running && !code_only(&draft()) {
             confirm_reconnect.set(true);
@@ -391,7 +391,7 @@ pub fn SettingsView() -> Element {
                 }
             }
 
-            if let ConnState::Failed(error) = (ctx.code_conn)() {
+            if let ConnState::Failed(error) = (ctx.code.conn)() {
                 p { class: "error-box", "Code: {error}" }
             }
             if let ConnState::Failed(error) = &conn {

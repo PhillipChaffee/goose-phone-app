@@ -21,7 +21,7 @@ fn a_destination_row_wears_the_shells_own_reading_of_here() {
 
     let pushed = Pressable::mount(
         |ctx| {
-            let (mut tab, mut screen) = (ctx.tab, ctx.code_screen);
+            let (mut tab, mut screen) = (ctx.tab, ctx.code.screen);
             tab.set(Tab::Code);
             screen.set(crate::code::CodeScreen::Chat);
         },
