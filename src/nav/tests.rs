@@ -77,7 +77,7 @@ fn push_detail(ctx: &AppCtx, id: &str) {
     let (mut scheduler, mut extensions) = (ctx.scheduler.screen, ctx.extensions.screen);
     match id {
         "chats" => screen.set(Screen::Chat),
-        "code" => code.set(CodeScreen::Chat),
+        "code" => code.set(CodeScreen::ChatDetail),
         "recipes" => recipes.set(crate::recipes::Screen::Detail),
         "skills" => skills.set(crate::skills::Screen::Detail),
         "scheduler" => scheduler.set(crate::scheduler::Screen::Detail),
@@ -109,7 +109,7 @@ fn every_screen_dumps_under_a_key_of_its_own() {
             [
                 CodeScreen::ChatList,
                 CodeScreen::New,
-                CodeScreen::Chat,
+                CodeScreen::ChatDetail,
                 CodeScreen::Diff,
                 CodeScreen::Pulls,
             ]
@@ -299,7 +299,7 @@ fn every_screen_reports_the_key_the_gallery_captured_it_under() {
             for at in [
                 CodeScreen::ChatList,
                 CodeScreen::New,
-                CodeScreen::Chat,
+                CodeScreen::ChatDetail,
                 CodeScreen::Diff,
                 CodeScreen::Pulls,
             ] {
@@ -422,7 +422,7 @@ fn each_code_screen_has_its_own_accessible_name() {
         "Code"
     );
     assert_eq!(
-        heading(&show(|ctx| render_code(ctx, CodeScreen::Chat))),
+        heading(&show(|ctx| render_code(ctx, CodeScreen::ChatDetail))),
         "Waking the worktree"
     );
     assert_eq!(

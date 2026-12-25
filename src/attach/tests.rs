@@ -25,7 +25,7 @@ fn pending(name: &str, mime: &str, size: u64) -> PendingAttachment {
 fn only_the_new_code_screen_has_a_new_session_tray() {
     use crate::code::CodeScreen;
     assert!(new_code_composer(CodeScreen::New));
-    assert!(!new_code_composer(CodeScreen::Chat));
+    assert!(!new_code_composer(CodeScreen::ChatDetail));
     assert!(!new_code_composer(CodeScreen::ChatList));
 }
 

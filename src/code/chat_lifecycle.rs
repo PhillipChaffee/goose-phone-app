@@ -96,7 +96,7 @@ fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
         agent_selected_by_user: false,
         model_or_effort_selected_by_user: false,
     });
-    screen.set(CodeScreen::Chat);
+    screen.set(CodeScreen::ChatDetail);
     // Asked for now rather than from `attach_chat`, which is where the diff's
     // counts are fetched. The diff needs the container awake and a session to
     // exist; this route is the manager talking to GitHub with its own

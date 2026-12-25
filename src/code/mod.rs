@@ -201,7 +201,7 @@ pub(crate) fn use_ctx() -> Ctx {
 pub(crate) enum CodeScreen {
     ChatList,
     New,
-    Chat,
+    ChatDetail,
     /// Reviewing the session's changes. Its own screen rather than a panel in
     /// the transcript: the thing being reviewed is a whole working tree, and
     /// a review has its own navigation, its own chrome and its own state.
@@ -818,7 +818,10 @@ pub(crate) fn open_chat_has_ask(ctx: &AppCtx) -> bool {
     if *ctx.tab.peek() != Tab::Code {
         return false;
     }
-    if !matches!(*ctx.code.screen.peek(), CodeScreen::Chat | CodeScreen::Diff) {
+    if !matches!(
+        *ctx.code.screen.peek(),
+        CodeScreen::ChatDetail | CodeScreen::Diff
+    ) {
         return false;
     }
     let Some(open) = ctx.code.chat.peek().chat_id.clone() else {

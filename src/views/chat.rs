@@ -851,7 +851,7 @@ fn item_card(index: usize, item: &ChatItem) -> Element {
 /// CONVERSATION.
 ///
 /// The Code tab reaches this through the same [`render_transcript`]
-/// (`src/views/code/mod.rs`), so both transcripts are this.
+/// (`src/views/code/chat.rs`), so both transcripts are this.
 ///
 /// `push_chunk` (`src/chats/transcript.rs`) appends a streamed chunk to the trailing
 /// bubble inside a `chat.write()`, which marks the signal dirty; the item COUNT

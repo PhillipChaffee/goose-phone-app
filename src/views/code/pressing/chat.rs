@@ -18,7 +18,7 @@ fn seed_running_chat(ctx: &AppCtx) {
 /// record has not landed, so there is no id to act on.
 fn seed_unopened_chat(ctx: &AppCtx) {
     stub_client(ctx);
-    ctx.code.screen.clone().set(CodeScreen::Chat);
+    ctx.code.screen.clone().set(CodeScreen::ChatDetail);
 }
 
 // -------------------------------------------------------- the chat screen

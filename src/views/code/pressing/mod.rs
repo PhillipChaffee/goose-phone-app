@@ -206,7 +206,7 @@ fn probe(ctx: &AppCtx) -> Element {
     let screen = match (ctx.code.screen)() {
         CodeScreen::ChatList => "list",
         CodeScreen::New => "new",
-        CodeScreen::Chat => "chat",
+        CodeScreen::ChatDetail => "chat",
         CodeScreen::Diff => "diff",
         CodeScreen::Pulls => "pulls",
     };
@@ -346,7 +346,7 @@ fn seed_new(ctx: &AppCtx) {
 /// A chat screen the reader has arrived on, so "the press left the screen
 /// where it was" is a claim with something behind it.
 fn open_chat(ctx: &AppCtx) {
-    ctx.code.screen.clone().set(CodeScreen::Chat);
+    ctx.code.screen.clone().set(CodeScreen::ChatDetail);
     let mut chat = ctx.code.chat;
     chat.set(CodeChatState {
         chat_id: Some("c1".to_owned()),
