@@ -297,7 +297,7 @@ const FONTS = [
 // three above are LATIN subsets — 72, 110 and 40KB against the ~350KB of a
 // full build — and this app puts one character outside that subset on screen:
 // `⋯` (U+22EF), the "N unchanged lines" marker in the review screen
-// (src/views/code/mod.rs). Measured: not one of Inter, Literata, JetBrains Mono,
+// (src/views/code/diff.rs). Measured: not one of Inter, Literata, JetBrains Mono,
 // Source Serif, Noto Serif, Charis SIL or Liberation has it even in its
 // FULL build, so this is not a subsetting mistake to fix by shipping bigger
 // files. Left alone it is one glyph resolved by the host — PingFang SC here,

@@ -1,4 +1,5 @@
 use super::chat::{action_chips, code_setting_rows, unknown_model_note};
+use super::diff::DIFF_SEEN_TITLE;
 use super::list::chat_ask;
 use super::new::{
     branch_chip_label, branch_choices, can_start, chat_where, choose_repo, compose_placeholder,
@@ -8,7 +9,7 @@ use super::new::{
 use super::{
     agent_choices, code_chip_label, code_mode_label, merge_confirm_body, model_choices,
     offered_models, pulls_subtitle, withheld_note, CodeChatListView, CodeChatView, CodeDiffView,
-    CodePermissionModal, CodePullsView, NewCodeChatView, CODE_CONTEXT_NOTE, DIFF_SEEN_TITLE,
+    CodePermissionModal, CodePullsView, NewCodeChatView, CODE_CONTEXT_NOTE,
 };
 use crate::code::catalogue::BranchList;
 use crate::views::session_settings::{mode_icon, SessionSettingsSheet};
