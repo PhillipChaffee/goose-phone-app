@@ -29,7 +29,7 @@
 //! reason — the only source scan in this tree that names its files by hand had
 //! `.action-row` invisible to it for the life of the desktop shell.
 //!
-//! **Comments only.** `src/views/chat.rs` and `src/views/code.rs` are full of
+//! **Comments only.** `src/views/chat.rs` and `src/views/code/mod.rs` are full of
 //! `"src/new.rs"`, `"src/a.rs"`, `"assets/logo.png"` — diff fixtures, which are
 //! DATA that happens to look like a path, and a gate that read them would
 //! demand the repo contain a file a test invented. Rust `//` and `/* */`, CSS

@@ -165,7 +165,7 @@ pub(crate) struct Ctx {
 
 pub(crate) fn use_ctx() -> Ctx {
     Ctx {
-        screen: use_signal(|| CodeScreen::List),
+        screen: use_signal(|| CodeScreen::ChatList),
         client: use_signal(|| None),
         owner: use_signal(Default::default),
         connect_request: use_signal(Default::default),
@@ -199,7 +199,7 @@ pub(crate) fn use_ctx() -> Ctx {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CodeScreen {
-    List,
+    ChatList,
     New,
     Chat,
     /// Reviewing the session's changes. Its own screen rather than a panel in
@@ -416,7 +416,7 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     }
     ctx.code.cache.clone().set(None);
     crate::attach::clear_picks(ctx, crate::attach::AttachTarget::Code);
-    ctx.code.screen.clone().set(CodeScreen::List);
+    ctx.code.screen.clone().set(CodeScreen::ChatList);
     ctx.code.chats.clone().set(Vec::new());
     ctx.code.repos.clone().set(Vec::new());
     ctx.code.models.clone().set(Vec::new());

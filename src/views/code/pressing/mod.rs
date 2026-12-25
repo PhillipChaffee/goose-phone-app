@@ -15,12 +15,12 @@ use super::tests::{
     seed_three_files, sonnet, unescape, DELETED_PATCH,
 };
 use super::{
-    CodeChatView, CodeDiffView, CodeNewView, CodePermissionModal, CodePullsView, CodeSessionsView,
-    FileStatus,
+    CodeChatListView, CodeChatView, CodeDiffView, CodeNewView, CodePermissionModal, CodePullsView,
 };
 use crate::code::review::{DiffState, DiffStatus, PullsState};
 use crate::code::{CodeChatState, CodeScreen};
 use crate::state::{use_app_ctx, AppCtx, ChatItem, ConnState, Settings};
+use opencode_client::FileStatus;
 
 mod chat;
 mod new_session;
@@ -203,7 +203,7 @@ impl Pressable {
 /// have nothing to stand on.
 fn probe(ctx: &AppCtx) -> Element {
     let screen = match (ctx.code.screen)() {
-        CodeScreen::List => "list",
+        CodeScreen::ChatList => "list",
         CodeScreen::New => "new",
         CodeScreen::Chat => "chat",
         CodeScreen::Diff => "diff",
@@ -225,7 +225,7 @@ fn sessions_probe() -> Element {
     let ctx = use_app_ctx();
     rsx! {
         {probe(&ctx)}
-        CodeSessionsView {}
+        CodeChatListView {}
     }
 }
 

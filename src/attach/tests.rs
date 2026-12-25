@@ -26,7 +26,7 @@ fn only_the_new_code_screen_has_a_new_session_tray() {
     use crate::code::CodeScreen;
     assert!(new_code_composer(CodeScreen::New));
     assert!(!new_code_composer(CodeScreen::Chat));
-    assert!(!new_code_composer(CodeScreen::List));
+    assert!(!new_code_composer(CodeScreen::ChatList));
 }
 
 /// The limits the browser enforces are the limits the messages quote, and

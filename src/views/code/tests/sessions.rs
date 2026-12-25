@@ -7,7 +7,7 @@ use super::*;
 /// sessions" to someone who has plenty on a server the app cannot reach.
 #[test]
 fn an_unconfigured_code_tab_points_at_settings() {
-    let html = render(|| rsx! { CodeSessionsView {} });
+    let html = render(|| rsx! { CodeChatListView {} });
     assert!(
         html.contains("Set the code server URL and password in Settings"),
         "an offline Code tab must say what is missing: {html:.400}"
@@ -43,7 +43,7 @@ fn a_code_row_states_the_repo_the_branch_and_what_the_container_is_doing() {
                 chat_meta("c2", "Tidy the audit script", "acme/tools", "", "stopped"),
             ]);
         },
-        || rsx! { CodeSessionsView {} },
+        || rsx! { CodeChatListView {} },
     );
     assert!(
         html.contains("Rotate the Tailscale cert") && html.contains("Tidy the audit script"),
@@ -136,7 +136,7 @@ fn a_row_whose_branch_has_a_red_build_no_longer_looks_like_a_green_one() {
             state.by_chat.insert("bare".to_owned(), Vec::new());
             pulls.set(state);
         },
-        || rsx! { CodeSessionsView {} },
+        || rsx! { CodeChatListView {} },
     );
     assert!(
         html.contains("checks failing") && html.contains("#121 open"),
@@ -189,7 +189,7 @@ fn a_row_with_an_ask_stops_claiming_it_is_idle() {
                 ("c2".to_owned(), permission("p3", "Push the branch")),
             ]);
         },
-        || rsx! { CodeSessionsView {} },
+        || rsx! { CodeChatListView {} },
     );
     assert!(
         html.contains("Approve or deny Write to src/main.rs"),
@@ -235,7 +235,7 @@ fn a_failed_code_connection_shows_the_error_and_a_way_back() {
             let mut conn = ctx.code.conn;
             conn.set(ConnState::Failed("tls handshake failed".to_owned()));
         },
-        || rsx! { CodeSessionsView {} },
+        || rsx! { CodeChatListView {} },
     );
     assert!(
         html.contains("tls handshake failed"),
@@ -267,7 +267,7 @@ fn a_connecting_code_tab_claims_nothing_yet() {
             let mut conn = ctx.code.conn;
             conn.set(ConnState::Connecting);
         },
-        || rsx! { CodeSessionsView {} },
+        || rsx! { CodeChatListView {} },
     );
     assert!(
         html.contains("conn-label\">connecting\u{2026}<") && html.contains("dot busy"),
@@ -292,7 +292,7 @@ fn a_connecting_code_tab_claims_nothing_yet() {
 /// every cold open flash it before the rows arrive.
 #[test]
 fn empty_code_chat_list_shows_start_prompt_only_after_loading() {
-    let settled = render_seeded(connect, || rsx! { CodeSessionsView {} });
+    let settled = render_seeded(connect, || rsx! { CodeChatListView {} });
     assert!(
         settled.contains("No code sessions yet \u{2014} start one against a repo."),
         "a settled empty list says so and says what to do: {settled:.400}"
@@ -304,7 +304,7 @@ fn empty_code_chat_list_shows_start_prompt_only_after_loading() {
             let mut loading = ctx.code.chats_loading;
             loading.set(true);
         },
-        || rsx! { CodeSessionsView {} },
+        || rsx! { CodeChatListView {} },
     );
     assert!(
         !inflight.contains("No code sessions yet"),
@@ -337,7 +337,7 @@ fn the_chat_the_app_has_open_is_the_only_one_that_can_read_as_working() {
                 ..CodeChatState::default()
             });
         },
-        || rsx! { CodeSessionsView {} },
+        || rsx! { CodeChatListView {} },
     );
     assert!(
         html.contains(">working<"),

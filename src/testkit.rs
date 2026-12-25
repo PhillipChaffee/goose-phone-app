@@ -326,7 +326,7 @@ thread_local! {
 /// ten of them, in eight files. Measured on the way through: with the guard on
 /// the two harnesses in this file only, `views::code::pressing` still leaked,
 /// because `a_saved_server_is_dialled_the_first_time_the_tab_is_opened` saves a
-/// `code_server_url` and `src/views/code.rs` mounts through a harness of its
+/// `code_server_url` and `src/views/code/mod.rs` mounts through a harness of its
 /// own.
 ///
 /// WHAT THIS IS NOT: a way to stop testing persistence. The namespace is a

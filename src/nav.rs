@@ -119,11 +119,11 @@ pub(crate) const CODE: Destination = Destination {
     go_root: |ctx| {
         let (mut tab, mut screen) = (ctx.tab, ctx.code.screen);
         tab.set(Tab::Code);
-        screen.set(CodeScreen::List);
+        screen.set(CodeScreen::ChatList);
     },
-    at_root: |ctx| (ctx.tab)() == Tab::Code && (ctx.code.screen)() == CodeScreen::List,
+    at_root: |ctx| (ctx.tab)() == Tab::Code && (ctx.code.screen)() == CodeScreen::ChatList,
     screen: |ctx| match (ctx.code.screen)() {
-        CodeScreen::List => rsx! { views::code::CodeSessionsView {} },
+        CodeScreen::ChatList => rsx! { views::code::CodeChatListView {} },
         CodeScreen::New => rsx! { views::code::CodeNewView {} },
         CodeScreen::Chat => rsx! { views::code::CodeChatView {} },
         CodeScreen::Diff => rsx! { views::code::CodeDiffView {} },
@@ -293,7 +293,7 @@ const fn chats_key(screen: Screen) -> Option<&'static str> {
 
 const fn code_key(screen: CodeScreen) -> &'static str {
     match screen {
-        CodeScreen::List => "code-list",
+        CodeScreen::ChatList => "code-list",
         CodeScreen::New => "code-new",
         CodeScreen::Chat => "code-chat",
         CodeScreen::Diff => "code-diff",

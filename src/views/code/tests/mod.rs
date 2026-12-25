@@ -1,14 +1,20 @@
+use super::list::chat_ask;
 use super::{
-    action_chips, agent_choices, branch_chip_label, branch_choices, can_start, chat_ask,
-    chat_where, choose_repo, code_chip_label, code_mode_label, code_setting_rows,
-    compose_placeholder, initial_mode, merge_confirm_body, mode_icon, model_choices,
-    model_sheet_choices, new_model_label, new_session_sheet, offered_models, pulls_subtitle,
-    repo_chip_label, repo_choices, resolve_agent, unknown_model_note, withheld_note, Agent,
-    BranchList, CodeChatView, CodeDiffView, CodeNewView, CodePermission, CodePermissionModal,
-    CodePullsView, CodeSessionsView, FileStatus, ModelInfo, NewLists, NewPill, NewSheet,
-    PullRequest, RepoEntry, SessionSettingsSheet, CODE_CONTEXT_NOTE, DEFAULT_AGENT,
+    action_chips, agent_choices, branch_chip_label, branch_choices, can_start, chat_where,
+    choose_repo, code_chip_label, code_mode_label, code_setting_rows, compose_placeholder,
+    initial_mode, merge_confirm_body, model_choices, model_sheet_choices, new_model_label,
+    new_session_sheet, offered_models, pulls_subtitle, repo_chip_label, repo_choices,
+    unknown_model_note, withheld_note, CodeChatListView, CodeChatView, CodeDiffView, CodeNewView,
+    CodePermissionModal, CodePullsView, NewLists, NewPill, NewSheet, CODE_CONTEXT_NOTE,
     DIFF_SEEN_TITLE,
 };
+use crate::code::catalogue::BranchList;
+use crate::views::session_settings::{mode_icon, SessionSettingsSheet};
+use opencode_client::{
+    resolve_agent, Agent, CodePermission, FileStatus, ModelInfo, PullRequest, RepoEntry,
+    DEFAULT_AGENT,
+};
+
 use crate::code::review::{DiffFile, DiffState, DiffStatus, FileView, PullsState};
 use crate::code::CodeChatState;
 use crate::state::{use_app_ctx, AppCtx, ChatItem, ConnState};

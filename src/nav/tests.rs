@@ -107,7 +107,7 @@ fn every_screen_dumps_under_a_key_of_its_own() {
         .chain(["settings"])
         .chain(
             [
-                CodeScreen::List,
+                CodeScreen::ChatList,
                 CodeScreen::New,
                 CodeScreen::Chat,
                 CodeScreen::Diff,
@@ -297,7 +297,7 @@ fn every_screen_reports_the_key_the_gallery_captured_it_under() {
             }
             tab.set(Tab::Code);
             for at in [
-                CodeScreen::List,
+                CodeScreen::ChatList,
                 CodeScreen::New,
                 CodeScreen::Chat,
                 CodeScreen::Diff,
@@ -418,7 +418,7 @@ fn each_code_screen_has_its_own_accessible_name() {
         "{new_session}"
     );
     assert_eq!(
-        heading(&show(|ctx| render_code(ctx, CodeScreen::List))),
+        heading(&show(|ctx| render_code(ctx, CodeScreen::ChatList))),
         "Code"
     );
     assert_eq!(

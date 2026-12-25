@@ -563,7 +563,7 @@ fn mode_choices(option: &ConfigOption) -> Vec<SettingChoice> {
 /// on each, and design rule 11 asks a fact row to say *why* it is not
 /// adjustable HERE rather than only *that* it is not. The two whys are
 /// different and that is the whole point: this side has **no route at all**, so
-/// the sentence points upstream; `views/code.rs` has one and declines it,
+/// the sentence points upstream; `views/code/mod.rs` has one and declines it,
 /// because using it would restart the chat's server. `docs/design.md` requires
 /// the two sheets' notes to be in one voice, so the pair leads identically and
 /// differs only in the clause that names the reason — change one and you owe
@@ -851,7 +851,7 @@ fn item_card(index: usize, item: &ChatItem) -> Element {
 /// CONVERSATION.
 ///
 /// The Code tab reaches this through the same [`render_transcript`]
-/// (`src/views/code.rs`), so both transcripts are this.
+/// (`src/views/code/mod.rs`), so both transcripts are this.
 ///
 /// `push_chunk` (`src/chats/transcript.rs`) appends a streamed chunk to the trailing
 /// bubble inside a `chat.write()`, which marks the signal dirty; the item COUNT

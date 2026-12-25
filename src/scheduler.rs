@@ -2,7 +2,7 @@
 //! about one that is misbehaving.
 //!
 //! State and the calls that change it. The rendering is
-//! `src/views/scheduler.rs`, the split `src/code/mod.rs`/`src/views/code.rs` established:
+//! `src/views/scheduler.rs`, the split `src/code/mod.rs`/`src/views/code/mod.rs` established:
 //! everything here is testable without a Dioxus runtime, and nothing here
 //! writes markup.
 //!

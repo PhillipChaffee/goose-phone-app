@@ -111,7 +111,7 @@ fn an_indented_test_attribute_is_a_cut_this_walk_cannot_make() {
     let _ = code_of("fixture.rs", source);
 }
 
-/// The cut takes an item's stacked attributes with it. `src/views/code.rs`
+/// The cut takes an item's stacked attributes with it. `src/views/code/mod.rs`
 /// writes `#[cfg(test)]` and then a four-line `#[expect(…)]` above
 /// `mod pressing`, and an attribute line ends no item — so the walk has to
 /// run past all of them to the module's own closing brace.
