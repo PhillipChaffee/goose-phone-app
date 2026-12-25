@@ -15,7 +15,8 @@ use super::tests::{
     seed_three_files, sonnet, unescape, DELETED_PATCH,
 };
 use super::{
-    CodeChatListView, CodeChatView, CodeDiffView, CodeNewView, CodePermissionModal, CodePullsView,
+    CodeChatListView, CodeChatView, CodeDiffView, CodePermissionModal, CodePullsView,
+    NewCodeChatView,
 };
 use crate::code::review::{DiffState, DiffStatus, PullsState};
 use crate::code::{CodeChatState, CodeScreen};
@@ -233,7 +234,7 @@ fn new_probe() -> Element {
     let ctx = use_app_ctx();
     rsx! {
         {probe(&ctx)}
-        CodeNewView {}
+        NewCodeChatView {}
     }
 }
 

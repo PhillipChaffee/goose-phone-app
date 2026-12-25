@@ -124,7 +124,7 @@ pub(crate) const CODE: Destination = Destination {
     at_root: |ctx| (ctx.tab)() == Tab::Code && (ctx.code.screen)() == CodeScreen::ChatList,
     screen: |ctx| match (ctx.code.screen)() {
         CodeScreen::ChatList => rsx! { views::code::CodeChatListView {} },
-        CodeScreen::New => rsx! { views::code::CodeNewView {} },
+        CodeScreen::New => rsx! { views::code::NewCodeChatView {} },
         CodeScreen::Chat => rsx! { views::code::CodeChatView {} },
         CodeScreen::Diff => rsx! { views::code::CodeDiffView {} },
         CodeScreen::Pulls => rsx! { views::code::CodePullsView {} },

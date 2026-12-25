@@ -8,7 +8,7 @@ fn the_code_screens_keep_their_headings_and_new_session_label() -> std::io::Resu
         functions.push((path, items));
     }
     for (pane, title) in [
-        ("CodeNewView", "New code session"),
+        ("NewCodeChatView", "New code session"),
         ("CodeDiffView", "Review"),
         ("CodePullsView", "Pull requests"),
     ] {
@@ -21,7 +21,7 @@ fn the_code_screens_keep_their_headings_and_new_session_label() -> std::io::Resu
             matches[0]
         };
         let (path, body) = lookup(pane);
-        let heading = if pane == "CodeNewView" {
+        let heading = if pane == "NewCodeChatView" {
             format!("\"aria-label\" : {title:?}")
         } else {
             format!("h1 {{ class : \"title ellipsis\" , {title:?} }}")

@@ -1,12 +1,14 @@
 use super::list::chat_ask;
+use super::new::{
+    branch_chip_label, branch_choices, can_start, chat_where, choose_repo, compose_placeholder,
+    initial_mode, model_sheet_choices, new_model_label, new_session_sheet, repo_chip_label,
+    repo_choices, NewLists, NewPill, NewSheet,
+};
 use super::{
-    action_chips, agent_choices, branch_chip_label, branch_choices, can_start, chat_where,
-    choose_repo, code_chip_label, code_mode_label, code_setting_rows, compose_placeholder,
-    initial_mode, merge_confirm_body, model_choices, model_sheet_choices, new_model_label,
-    new_session_sheet, offered_models, pulls_subtitle, repo_chip_label, repo_choices,
-    unknown_model_note, withheld_note, CodeChatListView, CodeChatView, CodeDiffView, CodeNewView,
-    CodePermissionModal, CodePullsView, NewLists, NewPill, NewSheet, CODE_CONTEXT_NOTE,
-    DIFF_SEEN_TITLE,
+    action_chips, agent_choices, code_chip_label, code_mode_label, code_setting_rows,
+    merge_confirm_body, model_choices, offered_models, pulls_subtitle, unknown_model_note,
+    withheld_note, CodeChatListView, CodeChatView, CodeDiffView, CodePermissionModal,
+    CodePullsView, NewCodeChatView, CODE_CONTEXT_NOTE, DIFF_SEEN_TITLE,
 };
 use crate::code::catalogue::BranchList;
 use crate::views::session_settings::{mode_icon, SessionSettingsSheet};

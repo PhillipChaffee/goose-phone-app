@@ -20,7 +20,7 @@ fn the_new_screen_settles_a_repo_and_a_branch_before_anything_is_tapped() {
                 status: crate::code::catalogue::PickerStatus::Loaded,
             });
         },
-        || rsx! { CodeNewView {} },
+        || rsx! { NewCodeChatView {} },
     );
     assert!(
         html.contains("Start a task in PhillipChaffee/personal-ai-setup on branch main\u{2026}"),
@@ -63,7 +63,7 @@ fn the_new_screens_mode_pill_names_an_agent_the_server_really_has() {
                 agent("review", AgentMode::Primary, None),
             ]);
         },
-        || rsx! { CodeNewView {} },
+        || rsx! { NewCodeChatView {} },
     );
     assert!(
         html.contains("chip-label\">Plan<"),
@@ -78,7 +78,7 @@ fn the_new_screens_mode_pill_names_an_agent_the_server_really_has() {
 // ----------------------------------------------- the new-session sheets
 
 /// One screen's worth of new-session state, built where a renderer can hold
-/// it. `CodeNewView`'s own five signals are local to it and no seed can
+/// it. `NewCodeChatView`'s own five signals are local to it and no seed can
 /// reach them, so the sheets are mounted from here instead — this is the
 /// same struct the composer hands `new_session_sheet`.
 fn new_sheet(pill: Option<NewPill>, repo: &str) -> NewSheet {

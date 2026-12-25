@@ -270,7 +270,7 @@ fn moving_code_preserves_classes_literals_and_headings() -> io::Result<()> {
             literals.extend(super::literals(source).into_iter().map(|(_, text)| text));
             let functions = super::functions(&root.join(name), source)?;
             for (name, heading) in [
-                ("CodeNewView", r#""aria-label" : "New code session""#),
+                ("NewCodeChatView", r#""aria-label" : "New code session""#),
                 (
                     "CodeDiffView",
                     r#"h1 { class : "title ellipsis" , "Review" }"#,
