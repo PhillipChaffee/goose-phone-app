@@ -41,7 +41,7 @@ use crate::state::{Fixtures, Shared};
 // and every `schedules/*` method go through the same `require_scheduler` on
 // the real server, so the sentence they answer with is one contract string and
 // not two copies.
-use super::{scheduler_disabled, Handled};
+use super::{required_str, scheduler_disabled, Handled};
 
 /// Cheap gate so the two locks below are only taken for a method that could
 /// possibly be ours: `handle` sits on the path of every request `core` did not
@@ -111,14 +111,6 @@ fn answer(
 }
 
 // ------------------------------------------------------------------ requests
-
-/// A string field goose marks `required` in `acp-schema.json`.
-fn required_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, (i64, String)> {
-    params
-        .get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(|| (-32602, format!("`{key}` is required and must be a string")))
-}
 
 /// `cron_schedule` on `recipes/schedule`, which is `["string", "null"]`.
 ///

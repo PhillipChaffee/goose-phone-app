@@ -152,11 +152,14 @@ impl Turn {
     /// answer; `true` once one of the `allow*` options comes back.
     async fn ask_permission(&self, pending: &Pending) -> Result<bool, Cancelled> {
         let (tx, rx) = oneshot::channel();
-        let req_id = format!("srv-{}", SERVER_REQ_ID.fetch_add(1, Ordering::Relaxed));
-        pending.lock().unwrap().insert(format!("\"{req_id}\""), tx);
-        let sid = &self.sid;
-        let frame = json!({"jsonrpc":"2.0","id":req_id,"method":"session/request_permission","params":{
-        "sessionId": sid,
+        let request_id = format!("srv-{}", SERVER_REQ_ID.fetch_add(1, Ordering::Relaxed));
+        pending
+            .lock()
+            .unwrap()
+            .insert(format!("\"{request_id}\""), tx);
+        let session_id = &self.sid;
+        let frame = json!({"jsonrpc":"2.0","id":request_id,"method":"session/request_permission","params":{
+        "sessionId": session_id,
         "toolCall": {"toolCallId":"tc_1","title":"shell: uname -a","kind":"execute","rawInput":{"command":"uname -a"}},
         "options": [
             {"optionId":"allow_always","name":"allow_always","kind":"allow_always"},

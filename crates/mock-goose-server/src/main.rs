@@ -367,6 +367,79 @@ fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, ou
     }
 }
 
+/// Per-socket round and permission ownership.
+struct Connection {
+    state: Shared,
+    out: rpc::Out,
+    pending: Pending,
+    cancels: Arc<TurnCancellations>,
+    in_flight: InFlight,
+    turns: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Connection {
+    /// Returns true after dispatching an initialize request.
+    fn dispatch_frame(&mut self, frame: &Value) -> bool {
+        let method = frame.get("method").and_then(Value::as_str);
+        let request_id = frame.get("id").cloned();
+        let params = frame.get("params").cloned().unwrap_or(Value::Null);
+
+        if let (Some(method), Some(_)) = (method, &request_id) {
+            record_pilot_request(&self.state, method, &params);
+        }
+
+        match (method, request_id) {
+            // Response to one of OUR requests (permission prompt).
+            (None, Some(request_id)) => {
+                let key = request_id.to_string();
+                let waiter = self.pending.lock().unwrap().remove(&key);
+                if let Some(tx) = waiter {
+                    let _ = tx.send(frame.get("result").cloned().unwrap_or(Value::Null));
+                }
+            }
+            (Some("session/cancel"), None) => {
+                let session_id = params
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                self.cancels.stop(session_id);
+            }
+            (Some("session/prompt"), Some(request_id)) => {
+                let out = self.out.clone();
+                let state = self.state.clone();
+                let pending = self.pending.clone();
+                let session_id = params
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let cancel = self.cancels.begin(&session_id);
+                let cancels = self.cancels.clone();
+                let rounds = self.in_flight.clone();
+                self.turns.push(tokio::spawn(async move {
+                    run_turn(
+                        request_id,
+                        params,
+                        out,
+                        state,
+                        pending,
+                        cancel.clone(),
+                        rounds,
+                    )
+                    .await;
+                    cancels.finish(&session_id, &cancel);
+                }));
+            }
+            (Some(method), Some(request_id)) => {
+                dispatch_request(method, &request_id, &params, &self.state, &self.out);
+                return method == "initialize";
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
 async fn serve_ws(ws: Ws, state: Shared) {
     // MOCK_SILENT=1 simulates a half-open connection: the socket stays open
     // but the peer stops reading and answering (so tungstenite never
@@ -384,22 +457,20 @@ async fn serve_ws(ws: Ws, state: Shared) {
         }
     });
 
-    // Pending server->client requests (permission prompts) and per-session
-    // cancellation flags.
-    let pending: Pending = Arc::default();
-    let cancels: Arc<TurnCancellations> = Arc::default();
-    // Rounds this connection started, and the tasks running them. Both are
-    // per-connection on purpose: the failure being modelled is a round dying
-    // with the socket it was started on, and another client's turns are none
-    // of this socket's business.
-    let in_flight: InFlight = Arc::default();
-    let mut turns: Vec<tokio::task::JoinHandle<()>> = Vec::new();
+    let mut connection = Connection {
+        state,
+        out: out_tx,
+        pending: Arc::default(),
+        cancels: Arc::default(),
+        in_flight: Arc::default(),
+        turns: Vec::new(),
+    };
 
     while let Some(Ok(msg)) = stream.next().await {
         let text = match msg {
             Message::Text(t) => t,
             Message::Ping(p) => {
-                let _ = out_tx.send(Message::Pong(p));
+                let _ = connection.out.send(Message::Pong(p));
                 continue;
             }
             Message::Close(_) => break,
@@ -409,80 +480,30 @@ async fn serve_ws(ws: Ws, state: Shared) {
             continue;
         };
 
-        let method = frame
-            .get("method")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let id = frame.get("id").cloned();
-        let params = frame.get("params").cloned().unwrap_or(Value::Null);
-
-        if let (Some(method), Some(_)) = (method.as_deref(), &id) {
-            record_pilot_request(&state, method, &params);
-        }
-
-        match (method.as_deref(), id) {
-            // Response to one of OUR requests (permission prompt).
-            (None, Some(id)) => {
-                let key = id.to_string();
-                let waiter = pending.lock().unwrap().remove(&key);
-                if let Some(tx) = waiter {
-                    let _ = tx.send(frame.get("result").cloned().unwrap_or(Value::Null));
-                }
+        if connection.dispatch_frame(&frame) && silent_after {
+            // Answer the handshake, then go dead while holding the
+            // socket open: stop polling the stream so no pongs are
+            // ever sent. A correct client notices via ping timeout.
+            #[expect(
+                clippy::print_stderr,
+                reason = "test double: MOCK_SILENT is opt-in test scaffolding, and this \
+                          note belongs on stderr so it stays out of the stdout the \
+                          harness reads for the listening address"
+            )]
+            {
+                eprintln!("MOCK_SILENT: going silent after initialize");
             }
-            (Some("session/cancel"), None) => {
-                let sid = params
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                cancels.stop(sid);
-            }
-            (Some("session/prompt"), Some(id)) => {
-                let out = out_tx.clone();
-                let state = state.clone();
-                let pending = pending.clone();
-                let sid = params
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                let cancel = cancels.begin(&sid);
-                let cancels = cancels.clone();
-                let rounds = in_flight.clone();
-                turns.push(tokio::spawn(async move {
-                    run_turn(id, params, out, state, pending, cancel.clone(), rounds).await;
-                    cancels.finish(&sid, &cancel);
-                }));
-            }
-            (Some(m), Some(id)) => {
-                dispatch_request(m, &id, &params, &state, &out_tx);
-
-                if silent_after && m == "initialize" {
-                    // Answer the handshake, then go dead while holding the
-                    // socket open: stop polling the stream so no pongs are
-                    // ever sent. A correct client notices via ping timeout.
-                    #[expect(
-                        clippy::print_stderr,
-                        reason = "test double: MOCK_SILENT is opt-in test scaffolding, and this \
-                                  note belongs on stderr so it stays out of the stdout the \
-                                  harness reads for the listening address"
-                    )]
-                    {
-                        eprintln!("MOCK_SILENT: going silent after initialize");
-                    }
-                    tokio::time::sleep(Duration::from_secs(600)).await;
-                    return;
-                }
-            }
-            _ => {}
+            tokio::time::sleep(Duration::from_secs(600)).await;
+            return;
         }
     }
 
     // The socket is gone. What happens to a round that was still running is
     // the whole question this mock had no answer to; `DieOnClose` is that
     // answer, and `Park` — doing nothing here — is the old one.
-    let mode = state.lock().unwrap().die_on_close;
+    let mode = connection.state.lock().unwrap().die_on_close;
     if mode == DieOnClose::Abort {
-        discard_rounds(turns, &in_flight, &state).await;
+        discard_rounds(connection.turns, &connection.in_flight, &connection.state).await;
     }
 
     writer.abort();

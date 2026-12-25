@@ -56,7 +56,7 @@ use serde_json::{json, Value};
 use crate::rpc::Out;
 use crate::state::{now_epoch, stamp, Fixtures, Kind, Shared, State};
 
-use super::{scheduler_disabled, Handled};
+use super::{required_str, scheduler_disabled, Handled};
 
 /// Cheap gate so the locks below are only taken for a method that could be
 /// ours: `handle` sits on the path of every request `core` did not answer.
@@ -161,14 +161,6 @@ fn answer(
 }
 
 // ------------------------------------------------------------------ requests
-
-/// A string field goose marks `required` in `acp-schema.json`.
-fn required_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, (i64, String)> {
-    params
-        .get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(|| (-32602, format!("`{key}` is required and must be a string")))
-}
 
 /// `limit` on `schedules/sessions/list`, which goose marks required — not an
 /// optional page size with a default. A client that omits it gets a `-32602`

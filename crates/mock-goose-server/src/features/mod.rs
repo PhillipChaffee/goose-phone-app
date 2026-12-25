@@ -51,6 +51,14 @@ pub(crate) fn scheduler_disabled() -> (i64, String) {
     )
 }
 
+/// A string field goose marks `required` in `acp-schema.json`.
+pub(super) fn required_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, (i64, String)> {
+    params
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| (-32602, format!("`{key}` is required and must be a string")))
+}
+
 /// Run a request past every handler, in order.
 pub(crate) fn dispatch(
     method: &str,
@@ -69,3 +77,6 @@ pub(crate) fn dispatch(
     // to arrive here and produce exactly that, never a shrug or a silence.
     Err((-32601, format!("method not found: {method}")))
 }
+
+#[cfg(test)]
+mod tests;

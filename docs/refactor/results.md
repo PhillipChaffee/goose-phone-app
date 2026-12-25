@@ -22,6 +22,13 @@ two tools with the same label. The new replay case also passed against the
 earlier implementation. Making a raw result overwrite formatted output in a
 scratch checkout caused that case to fail on the displayed text.
 
+**Phase 7 · Goose protocol.** The ACP client separates socket handling from
+incoming message dispatch. The mock Recipes and Scheduler handlers now share
+the check for a required string. The new test passed on the original and
+extracted implementations. The extracted client and mock passed 292 distinct
+tests, including 27 client integration cases and four frozen contract cases.
+Strict Clippy and Rustdoc passed for both packages. The integrated workspace passed all 1,525 Rust tests.
+
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection
 entry points use their backend names. The eight focused ownership and

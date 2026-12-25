@@ -5,9 +5,12 @@ use std::task::{Context, Poll};
 use futures_util::Sink;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
-use tokio_tungstenite::tungstenite::Error as WsError;
+use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
+use super::dispatch::handle_incoming;
+use super::transport::{describe_ws_error, handle_command, handle_frame, Step};
 use super::*;
+use crate::types::{DisconnectCause, SessionUpdate};
 
 #[test]
 fn normalizes_base_urls() {

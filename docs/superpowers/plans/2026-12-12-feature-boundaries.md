@@ -220,7 +220,7 @@ git commit -m "separate Goose session actions transcript folding and approvals"
 - Consumes: Existing `AcpClient`, `Cmd`, `AcpEvent`, `assert_round_trip<T: DeserializeOwned + Serialize>(value: &Value) -> T` and independent integration scripts.
 - Produces: Keep public client exports and session API. In mock features/mod.rs expose `pub(super) fn required_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, (i64, String)>`.
 
-- [ ] **Step 1: Write `required_string_names_the_missing_field`**
+- [x] **Step 1: Write `required_string_names_the_missing_field`**
 
 Register `#[cfg(test)] mod tests;` in mock features/mod.rs. Exercise both RPC handlers with missing, non-string and valid IDs. Bind the first two error pairs and the accepted reference.
 
@@ -232,27 +232,27 @@ assert!(scheduler_error.1.contains("scheduleId"));
 assert_eq!(accepted, "job-1");
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked -p mock-goose-server --bin mock-goose-server features::tests::required_string_names_the_missing_field -- --exact` and require one executed case. Run `cargo test --locked -p goose-acp-client --test integration` separately.
 
 Expected — Existing protocol oracle passes. A misspelled field must fail the round-trip diagnostic.
 
-- [ ] **Step 3: Move ACP internals**
+- [x] **Step 3: Move ACP internals**
 
 Extract socket lifecycle and command writes into transport, dispatch incoming requests and notifications in dispatch. Preserve session.rs, re-exports, frame order, timers and cancellation. Keep the public round-trip helper and private key_diff unless all downstream users have a compatible replacement.
 
-- [ ] **Step 4: Consolidate the mock validator**
+- [x] **Step 4: Consolidate the mock validator**
 
 Share required_str between Recipes and Scheduler. Separate serve_ws routing from per-frame behavior. Use request_id and session_id in permission frames. Do not derive mock expectations from the real decoder.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked --workspace`
 
 Expected — Workspace, client integration, wire and contract suites pass, including unknown and misspelled fields.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- crates/goose-acp-client/src/client/transport.rs crates/goose-acp-client/src/client/dispatch.rs crates/mock-goose-server/src/features/tests.rs crates/goose-acp-client/src/client.rs crates/goose-acp-client/src/lib.rs crates/mock-goose-server/src/main.rs crates/mock-goose-server/src/features/mod.rs crates/mock-goose-server/src/features/recipes.rs crates/mock-goose-server/src/features/scheduler.rs crates/mock-goose-server/src/turn.rs
