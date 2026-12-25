@@ -1,4 +1,9 @@
+mod diffstat;
+
 use super::*;
+use crate::chat::{config_model, prompt_body, ProviderCatalog};
+use crate::events::{dispatch_event, parse_sse_frame, take_event_frame};
+use crate::manager::{parse_pulls, parse_pulls_by_chat, urlencode};
 use serde_json::json;
 
 /// Both routes carry the same providers under different keys, so a build

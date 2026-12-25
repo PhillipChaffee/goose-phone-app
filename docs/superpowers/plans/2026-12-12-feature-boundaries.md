@@ -481,7 +481,7 @@ git commit -m "split Code screens behind the navigation registry"
 - Consumes: Existing public `CodeClient`, raw route, pull, mock and SSE tests. `ChatStat::diffstat` and `PullRequest::diffstat` return `Option<(u32, u32)>`.
 - Produces: Unchanged public imports and signatures. Private `const fn diffstat(added: Option<u32>, removed: Option<u32>) -> Option<(u32, u32)>` for complete pairs only, preserving each method’s truncation semantics.
 
-- [ ] **Step 1: Write `diff_counts_require_both_halves`**
+- [x] **Step 1: Write `diff_counts_require_both_halves`**
 
 Declare `mod diffstat;` in the client’s test-only tests/mod.rs. Use the public methods on decoded records with missing counts, zero counts and a truncated record. Compare both against their original outcomes.
 
@@ -491,21 +491,21 @@ assert_eq!(zero_pair, Some((0, 0)));
 assert_eq!(truncated_after, truncated_before);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked -p opencode-client --lib tests::diffstat::diff_counts_require_both_halves -- --exact` and require one executed case, then `cargo test --locked -p opencode-client`.
 
 Expected — Existing public imports and all route tests pass. Verify a swapped chat ID is detected by the independent route fixtures.
 
-- [ ] **Step 3: Separate the client**
+- [x] **Step 3: Separate the client**
 
 Move ModelRef and its parser together with existing public re-exports. Keep private frame tests beside the relocated decoder and accessible through a test-only child. Keep shared auth, HTTP client, errors and root re-exports in lib.rs. Put manager routes in manager.rs, per-chat operations in chat.rs, SSE in events.rs and protocol records in types.rs. Share count handling only where semantics match. Keep client and mock encoders independent.
 
-- [ ] **Step 4: Simplify mock handlers**
+- [x] **Step 4: Simplify mock handlers**
 
 Split chat_server routing from handlers and pump_events setup from event delivery. Use chat_id, pull_number, chat and pull_request in nested merge logic. Preserve IDs, delays, status codes, fixture order and exit behavior.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -516,7 +516,7 @@ cargo test --locked --workspace
 
 Expected — Public imports compile and route, pull, stream, attachment and full workspace tests pass. Protected clients remain byte-identical.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- crates/opencode-client/src/manager.rs crates/opencode-client/src/chat.rs crates/opencode-client/src/events.rs crates/opencode-client/src/types.rs crates/opencode-client/src/tests/diffstat.rs crates/opencode-client/src/lib.rs crates/mock-opencode-server/src/main.rs crates/mock-opencode-server/src/routes.rs crates/mock-opencode-server/src/turn.rs crates/opencode-client/src/tests/mod.rs

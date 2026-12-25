@@ -221,8 +221,9 @@ for capture instructions and the rules behind each check.
 
 ```
 ├── src/                     # Dioxus app
-│   ├── state.rs             #   goose connection lifecycle, transcript folding
-│   ├── code.rs              #   code-agent chats: wake, SSE pump, on-device cache
+│   ├── state/               #   app state and Goose connections
+│   ├── chats/               #   Goose sessions, transcripts and permission prompts
+│   ├── code/                #   Code chat lifecycle, stream events, cache and review
 │   ├── diff.rs              #   re-hunking whole-file patches for a phone screen
 │   └── views/               #   Settings / Sessions / Chat / Code / Diff + modals
 ├── crates/goose-acp-client/ # ACP protocol library (reusable, UI-independent)

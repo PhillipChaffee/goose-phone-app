@@ -8,7 +8,7 @@
 //!   `MOCK_WORKLOAD`=path              (optional performance run JSON)
 //!   `MOCK_SILENT`=1                          (accept, then never answer)
 //!
-//! 4399 is not a guess: `src/state.rs`'s `dev_seed!` doc and the "Testing on
+//! 4399 is not a guess: `src/state/mod.rs`'s `dev_seed!` doc and the "Testing on
 //! a simulator" section of `docs/design.md` have both named
 //! `GOOSE_DEV_CODE_URL=http://127.0.0.1:4399` since before there was anything
 //! to point it at.
@@ -220,18 +220,26 @@ async fn pump_events(
     )
     .await?;
 
+    deliver_events(&mut write, &state, &chat_id).await
+}
+
+async fn deliver_events(
+    write: &mut tokio::net::tcp::OwnedWriteHalf,
+    state: &Shared,
+    chat_id: &str,
+) -> io::Result<()> {
     let mut since_beat = 0u64;
     loop {
-        let step = state.lock().await.next_step(&chat_id);
+        let step = state.lock().await.next_step(chat_id);
         match step {
             Some(Step::Beat(ms)) => {
                 tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
                 since_beat = 0;
             }
             Some(Step::Message { id, role }) => {
-                let session = session_of(&state, &chat_id).await;
+                let session = session_of(state, chat_id).await;
                 frame(
-                    &mut write,
+                    write,
                     &json!({
                         "type": "message.updated",
                         "properties": { "info": {
@@ -245,9 +253,9 @@ async fn pump_events(
                 .await?;
             }
             Some(Step::Part { message, part }) => {
-                let session = session_of(&state, &chat_id).await;
+                let session = session_of(state, chat_id).await;
                 frame(
-                    &mut write,
+                    write,
                     &json!({
                         "type": "message.part.updated",
                         "properties": { "part": wire::part(&session, &message, &part) },
@@ -256,15 +264,15 @@ async fn pump_events(
                 .await?;
             }
             Some(Step::Ask(ask)) => {
-                let session = session_of(&state, &chat_id).await;
+                let session = session_of(state, chat_id).await;
                 {
                     let mut s = state.lock().await;
-                    if let Some(c) = s.chat_mut(&chat_id) {
+                    if let Some(c) = s.chat_mut(chat_id) {
                         c.asks.push(ask.clone());
                     }
                 }
                 frame(
-                    &mut write,
+                    write,
                     &json!({
                         "type": "permission.updated",
                         "properties": wire::ask(&session, &ask),
@@ -273,15 +281,15 @@ async fn pump_events(
                 .await?;
             }
             Some(Step::Idle) => {
-                let session = session_of(&state, &chat_id).await;
+                let session = session_of(state, chat_id).await;
                 {
                     let mut s = state.lock().await;
-                    if let Some(c) = s.chat_mut(&chat_id) {
+                    if let Some(c) = s.chat_mut(chat_id) {
                         c.status = "running".to_owned();
                     }
                 }
                 frame(
-                    &mut write,
+                    write,
                     &json!({
                         "type": "session.idle",
                         "properties": { "sessionID": session },
@@ -294,7 +302,7 @@ async fn pump_events(
                 since_beat += 250;
                 if since_beat >= 10_000 {
                     since_beat = 0;
-                    frame(&mut write, &json!({ "type": "server.heartbeat" })).await?;
+                    frame(write, &json!({ "type": "server.heartbeat" })).await?;
                 }
             }
         }

@@ -13,7 +13,9 @@
 //!   "fail"   — a tool that ends in error
 //!   "notool" — text only
 
-use crate::state::{Ask, Part, Step};
+use serde_json::Value;
+
+use crate::state::{now, now_ms, Ask, Message, Part, State, Step};
 
 /// One beat, in milliseconds. Slow enough to watch, fast enough that a test
 /// driving this does not spend its budget waiting.
@@ -123,4 +125,113 @@ fn text(id: &str, kind: &str, body: &str) -> Part {
         text: body.to_owned(),
         tool: None,
     }
+}
+
+pub(crate) fn start(state: &mut State, chat_id: &str, body: &Value) {
+    let text = prompt_text(body);
+    let asked = prompt_model(body);
+    let variant = body
+        .get("variant")
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned);
+    let steps = script(&text);
+    state.pending.insert(chat_id.to_owned(), steps);
+    if let Some(c) = state.chat_mut(chat_id) {
+        // THE TURN IS THE WRITE. `OpenCode` has no "set this session's
+        // model" call: whatever `prompt_async` names is copied onto the
+        // session record, which is why both sheets say the pick applies
+        // from the next message and mean it literally. Ignoring these
+        // two left `GET /session` reporting the fixture's model for
+        // ever, so a pick the app had already sent came back as a
+        // disagreement the next time it reconciled.
+        //
+        // A turn that names neither leaves both alone rather than
+        // clearing them — an unnamed model means "keep using this
+        // chat's", not "forget it".
+        if let Some(m) = asked {
+            c.model = Some(m);
+        }
+        if let Some(v) = variant {
+            c.effort = Some(v).filter(|v| !v.is_empty() && v != "default");
+        }
+        c.status = "running".to_owned();
+        c.last_active = now();
+        let n = c.session.messages.len() + 1;
+        c.session.messages.push(Message {
+            id: format!("msg_{n}"),
+            role: "user".to_owned(),
+            created_ms: now_ms(),
+            parts: vec![Part {
+                id: format!("prt_{n}u"),
+                kind: "text".to_owned(),
+                text,
+                tool: None,
+            }],
+        });
+    }
+}
+
+pub(crate) fn answer(state: &mut State, chat_id: String, answered: &str, body: &Value) {
+    let once = body
+        .get("response")
+        .and_then(Value::as_str)
+        .unwrap_or("once")
+        .to_owned();
+    if let Some(c) = state.chat_mut(&chat_id) {
+        c.asks.retain(|a| a.id != answered);
+        c.last_active = now();
+        // An approved ask lets the parked turn finish; a rejection
+        // ends it. Both are what the real thing does, and the app has
+        // different transcripts for them.
+        let n = c.session.messages.len() + 1;
+        let said = if once == "reject" {
+            "Stopped — I will leave the branch unpushed."
+        } else {
+            "Pushed. The branch is up and CI has started."
+        };
+        c.session.messages.push(Message {
+            id: format!("msg_{n}"),
+            role: "assistant".to_owned(),
+            created_ms: now_ms(),
+            parts: vec![Part {
+                id: format!("prt_{n}a"),
+                kind: "text".to_owned(),
+                text: said.to_owned(),
+                tool: None,
+            }],
+        });
+    }
+    state.pending.entry(chat_id).or_default().push(Step::Idle);
+}
+
+/// The text of a prompt, out of whichever shape the client sent.
+fn prompt_text(body: &Value) -> String {
+    body.get("parts")
+        .and_then(Value::as_array)
+        .map(|parts| {
+            parts
+                .iter()
+                .filter_map(|p| p.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("")
+        })
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            body.get("text")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+        })
+        .unwrap_or_default()
+}
+
+/// The model a prompt asked for, as `provider/id`.
+///
+/// The body carries it as `{"providerID": ..., "modelID": ...}` — note
+/// `modelID` on the way in against `id` on the way back out in
+/// `wire::session`, which is `OpenCode`'s own asymmetry and not a typo here.
+fn prompt_model(body: &Value) -> Option<String> {
+    let m = body.get("model")?;
+    let provider = m.get("providerID").and_then(Value::as_str)?;
+    let id = m.get("modelID").and_then(Value::as_str)?;
+    (!provider.is_empty() && !id.is_empty()).then(|| format!("{provider}/{id}"))
 }

@@ -56,6 +56,13 @@ Source checks passed at each move. The five moves retained the same 29 markup
 blocks, nine refresh locations and destination mappings. The host suite passed
 all 1,087 app tests on the five-screen layout.
 
+**Phase 7 · OpenCode client and mock.** Manager routes, per-chat operations,
+event decoding and wire types now live in separate modules. The existing
+public API is preserved. Missing either count keeps diff totals unavailable.
+A deliberately altered chat ID caused the independent route fixture to fail
+with HTTP 404. All 1,528 workspace tests passed, as did strict workspace
+Clippy, Rustdoc and Rust test placement.
+
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection
 entry points use their backend names. The eight focused ownership and

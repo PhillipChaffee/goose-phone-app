@@ -275,7 +275,7 @@ pub(crate) struct Stamp {
 ///
 /// Doing calendar arithmetic by hand rather than taking a `chrono` dependency
 /// on a test double: it is fifteen lines, and they are the same fifteen the
-/// app already has in `src/state.rs` for turning a timestamp back into a date.
+/// app already has in `src/state/mod.rs` for turning a timestamp back into a date.
 pub(crate) fn stamp(epoch: i64) -> Stamp {
     // Howard Hinnant's civil-from-days, shifted to an era starting 0000-03-01
     // so a leap day lands at the end of a year and needs no special case.

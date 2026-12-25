@@ -480,7 +480,7 @@ pub(super) const SWEEP_FLOOR_SECS: u64 = 60;
 
 /// Whether a sweep is allowed to start, given when the last one did.
 ///
-/// A function of its own for [`poll_tick`]'s reason: this is the whole of the
+/// A function of its own for [`super::poll_tick`]'s reason: this is the whole of the
 /// floor, and it is worth being able to say in a test that a sweep two seconds
 /// after a sweep does not happen while one two minutes after one does.
 /// `swept == 0` is "never swept", which is always due — the first list to

@@ -261,7 +261,7 @@ impl Turn {
     ///
     /// THE FIELD ABSENT AND NOT `"kind":"other"`, which are the same card and
     /// different wires. `ToolCall.kind` is `Option<String>` in
-    /// `goose-acp-client` and `src/state.rs` resolves `None` to `"other"`, so
+    /// `goose-acp-client` and `src/chats/transcript.rs` resolves `None` to `"other"`, so
     /// the app cannot tell them apart — but nothing on either wire has ever
     /// made that `None`, so the `unwrap_or_else` was decoded only by unit
     /// tests over hand-written JSON. Same reasoning as the diff above: a

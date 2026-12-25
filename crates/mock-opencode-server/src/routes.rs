@@ -11,8 +11,8 @@
 
 use serde_json::{json, Value};
 
-use crate::state::{now, now_ms, Message, Part, State, Step, Tool};
-use crate::wire;
+use crate::state::{now, Part, State, Tool};
+use crate::{turn, wire};
 
 /// A response the transport should send.
 pub(crate) enum Reply {
@@ -110,12 +110,15 @@ pub(crate) fn manager(state: &mut State, method: &str, path: &str, body: &Value)
             Reply::Json(200, json!({ "pulls": pulls }))
         }
 
-        ("POST", ["chats", id, "pulls", number, "merge"]) => {
-            let n: u64 = number.parse().unwrap_or(0);
-            let merged = state.chat_mut(id).and_then(|c| {
-                let p = c.pulls.iter_mut().find(|p| p.number == n)?;
-                p.state = "merged".to_owned();
-                Some(wire::pull(p))
+        ("POST", ["chats", chat_id, "pulls", number, "merge"]) => {
+            let pull_number: u64 = number.parse().unwrap_or(0);
+            let merged = state.chat_mut(chat_id).and_then(|chat| {
+                let pull_request = chat
+                    .pulls
+                    .iter_mut()
+                    .find(|pull_request| pull_request.number == pull_number)?;
+                pull_request.state = "merged".to_owned();
+                Some(wire::pull(pull_request))
             });
             match merged {
                 Some(pull) => Reply::Json(
@@ -150,11 +153,6 @@ pub(crate) fn manager(state: &mut State, method: &str, path: &str, body: &Value)
 
 /// `/chat/<id>/...` — one chat's own `OpenCode` server, reached through the
 /// manager's proxy. Same origin, same password.
-///
-/// One `match` over thirteen routes, and long because of it. Splitting it to
-/// satisfy a line count would put the routing decision in two places, which is
-/// the thing a router most needs to keep in one.
-#[expect(clippy::too_many_lines, reason = "one match, thirteen routes")]
 pub(crate) fn chat_server(
     state: &mut State,
     method: &str,
@@ -230,47 +228,7 @@ pub(crate) fn chat_server(
 
         // The turn's output arrives on the SSE stream; this only has to be 2xx.
         ("POST", ["session", _sid, "prompt_async"]) => {
-            let text = prompt_text(body);
-            let asked = prompt_model(body);
-            let variant = body
-                .get("variant")
-                .and_then(Value::as_str)
-                .map(ToOwned::to_owned);
-            let steps = crate::turn::script(&text);
-            state.pending.insert(chat_id.clone(), steps);
-            if let Some(c) = state.chat_mut(&chat_id) {
-                // THE TURN IS THE WRITE. `OpenCode` has no "set this session's
-                // model" call: whatever `prompt_async` names is copied onto the
-                // session record, which is why both sheets say the pick applies
-                // from the next message and mean it literally. Ignoring these
-                // two left `GET /session` reporting the fixture's model for
-                // ever, so a pick the app had already sent came back as a
-                // disagreement the next time it reconciled.
-                //
-                // A turn that names neither leaves both alone rather than
-                // clearing them — an unnamed model means "keep using this
-                // chat's", not "forget it".
-                if let Some(m) = asked {
-                    c.model = Some(m);
-                }
-                if let Some(v) = variant {
-                    c.effort = Some(v).filter(|v| !v.is_empty() && v != "default");
-                }
-                c.status = "running".to_owned();
-                c.last_active = now();
-                let n = c.session.messages.len() + 1;
-                c.session.messages.push(Message {
-                    id: format!("msg_{n}"),
-                    role: "user".to_owned(),
-                    created_ms: now_ms(),
-                    parts: vec![Part {
-                        id: format!("prt_{n}u"),
-                        kind: "text".to_owned(),
-                        text,
-                        tool: None,
-                    }],
-                });
-            }
+            turn::start(state, &chat_id, body);
             Reply::Json(200, json!({}))
         }
 
@@ -301,37 +259,7 @@ pub(crate) fn chat_server(
         }
 
         ("POST", ["session", _sid, "permissions", ask_id]) => {
-            let answered = *ask_id;
-            let once = body
-                .get("response")
-                .and_then(Value::as_str)
-                .unwrap_or("once")
-                .to_owned();
-            if let Some(c) = state.chat_mut(&chat_id) {
-                c.asks.retain(|a| a.id != answered);
-                c.last_active = now();
-                // An approved ask lets the parked turn finish; a rejection
-                // ends it. Both are what the real thing does, and the app has
-                // different transcripts for them.
-                let n = c.session.messages.len() + 1;
-                let said = if once == "reject" {
-                    "Stopped — I will leave the branch unpushed."
-                } else {
-                    "Pushed. The branch is up and CI has started."
-                };
-                c.session.messages.push(Message {
-                    id: format!("msg_{n}"),
-                    role: "assistant".to_owned(),
-                    created_ms: now_ms(),
-                    parts: vec![Part {
-                        id: format!("prt_{n}a"),
-                        kind: "text".to_owned(),
-                        text: said.to_owned(),
-                        tool: None,
-                    }],
-                });
-            }
-            state.pending.entry(chat_id).or_default().push(Step::Idle);
+            turn::answer(state, chat_id, ask_id, body);
             Reply::Json(200, json!({}))
         }
 
@@ -404,38 +332,6 @@ fn unreachable(id: &str) -> Reply {
         500,
         json!({ "status": format!("mock routing error on {id}") }),
     )
-}
-
-/// The text of a prompt, out of whichever shape the client sent.
-fn prompt_text(body: &Value) -> String {
-    body.get("parts")
-        .and_then(Value::as_array)
-        .map(|parts| {
-            parts
-                .iter()
-                .filter_map(|p| p.get("text").and_then(Value::as_str))
-                .collect::<Vec<_>>()
-                .join("")
-        })
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            body.get("text")
-                .and_then(Value::as_str)
-                .map(ToOwned::to_owned)
-        })
-        .unwrap_or_default()
-}
-
-/// The model a prompt asked for, as `provider/id`.
-///
-/// The body carries it as `{"providerID": ..., "modelID": ...}` — note
-/// `modelID` on the way in against `id` on the way back out in
-/// `wire::session`, which is `OpenCode`'s own asymmetry and not a typo here.
-fn prompt_model(body: &Value) -> Option<String> {
-    let m = body.get("model")?;
-    let provider = m.get("providerID").and_then(Value::as_str)?;
-    let id = m.get("modelID").and_then(Value::as_str)?;
-    (!provider.is_empty() && !id.is_empty()).then(|| format!("{provider}/{id}"))
 }
 
 /// `%XX` back to bytes. Only `/api/repos/<name>/branches` is encoded by the
