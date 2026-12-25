@@ -8,11 +8,9 @@ use opencode_client::{ChatMeta, CodeClient, CodeError, MessageWithParts, ModelRe
 use super::cache::{update_cache, write_cache};
 use super::catalogue::{refresh_code_agents, resolve_default_model};
 use super::events::{apply_history, catch_up_permissions, load_history, stream_events};
+use super::review::{fetch_diff, marks_to_view, refresh_pulls, DiffState, PullsState};
 use super::target::{CodeChatId, CodeTarget, OpenCodeSessionId};
-use super::{
-    fetch_diff, marks_to_view, refresh_code_chats, refresh_pulls, spawn_code, CodeChatState,
-    CodeScreen, Creation, DiffState, PullsState, StreamKey,
-};
+use super::{refresh_code_chats, spawn_code, CodeChatState, CodeScreen, Creation, StreamKey};
 use crate::attach::{self, AttachTarget, PendingAttachment};
 use crate::state::ownership::{is_current, Owner, RequestId};
 use crate::state::{show_toast, AppCtx, ChatItem};
@@ -609,7 +607,7 @@ impl Turn {
                 text: self.text.clone(),
                 attachments: attach::records(&self.files),
             });
-            ctx.code.diff.clone().write().status = super::DiffStatus::Initial;
+            ctx.code.diff.clone().write().status = super::review::DiffStatus::Initial;
         }
     }
 

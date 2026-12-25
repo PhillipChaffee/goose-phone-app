@@ -1,13 +1,15 @@
 mod account_cache;
 mod session_choices;
 use super::events::{fold_part_into, GapSink};
-use super::{
-    checks_label, merge_permission_report, mergeability_label, poll_tick, pull_state_label,
-    row_checks_label, row_pull_word, status_label, sweep_due, sweep_wanted, ChatItem, ChatMeta,
-    Checks, CodePermission, HashMap, HashSet, PermissionReport, PullRequest, PullState, PullsState,
-    Tab, Tick, SWEEP_FLOOR_SECS,
+use super::review::{
+    checks_label, mergeability_label, pull_state_label, row_checks_label, row_pull_word, sweep_due,
+    sweep_wanted, PullsState, SWEEP_FLOOR_SECS,
 };
-use opencode_client::{Part, PendingAsk};
+use super::{
+    merge_permission_report, poll_tick, status_label, ChatItem, ChatMeta, CodePermission, HashMap,
+    HashSet, PermissionReport, Tab, Tick,
+};
+use opencode_client::{Checks, Part, PendingAsk, PullRequest, PullState};
 
 /// THE CACHE REACHES THE DISK, which is the whole of #2's A11 and was
 /// false for as long as the feature existed.
@@ -1098,7 +1100,7 @@ fn a_chat_parked_on_an_ask_does_not_call_itself_idle() {
 
 #[test]
 fn diff_refresh_interrupted_before_a_new_request_keeps_last_good_files() {
-    use super::{DiffState, DiffStatus};
+    use super::review::{DiffState, DiffStatus};
     use dioxus::prelude::*;
 
     crate::testkit::with_ctx(
@@ -1123,11 +1125,11 @@ fn diff_refresh_interrupted_before_a_new_request_keeps_last_good_files() {
             super::retire_manager(ctx, false);
             check();
             ctx.code.diff.clone().write().status = DiffStatus::Refreshing;
-            assert!(!super::fetch_diff(ctx, false));
+            assert!(!super::review::fetch_diff(ctx, false));
             check();
             ctx.code.diff.clone().write().status = DiffStatus::Refreshing;
             ctx.code.chat.clone().write().session_id = Some("session_a".to_owned());
-            assert!(!super::fetch_diff(ctx, false));
+            assert!(!super::review::fetch_diff(ctx, false));
             check();
         },
     );
@@ -1163,7 +1165,7 @@ fn missing_session_marks_diff_loaded_and_empty() {
                 ctx.code.diff.peek().last_good.is_none(),
                 "a chat starts having asked nothing"
             );
-            super::fetch_diff(ctx, false);
+            super::review::fetch_diff(ctx, false);
             let diff = ctx.code.diff.peek();
             assert!(
                 diff.last_good.is_some(),

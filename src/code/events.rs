@@ -9,7 +9,8 @@ use serde_json::Value;
 
 use super::cache::write_cache;
 use super::chat_lifecycle::{attach_chat, check_delivery};
-use super::{fetch_diff, spawn_code, CodeChatState, PermissionKey, StreamKey};
+use super::review::fetch_diff;
+use super::{spawn_code, CodeChatState, PermissionKey, StreamKey};
 use crate::state::{show_toast, AppCtx, ChatItem, Tab};
 
 /// Replace the transcript with the server's history. Returns false when a

@@ -18,7 +18,8 @@ use super::{
     CodeChatView, CodeDiffView, CodeNewView, CodePermissionModal, CodePullsView, CodeSessionsView,
     FileStatus,
 };
-use crate::code::{CodeChatState, CodeScreen, DiffState, DiffStatus, PullsState};
+use crate::code::review::{DiffState, DiffStatus, PullsState};
+use crate::code::{CodeChatState, CodeScreen};
 use crate::state::{use_app_ctx, AppCtx, ChatItem, ConnState, Settings};
 
 mod chat;

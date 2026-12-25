@@ -68,7 +68,7 @@ pub(crate) fn initialize_cache(key: String) {
 /// (`dioxus-interpreter-js-0.7.10/src/ts/native.ts:407`), whose body is
 /// `xhr.open("POST", endpoint, false)`: a synchronous XHR that holds the
 /// webview until the poll returns. Two of the six callers of [`write_cache`]
-/// are the reader's own hand — [`super::toggle_diff_reviewed`] and [`super::mark_all_diff_reviewed`],
+/// are the reader's own hand — [`super::review::toggle_diff_reviewed`] and [`super::review::mark_all_diff_reviewed`],
 /// which is one click per file in a review.
 ///
 /// # Why move it when it costs nothing today

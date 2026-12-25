@@ -131,54 +131,30 @@ pub(crate) fn parse(patch: &str) -> Vec<DiffLine> {
                 new_no = new;
             }
             in_hunk = true;
-            continue;
+        } else if in_hunk {
+            push_patch_line(&mut out, raw, &mut old_no, &mut new_no);
         }
-        if !in_hunk {
-            continue;
-        }
-        // "\ No newline at end of file" is a note about the line above, not a
-        // line of its own — and the patch emits it after *both* halves of a
-        // changed last line, so it can land on either.
-        if raw.starts_with('\\') {
-            if let Some(last) = out.last_mut() {
-                last.no_newline = true;
-            }
-            continue;
-        }
-        // Indexing at 1 is safe: every arm below matched a one-byte ASCII
-        // prefix. An unrecognised prefix is treated as context and kept
-        // whole, so a payload change degrades visibly instead of silently
-        // dropping lines out of a review.
-        let (kind, text) = match raw.as_bytes().first() {
-            Some(b'+') => (LineKind::Add, &raw[1..]),
-            Some(b'-') => (LineKind::Del, &raw[1..]),
-            Some(b' ') => (LineKind::Context, &raw[1..]),
-            _ => (LineKind::Context, raw),
-        };
-        let (old_at, new_at) = match kind {
-            LineKind::Add => {
-                new_no += 1;
-                (0, new_no)
-            }
-            LineKind::Del => {
-                old_no += 1;
-                (old_no, 0)
-            }
-            LineKind::Context => {
-                old_no += 1;
-                new_no += 1;
-                (old_no, new_no)
-            }
-        };
-        out.push(DiffLine {
-            kind,
-            old_no: old_at,
-            new_no: new_at,
-            text: text.to_owned(),
-            no_newline: false,
-        });
     }
     out
+}
+
+fn push_patch_line(out: &mut Vec<DiffLine>, raw: &str, old_no: &mut u32, new_no: &mut u32) {
+    // A no-newline marker describes the preceding row on either side.
+    if raw.starts_with('\\') {
+        if let Some(last) = out.last_mut() {
+            last.no_newline = true;
+        }
+        return;
+    }
+
+    // All recognized prefixes are ASCII. Keep an unknown line in full as context.
+    let (kind, text) = match raw.as_bytes().first() {
+        Some(b'+') => (LineKind::Add, &raw[1..]),
+        Some(b'-') => (LineKind::Del, &raw[1..]),
+        Some(b' ') => (LineKind::Context, &raw[1..]),
+        _ => (LineKind::Context, raw),
+    };
+    push(out, kind, text, old_no, new_no);
 }
 
 /// The line numbers a `@@ -a,b +c,d @@` header starts at, as the number
@@ -279,10 +255,6 @@ pub(crate) fn between(old: &str, new: &str) -> Vec<DiffLine> {
 }
 
 /// One row, numbering the side or sides it belongs to.
-///
-/// The same arithmetic [`parse`] does inline. It is a function here because
-/// three callers in [`between`] need it and a closure would have to hold two
-/// `&mut` counters and the output vector at once.
 fn push(out: &mut Vec<DiffLine>, kind: LineKind, text: &str, old_no: &mut u32, new_no: &mut u32) {
     let (old_at, new_at) = match kind {
         LineKind::Add => {
@@ -308,13 +280,8 @@ fn push(out: &mut Vec<DiffLine>, kind: LineKind, text: &str, old_no: &mut u32, n
     });
 }
 
-/// Interleave two runs on their longest common subsequence.
-///
-/// The textbook table, filled from the end so the walk back out is forwards
-/// and the rows come out in file order. `>=` at the tie rather than `>` is
-/// what puts a deletion before the addition that replaces it, which is the
-/// order every patch in the world is read in.
-fn pair(out: &mut Vec<DiffLine>, old: &[&str], new: &[&str], old_no: &mut u32, new_no: &mut u32) {
+/// Longest common subsequence lengths for every pair of suffixes.
+fn suffix_lengths(old: &[&str], new: &[&str]) -> Vec<u32> {
     let (m, n) = (old.len(), new.len());
     let stride = n + 1;
     let mut table = vec![0_u32; (m + 1) * stride];
@@ -327,7 +294,14 @@ fn pair(out: &mut Vec<DiffLine>, old: &[&str], new: &[&str], old_no: &mut u32, n
             };
         }
     }
+    table
+}
 
+/// Interleave runs using their longest common subsequence, deleting first on ties.
+fn pair(out: &mut Vec<DiffLine>, old: &[&str], new: &[&str], old_no: &mut u32, new_no: &mut u32) {
+    let (m, n) = (old.len(), new.len());
+    let stride = n + 1;
+    let table = suffix_lengths(old, new);
     let (mut i, mut j) = (0, 0);
     while i < m && j < n {
         if old[i] == new[j] {
@@ -480,6 +454,9 @@ pub(crate) fn split_path(path: &str) -> (&str, &str) {
     path.rfind('/')
         .map_or(("", path), |i| (&path[..=i], &path[i + 1..]))
 }
+
+#[cfg(test)]
+mod alignment;
 
 #[cfg(test)]
 mod tests;

@@ -19,14 +19,16 @@ use crate::code::catalogue::{
 use crate::code::chat_lifecycle::{
     delete_code_chat_and_workspace, new_code_chat, open_code_chat, NewCodeChatSpec,
 };
+use crate::code::review::{
+    can_offer_merge, checks_label, expand_diff_gap, mark_all_diff_reviewed, merge_pull,
+    mergeability_label, open_code_diff, open_code_pulls, pull_state_label, refresh_code_diff,
+    reveal_removed_lines, row_checks_label, row_pull_word, toggle_diff_file, toggle_diff_reviewed,
+    DiffFile, DiffState, DiffStatus,
+};
 use crate::code::{
-    answer_code_permission, ask_label, can_offer_merge, checks_label, expand_diff_gap,
-    mark_all_diff_reviewed, merge_pull, mergeability_label, open_code_diff, open_code_pulls,
-    permission_target, pull_state_label, refresh_code_chats, refresh_code_diff,
-    refresh_code_permissions, reveal_removed_lines, row_checks_label, row_pull_word,
-    send_code_prompt, start_code_poll, status_label, stop_code_turn, toggle_diff_file,
-    toggle_diff_reviewed, CodeDecision, CodeScreen, DiffFile, DiffState, DiffStatus,
-    NEW_CONVERSATION,
+    answer_code_permission, ask_label, permission_target, refresh_code_chats,
+    refresh_code_permissions, send_code_prompt, start_code_poll, status_label, stop_code_turn,
+    CodeDecision, CodeScreen, NEW_CONVERSATION,
 };
 use crate::diff::Block;
 use crate::external::open_external;

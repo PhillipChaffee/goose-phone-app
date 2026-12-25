@@ -375,7 +375,7 @@ git commit -m "separate Code stream folding from cache persistence"
 - Consumes: `DiffLine`, `FileView`, `PullRequest` and the scoped refresh and merge paths from Phase 2B.
 - Produces: `review::open_code_diff(ctx: &AppCtx)`, `review::merge_pull(ctx: &AppCtx, number: u64)`, `diff::parse(patch: &str) -> Vec<DiffLine>` and `diff::between(old: &str, new: &str) -> Vec<DiffLine>`.
 
-- [ ] **Step 1: Write `alignment_preserves_delete_first`**
+- [x] **Step 1: Write `alignment_preserves_delete_first`**
 
 Compare two single-line replacements and a multi-hunk fixture. Verify removal before addition on ties, old and new numbering, unchanged context, no-newline marker and gap expansion.
 
@@ -385,21 +385,21 @@ assert_eq!((rows[0].kind, rows[0].old_no), (LineKind::Del, 1));
 assert_eq!((rows[1].kind, rows[1].new_no), (LineKind::Add, 1));
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one alignment_preserves_delete_first` and `cargo test --locked -p goose-mobile --bin goose-mobile diff::tests::`.
 
 Expected — All original 20 tests remain and the new assertion passes before simplification.
 
-- [ ] **Step 3: Extract review state**
+- [x] **Step 3: Extract review state**
 
 Keep refresh, review fingerprints, file toggling, pull states and confirmation in review.rs. Preserve scoped refresh and explicit reviewed status.
 
-- [ ] **Step 4: Simplify diff mechanics**
+- [x] **Step 4: Simplify diff mechanics**
 
 Separate hunk parsing from emission. Split table construction from pair traversal. Retain the 800-row render cap, delete-first tie rule, old_no, new_no and hidden-line expansion.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -411,7 +411,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::code
 
 Expected — All diff tests and CODE-04 and CODE-05 pass, including a reversed refresh.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/code/review.rs src/code/mod.rs src/diff.rs src/diff/tests.rs

@@ -457,8 +457,8 @@ pub(crate) fn refresh_named(ctx: &crate::state::AppCtx, which: &str) {
                 crate::code::refresh_code_permissions(&ctx).await;
             });
         }
-        "diff" => crate::code::refresh_code_diff(&ctx),
-        "pulls" => crate::code::refresh_pulls(&ctx),
+        "diff" => crate::code::review::refresh_code_diff(&ctx),
+        "pulls" => crate::code::review::refresh_pulls(&ctx),
         // The extensions list has no refresh button on purpose
         // (`views/extensions.rs` says why), so this arm is the only way back
         // to the server that a reader has. `refresh` drives both the list and

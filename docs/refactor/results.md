@@ -43,6 +43,13 @@ verified that replacing a stream ignores late text, a full message can correct
 an earlier one, and identical text in two messages remains separate. The frozen
 stream-replacement and failed-cache-write cases passed. Strict Clippy passed.
 
+**Phase 7 · Code review.** The [review module](../../src/code/review.rs) owns
+changed files, review marks, pull requests and merge confirmation. All 64 Code
+behavior cases passed, including refresh after a good response. The 20
+original diff cases and the new alignment case passed. The comparison against
+the old implementation produced the same rows for 14,641 text pairs and 11,111
+synthetic patches. Reversing the tie rule failed the new check.
+
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection
 entry points use their backend names. The eight focused ownership and

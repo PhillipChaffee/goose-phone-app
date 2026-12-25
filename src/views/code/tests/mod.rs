@@ -9,7 +9,8 @@ use super::{
     PullRequest, RepoEntry, SessionSettingsSheet, CODE_CONTEXT_NOTE, DEFAULT_AGENT,
     DIFF_SEEN_TITLE,
 };
-use crate::code::{CodeChatState, DiffFile, DiffState, DiffStatus, FileView, PullsState};
+use crate::code::review::{DiffFile, DiffState, DiffStatus, FileView, PullsState};
+use crate::code::CodeChatState;
 use crate::state::{use_app_ctx, AppCtx, ChatItem, ConnState};
 use crate::testkit::{render as mount, render_seeded as mount_seeded};
 use dioxus::prelude::*;
