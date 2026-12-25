@@ -227,7 +227,7 @@ pub fn SettingsView() -> Element {
         });
     };
 
-    // Reconnecting closes the live client first (`state::establish`), which
+    // Reconnecting closes the live client first (`establish_with_settings`), which
     // sends a real Close frame — and a Close frame under a running turn
     // destroys that turn's round on the server, prompt and title surviving
     // and nothing else (docs/permission-durability.md section 0). The app

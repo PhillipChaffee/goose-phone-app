@@ -715,7 +715,7 @@ pub(crate) fn needs_code_settings(ctx: &AppCtx) -> bool {
     ctx.code.requests.peek().blocked
 }
 
-pub(crate) async fn code_connect(ctx: &AppCtx) -> bool {
+pub(crate) async fn connect_code(ctx: &AppCtx) -> bool {
     if needs_code_settings(ctx) || matches!(*ctx.code.conn.peek(), ConnState::Connecting) {
         return false;
     }

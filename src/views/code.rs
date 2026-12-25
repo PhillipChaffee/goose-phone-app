@@ -55,7 +55,7 @@ pub fn CodeSessionsView() -> Element {
             && !ctx.settings.peek().code_server_url.trim().is_empty()
         {
             spawn_forever(async move {
-                if crate::code::code_connect(&ctx).await {
+                if crate::code::connect_code(&ctx).await {
                     start_code_poll(&ctx);
                 }
             });
@@ -117,7 +117,7 @@ pub fn CodeSessionsView() -> Element {
                             class: "btn primary grow",
                             onclick: move |_| {
                                 spawn_forever(async move {
-                                    if crate::code::code_connect(&ctx).await {
+                                    if crate::code::connect_code(&ctx).await {
                                         start_code_poll(&ctx);
                                     }
                                 });

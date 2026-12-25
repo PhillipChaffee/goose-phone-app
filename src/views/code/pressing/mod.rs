@@ -119,7 +119,7 @@ impl Pressable {
     /// Let the work a press STARTED finish before the markup is read.
     ///
     /// A handler that spawns is only half a press: `refresh_code_chats`,
-    /// `code_connect`, `client.abort` and the rest all answer after the
+    /// `connect_code`, `client.abort` and the rest all answer after the
     /// render that dispatched them has returned. The loop is bounded for
     /// the reason `testkit::render_settled`'s is — a view whose tasks
     /// never settle must not be able to hang the suite.

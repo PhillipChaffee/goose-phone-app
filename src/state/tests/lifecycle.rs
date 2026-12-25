@@ -161,7 +161,7 @@ fn an_unusable_server_address_fails_the_connection_rather_than_hanging() {
             server_url: String::new(),
             ..Settings::default()
         });
-        let connected = establish(ctx)
+        let connected = connect_goose(ctx)
             .now_or_never()
             .expect("a blank address is refused before any socket is opened");
         assert!(!connected);
@@ -181,7 +181,7 @@ fn an_unusable_server_address_fails_the_connection_rather_than_hanging() {
             fingerprint: "nonsense".to_owned(),
             ..Settings::default()
         });
-        assert!(!establish(ctx)
+        assert!(!connect_goose(ctx)
             .now_or_never()
             .expect("a bad pin is refused without opening a socket"));
         match &*ctx.conn.peek() {

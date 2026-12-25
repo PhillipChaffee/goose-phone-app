@@ -260,7 +260,7 @@ fn a_disconnect_the_user_asked_for_narrates_nothing() {
 /// `Local` while `want_connected` is still set.
 ///
 /// That is not a reader who disconnected — they would have dropped the
-/// flag first. It is `establish` closing the old socket in the middle of
+/// flag first. It is `connect_goose` closing the old socket in the middle of
 /// opening its replacement, which is the case `DisconnectCause` was
 /// declared for. The socket that died is not the app's connection any
 /// more, so this event may not speak for one: no wiped client, no
@@ -315,7 +315,7 @@ fn a_socket_a_reconnect_replaced_says_nothing_about_the_one_that_took_over() {
 /// …AND PRESSING CONNECT TWICE LEAVES THE APP CONNECTED ONCE.
 ///
 /// The end-to-end version of the test above, and the shape the defect
-/// actually had. The socket the second `establish` closed is reported by a
+/// actually had. The socket the second `connect_goose` closed is reported by a
 /// pump that is still running, and that report used to wipe `ctx.client`,
 /// paint Failed over the live connection and arm a dialler at it — which
 /// closed the connection that had just come up, whose own pump then did

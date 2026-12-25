@@ -27,7 +27,7 @@ pub(crate) fn connect_config(settings: &Settings) -> Result<ConnectConfig, Strin
 }
 
 /// Automatic retries stay in the existing login and advance the transport.
-pub(crate) async fn establish(ctx: &AppCtx) -> bool {
+pub(crate) async fn connect_goose(ctx: &AppCtx) -> bool {
     let saved = ctx.settings.peek().clone();
     dial(ctx, saved, false, AccountChoice::Reconnect).await
 }
@@ -346,7 +346,7 @@ pub(super) async fn pump_for(
                 // A SOCKET THIS SIDE CLOSED IS NOT A CONNECTION THAT WAS LOST,
                 // and this arm used to read `want_connected` without asking
                 // which. `close()` has exactly two callers: [`disconnect`],
-                // which drops the flag first, and [`establish`], which closes
+                // which drops the flag first, and [`connect_goose`], which closes
                 // the old client in the middle of opening its replacement — so
                 // `Local` with the flag still set means a reconnect is already
                 // in flight, or has already finished. `DisconnectCause` exists
@@ -358,7 +358,7 @@ pub(super) async fn pump_for(
                 //
                 // Without the guard this event wiped `ctx.client`, painted
                 // "Connection lost" over a connection that was already up, and
-                // armed a dialler against it. Measured: two `establish`es in a
+                // armed a dialler against it. Measured: two calls to `connect_goose` in a
                 // row left the app holding no client and reporting Failed with
                 // a live socket open. With the ramp's sleep still in front of
                 // that dialler the damage was one extra reconnect a couple of
@@ -367,7 +367,7 @@ pub(super) async fn pump_for(
                 // requests before the test gave up, because each replacement
                 // closed the one before it. Bounded rather than merely slowed:
                 // every connection the storm opened was closed by an
-                // `establish`, so every one of those closes is now `Local` and
+                // `connect_goose`, so every one of those closes is now `Local` and
                 // says nothing.
                 let superseded = cause == DisconnectCause::Local && *ctx.want_connected.peek();
                 if !superseded {
@@ -420,7 +420,7 @@ pub(super) async fn pump_for(
                 // about the socket that died, and they are true whichever kind
                 // of death it was. The badge and the dialler are statements
                 // about the app's connection, and a superseded socket does not
-                // get to make those: `establish` owns both from the moment it
+                // get to make those: `connect_goose` owns both from the moment it
                 // closed this one, and will report its own success or failure.
                 //
                 // A reconnect from Settings that FAILS therefore no longer
@@ -499,7 +499,7 @@ pub(super) async fn reconnect_loop(ctx: &AppCtx) {
             return;
         }
         expected = expected.next();
-        if establish(ctx).await {
+        if connect_goose(ctx).await {
             // Replay the open chat so the transcript is rebuilt.
             let (session_id, cwd) = {
                 let chat = ctx.chats.chat.peek();

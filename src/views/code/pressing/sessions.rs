@@ -11,7 +11,7 @@ use super::*;
 /// is already set, and nothing on the screen would ever change.
 ///
 /// The saved base here cannot be turned into a request, so the round trip
-/// ends where `code_connect` ends it: the badge and the error box, which
+/// ends where `connect_code` ends it: the badge and the error box, which
 /// is the state a reader would see with a gateway that has moved.
 #[test]
 fn a_saved_server_is_dialled_the_first_time_the_tab_is_opened() {
@@ -98,7 +98,7 @@ fn retry_dials_again_rather_than_only_clearing_the_message() {
     let html = screen.markup();
     assert!(
         html.contains("code server URL is empty"),
-        "Retry did not reach `code_connect` — the box still shows the old \
+        "Retry did not reach `connect_code` — the box still shows the old \
              failure rather than this attempt's: {html:.400}"
     );
     assert!(

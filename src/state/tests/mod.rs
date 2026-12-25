@@ -12,7 +12,7 @@ mod transcript;
 mod turns;
 
 use super::connection::{
-    connect_config, disconnect, establish, pump_for, reconnect_loop, ReplayDrain,
+    connect_config, connect_goose, disconnect, pump_for, reconnect_loop, ReplayDrain,
 };
 use super::*;
 
@@ -284,10 +284,10 @@ impl App {
                 ..Settings::default()
             });
         });
-        self.drive(|ctx| async move { establish(&ctx).await })
+        self.drive(|ctx| async move { connect_goose(&ctx).await })
     }
 
-    /// A live client with no `establish` behind it, for the tests that are
+    /// A live client with no `connect_goose` behind it, for the tests that are
     /// about what a request does rather than about how the connection was
     /// opened.
     ///
@@ -404,7 +404,7 @@ fn ask(request_id: i64, session_id: &str, tool_call: Value) -> AcpEvent {
 
 // ------------------------------------------------ a goose on a loopback port
 //
-// A successful `establish`, reconnects and requests need a live `AcpClient`.
+// A successful `connect_goose`, reconnects and requests need a live `AcpClient`.
 // Its only constructor is `connect`, so tests use a plain-`ws://` JSON-RPC
 // listener on a loopback port that logs every frame it is sent and answers
 // from a script. `ws_url` only reaches for TLS on an `https://` base, so

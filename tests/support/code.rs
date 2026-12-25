@@ -243,7 +243,7 @@ impl super::Journey {
         self.screen.with(|ctx| {
             let ctx = *ctx;
             dioxus::dioxus_core::spawn_forever(async move {
-                let _ = send.send(crate::code::code_connect(&ctx).await);
+                let _ = send.send(crate::code::connect_code(&ctx).await);
             });
         });
         assert!(self.finish_dial(done));
