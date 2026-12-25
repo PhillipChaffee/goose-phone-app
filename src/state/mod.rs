@@ -392,7 +392,7 @@ pub(crate) struct AppCtx {
     /// in — see `crate::attach::Pick`.
     pub attach_reading: Signal<Vec<crate::attach::Pick>>,
 
-    // ---- Code tab (per-chat OpenCode containers on the brain; src/code.rs) ----
+    // ---- Code tab (per-chat OpenCode containers on the brain; src/code/mod.rs) ----
     pub tab: Signal<Tab>,
     /// The navigation drawer. It replaced a bottom tab bar, which cost 100px
     /// of every screen to show two destinations.

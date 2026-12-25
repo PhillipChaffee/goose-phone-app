@@ -7,7 +7,7 @@
 //! and there was no way to see what came out. So the whole of `src/views/` was
 //! measured at or near zero — `views/settings.rs`, `views/recipes.rs`,
 //! `views/extensions.rs`, `views/mod.rs` and `views/attach.rs` were all
-//! **0.00%** — and the parts of `src/state.rs` that only a rendered component
+//! **0.00%** — and the parts of `src/state/mod.rs` that only a rendered component
 //! reaches were at 20.85%.
 //!
 //! THE POINT IS THE ASSERTION, NOT THE EXECUTION. A `VirtualDom` runs a
@@ -732,7 +732,7 @@ mod tests {
     /// `use_app_ctx_provider` builds its signals with `use_signal` inside the
     /// harness's own scope, so each `VirtualDom` owns its own — but it also
     /// reaches `dioxus_sdk_storage`, which on non-wasm targets is an in-memory
-    /// map hung off a root context (`src/state.rs` records the measurement).
+    /// map hung off a root context (`src/state/mod.rs` records the measurement).
     /// If that map were process-global, one test's seed would leak into the
     /// next and failures would depend on test ORDER, which is the worst
     /// possible property for a suite about to become a merge gate.

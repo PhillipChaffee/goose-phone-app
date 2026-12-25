@@ -2,7 +2,7 @@
 //! containers on the brain, fronted by the session manager
 //! (personal-ai-setup `docs/code-agents.md`; this repo issue #2).
 //!
-//! Shape mirrors the Home tab (`state.rs`): signals on `AppCtx`, long-lived
+//! Shape mirrors the Home tab (`src/state/mod.rs`): signals on `AppCtx`, long-lived
 //! work on the root scope via `spawn_forever`, and the same `ChatItem`
 //! transcript model so the chat renderer is shared. The differences that
 //! matter:

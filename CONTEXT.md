@@ -41,7 +41,7 @@ The examples guide new work. The [naming audit](docs/review-findings.md#naming) 
 | Term | Meaning | Naming guidance |
 | --- | --- | --- |
 | Chat | A conversation the user can open. The **transcript** is its ordered content. | Use **Goose chat** or **Code chat** when both backends are in scope. |
-| Goose session | The server-side ACP record behind a Goose chat. The phone [connects directly over ACP](src/state.rs) and loads history from the server. | Use `session_id` within Goose and `goose_session_id` when both backends are in scope. |
+| Goose session | The server-side ACP record behind a Goose chat. The phone [connects directly over ACP](src/state/mod.rs) and loads history from the server. | Use `session_id` within Goose and `goose_session_id` when both backends are in scope. |
 | Code chat | The manager’s record for a repository, branch and workspace. Some controls currently call it a “session”. Deleting the chat can also delete its workspace. | Use `chat_id` for the manager record. For a new chat, use `NewCodeChatSpec`, `repo`, `base_branch` for the starting ref, `branch` for the working branch and `initial_prompt` for the first input. |
 | OpenCode session | An agent conversation inside a Code chat. A chat may exist before its session does. Sending a prompt requires [both IDs](crates/opencode-client/src/lib.rs#L1913). | Keep `session_id` distinct from `chat_id`. Use `opencode_session_id` alongside Goose sessions. Avoid `sid` and unqualified `id` when multiple IDs are present. |
 | Container | The runtime hosting a chat’s OpenCode server. It can be awake with no turn in progress. | Use `is_container_running`, `wake_container` or `stop_container` for availability. |

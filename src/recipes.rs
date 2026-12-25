@@ -2,7 +2,7 @@
 //! one.
 //!
 //! State and the calls that change it. The rendering is
-//! `src/views/recipes.rs`, the split `code.rs`/`views/code.rs` established:
+//! `src/views/recipes.rs`, the split `src/code/mod.rs`/`src/views/code.rs` established:
 //! everything here is testable without a Dioxus runtime, and nothing here
 //! writes markup.
 //!

@@ -2,7 +2,7 @@
 //! where the wait goes can be settled with a number.
 //!
 //! Before this, `Instant::now` appeared twice in the whole workspace and both
-//! were a test harness's deadline (`settle_until` in `src/state.rs`); the
+//! were a test harness's deadline (`settle_until` in `src/state/mod.rs`); the
 //! `SystemTime::now` calls are all Unix seconds off the wall clock — a row's
 //! age, a transcript gap mark, a cache key. One-second resolution, about
 //! *when* something happened. **Nothing measured how long anything took**, so

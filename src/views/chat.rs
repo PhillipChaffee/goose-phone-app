@@ -792,7 +792,7 @@ fn tool_run_summary(run: &[ChatItem]) -> String {
 /// position — it has a count and nothing else that is true.
 ///
 /// THE KIND THAT IS NOT A NAME IS `other`, and it arrives by two routes.
-/// `src/state.rs` manufactures it — `call.kind.clone().unwrap_or_else(|| "other"
+/// `src/state/mod.rs` manufactures it — `call.kind.clone().unwrap_or_else(|| "other"
 /// .to_string())` — when the wire carries no kind at all, which is what a real
 /// goose does for an `extensionmanager` call; and base ACP's own `ToolKind`
 /// enum has `other` as its catch-all, so a server can send the string too. Both
@@ -806,7 +806,7 @@ fn tool_run_summary(run: &[ChatItem]) -> String {
 ///
 /// UNREACHABLE FROM THE WHOLE LOCAL STACK, which is why a screenshot was the
 /// first sighting: `crates/mock-goose-server` sends `"kind":"execute"` on every
-/// call it emits and `src/code.rs` hard-codes the same, so nothing here can
+/// call it emits and `src/code/mod.rs` hard-codes the same, so nothing here can
 /// produce a kind-less tool call. The tests below are the only thing that can.
 ///
 /// A KIND THIS APP HAS NEVER HEARD OF IS STILL REPORTED, because a goose that
@@ -852,7 +852,7 @@ fn item_card(index: usize, item: &ChatItem) -> Element {
 /// The Code tab reaches this through the same [`render_transcript`]
 /// (`src/views/code.rs`), so both transcripts are this.
 ///
-/// `push_chunk` (`src/state.rs`) appends a streamed chunk to the trailing
+/// `push_chunk` (`src/state/mod.rs`) appends a streamed chunk to the trailing
 /// bubble inside a `chat.write()`, which marks the signal dirty; the item COUNT
 /// does not even change. That re-ran [`render_transcript`], which called this
 /// for every item — and this calls `markdown::to_html` on every Assistant and

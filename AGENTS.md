@@ -4,7 +4,7 @@ Goose Mobile is a Rust client built with Dioxus 0.7 for iOS and Android.
 The primary backend is a remote Goose server. Code connects independently to
 a manager and per-chat OpenCode servers. Tailscale is one way to reach them.
 
-- `src/` — the Dioxus app (`state.rs` holds connection lifecycle + transcript folding)
+- `src/` — the Dioxus app (`src/state/mod.rs` holds connection lifecycle + transcript folding)
 - `crates/goose-acp-client/` — UI-independent ACP protocol library (tokio + tungstenite + rustls)
 - `crates/opencode-client/` — the other backend: the code-agent manager and the per-chat `OpenCode` servers behind it (reqwest + rustls)
 - `crates/mock-goose-server/` — protocol-faithful fake goose, for testing without an API key
