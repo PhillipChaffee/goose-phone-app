@@ -6,10 +6,11 @@ use super::new::{
     initial_mode, model_sheet_choices, new_model_label, new_session_sheet, repo_chip_label,
     repo_choices, NewLists, NewPill, NewSheet,
 };
+use super::pulls::{merge_confirm_body, pulls_subtitle};
 use super::{
-    agent_choices, code_chip_label, code_mode_label, merge_confirm_body, model_choices,
-    offered_models, pulls_subtitle, withheld_note, CodeChatListView, CodeChatView, CodeDiffView,
-    CodePermissionModal, CodePullsView, NewCodeChatView, CODE_CONTEXT_NOTE,
+    agent_choices, code_chip_label, code_mode_label, model_choices, offered_models, withheld_note,
+    CodeChatListView, CodeChatView, CodeDiffView, CodePermissionModal, CodePullsView,
+    NewCodeChatView, CODE_CONTEXT_NOTE,
 };
 use crate::code::catalogue::BranchList;
 use crate::views::session_settings::{mode_icon, SessionSettingsSheet};

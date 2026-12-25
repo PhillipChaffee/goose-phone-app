@@ -431,7 +431,7 @@ git commit -m "isolate Code review and preserve patch alignment"
 - Consumes: Current public view functions, `CodeScreen`, navigation registry and recursive scanner.
 - Produces: Re-export `CodeSessionsView`, `CodeNewView`, `CodeChatView`, `CodeDiffView`, `CodePullsView` and `CodePermissionModal` as `fn() -> Element` from mod.rs while callers migrate.
 
-- [ ] **Step 1: Run `nested_code_views_keep_all_destinations`**
+- [x] **Step 1: Run `nested_code_views_keep_all_destinations`**
 
 Run the established named refresh test, source fixtures and iOS navigation before and after each view move.
 
@@ -441,27 +441,27 @@ python3 scripts/test-inventory.py one nested_sources_exclude_test_decoys
 node docs/audit.js both
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile views::code::`
 
 Expected — List, creation, chat, diff and pulls are reachable through the same registry.
 
-- [ ] **Step 3: Move one view per commit**
+- [x] **Step 3: Move one view per commit**
 
 Keep shared permission presentation in mod.rs and move each screen’s private controls beside it. Keep root mounting, Back, selection, headings and test siblings stable. Split validation and submission decisions from markup before extracting stateful controls.
 
-- [ ] **Step 4: Align navigation terminology**
+- [x] **Step 4: Align navigation terminology**
 
 Where approved, migrate list and new to CodeChatListView and NewCodeChatView. Keep Home covering both Settings and Chats. Use ChatList and ChatDetail only for their screen variants. Preserve destination labels, dump keys and all nine refresh names.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
 Expected — Mobile navigation, pressing helpers, heading inventory and pull-to-refresh pass. Run IOS-01 and IOS-04 and regenerate captures only if markup changed.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/views/code/mod.rs src/views/code/list.rs src/views/code/new.rs src/views/code/chat.rs src/views/code/diff.rs src/views/code/pulls.rs src/views/code.rs src/nav.rs src/viewport.rs src/views/mod.rs src/views/code/tests

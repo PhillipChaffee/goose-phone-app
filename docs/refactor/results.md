@@ -50,6 +50,12 @@ original diff cases and the new alignment case passed. The comparison against
 the old implementation produced the same rows for 14,641 text pairs and 11,111
 synthetic patches. Reversing the tie rule failed the new check.
 
+**Phase 7 · Code screens.** The chat list, new chat form, chat, changes and
+pull requests now live in [separate screen modules](../../src/views/code).
+Source checks passed at each move. The five moves retained the same 29 markup
+blocks, nine refresh locations and destination mappings. The host suite passed
+all 1,087 app tests on the five-screen layout.
+
 **Phase 6 · Connection handling and phone checks.** The [connection module](../../src/state/connection.rs)
 owns Goose connection setup, event handling and reconnects. Both connection
 entry points use their backend names. The eight focused ownership and
