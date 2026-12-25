@@ -53,7 +53,7 @@ impl Journey {
     pub(crate) fn disconnect_before_receipt(&self, label: &str) {
         let _timer = self.screen.runtime().enter();
         super::press::hold_click(self.screen.dom(), label)(self.screen.dom());
-        self.screen.with(state::disconnect);
+        self.screen.with(state::connection::disconnect);
     }
 
     pub(crate) fn tap_without_client(&mut self, label: &str) {

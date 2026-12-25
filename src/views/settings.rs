@@ -2,11 +2,9 @@ use dioxus::dioxus_core::{spawn_forever, Task};
 use dioxus::prelude::*;
 use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 
+use crate::state::connection::{connect_config, disconnect, establish_with_settings};
 use crate::state::ownership::{AccountChoice, Backend, RequestId};
-use crate::state::{
-    connect_config, disconnect, establish_with_settings, refresh_sessions, show_toast, use_app_ctx,
-    ConnState, Screen, Settings, Tab,
-};
+use crate::state::{refresh_sessions, show_toast, use_app_ctx, ConnState, Screen, Settings, Tab};
 use crate::views::chrome::TopBar;
 use crate::views::Confirm;
 

@@ -50,7 +50,7 @@ impl Journey {
             settings.secret_key = key.to_owned();
             dioxus::dioxus_core::spawn_forever(async move {
                 let _ = send.send(
-                    state::establish_with_settings(
+                    state::connection::establish_with_settings(
                         &ctx,
                         settings,
                         crate::state::ownership::AccountChoice::Reconnect,

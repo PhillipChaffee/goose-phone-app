@@ -11,14 +11,18 @@ mod timestamps;
 mod transcript;
 mod turns;
 
+use super::connection::{
+    connect_config, disconnect, establish, pump_for, reconnect_loop, ReplayDrain,
+};
 use super::*;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::{FutureExt as _, SinkExt as _, StreamExt as _};
-use goose_acp_client::Feature;
+use goose_acp_client::{AcpEvent, ConnectConfig, DisconnectCause, Feature};
 use serde_json::json;
 use tokio::net::TcpListener;
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 /// A `session/list` reply, parsed the way a real one is so these tests
