@@ -2,11 +2,13 @@
 //! behind it, for exercising the app's whole Code plane without a container
 //! engine or a paid API key.
 //!
-//!   cargo run -p mock-opencode-server -- `port`      (default 4399, 0 = any)
-//!   `MOCK_CODE_PASSWORD`=...                    (default mock-code-secret)
-//!   `MOCK_FIXTURES`=full|empty                             (default full)
-//!   `MOCK_WORKLOAD`=path              (optional performance run JSON)
-//!   `MOCK_SILENT`=1                          (accept, then never answer)
+//! Start the mock with `cargo run -p mock-opencode-server -- <port>`.
+//! The default port is 4399. Pass 0 to have the operating system choose a port.
+//!
+//! - `MOCK_CODE_PASSWORD` sets the password (default `mock-code-secret`).
+//! - `MOCK_FIXTURES` selects `full` (default) or `empty`.
+//! - `MOCK_WORKLOAD` points to an optional performance run JSON file.
+//! - `MOCK_SILENT=1` accepts connections without answering.
 //!
 //! 4399 is not a guess: `src/state/mod.rs`'s `dev_seed!` doc and the "Testing on
 //! a simulator" section of `docs/design.md` have both named

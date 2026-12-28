@@ -6,12 +6,12 @@
 //! finishes, the permission that blocks, the Stop button — only exists while a
 //! turn is in flight.
 //!
-//! Prompt keywords, the same idea as the goose mock's:
+//! Prompt keywords select the mock response.
 //!
-//!   "slow"   — a long stream, so there is time to press Stop
-//!   "ask"    — park a permission and wait for the answer
-//!   "fail"   — a tool that ends in error
-//!   "notool" — text only
+//! - `slow` streams long enough to press Stop.
+//! - `ask` waits for a permission decision.
+//! - `fail` returns a tool error.
+//! - `notool` replies with text only.
 
 use serde_json::Value;
 
