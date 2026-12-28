@@ -65,6 +65,86 @@ python3 -B scripts/simulator-baseline.py verify --revision "$REVISION" \
 
 Expect 36 capture directories for a new milestone, with 19 functional results, 15 ordinary measurements with 78 intervals and two controls with 12 intervals. The verifier reopens each xcresult on a copy, checks both XCTest views and compares the extracted measurements to the saved records. It checks order, identities, distinct callbacks, fixture and executable hashes, and the two replay recordings. Keep the summary and all raw evidence on the Mac. Publish the checksum, full source revision, sanitized observations, environment and independent verdicts. Single observations support a descriptive comparison only. Do not infer timing distributions, energy use, physical rendering or phone memory.
 
+## Advisory Linux client replay
+
+**Dedicated hardware and scheduled publication are Unrun.** Two local
+functional trials used a scratch-linked client, debug mocks and synthetic
+machine metadata. They checked the controller and report format only.
+A stable reference needs a provisioned Linux x86_64 runner. Verify a
+successful trusted run and download its artifacts before claiming automation.
+
+The [benchmark](../../crates/mock-goose-server/examples/replay_bench.rs)
+measures `load_to_decoded_history` in milliseconds for 50, 200 and 600 items.
+Each invocation resets the [loopback controller](#loopback-fixture-controller),
+connects to the Goose mock on port 3285 and finds the synthetic session.
+Timing starts immediately before `session/load` and ends once both the reply
+and final expected update have arrived through the public client. Order,
+byte count, digest and request checks follow. Keep this profile separate
+from signed iOS display measurements. Never supply private sessions.
+
+### Check two independent bundles
+
+Use a clean committed checkout on the same dedicated host with Python 3.11+,
+the pinned Rust toolchain and a readable power profile or CPU governor.
+Provision `REPLAY_RUNNER_IMAGE` with the actual image SHA-256. Keep all four
+loopback ports free. Run these commands from the repository root in Bash.
+
+```bash
+set -euo pipefail
+export RUN_DIR="$(mktemp -d)"
+export GITHUB_ENV="$RUN_DIR/conditions"
+python3 scripts/replay-advisory.py environment
+while IFS='=' read -r key value; do export "$key=$value"; done < "$GITHUB_ENV"
+python3 -B -m unittest discover -s scripts/tests -p test_replay_report.py -v
+cargo test --locked -p mock-goose-server --test workload
+cargo build --locked --release -p mock-goose-server -p mock-opencode-server --bins
+cargo build --locked --release -p mock-goose-server --example replay_bench
+```
+
+In another terminal at the same revision, start the controller and wait
+for its ready message. If startup fails, stop here.
+
+```bash
+python3 scripts/performance-fixtures.py serve \
+  --manifest tests/fixtures/performance/v1.json --bin-dir target/release
+```
+
+In the original shell, capture both bundles with the same executable.
+Stop the controller with Ctrl-C after measurement.
+
+```bash
+PREVIOUS="$RUN_DIR/previous.jsonl"
+for output in "$PREVIOUS" "$RUN_DIR/current.jsonl"; do
+  target/release/examples/replay_bench --controller http://127.0.0.1:4385 \
+    --revision "$(git rev-parse HEAD)" --output "$output"
+done
+python3 scripts/compare-performance.py --profile client-replay \
+  "$PREVIOUS" "$RUN_DIR/current.jsonl" | tee "$RUN_DIR/comparison.json"
+```
+
+Check the JSON even after a successful command. Require `comparable`, zero
+failures and 20 measured samples per side at each size. Each 66-row bundle
+has two independent sets with one warmup and ten timed observations per size.
+Inspect the medians, ranges, difference between set medians, and signed
+absolute and percentage changes. Classification uses the reference repeat
+variation. Latency is advisory. Failures, including failed warmups, count
+separately and block publication as a successful reference. Retain failed
+bundles for diagnosis. Missing intervals, overlapping identities or changed
+runner conditions make a comparison invalid.
+
+### Trusted history
+
+The [workflow](../../.github/workflows/replay-benchmark.yml) targets one
+`goose-replay` job at a time on the default branch, Mondays at 05:17 UTC
+and by manual dispatch. Restrict the dedicated runner to the trusted
+workflow. The runner needs GitHub CLI for read-only history access.
+The helper records a hashed machine key, image digest, CPU, OS, power
+settings and Rust version. It searches successful compatible runs of the
+same workflow, using the first valid bundle as a reference when no compatible
+history exists. A history permission error leaves the result incomparable.
+Artifacts retain sanitized JSONL and the report for 90 days, keyed by commit,
+fixture, machine, build, run and attempt.
+
 ## Loopback fixture controller
 
 Run from the repository root on an isolated development machine. Use Python 3.11 or later and the checked-in lockfile.

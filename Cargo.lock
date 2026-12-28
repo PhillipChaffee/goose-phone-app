@@ -2839,10 +2839,12 @@ version = "0.1.0"
 dependencies = [
  "futures-util",
  "goose-acp-client",
+ "reqwest",
  "serde_json",
  "sha2",
  "tokio",
  "tokio-tungstenite",
+ "uuid",
 ]
 
 [[package]]

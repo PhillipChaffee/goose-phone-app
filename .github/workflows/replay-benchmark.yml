@@ -1,0 +1,65 @@
+name: Advisory client replay
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: goose-replay
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: [self-hosted, Linux, X64, goose-replay]
+    timeout-minutes: 90
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Capture stable runner conditions
+        run: python3 scripts/replay-advisory.py environment
+      - name: Build the synthetic workloads
+        run: |
+          cargo build --locked --release -p mock-goose-server -p mock-opencode-server --bins
+          cargo build --locked --release -p mock-goose-server --example replay_bench
+      - name: Prepare a fresh measurement directory
+        run: echo "REPLAY_DIR=$(mktemp -d "$RUNNER_TEMP/goose-replay.XXXXXXXX")" >> "$GITHUB_ENV"
+      - name: Measure the three histories
+        id: measure
+        run: |
+          set -euo pipefail
+          setsid python3 -u scripts/performance-fixtures.py serve \
+            --manifest tests/fixtures/performance/v1.json --bin-dir target/release \
+            > "$REPLAY_DIR/controller.log" 2>&1 &
+          controller=$!
+          trap 'kill -- -"$controller" 2>/dev/null || true; wait "$controller" 2>/dev/null || true' EXIT
+          for _ in {1..60}; do
+            if grep -q 'Synthetic workload controller ready' "$REPLAY_DIR/controller.log"; then break; fi
+            kill -0 "$controller"
+            sleep 0.25
+          done
+          grep -q 'Synthetic workload controller ready' "$REPLAY_DIR/controller.log"
+          target/release/examples/replay_bench --controller http://127.0.0.1:4385 \
+            --revision "$GITHUB_SHA" --output "$REPLAY_DIR/current.jsonl"
+      - name: Compare with the last compatible trusted run
+        id: report
+        if: ${{ !cancelled() && (steps.measure.outcome == 'success' || steps.measure.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/replay-advisory.py publish "$REPLAY_DIR/current.jsonl" "$REPLAY_DIR/publish"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.report.outputs.name != '' }}
+        with:
+          name: ${{ steps.report.outputs.name }}
+          path: ${{ env.REPLAY_DIR }}/publish/
+          if-no-files-found: error
+          retention-days: 90

@@ -1,4 +1,4 @@
-"""Compare sanitized iOS interval records from independent runs."""
+"""Compare sanitized measurement records from independent runs."""
 
 import argparse
 import hashlib
@@ -151,7 +151,7 @@ def mixed_conditions(rows):
     return [field for field in CONDITIONS if len({row[field] for row in rows}) != 1]
 
 
-def summary(rows):
+def summary(rows, *, allow_failed=False):
     sets = defaultdict(list)
     failures = timeouts = 0
     for row in rows:
@@ -161,12 +161,12 @@ def summary(rows):
         elif not row["warmup"]:
             sets[row["set"]].append(row["value"])
     values = [value for group in sets.values() for value in group]
-    if not values:
+    if not values and not allow_failed:
         raise ValueError("no successful measured intervals")
     mixed = mixed_conditions(rows)
     unit = None if "unit" in mixed else next(iter(rows))["unit"]
     counts = dict(count=len(values), failures=failures, timeouts=timeouts)
-    if mixed:
+    if mixed or not values:
         return dict(unit=unit, median=None, range=None, variation=None, **counts)
     # Keep decimal readings exact through even medians and boundary comparisons.
     exact = [[Fraction(str(value)) for value in group] for group in sets.values()]
@@ -177,14 +177,15 @@ def summary(rows):
                 variation=max(medians) - min(medians) if len(medians) >= 2 else None)
 
 
-def compare_group(left, right, spec):
+def compare_group(left, right, spec, *, allow_failed=False):
     if left.keys() != right.keys():
         raise ValueError("missing interval or different iteration sets")
     rows = [*left.values(), *right.values()]
     mismatches = mixed_conditions(rows)
     if spec and spec["unit"] != rows[0]["unit"] and "unit" not in mismatches:
         mismatches.append("unit")
-    before, after = summary(left.values()), summary(right.values())
+    before = summary(left.values(), allow_failed=allow_failed)
+    after = summary(right.values(), allow_failed=allow_failed)
     report = {field: rows[0][field] for field in IDENTITY}
     report["unit"] = before["unit"] if before["unit"] == after["unit"] else None
     for side, stats in (("reference", before), ("candidate", after)):
@@ -195,10 +196,12 @@ def compare_group(left, right, spec):
     if mismatches:
         return report | dict(status="incomparable", mismatches=mismatches,
                              absolute_change=None, percent_change=None)
+    if before["median"] is None or after["median"] is None:
+        return report | dict(status="no_successful_samples", absolute_change=None, percent_change=None)
     delta = after["median"] - before["median"]
     percent = 100.0 * (delta / before["median"]) if before["median"] else None
     status = "unclassified"
-    if spec and before["variation"] is not None:
+    if spec and before["variation"] is not None and (not allow_failed or after["variation"] is not None):
         threshold = before["variation"] + Fraction(str(spec["resolution"]))
         if abs(delta) <= threshold:
             status = "within_variation"
@@ -228,7 +231,14 @@ def scroll_hitch_ratios(groups):
     return ratios
 
 
+def require_phone_profile(reference, candidate):
+    if any(isinstance(row, dict) and row.get("profile") == "client-replay"
+           for rows in (reference, candidate) for row in rows):
+        raise ValueError("use the client-replay profile for client measurements")
+
+
 def compare(reference, candidate, *, control=False, metrics=None):
+    require_phone_profile(reference, candidate)
     left, left_ids = index(reference)
     right, right_ids = index(candidate)
     # Equal Python numbers can have different decimal strings in summary().
@@ -262,6 +272,138 @@ def compare(reference, candidate, *, control=False, metrics=None):
     return report
 
 
+REPLAY_COUNTS = (50, 200, 600)
+REPLAY_METHOD = {
+    "profile": "client-replay", "case": "client-replay", "scheme": "client-replay",
+    "metric": "load_to_decoded_history", "unit": "ms", "build_mode": "release",
+    "method": "public-acp-session-load-v1", "route": "loopback", "cache": "fresh-reset",
+    "cadence": "fixture", "xcode": "not-applicable", "symbols": "not-applicable",
+    "thermal": "not-applicable", "trace": "none",
+}
+REPLAY_HARDWARE = ("machine_key", "runner_image", "cpu")
+REPLAY_FIELDS = {
+    *IDENTITY, *BUILD, *CONDITIONS, *REPLAY_METHOD, *REPLAY_HARDWARE, "run",
+    "invocation", "set", "iteration", "warmup", "pass", "failure", "value",
+    "item_count", "decoded_items", "decoded_digest", "decoded_bytes",
+}
+
+
+def check_decoded_workload(row, scenario):
+    decoded = row["decoded_items"], row["decoded_bytes"], row["decoded_digest"]
+    if not row["pass"]:
+        if decoded != (None, None, None) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", row["failure"]):
+            raise ValueError("invalid diagnostic fields for a failed replay")
+        return
+    if (type(decoded[0]) is not int or type(decoded[1]) is not int
+            or decoded != (scenario["items"], scenario["bytes"], scenario["digest"])):
+        raise ValueError("successful interval did not decode the complete workload")
+
+
+def check_replay_row(row, fixture, scenarios):
+    if not isinstance(row, dict) or row.get("profile") != "client-replay":
+        raise ValueError("expected client-replay profile throughout")
+    if set(row) != REPLAY_FIELDS:
+        raise ValueError("unexpected or missing client-replay fields")
+    validate(row)
+    if any(row[name] != value for name, value in REPLAY_METHOD.items()):
+        raise ValueError("changed client-replay method or build configuration")
+    count = row["item_count"]
+    if type(count) is not int or count not in REPLAY_COUNTS or row["scenario"] != f"history-{count}":
+        raise ValueError("unknown replay workload")
+    if (row["fixture_digest"], row["fixture_bytes"]) != fixture:
+        raise ValueError("different synthetic replay fixture")
+    if (row["machine_key"] != row["device_key"] or row["cpu"] != row["device_model"]
+            or not all(isinstance(row[k], str) and re.fullmatch(r"[0-9a-f]{64}", row[k])
+                       for k in ("runner_image", "machine_key"))):
+        raise ValueError("invalid replay hardware identity")
+    check_decoded_workload(row, scenarios[row["scenario"]])
+
+
+def validate_replay_rows(rows):
+    """Validate the public, synthetic measurement fields before publishing any rows."""
+    if not rows:
+        raise ValueError("empty client-replay artifact")
+    manifest = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
+    data = manifest.read_bytes()
+    scenarios = measurement_json(data)["scenarios"]
+    fixture = hashlib.sha256(data).hexdigest(), len(data)
+    for row in rows:
+        check_replay_row(row, fixture, scenarios)
+
+
+def replay_groups(rows):
+    """A complete invocation inventory includes failed attempts and every warmup."""
+    validate_replay_rows(rows)
+    groups, ids = index(rows)
+    expected_slots = {(n, i == 0, i) for n in (1, 2) for i in range(11)}
+    expected_groups = {("client-replay", f"history-{n}", REPLAY_METHOD["metric"])
+                       for n in REPLAY_COUNTS}
+    if groups.keys() != expected_groups or any(set(g) != expected_slots for g in groups.values()):
+        raise ValueError("incomplete replay workload, warmup or measurement set")
+    return groups, ids
+
+
+def compare_replay(reference, candidate, *, control=False):
+    """Compare one synthetic method on a single stable runner across revisions."""
+    report = {"profile": "client-replay"}
+    try:
+        left, left_ids = replay_groups(reference)
+        right, right_ids = replay_groups(candidate)
+        report["item_counts"] = list(REPLAY_COUNTS)
+        if control:
+            if reference != candidate or any(str(a["value"]) != str(b["value"])
+                                             for a, b in zip(reference, candidate)):
+                raise ValueError("control requires identical inputs")
+        elif left_ids & right_ids:
+            raise ValueError("overlapping runs or invocations")
+        rows = [*reference, *candidate]
+        changed = [k for k in (*CONDITIONS, *REPLAY_HARDWARE)
+                   if any(row[k] != rows[0][k] for row in rows)]
+        if changed:
+            return report | {"status": "incomparable", "mismatches": changed}
+        groups = []
+        for n in REPLAY_COUNTS:
+            identity = "client-replay", f"history-{n}", REPLAY_METHOD["metric"]
+            # Only the observed difference between reference set medians is used.
+            spec = {"direction": "lower", "resolution": 0, "unit": "ms"}
+            group = compare_group(left[identity], right[identity], spec, allow_failed=True)
+            group["item_count"] = n
+            if control:
+                group.update(failures=group["candidate_failures"], timeouts=group["candidate_timeouts"])
+            groups.append(group)
+        report.update(status="comparable", groups=groups,
+                      failures=sum(not row["pass"] for row in (candidate if control else rows)))
+        for name, side in (("reference", reference), ("candidate", candidate)):
+            report[name] = {k: side[0][k] for k in ("source_sha", "app_hash", "fixture_digest",
+                                                     "machine_key", "runner_image", "build_mode")}
+            report[name]["failures"] = sum(not row["pass"] for row in side)
+        return report
+    except ValueError as error:
+        return report | {"status": "incomparable", "reason": str(error)}
+
+
+MAX_REPLAY_ROWS = len(REPLAY_COUNTS) * 2 * 11
+MAX_REPLAY_LINE = 16 * 1024
+MAX_REPLAY_BYTES = 512 * 1024
+
+
+def replay_lines(source):
+    """Bound an advisory JSONL stream before parsing each row."""
+    rows = []
+    total = 0
+    while line := source.readline(MAX_REPLAY_LINE + 1):
+        total += len(line)
+        if len(rows) == MAX_REPLAY_ROWS or len(line) > MAX_REPLAY_LINE or total > MAX_REPLAY_BYTES:
+            raise ValueError("client-replay input exceeds its row or byte budget")
+        rows.append(measurement_json(line))
+    return rows
+
+
+def read_replay(path):
+    with path.open("rb") as source:
+        return replay_lines(source)
+
+
 def read_samples(path):
     with path.open(encoding="utf-8") as source:
         return [measurement_json(line) for line in source]
@@ -271,9 +413,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--profile", choices=("ios", "client-replay"), default="ios")
     parser.add_argument("--control", action="store_true")
     parser.add_argument("--manifest", type=Path)
     args = parser.parse_args()
+    if args.profile == "client-replay":
+        if args.manifest:
+            parser.error("client-replay uses the versioned synthetic fixture")
+        report = compare_replay(read_replay(args.reference), read_replay(args.candidate), control=args.control)
+        print(json.dumps(report, allow_nan=False, indent=2))
+        return
+    reference, candidate = read_samples(args.reference), read_samples(args.candidate)
     metrics = None
     default = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
     data = (args.manifest or default).read_bytes()
@@ -282,7 +432,6 @@ def main():
         raise ValueError("expected a fixture or metrics manifest")
     if args.manifest or "metrics" in manifest:
         metrics = FIXTURES["calibrated_metrics"](manifest)
-    reference, candidate = read_samples(args.reference), read_samples(args.candidate)
     if metrics is not None and "version" in manifest:
         digest = hashlib.sha256(data).hexdigest()
         for rows in (reference, candidate):
