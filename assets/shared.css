@@ -1249,7 +1249,7 @@ html:has(.titlegroup) {
  * leaves. Not a .scroll — the textarea is its own scroller, so a long draft
  * scrolls inside the field rather than sliding under the pills, and there is
  * nothing on this screen to pull down for. */
-.compose {
+.new-code-chat {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1262,7 +1262,7 @@ html:has(.titlegroup) {
  * reads as a form field someone forgot to finish. Sans, not the serif: the
  * serif is the voice of what the agent says (rule 1), and this is what you are
  * about to say to it. */
-.compose-field {
+.new-code-chat-field {
   flex: 1;
   width: 100%;
   min-height: 0;
@@ -1277,11 +1277,11 @@ html:has(.titlegroup) {
   overflow-y: auto;
 }
 
-.compose-field::placeholder {
+.new-code-chat-field::placeholder {
   color: var(--text-secondary);
 }
 
-.compose-field:focus {
+.new-code-chat-field:focus {
   outline: none;
 }
 
@@ -4006,7 +4006,7 @@ body.away-from-bottom .scroll-bottom {
  * the toast its own space so a long server reason can scroll without
  * covering the composer. */
 .app:has(#chat-scroll) > .toast,
-.app > :is(#code-chat-scroll, .compose) ~ .toast {
+.app > :is(#code-chat-scroll, .new-code-chat) ~ .toast {
   position: relative;
   bottom: auto;
   align-self: flex-start;
@@ -4020,7 +4020,7 @@ body.away-from-bottom .scroll-bottom {
 
 /* Keep the Code notice above Jump and the draft controls. Creation
  * recovery can add a refresh button or a scrollable list to the form. */
-.app:has(> .toast) > :is(#code-chat-scroll, .compose) ~ :is(.scroll-bottom-slot, .action-row, .composer) {
+.app:has(> .toast) > :is(#code-chat-scroll, .new-code-chat) ~ :is(.scroll-bottom-slot, .action-row, .composer) {
   order: 1;
 }
 
