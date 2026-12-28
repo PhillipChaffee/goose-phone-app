@@ -67,11 +67,20 @@ Expect 36 capture directories for a new milestone, with 19 functional results, 1
 
 ## Advisory Linux client replay
 
-**Dedicated hardware and scheduled publication are Unrun.** Two local
-functional trials used a scratch-linked client, debug mocks and synthetic
-machine metadata. They checked the controller and report format only.
-A stable reference needs a provisioned Linux x86_64 runner. Verify a
-successful trusted run and download its artifacts before claiming automation.
+**Dedicated hardware and scheduled publication are Unrun.** At `ab79b73`,
+the release client and both release mocks ran in an isolated Linux network
+namespace with only loopback. Two independent bundles had 66 rows each.
+For each of the 50-, 200- and 600-item histories, each bundle had two
+warmups and 20 timed passes. All 132 invocations passed. The comparator
+reported matched conditions, medians, ranges, repeat variation and changes
+for all three histories.
+
+The cloud test used a placeholder image digest and recorded the unavailable
+power profile. Its timings are suitable only for checking the measurement
+pipeline. An offline publication check wrote a first reference and read a
+compatible prior ZIP using synthetic GitHub history. A stable performance
+reference still requires a provisioned Linux x86_64 runner and downloadable
+artifacts from a successful trusted workflow run.
 
 The [benchmark](../../crates/mock-goose-server/examples/replay_bench.rs)
 measures `load_to_decoded_history` in milliseconds for 50, 200 and 600 items.
