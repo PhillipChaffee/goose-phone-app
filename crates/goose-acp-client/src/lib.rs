@@ -45,7 +45,7 @@ pub use types::*;
 /// deserializes to `None`, the call succeeds, the screen shows a blank, and
 /// *nothing anywhere says so*. Round-tripping is what turns that silence into
 /// a failing test that names the field: the correctly-spelled key comes back
-/// out of the DTO's `extra` catch-all, and the mis-spelled one this crate
+/// out of the DTO's `extra` catch-all, and the misspelled one this crate
 /// declared shows up beside it as an invented `null`.
 ///
 /// It replaces the check it is easy to reach for instead —

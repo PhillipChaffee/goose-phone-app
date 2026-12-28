@@ -33,7 +33,7 @@
 //! Value>`. It does two jobs. It round-trips fields the phone does not model,
 //! so a value the app reads and writes back does not lose whatever goose put
 //! there. And it makes [`crate::assert_round_trip`] able to name a field this
-//! crate spells wrong: goose sets no `deny_unknown_fields`, so a mis-spelled
+//! crate spells wrong: goose sets no `deny_unknown_fields`, so a misspelled
 //! field is silently dropped to `None` and the correctly-spelled wire key
 //! lands in `extra` — the two together are what the round-trip check sees.
 //!

@@ -14,7 +14,7 @@
 //!
 //! Every request field is read by the one key goose spells it with —
 //! `file_path`, `cron_schedule`, `id` — and no alternative is accepted. A mock
-//! that also answered to `filePath` would let a client that mis-spells a key
+//! that also answered to `filePath` would let a client that misspells a key
 //! pass here and then fail against the real server, which is the entire bug
 //! this design exists to prevent. Unknown keys are *ignored* rather than
 //! rejected, because that is what serde does on the real server: a client

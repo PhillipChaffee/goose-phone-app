@@ -98,7 +98,7 @@ pub struct RecipeListEntry {
 /// through this struct must not drop the retry policy or the sub-recipe list
 /// the user never saw on a 402px screen. `extensions` in particular is a
 /// four-variant internally-tagged union whose stdio arm alone has ten fields;
-/// modelling it would be ten more chances to mis-spell a key in service of
+/// modelling it would be ten more chances to misspell a key in service of
 /// something no screen draws.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Recipe {
@@ -115,7 +115,7 @@ pub struct Recipe {
     /// as `null` would hand goose a `-32602` on a recipe it had just sent. The
     /// evidence the rule exists for is not lost with it: the fixture carries a
     /// version and `models_every_field_of_a_list_entry` reads it, so a
-    /// mis-spelling here still fails a test.
+    /// misspelling here still fails a test.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// The recipe's name, required in this type where most of [`Recipe`]
