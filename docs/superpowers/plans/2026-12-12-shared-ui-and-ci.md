@@ -257,7 +257,7 @@ Task 5 moved to [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-rem
 
 **Coverage** · NAME-19 · NAME-20 · NAME-22 · CLEAN-14
 
-The measurement names and stylesheet order are verified in [the Phase 9 results](../../refactor/results.md#current-status). The external-link module and its private test moved together. The approved test references now identify the new Code form by its accessible controls. See the [naming review](../../refactor/naming-review.md). Under the owner's milestone policy, keep the new Code form class changes with the full installed gallery recapture at release. The stored form states, Rust markup, CSS and browser references must agree at every published revision.
+The measurement names and stylesheet order are verified in [the Phase 9 results](../../refactor/results.md#current-status). The external-link module and its private test moved together. The approved test references now identify the new Code form by its accessible controls. See the [naming review](../../refactor/naming-review.md). Under the owner's milestone policy, keep the new Code form class changes with the full installed gallery recapture at release. The stored form states, Rust markup, CSS and browser references must agree at every published revision. Steps 4 and 5 retain their installed recapture portion for release. The [release handoff](../../refactor/visual-reference.md#new-code-form-at-release) identifies the prepared production change and the capture procedure.
 
 **Files:**
 - Create: `src/external_links.rs`, `docs/measure-pull-to-refresh.js`, `src/external_links/tests.rs`
@@ -268,7 +268,7 @@ The measurement names and stylesheet order are verified in [the Phase 9 results]
 - Consumes: Original names and corresponding source references, style selectors, generated captures, project guide and `CONTEXT.md`.
 - Produces: Keep `is_web_url(url: &str) -> bool` and `open_external(url: &str)` in external_links.rs. New form selectors .new-code-chat and .new-code-chat-field remain distinct from .composer.
 
-- [ ] **Step 1: Check `new_names_preserve_rendered_states`**
+- [x] **Step 1: Check `new_names_preserve_rendered_states`**
 
 Record original production classes and sorted gallery keys. After each rename run the following with live recaptures. Check that intentional class substitutions are the only differences.
 
@@ -278,13 +278,13 @@ node docs/measure-scroll-bottom.js
 node docs/audit.js both
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `git grep -n -E "measure-ptr|[.]compose([^a-zA-Z-]|$)|mod external" -- src assets docs/*.js`
 
 Expected — Locate each current use, including dynamic names, exports, selectors and class inventories.
 
-- [ ] **Step 3: Rename by responsibility**
+- [x] **Step 3: Rename by responsibility**
 
 Rename external to external_links, including its private test children. Update module declarations, source checks and citations. Rename measure-ptr and migrate look and act to readScrollState(page) and performScrollAction(page, action) in the scroll script. Preserve the three viewport extraction hooks.
 
@@ -303,7 +303,7 @@ node docs/audit.js both
 
 Expected — Step 1 passes, old names remain only in documented compatibility or historical contexts, and CSS order agrees in Rust, JS and Python.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/external_links.rs docs/measure-pull-to-refresh.js src/external_links/tests.rs src/main.rs src/external.rs src/views/code/new.rs docs/measure-ptr.js docs/measure-scroll-bottom.js docs/audit.js assets/shared.css CONTEXT.md AGENTS.md src/external/tests.rs src/selfscan/tests.rs
@@ -312,6 +312,8 @@ git commit -m "finish source and presentation naming consistently"
 ```
 
 ### Task 7: Publish advisory replay benchmarks
+
+The [two release-build trials](../../refactor/performance.md) passed on isolated loopback. Step 5 still needs one real scheduled or dispatched run with a downloadable artifact from the dedicated runner on the default branch.
 
 **Coverage** · PERF-02 · [Performance history and automation](../../review-findings.md#performance-history-and-automation)
 
@@ -324,7 +326,7 @@ git commit -m "finish source and presentation naming consistently"
 - Consumes: [Phase 3 fixtures and sample schema](2026-12-12-protected-baselines.md#task-4-provide-repeatable-mock-workloads), `AcpClient::session_load(&self, session_id: &str, cwd: &str) -> Result<Value, AcpError>` and the event receiver. Use a dedicated stable Linux x86_64 machine. Keep the signed iPhone suite on demand on the Mac.
 - Produces: `replay_bench --controller URL --revision SHA --output PATH` emits [Phase 3 Task 6](2026-12-12-protected-baselines.md#task-6-implement-workload-measurements-and-comparison) JSONL with profile `client-replay`, interval `load_to_decoded_history` and unit `ms`. `compare-performance.py --profile client-replay REF NEW` checks only the three client workloads. Never combine this with iOS display times or private Goose data.
 
-- [ ] **Step 1: Write `test_replay_report_rejects_wrong_hardware`**
+- [x] **Step 1: Write `test_replay_report_rejects_wrong_hardware`**
 
 Feed two valid sets, a fast partial replay, a changed runner image and a signed iOS input. Require all three sizes, count failures independently and reject cross-profile comparisons.
 
@@ -335,15 +337,15 @@ self.assertEqual(changed_runner["status"], "incomparable")
 self.assertEqual(ios_input["status"], "incomparable")
 ```
 
-- [ ] **Step 2: Verify mixing is detected**
+- [x] **Step 2: Verify mixing is detected**
 
 Run `python3 -m unittest discover -s scripts/tests -p test_replay_report.py`. Expected — An unguarded comparison fails the mixed-machine or mixed-method assertion. Start with the existing comparator and then add the profile-specific checks. Define the three expected groups directly in the advisory profile. Leave the frozen iOS manifest unchanged.
 
-- [ ] **Step 3: Measure public client replay**
+- [x] **Step 3: Measure public client replay**
 
 For each size, reset the fixture per invocation including warm-up, then connect and resolve the seeded ID outside timing. Start a monotonic timer before session/load. Drain the event receiver concurrently. Stop only after the successful reply and final expected update. Fail on timeout, wrong order or content digest. Report ten samples per set in two sets, with immutable run IDs. Keep generator work and startup out of timing.
 
-- [ ] **Step 4: Schedule the advisory job**
+- [x] **Step 4: Schedule the advisory job**
 
 Trigger weekly on the trusted default branch and by manual dispatch on that branch. Use a dedicated runner label `goose-replay` with one job at a time, read-only contents access, no secrets and no untrusted pull request execution. Capture image digest, CPU, OS, power profile and toolchain. Choose the last successful compatible artifact. Publish the first valid set as a reference if none exists. Publish the sanitized JSONL and comparison as artifacts named by commit, fixture digest, machine key, build and run ID. Retain history by commit. Keep latency thresholds advisory. Report absent hardware as Unrun.
 
@@ -360,7 +362,7 @@ python3 scripts/compare-performance.py --profile client-replay "$PREVIOUS" "$RUN
 
 Expected — The report lists median, variation, failures and signed absolute and percentage changes at all three sizes. Confirm a scheduled or dispatched run produces downloadable sanitized artifacts before claiming automation. Keep functional failures visible regardless of timing.
 
-- [ ] **Step 6: Commit the advisory job**
+- [x] **Step 6: Commit the advisory job**
 
 ```bash
 git add -- .github/workflows/replay-benchmark.yml crates/mock-goose-server/examples/replay_bench.rs scripts/tests/test_replay_report.py scripts/compare-performance.py docs/refactor/performance.md
