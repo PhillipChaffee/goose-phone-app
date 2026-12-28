@@ -8,7 +8,7 @@ use crate::chats::permissions::{answer_permission, dismiss_lost_ask, LivePermiss
 use crate::chats::sessions::{send_prompt, start_chat, Delivery};
 use crate::icons::Icon;
 use crate::state::{use_app_ctx, AppCtx, ReplayStatus, Screen, Usage};
-use crate::views::attach::{AttachButton, AttachTray};
+use crate::views::composer::{accepted_send, stop_button, Composer};
 use crate::views::session_settings::{
     chip_effort, choice_label, mode_icon, option_choices, ChoicePickerSheet, SessionSettingsSheet,
     SettingChoice, SettingRow,
@@ -240,39 +240,8 @@ pub fn ChatView() -> Element {
     }
 }
 
-/// THE THING YOU TYPE INTO, and its own component because of what a keystroke
-/// costs when the draft read shares a scope with the transcript.
-///
-/// `value: "{draft}"` is a read of `ctx.chats.chat_draft`, so whichever scope
-/// performs that read is the scope one character marks dirty. [`ChatView`]'s
-/// own body must not perform it: that body calls [`transcript_with_delivery`],
-/// which hands every item to `TranscriptItem`, which calls
-/// `markdown::to_html` on every Assistant and every Thought, so a keystroke
-/// read there re-parses the whole conversation to produce ONE DOM edit, the
-/// textarea's own value. Measured
-/// here, dev profile, best of 32 renders on a mounted `VirtualDom` over a
-/// transcript of this repo's own markdown split into paragraph-sized items:
-/// 0.98 ms at 50 items, 4.16 ms at 200, 12.79 ms at 600 — and it is felt rather
-/// than merely wasted, because the renderer runs on the thread that must also
-/// answer the next event, and every listened-to event in this renderer is a
-/// SYNCHRONOUS XHR (`src/viewport.rs` records the same hazard for scroll).
-///
-/// Scoping the read to this component takes the transcript out of the dirty
-/// set: a character now re-renders a textarea and three chips, and costs
-/// **0.028-0.029 ms at all three of those sizes** — flat in the length of the
-/// conversation, which is the actual defect.
-///
-/// EVERYTHING ELSE ARRIVES AS PROPS rather than being read off the context
-/// here, extending the rule `conversation` was already passed down under. A
-/// prop that has not changed is a render dioxus skips, so a streamed token —
-/// which writes `ctx.chats.chat` and re-renders [`ChatView`] — does not re-render
-/// this at all, as long as none of the chips' words changed. `crowding` is
-/// passed already bucketed for the same reason: a usage update that does not
-/// move the percent must not reach this scope.
-///
-/// STILL TWO ROUND TRIPS PER CHARACTER, and that is unfinished rather than
-/// fixed: `oninput` and `onkeydown` are both on this textarea, so one keypress
-/// is two of those synchronous XHRs.
+/// The feature owns its draft, chips, and the send that can claim the draft.
+/// Streamed updates reach these controls only when one of their props changes.
 #[component]
 fn ChatCompose(
     conversation: String,
@@ -287,9 +256,8 @@ fn ChatCompose(
     onmode: EventHandler<()>,
 ) -> Element {
     let ctx = use_app_ctx();
-    // Not a `use_signal`: the draft outlives this screen (see
-    // `ctx.chats.chat_draft`).
-    let mut draft = ctx.chats.chat_draft;
+    let draft = ctx.chats.chat_draft;
+    let tray = ctx.chats.attachments;
     let stop = if running {
         ctx.chats
             .goose_turns
@@ -301,111 +269,62 @@ fn ChatCompose(
     };
     let stopping = matches!(stop, Some((_, true)));
 
-    let mut submit = move || {
-        let text = draft.peek().trim().to_string();
-        // A message can be attachments alone — a photo with nothing to say
-        // about it is still a message.
-        let files = ctx.chats.attachments.peek().clone();
-        if text.is_empty() && files.is_empty() {
-            return;
-        }
-        // Cleared only once the message is on its way, so a send that never
-        // starts — disconnected, no session — leaves the typed text and the
-        // picked files where they were. Delivery and recovery can outlive
-        // this composer, so they belong to the originating turn.
+    Composer {
+        draft,
+        tray,
+        target: AttachTarget::Goose,
+        conversation: conversation.clone(),
+        ready: can_send,
+        stop: running.then(|| {
+            stop_button(stopping, move || {
+                if let Some((target, _)) = &stop {
+                    target.stop(&ctx);
+                }
+            })
+        }),
+        leading: rsx! { RestoreUnsentMessage { session_id: conversation } },
+        waking: false,
+        chips: rsx! {
+            if settings {
+                button {
+                    class: "composer-chip action model",
+                    title: "Session settings",
+                    onclick: move |_| onsettings.call(()),
+                    span { class: "chip-label",
+                        span { class: "chip-model", "{chip_label}" }
+                        if let Some(effort) = effort {
+                            span { class: "chip-effort", "{effort}" }
+                        }
+                    }
+                    Icon { name: "chevron-down" }
+                }
+            }
+            if let Some(mode) = mode.as_ref() {
+                button {
+                    class: "composer-chip action mode",
+                    title: "Mode",
+                    onclick: move |_| onmode.call(()),
+                    Icon {
+                        name: mode_icon(mode.current_value.as_deref().unwrap_or_default()),
+                    }
+                    span { class: "chip-label", {mode_chip_label(mode)} }
+                }
+            }
+            if let Some(percent) = crowding {
+                span { class: "composer-chip warn", title: "Context used",
+                    "{percent}%"
+                }
+            }
+        },
+    }
+    .render(move || {
+        let text = draft.peek().trim().to_owned();
+        let files = tray.peek().clone();
         if send_prompt(&ctx, text, &files) {
-            draft.set(String::new());
-            // Your own message always takes you back to the bottom, whatever
-            // you had scrolled up to read. Without this the transcript stays
-            // where it was and the message you just sent is off screen.
-            crate::viewport::scroll_to_bottom(SCROLL_ID);
+            accepted_send(draft, SCROLL_ID);
             ctx.clear_goose_tray();
         }
-    };
-
-    rsx! {
-        footer { class: "composer",
-            RestoreUnsentMessage { session_id: conversation.clone() }
-            AttachTray { target: AttachTarget::Goose, conversation: conversation.clone() }
-            textarea {
-                class: "input",
-                placeholder: "Message goose…",
-                value: "{draft}",
-                rows: 1,
-                oninput: move |e| draft.set(e.value()),
-                onkeydown: move |e| {
-                    if e.key() == Key::Enter && !e.modifiers().contains(Modifiers::SHIFT) {
-                        e.prevent_default();
-                        if can_send {
-                            submit();
-                        }
-                    }
-                },
-            }
-            div { class: "composer-row",
-                // This box is one line and never more (`.chip-row` in
-                // shared.css). The send button is outside it, which is what
-                // keeps it pinned to the trailing edge whatever the chips
-                // inside do. One line is the trade-off: a composer that
-                // grows a row under your thumb is worse than a model name
-                // you can tap to read in full.
-                div { class: "chip-row",
-                    AttachButton { target: AttachTarget::Goose, conversation }
-                    if settings {
-                        button {
-                            class: "composer-chip action model",
-                            title: "Session settings",
-                            onclick: move |_| onsettings.call(()),
-                            span { class: "chip-label",
-                                span { class: "chip-model", "{chip_label}" }
-                                if let Some(effort) = effort {
-                                    span { class: "chip-effort", "{effort}" }
-                                }
-                            }
-                            Icon { name: "chevron-down" }
-                        }
-                    }
-                    if let Some(mode) = mode.as_ref() {
-                        button {
-                            class: "composer-chip action mode",
-                            title: "Mode",
-                            onclick: move |_| onmode.call(()),
-                            Icon {
-                                name: mode_icon(mode.current_value.as_deref().unwrap_or_default()),
-                            }
-                            span { class: "chip-label", {mode_chip_label(mode)} }
-                        }
-                    }
-                    if let Some(percent) = crowding {
-                        span { class: "composer-chip warn", title: "Context used",
-                            "{percent}%"
-                        }
-                    }
-                }
-                if running {
-                    button {
-                        class: "send stop",
-                        title: if stopping { "Stopping…" } else { "Stop" },
-                        disabled: stopping,
-                        onclick: move |_| {
-                            if let Some((target, _)) = &stop {
-                                target.stop(&ctx);
-                            }
-                        },
-                        Icon { name: "stop" }
-                    }
-                } else {
-                    button {
-                        class: "send",
-                        title: "Send",
-                        disabled: !can_send,
-                        onclick: move |_| submit(),
-                        Icon { name: "arrow-up" }
-                    }
-                }
-            }
-        }
-    }
+    })
 }
 
 /// Rotate the displaced draft to the end so recovery never overwrites

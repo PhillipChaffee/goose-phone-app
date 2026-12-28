@@ -206,7 +206,7 @@ git commit -m "reuse navigation and row actions with explicit connection state"
 - Consumes: Draft and tray signals owned by each feature, `AttachTarget`, existing viewport hooks, Send and Stop actions.
 - Produces: `Composer(draft: Signal<String>, tray: Signal<Vec<PendingAttachment>>, target: AttachTarget, ready: bool, running: bool, on_send: EventHandler<()>, on_stop: EventHandler<()>, children: Element) -> Element`. Backend owns success and recovery.
 
-- [ ] **Step 1: Write `composer_preserves_input_and_focus`**
+- [x] **Step 1: Write `composer_preserves_input_and_focus`**
 
 Start with an independent `src/views/composer/tests.rs` test module loaded from views/mod.rs by test-only path, then mount the shared component through the same driver. For Goose and Code type multiline text, Shift+Enter, Enter, send a photo only, try when unavailable and stop while streaming. Compare draft, focus, scroll and captured sends.
 
@@ -217,21 +217,21 @@ assert_eq!(stops, 1);
 assert!(focus_retained && history_position_retained);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one composer_preserves_input_and_focus` and `cargo test --locked -p goose-mobile --bin goose-mobile composer`.
 
 Expected — Record existing focus and counts on each app. An unavailable send must leave its draft untouched.
 
-- [ ] **Step 3: Separate decisions first**
+- [x] **Step 3: Separate decisions first**
 
 Extract settings validation, readiness and Code action visibility from markup using current decision inputs. Leave Dioxus hooks at their mounted owner. Keep model and agent chips and send semantics backend-specific.
 
-- [ ] **Step 4: Share common controls**
+- [x] **Step 4: Share common controls**
 
 Move typing, attachment interaction, scroll, keyboard handling and Send or Stop button markup into composer.rs. Migrate Goose first then Code. Avoid remounting input on keystroke or stream update. Keep viewport listeners singular.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
@@ -243,7 +243,7 @@ node docs/measure-scroll-bottom.js
 
 Expected — The new case and original keyboard and picker journeys pass. Compare each width and text size with the pinned sweep. Require a clean result against a clean reference, otherwise report surviving classified problems and block any new, worsened or unexplained ones. Measure focus and scrolling on the host. Record keyboard and Send geometry from the installed Code smoke at the phase boundary. The full native keyboard matrix runs at release.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- src/views/composer.rs src/views/composer/tests.rs src/views/mod.rs src/views/chat.rs src/views/code/chat.rs src/views/settings.rs src/viewport.rs

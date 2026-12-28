@@ -12,6 +12,8 @@ pub(crate) mod press;
 
 pub(crate) mod chrome;
 
+mod composer;
+
 pub(crate) mod code;
 
 pub(crate) mod recipes;

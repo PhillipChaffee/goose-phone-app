@@ -14,8 +14,8 @@ use crate::code::{
 };
 use crate::icons::Icon;
 use crate::state::{use_app_ctx, AppCtx};
-use crate::views::attach::{AttachButton, AttachTray};
 use crate::views::chat::format_tokens;
+use crate::views::composer::{accepted_send, stop_button, Composer};
 use crate::views::session_settings::{
     chip_effort, choice_label, mode_icon, ChoicePickerSheet, SessionSettingsSheet, SettingChoice,
     SettingRow,
@@ -190,6 +190,45 @@ pub(super) const fn action_chips(diff: Option<bool>, pulls: Option<bool>) -> (bo
     }
 }
 
+struct ReviewChips {
+    show_diff: bool,
+    show_pulls: bool,
+    diff_totals: Option<(u32, u32)>,
+    pull_count: Option<usize>,
+}
+
+fn review_chips(ctx: &AppCtx) -> ReviewChips {
+    // Three states per half, and both the chip and its count are decided out
+    // of them: not asked yet, asked and empty, asked and not empty. `None`
+    // here is the first of those — `loaded` is what tells it from the second
+    // on each side (`DiffState::last_good`, `PullsState::loaded`).
+    //
+    // The count keeps the rule it always had: a number is only ever shown once
+    // an answer backs it, so a diff nobody has read says "Diff" and not
+    // "+0 −0".
+    let (diff_answer, diff_totals) = {
+        let d = ctx.code.diff.read();
+        let has = (!d.files().is_empty()).then(|| d.totals());
+        (
+            (matches!(d.status, DiffStatus::Ready | DiffStatus::Refreshing))
+                .then_some(has.is_some()),
+            has,
+        )
+    };
+    let (pulls_answer, pull_count) = {
+        let p = ctx.code.pulls.read();
+        let count = p.loaded.then(|| p.pulls.len());
+        (count.map(|n| n > 0), count)
+    };
+    let (show_diff, show_pulls) = action_chips(diff_answer, pulls_answer);
+    ReviewChips {
+        show_diff,
+        show_pulls,
+        diff_totals,
+        pull_count,
+    }
+}
+
 #[component]
 pub fn CodeChatView() -> Element {
     let ctx = use_app_ctx();
@@ -226,29 +265,12 @@ pub fn CodeChatView() -> Element {
     // and the server's own record arrives already filtered, so whatever is
     // here is a tier the next turn will really ask for.
     let effort = chip_effort(chat.effort.as_deref());
-    // Three states per half, and both the chip and its count are decided out
-    // of them: not asked yet, asked and empty, asked and not empty. `None`
-    // here is the first of those — `loaded` is what tells it from the second
-    // on each side (`DiffState::last_good`, `PullsState::loaded`).
-    //
-    // The count keeps the rule it always had: a number is only ever shown once
-    // an answer backs it, so a diff nobody has read says "Diff" and not
-    // "+0 −0".
-    let (diff_answer, diff_totals) = {
-        let d = ctx.code.diff.read();
-        let has = (!d.files().is_empty()).then(|| d.totals());
-        (
-            (matches!(d.status, DiffStatus::Ready | DiffStatus::Refreshing))
-                .then_some(has.is_some()),
-            has,
-        )
-    };
-    let (pulls_answer, pull_count) = {
-        let p = ctx.code.pulls.read();
-        let count = p.loaded.then(|| p.pulls.len());
-        (count.map(|n| n > 0), count)
-    };
-    let (show_diff, show_pulls) = action_chips(diff_answer, pulls_answer);
+    let ReviewChips {
+        show_diff,
+        show_pulls,
+        diff_totals,
+        pull_count,
+    } = review_chips(&ctx);
 
     rsx! {
         header { class: "topbar",
@@ -449,22 +471,8 @@ pub fn CodeChatView() -> Element {
     }
 }
 
-/// THE THING YOU TYPE INTO on the code half, its own component for the reason
-/// the goose composer (`ChatCompose`, `src/views/chat.rs`) is: `value:
-/// "{draft}"` is a read of
-/// `ctx.code.draft`, and whichever scope performs it is the scope one
-/// character marks dirty. In [`CodeChatView`] that was the scope that also
-/// calls [`render_transcript`] — the same shared renderer, so the same
-/// per-keystroke re-parse of every Assistant and Thought item in the session.
-///
-/// The draft stays on `AppCtx` here too, and `ctx.code.draft` names a
-/// second reason of its own: the review screen is a screen, so opening it
-/// unmounts this component, and the workflow the review screen exists for is
-/// "type a correction, go check what the agent changed, come back and send".
-///
-/// `waking` is a prop rather than a read of `ctx.code.chat`, like everything
-/// else here, because the point is to keep a signal that changes on every
-/// streamed part out of this scope entirely.
+/// The feature owns its draft, chips, and the send that can claim the draft.
+/// Streamed updates reach these controls only when one of their props changes.
 #[component]
 fn CodeCompose(
     conversation: String,
@@ -479,97 +487,52 @@ fn CodeCompose(
     onmode: EventHandler<()>,
 ) -> Element {
     let ctx = use_app_ctx();
-    // Not a `use_signal`: the draft outlives this screen (see
-    // `ctx.code.draft`).
-    let mut draft = ctx.code.draft;
-
-    let mut submit = move || {
-        let text = draft.peek().trim().to_string();
-        let files = ctx.code.attachments.peek().clone();
-        if text.is_empty() && files.is_empty() {
-            return;
-        }
-        // Emptied once the message is on its way; a request that then fails
-        // is `send_code_prompt`'s to put right, since it is answered long
-        // after this returns (see the goose composer for the same shape).
+    let draft = ctx.code.draft;
+    let tray = ctx.code.attachments;
+    Composer {
+        draft,
+        tray,
+        target: AttachTarget::Code,
+        conversation,
+        ready: can_send,
+        stop: running.then(|| stop_button(false, move || stop_code_turn(&ctx))),
+        waking,
+        leading: rsx! {},
+        chips: rsx! {
+            button {
+                class: "composer-chip action model",
+                title: "Session settings",
+                onclick: move |_| onsettings.call(()),
+                span { class: "chip-label",
+                    span { class: "chip-model", "{chip_label}" }
+                    if let Some(effort) = effort {
+                        span { class: "chip-effort", "{effort}" }
+                    }
+                }
+                Icon { name: "chevron-down" }
+            }
+            // Always offered, unlike goose's: whether this server has
+            // any agents is not known until the list is asked for, and
+            // an empty answer is reported inside the picker rather
+            // than by the chip going missing. The tap is a loud retry
+            // — `refresh_code_agents` has already asked quietly on
+            // open, because the chip's own label is resolved out of
+            // that list.
+            button {
+                class: "composer-chip action mode",
+                title: "Mode",
+                onclick: move |_| onmode.call(()),
+                Icon { name: mode_icon(agent.as_deref().unwrap_or(DEFAULT_AGENT)) }
+                span { class: "chip-label", "{mode_label}" }
+            }
+        },
+    }
+    .render(move || {
+        let text = draft.peek().trim().to_owned();
+        let files = tray.peek().clone();
         if send_code_prompt(&ctx, text, &files) {
-            draft.set(String::new());
-            // Your own message always takes you back to the bottom, whatever
-            // you had scrolled up to read.
-            crate::viewport::scroll_to_bottom(SCROLL_ID);
+            accepted_send(draft, SCROLL_ID);
             ctx.code.attachments.clone().set(Vec::new());
         }
-    };
-
-    rsx! {
-        footer { class: "composer",
-            AttachTray { target: AttachTarget::Code, conversation: conversation.clone() }
-            textarea {
-                class: "input",
-                placeholder: if waking { "Waking…" } else { "Message the code agent…" },
-                value: "{draft}",
-                rows: 1,
-                disabled: waking,
-                oninput: move |e| draft.set(e.value()),
-                onkeydown: move |e| {
-                    if e.key() == Key::Enter && !e.modifiers().contains(Modifiers::SHIFT) {
-                        e.prevent_default();
-                        if can_send {
-                            submit();
-                        }
-                    }
-                },
-            }
-            div { class: "composer-row",
-                // This box is one line and never more. The send button is
-                // outside it, which is what keeps it pinned to the trailing
-                // edge whatever the chips inside do.
-                div { class: "chip-row",
-                    AttachButton { target: AttachTarget::Code, conversation }
-                    button {
-                        class: "composer-chip action model",
-                        title: "Session settings",
-                        onclick: move |_| onsettings.call(()),
-                        span { class: "chip-label",
-                            span { class: "chip-model", "{chip_label}" }
-                            if let Some(effort) = effort {
-                                span { class: "chip-effort", "{effort}" }
-                            }
-                        }
-                        Icon { name: "chevron-down" }
-                    }
-                    // Always offered, unlike goose's: whether this server has
-                    // any agents is not known until the list is asked for, and
-                    // an empty answer is reported inside the picker rather
-                    // than by the chip going missing. The tap is a loud retry
-                    // — `refresh_code_agents` has already asked quietly on
-                    // open, because the chip's own label is resolved out of
-                    // that list.
-                    button {
-                        class: "composer-chip action mode",
-                        title: "Mode",
-                        onclick: move |_| onmode.call(()),
-                        Icon { name: mode_icon(agent.as_deref().unwrap_or(DEFAULT_AGENT)) }
-                        span { class: "chip-label", "{mode_label}" }
-                    }
-                }
-                if running {
-                    button {
-                        class: "send stop",
-                        title: "Stop",
-                        onclick: move |_| stop_code_turn(&ctx),
-                        Icon { name: "stop" }
-                    }
-                } else {
-                    button {
-                        class: "send",
-                        title: "Send",
-                        disabled: !can_send,
-                        onclick: move |_| submit(),
-                        Icon { name: "arrow-up" }
-                    }
-                }
-            }
-        }
-    }
+    })
 }

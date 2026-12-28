@@ -5,7 +5,7 @@ use goose_acp_client::{probe_with_fingerprint, ProbeOutcome};
 use crate::chats::sessions::refresh_sessions;
 use crate::state::connection::{connect_config, disconnect, establish_with_settings};
 use crate::state::ownership::{AccountChoice, Backend, RequestId};
-use crate::state::{show_toast, use_app_ctx, ConnState, Screen, Settings, Tab};
+use crate::state::{show_toast, use_app_ctx, AppCtx, ConnState, Screen, Settings, Tab};
 use crate::views::chrome::TopBar;
 use crate::views::Confirm;
 
@@ -25,6 +25,107 @@ fn consume_selection(mut pending: Signal<Selection>, submitted: Selection) {
     {
         pending.set(None);
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConnectionUpdate {
+    CodeOnly,
+    GooseOnly,
+    Both,
+}
+
+fn connection_update(
+    ctx: &AppCtx,
+    candidate: &Settings,
+    goose: Selection,
+    code: Selection,
+) -> ConnectionUpdate {
+    let active = ctx.settings.peek();
+    // Resubmitting saved fields supersedes an in-flight manager change.
+    let update_code = code.is_some()
+        || matches!(*ctx.code.conn.peek(), ConnState::Connecting)
+        || candidate.code_server_url != active.code_server_url
+        || candidate.code_password != active.code_password;
+    // An explicit submission can retry a refused manager connection.
+    let retry_code = !candidate.code_server_url.is_empty()
+        && (candidate.server_url.is_empty() || crate::code::needs_code_settings(ctx));
+    if goose.is_none()
+        && candidate.same_goose_login(&active)
+        && candidate.working_dir == active.working_dir
+        && (update_code || retry_code)
+    {
+        ConnectionUpdate::CodeOnly
+    } else if update_code {
+        ConnectionUpdate::Both
+    } else {
+        ConnectionUpdate::GooseOnly
+    }
+}
+
+fn submit_connection(
+    ctx: &AppCtx,
+    candidate: Settings,
+    goose_account: Signal<Selection>,
+    code_account: Signal<Selection>,
+    current_form: impl Fn() -> bool + 'static,
+) {
+    let goose_selection = *goose_account.peek();
+    let code_selection = *code_account.peek();
+    let code_choice = account_choice(code_selection);
+    let code_bound = move || consume_selection(code_account, code_selection);
+    let update = connection_update(ctx, &candidate, goose_selection, code_selection);
+    let ctx = *ctx;
+    spawn_forever(async move {
+        if update == ConnectionUpdate::CodeOnly {
+            if crate::code::replace_code(&ctx, &candidate, code_choice, code_bound).await
+                && current_form()
+            {
+                (crate::nav::CODE.go_root)(&ctx);
+            }
+            return;
+        }
+        if update == ConnectionUpdate::Both {
+            let code = candidate.clone();
+            spawn_forever(async move {
+                if !crate::code::replace_code(&ctx, &code, code_choice, code_bound).await
+                    && matches!(*ctx.code.conn.peek(), ConnState::Failed(_))
+                {
+                    show_toast(&ctx, "Could not connect to Code. Check Settings.");
+                }
+            });
+        }
+        if establish_with_settings(&ctx, candidate, account_choice(goose_selection)).await {
+            consume_selection(goose_account, goose_selection);
+            if current_form() {
+                let mut screen = ctx.screen;
+                screen.set(Screen::Sessions);
+            }
+            refresh_sessions(&ctx, false).await;
+        }
+    });
+}
+
+fn test_connection(ctx: &AppCtx, settings: &Settings, probe: Signal<Option<Task>>) {
+    let cfg = match connect_config(settings) {
+        Ok(cfg) => cfg,
+        Err(reason) => {
+            show_toast(ctx, reason);
+            return;
+        }
+    };
+    let ctx = *ctx;
+    let task = spawn(async move {
+        let outcome = probe_with_fingerprint(&cfg.base_url, &cfg.secret, cfg.fingerprint).await;
+        probe.clone().set(None);
+        match outcome {
+            ProbeOutcome::Ok => show_toast(&ctx, "Server reachable, secret accepted ✓"),
+            ProbeOutcome::AuthFailed => {
+                show_toast(&ctx, "Server reachable, but the secret key was rejected");
+            }
+            ProbeOutcome::Unreachable(e) => show_toast(&ctx, format!("Unreachable: {e}")),
+        }
+    });
+    probe.clone().set(Some(task));
 }
 
 /// A selection belongs to this form until its connection succeeds. Each
@@ -159,26 +260,6 @@ pub fn SettingsView() -> Element {
     let goose_accounts = ctx.saved_accounts(Backend::Goose, &form);
     let code_accounts = ctx.saved_accounts(Backend::Code, &form);
 
-    // While B is connecting the saved fields still describe A. Submitting
-    // A again must supersede B even though those fields compare equal.
-    let update_code = move |candidate: &Settings| {
-        let active = ctx.settings.peek();
-        code_account.peek().is_some()
-            || matches!(*ctx.code.conn.peek(), ConnState::Connecting)
-            || candidate.code_server_url != active.code_server_url
-            || candidate.code_password != active.code_password
-    };
-    let code_only = move |candidate: &Settings| {
-        let active = ctx.settings.peek();
-        // A refused change blocks automatic Code retries. Explicitly
-        // submitting the saved manager again is the way out of that state.
-        let retry_code = !candidate.code_server_url.is_empty()
-            && (candidate.server_url.is_empty() || crate::code::needs_code_settings(&ctx));
-        goose_account.peek().is_none()
-            && candidate.same_goose_login(&active)
-            && candidate.working_dir == active.working_dir
-            && (update_code(candidate) || retry_code)
-    };
     let connect_now = move || {
         cancel_probe();
         let candidate = draft();
@@ -192,40 +273,7 @@ pub fn SettingsView() -> Element {
                 && *ctx.tab.peek() == Tab::Home
                 && *ctx.screen.peek() == Screen::Settings
         };
-        let goose_selection = *goose_account.peek();
-        let code_selection = *code_account.peek();
-        let code_choice = account_choice(code_selection);
-        let code_bound = move || consume_selection(code_account, code_selection);
-        let only_code = code_only(&candidate);
-        let update_code = update_code(&candidate);
-        spawn_forever(async move {
-            if only_code {
-                if crate::code::replace_code(&ctx, &candidate, code_choice, code_bound).await
-                    && current_form()
-                {
-                    (crate::nav::CODE.go_root)(&ctx);
-                }
-                return;
-            }
-            if update_code {
-                let code = candidate.clone();
-                spawn_forever(async move {
-                    if !crate::code::replace_code(&ctx, &code, code_choice, code_bound).await
-                        && matches!(*ctx.code.conn.peek(), ConnState::Failed(_))
-                    {
-                        show_toast(&ctx, "Could not connect to Code. Check Settings.");
-                    }
-                });
-            }
-            if establish_with_settings(&ctx, candidate, account_choice(goose_selection)).await {
-                consume_selection(goose_account, goose_selection);
-                if current_form() {
-                    let mut screen = ctx.screen;
-                    screen.set(Screen::Sessions);
-                }
-                refresh_sessions(&ctx, false).await;
-            }
-        });
+        submit_connection(&ctx, candidate, goose_account, code_account, current_form);
     };
 
     // Reconnecting closes the live client first (`establish_with_settings`), which
@@ -237,34 +285,17 @@ pub fn SettingsView() -> Element {
     let mut confirm_reconnect = use_signal(|| false);
     let running = !ctx.chats.running_sessions.read().is_empty();
     let on_connect = move |_| {
-        if running && !code_only(&draft()) {
+        if running
+            && connection_update(&ctx, &draft(), *goose_account.peek(), *code_account.peek())
+                != ConnectionUpdate::CodeOnly
+        {
             confirm_reconnect.set(true);
         } else {
             connect_now();
         }
     };
 
-    let on_test = move |_| {
-        let cfg = match connect_config(&draft()) {
-            Ok(cfg) => cfg,
-            Err(reason) => {
-                show_toast(&ctx, reason);
-                return;
-            }
-        };
-        let task = spawn(async move {
-            let outcome = probe_with_fingerprint(&cfg.base_url, &cfg.secret, cfg.fingerprint).await;
-            probe.clone().set(None);
-            match outcome {
-                ProbeOutcome::Ok => show_toast(&ctx, "Server reachable, secret accepted ✓"),
-                ProbeOutcome::AuthFailed => {
-                    show_toast(&ctx, "Server reachable, but the secret key was rejected");
-                }
-                ProbeOutcome::Unreachable(e) => show_toast(&ctx, format!("Unreachable: {e}")),
-            }
-        });
-        probe.clone().set(Some(task));
-    };
+    let on_test = move |_| test_connection(&ctx, &draft(), probe);
 
     rsx! {
         // No `on_back`: Settings is a drawer destination, not a pushed
