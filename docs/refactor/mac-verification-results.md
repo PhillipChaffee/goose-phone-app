@@ -1528,3 +1528,19 @@ Ran `xcodebuild test` separately for each exact method on the GooseUITests schem
 Follow the [installed test command](device.md#installed-test-command) once per method in table order. Start only the corresponding mock, stop it after the method and reinstall the same app before Code. Each invocation used `xcodebuild test`, the GooseUITests scheme, parallel testing disabled and the exact method filter. Both failures occurred at `tests/ios/Driver/Phone.swift:37` in `reachable`, before tapping the row. Inspection of the two saved result bundles with `xcresulttool get test-results` confirmed one failed method in each. No setup blocker or retry occurred.
 
 **Follow-up.** Both lists now use `ListRow`, which renders a button labelled with the chat title and a separate static title. Inspect the button’s accessibility frame and hit target on iOS alongside the static text selected by the driver. The failed runs establish that the static text was unreachable. Opening the chat through the labelled button and subsequent composer behavior remain unverified. Request another two-method smoke after resolving row targeting.
+
+## phase-8-c22fff1-30
+
+**Pass.** Tested `c22fff1baf3d91e8faf270bf3a9a07adb998c0fc` in a clean detached worktree. Verification finished on 2026-12-28 at 02:50 UTC. The locked iOS SDK check passed. Both original XCTest methods tapped the visible static chat title and passed on their first execution. Two executed, two passed, zero failures and zero skips.
+
+| Check | First outcome |
+| --- | --- |
+| iOS SDK | `cargo check --locked -p goose-mobile --target aarch64-apple-ios` passed with iPhoneOS SDK 27.2. |
+| `IndependentBackendTests/testGooseWithUnreachableCode` | Passed in 61.564 s with only the Goose mock listening. Tapping “Seeded example chat” opened the conversation. The mock recorded one session load and one prompt. The driver confirmed the reply suffix, completed turn and one transcript copy of the prompt. |
+| `IndependentBackendTests/testCodeWithoutGoose` | Passed in 42.058 s with only the Code mock listening. Tapping “Give the sidebar a search box” opened the chat. The two-line draft survived keyboard dismissal and refocus. Send was enabled and reachable with the software keyboard visible. The driver counted one sent caption and one completed reply. |
+
+**Code composer bounds.** Both native attachments recorded identical frames in points before dismissal and after refocus. In `(x, y, width, height)` order, Send was `(335, 414, 40, 40)`, Done was `(341, 486, 40, 38)` and the keyboard was `(0, 583, 402, 233)`. Send’s bottom edge was 32 pt above Done.
+
+**Environment and commands.** Apple silicon Mac, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0 and Dioxus CLI 0.7.10. Used a disposable headless English iPhone 17 on iOS 26.5, Large text, light appearance and software keyboard. Built fresh loopback mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`. Cleared development seed overrides and built one debug app with `dx build --ios`. The built executable and both fresh installs independently matched SHA-256 `3ff4f8debca1665c07cefa44cc9d568dedde490fcd7e3a5cc7d1dc10541a1b95`. The keyboard setup helper confirmed appearance and dismissal before the measured installs. Ran the [installed test command](device.md#installed-test-command) with one exact method per invocation and parallel testing disabled. Verified each method and count with `xcresulttool get test-results` on a copy of its original result bundle.
+
+**Gaps and follow-up.** Neither title-tap failure from [request 29](#phase-8-7bc8d80-29) recurred. No setup blockers or retries occurred. This completes the requested Phase 8 check. The wider native keyboard matrix remains scheduled for release.
