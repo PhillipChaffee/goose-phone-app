@@ -154,7 +154,7 @@ git commit -m "share schedule controls and make removal availability explicit"
 - Consumes: Existing `ConnState`, `TopBar`, `RowFace`, `RowAction` and `ListRow`.
 - Produces: `ConnBadge(state: ConnState) -> Element`. Replace TopBar’s `conn: bool` with optional `connection: Option<ConnState>`. Give ListRow an optional `accessory: Option<Element>` for approval controls, preserve other props.
 
-- [ ] **Step 1: Write `approving_a_row_does_not_open_it`**
+- [x] **Step 1: Write `approving_a_row_does_not_open_it`**
 
 Declare `#[cfg(test)] mod row_tests;` in chrome.rs. Run with only Goose connected, then only Code. Swipe and cancel, approve a background chat, tap a delete tray and finally open a normal row. Requery after every redraw.
 
@@ -164,17 +164,17 @@ assert_eq!((approval_posts, opens_after_approval, deletes_after_cancel), (1, 0, 
 assert_eq!(opened, ["two"]);
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one approving_a_row_does_not_open_it` and `cargo test --locked -p goose-mobile --bin goose-mobile views::chrome`.
 
 Expected — Existing gesture and selection semantics establish the reference. A deliberately bubbled approval must open the wrong row and fail.
 
-- [ ] **Step 3: Consolidate chrome**
+- [x] **Step 3: Consolidate chrome**
 
 Replace Code’s duplicated menu, badge and delete tray with TopBar and ListRow. Feed each badge its actual backend. Keep actions clear of the primary navigation hit area and preserve keyboard access and mobile swipe.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run
 
@@ -185,7 +185,7 @@ node docs/audit.js both
 
 Expected — The phone displays independent Goose and Code statuses. Tapping approval or delete never navigates. Verify navigation and accessory hit areas on the rendered rows. The full installed navigation and gallery recapture follow at release.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/views/chrome/row_tests.rs src/views/mod.rs src/views/chrome.rs src/views/code/list.rs src/views/code/mod.rs src/views/sessions.rs

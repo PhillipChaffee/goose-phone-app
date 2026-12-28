@@ -13,6 +13,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 
 use crate::icons::Icon;
+use crate::state::ConnState;
 use crate::views::ConnBadge;
 
 /// The floating top bar: a leading control, the title, and whatever the
@@ -41,11 +42,11 @@ pub(crate) fn TopBar(
     /// `None` is a root screen: the leading control becomes the hamburger.
     #[props(default)]
     on_back: Option<EventHandler<()>>,
-    /// Show the goose connection badge. A prop and not a child because it
+    /// The connection this screen represents, when it shows a badge. It
     /// sits *between* the title and the trailing group, which is a position
     /// no child list can express.
     #[props(default)]
-    conn: bool,
+    connection: Option<ConnState>,
     children: Element,
 ) -> Element {
     let ctx = crate::state::use_app_ctx();
@@ -76,8 +77,8 @@ pub(crate) fn TopBar(
             } else {
                 h1 { class: "title ellipsis", "{title}" }
             }
-            if conn {
-                ConnBadge {}
+            if let Some(state) = connection {
+                ConnBadge { state }
             }
             div { class: "topbar-actions", {children} }
         }
@@ -174,16 +175,21 @@ pub(crate) fn ListRow(
     /// Defaulted, so every list that has nothing to flag says nothing.
     #[props(default)]
     attention: bool,
+    /// Controls specific to this row, such as a background permission decision.
+    #[props(default)]
+    accessory: Option<Element>,
     on_open: EventHandler<()>,
     children: Element,
 ) -> Element {
     rsx! {
         li {
             class: "session-item",
-            // The whole row is the tap target (design rule 9); the tray's own
-            // buttons stop propagation below.
-            onclick: move |_| on_open.call(()),
             div { class: "session-swipe",
+                button {
+                    class: "session-open",
+                    aria_label: "{title}",
+                    onclick: move |_| on_open.call(()),
+                }
                 div {
                     class: if attention { "session-tile attention" } else { "session-tile" },
                     Icon { name: icon }
@@ -196,6 +202,9 @@ pub(crate) fn ListRow(
                         }
                     }
                     {children}
+                }
+                if let Some(accessory) = accessory {
+                    div { class: "session-accessory", {accessory} }
                 }
             }
             if !actions.is_empty() {
@@ -278,6 +287,8 @@ pub(crate) fn SearchField(
     }
 }
 
+#[cfg(test)]
+mod row_tests;
 #[cfg(test)]
 mod tests;
 

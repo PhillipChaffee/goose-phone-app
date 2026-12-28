@@ -38,7 +38,7 @@ pub fn SkillsView() -> Element {
     let project_less = skills::project_dir(&ctx.settings.read().working_dir).is_none();
 
     rsx! {
-        TopBar { title: "Skills", conn: true }
+        TopBar { title: "Skills", connection: (ctx.conn)() }
         main {
             class: "scroll",
             "data-refresh": "skills",

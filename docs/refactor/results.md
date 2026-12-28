@@ -29,6 +29,8 @@ stream timing test. The original first attempt is retained separately.
 
 **Phase 8 · Schedule editing.** Recipes can remove a schedule with Never. Scheduler offers the supported intervals, keeps a cancelled change local, and sends one update for a saved cadence. Both screens use the same [schedule editor](../../src/views/schedule_editor.rs). The new case passed on the original and shared implementations. All 1,089 host app tests and strict Clippy passed.
 
+**Phase 8 · List actions.** Goose and Code use the same [navigation and row controls](../../src/views/chrome.rs). Each badge reads the active backend connection. A background permission decision or delete action stays separate from opening a chat. A mounted row initially exposed overlapping Open and permission targets. Giving the permission controls a separate grid row removed the overlap. All 48 width, text size and theme combinations kept the row geometry, and click, keyboard and swipe checks passed on the rendered markup. The checked-in gallery has 28 earlier row states. A complete installed recapture is due at release. The new case passed on the original and shared implementations. All 1,090 host app tests and strict Clippy passed.
+
 **Phase 7 · Platform checks.** Both independent chats passed on their first
 installed run on the same iPhone 17 Simulator executable. With Code offline,
 Goose loaded one session, sent one prompt and displayed the reply in 60.803 s.

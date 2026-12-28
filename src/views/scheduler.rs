@@ -113,7 +113,7 @@ pub fn SchedulerView() -> Element {
     let now = now_secs();
 
     rsx! {
-        TopBar { title: "Scheduler", conn: true }
+        TopBar { title: "Scheduler", connection: (ctx.conn)() }
         main {
             class: "scroll",
             // A pull refreshes the list immediately between timer ticks.
@@ -274,7 +274,7 @@ pub fn ScheduledJobView() -> Element {
         // detail is up. A dead end would be the one failure this app has
         // already shipped once, so this keeps the way back.
         return rsx! {
-            TopBar { title: bar.title, on_back: move |()| close(&ctx), conn: true }
+            TopBar { title: bar.title, on_back: move |()| close(&ctx), connection: (ctx.conn)() }
             main { class: "scroll",
                 p { class: "empty", "That schedule is no longer on the server." }
             }
@@ -293,7 +293,7 @@ pub fn ScheduledJobView() -> Element {
             title: bar.title,
             subtitle: bar.subtitle,
             on_back: move |()| close(&ctx),
-            conn: true,
+            connection: (ctx.conn)(),
         }
         main {
             class: "scroll",

@@ -39,7 +39,7 @@ pub fn RecipesView() -> Element {
     });
 
     rsx! {
-        TopBar { title: "Recipes", conn: true }
+        TopBar { title: "Recipes", connection: (ctx.conn)() }
         main {
             class: "scroll",
             "data-refresh": "recipes",
@@ -164,7 +164,7 @@ pub fn RecipeDetailView() -> Element {
         // cleared together. A dead end would not be, so this keeps a way
         // back rather than rendering nothing.
         return rsx! {
-            TopBar { title: bar.title, on_back: move |()| close(&ctx), conn: true }
+            TopBar { title: bar.title, on_back: move |()| close(&ctx), connection: (ctx.conn)() }
             main { class: "scroll", p { class: "empty", "That recipe is no longer open." } }
         };
     };
@@ -176,7 +176,7 @@ pub fn RecipeDetailView() -> Element {
             title: bar.title,
             subtitle: bar.subtitle,
             on_back: move |()| close(&ctx),
-            conn: true,
+            connection: (ctx.conn)(),
         }
         // `has-fab` is room for the button below, so it is spent only when
         // there is a button: a Blocked recipe renders no FAB, and the padding

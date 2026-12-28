@@ -36,7 +36,7 @@ pub(crate) mod settings;
 use dioxus::prelude::*;
 
 use crate::icons::Icon;
-use crate::state::{AppCtx, ConnState};
+use crate::state::ConnState;
 
 /// A detail screen can lose its data during a refresh. Keep the fallback
 /// title and optional subtitle together so they always describe the same item.
@@ -60,9 +60,8 @@ impl Heading {
 
 /// Small colored dot + label reflecting the connection state.
 #[component]
-pub fn ConnBadge() -> Element {
-    let ctx: AppCtx = crate::state::use_app_ctx();
-    let (class, label) = match (ctx.conn)() {
+pub fn ConnBadge(state: ConnState) -> Element {
+    let (class, label) = match state {
         ConnState::Disconnected => ("dot off", "offline".to_string()),
         ConnState::Connecting => ("dot busy", "connecting…".to_string()),
         ConnState::Connected { agent } => ("dot on", agent),
@@ -72,31 +71,6 @@ pub fn ConnBadge() -> Element {
         span { class: "conn-badge",
             span { class: "{class}" }
             span { class: "conn-label", "{label}" }
-        }
-    }
-}
-
-/// The tray behind a session row, revealed by dragging the row to the left.
-///
-/// It is the last item in the row's horizontal scroller, so at rest it sits
-/// past the card's right edge and is clipped away entirely — there is no
-/// always-visible destructive control on a list you scroll with your thumb.
-/// The tap stops propagating because the row itself is the tap target
-/// (design rule 9), and "Delete" is not "open".
-#[component]
-pub fn SwipeDelete(on_delete: EventHandler<()>) -> Element {
-    let face = crate::views::chrome::RowFace::DELETE;
-    rsx! {
-        div { class: "session-actions",
-            button {
-                class: face.class(),
-                onclick: move |e: Event<MouseData>| {
-                    e.stop_propagation();
-                    on_delete.call(());
-                },
-                Icon { name: face.icon }
-                "{face.label}"
-            }
         }
     }
 }

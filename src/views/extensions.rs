@@ -42,7 +42,7 @@ pub(crate) fn ExtensionsView() -> Element {
     });
 
     rsx! {
-        TopBar { title: "Extensions", conn: true }
+        TopBar { title: "Extensions", connection: (ctx.conn)() }
 
         main {
             class: "scroll has-fab",
@@ -228,7 +228,7 @@ pub(crate) fn ExtensionDetailView() -> Element {
         // The list was refreshed and this one is gone — removed on the server,
         // or the config was reloaded. Say so rather than showing a blank page.
         return rsx! {
-            TopBar { title: bar.title, on_back: back, conn: true }
+            TopBar { title: bar.title, on_back: back, connection: (ctx.conn)() }
             main { class: "scroll",
                 p { class: "empty", "This extension is no longer configured." }
             }
@@ -242,7 +242,7 @@ pub(crate) fn ExtensionDetailView() -> Element {
             title: bar.title,
             subtitle: bar.subtitle,
             on_back: back,
-            conn: true,
+            connection: (ctx.conn)(),
         }
         main { class: "scroll settings",
             section { class: "card",

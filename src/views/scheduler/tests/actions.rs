@@ -654,7 +654,7 @@ fn tapping_a_run_opens_it_as_the_chat_it_is() {
     let mut screen = Pressable::mount(one_job_with_a_run, DetailProbe);
     assert!(says(&screen.markup(), "chat=nothing"));
 
-    screen.press(r#"class="session-item""#);
+    screen.press(r#"class="session-open""#);
     let html = screen.markup();
     assert!(
         says(&html, "chat=sess-42"),

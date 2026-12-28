@@ -9,34 +9,24 @@ thread_local! {
     static RECORDER: Js = Js::default();
 }
 
-/// A session row with a swipe tray behind it, arranged the way a list
-/// arranges one: the card underneath opens the session, the tray on top
-/// deletes it. The two outcomes are written into two signals so a test can
-/// say which of them a tap produced.
+/// Record the tray and navigation callbacks separately on the same row.
 fn swipe_row() -> Element {
     let ctx: AppCtx = crate::state::use_app_ctx();
+    let delete = super::chrome::RowAction::delete(EventHandler::new(move |()| {
+        let mut asked = ctx.chats.sessions_query;
+        asked.set("delete was asked for".to_owned());
+    }));
     rsx! {
-        div {
-            class: "session-item",
-            // One line on purpose: the whole point of the test below is
-            // that this never runs, so a body spread over four lines is
-            // four lines the coverage report will never account for.
-            onclick: move |_| ctx.chats.chat_draft.clone().set("the row opened it".to_owned()),
-            super::SwipeDelete {
-                on_delete: move |()| {
-                    let mut asked = ctx.chats.sessions_query;
-                    asked.set("delete was asked for".to_owned());
-                },
-            }
+        super::chrome::ListRow {
+            icon: "code",
+            title: "Quickstart",
+            actions: vec![delete],
+            on_open: move |()| ctx.chats.chat_draft.clone().set("the row opened it".to_owned()),
         }
     }
 }
 
-/// Delete is the one control in the row that is not the row.
-///
-/// The card behind it is the tap target for the whole row (design rule 9),
-/// so a Delete that let its click bubble would ask to delete the session
-/// and open it. The button must stop the event before it reaches the row.
+/// The open button and the tray belong to the same row but have independent actions.
 #[test]
 fn deleting_a_row_does_not_also_open_it() {
     let _alone = alone();

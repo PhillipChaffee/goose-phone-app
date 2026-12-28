@@ -4,7 +4,8 @@ use crate::code::review::{row_checks_label, row_pull_word};
 use crate::code::{ask_label, start_code_poll, status_label, CodeDecision, CodeScreen};
 use crate::icons::Icon;
 use crate::state::{relative_time_secs, use_app_ctx, AppCtx, ConnState};
-use crate::views::{ConfirmDelete, SwipeDelete};
+use crate::views::chrome::{ListRow, RowAction, TopBar};
+use crate::views::ConfirmDelete;
 use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use opencode_client::{ChatMeta, CodePermission, PullRequest};
@@ -40,37 +41,7 @@ pub fn CodeChatListView() -> Element {
     let plane_pulls = (ctx.code.pulls)();
 
     rsx! {
-        header { class: "topbar",
-            button {
-                class: "icon-btn menu",
-                onclick: move |_| {
-                    let mut open = ctx.drawer_open;
-                    open.set(true);
-                },
-                Icon { name: "menu" }
-            }
-            h1 { class: "title", "Code" }
-            span { class: "conn-badge",
-                match &conn {
-                    ConnState::Connected { agent } => rsx! {
-                        span { class: "dot on" }
-                        span { class: "conn-label", "{agent}" }
-                    },
-                    ConnState::Connecting => rsx! {
-                        span { class: "dot busy" }
-                        span { class: "conn-label", "connecting…" }
-                    },
-                    ConnState::Failed(_) => rsx! {
-                        span { class: "dot err" }
-                        span { class: "conn-label", "error" }
-                    },
-                    ConnState::Disconnected => rsx! {
-                        span { class: "dot off" }
-                        span { class: "conn-label", "offline" }
-                    },
-                }
-            }
-        }
+        TopBar { title: "Code", connection: conn.clone() }
         main {
             class: "scroll has-fab",
             "data-refresh": "code",
@@ -173,65 +144,51 @@ fn render_code_row(
     mut confirm_delete: Signal<Option<String>>,
 ) -> Element {
     let ctx = *ctx;
-    let meta = meta.clone();
+    let opened = meta.clone();
     let id = meta.id.clone();
     let waiting = ask.is_some();
-    let (dot, label) = status_label(&meta, turn_in_progress, waiting);
+    let (dot, label) = status_label(meta, turn_in_progress, waiting);
     let build = pull.and_then(row_checks_label);
     let pull_word = pull.map(row_pull_word);
 
+    let accessory = ask.map(|(permission, more)| render_ask_panel(&ctx, &id, &permission, more));
+    let delete = RowAction::delete(EventHandler::new(move |()| {
+        confirm_delete.set(Some(id.clone()));
+    }));
+
     rsx! {
-        li {
+        ListRow {
             key: "{meta.id}",
-            class: "session-item",
-            onclick: {
-                let meta = meta.clone();
-                move |_| open_code_chat(&ctx, meta.clone())
-            },
-            div { class: "session-swipe",
-                div {
-                    // Rule 8: state is a dot. On the tile rather than in the
-                    // panel below it so a scroll down the list answers "which
-                    // one wants me" without reading a word.
-                    class: if waiting { "session-tile attention" } else { "session-tile" },
-                    Icon { name: "code" }
+            icon: "code",
+            title: meta.title.clone(),
+            trailing: relative_time_secs(meta.last_active),
+            attention: waiting,
+            accessory,
+            actions: vec![delete],
+            on_open: move |()| open_code_chat(&ctx, opened.clone()),
+            div { class: "session-meta",
+                span { class: "chip",
+                    span { class: "{dot}" }
+                    "{label}"
                 }
-                div { class: "session-main",
-                    div { class: "session-head",
-                        div { class: "session-title", "{meta.title}" }
-                        span { class: "session-age", {relative_time_secs(meta.last_active)} }
-                    }
-                    div { class: "session-meta",
-                        span { class: "chip",
-                            span { class: "{dot}" }
-                            "{label}"
-                        }
-                        // The build, ahead of the repo and the branch on
-                        // purpose: a red one is the only thing on this line
-                        // that is asking for something, and `.session-meta`
-                        // wraps, so a row that has one does not push anything
-                        // off the end — it gains a second line.
-                        if let Some((build_dot, build_word)) = build {
-                            span { class: "chip",
-                                span { class: "{build_dot}" }
-                                "{build_word}"
-                            }
-                        }
-                        span { "{meta.repo}" }
-                        if !meta.branch.is_empty() {
-                            span { "{meta.branch}" }
-                        }
-                        if let Some(word) = pull_word {
-                            span { "{word}" }
-                        }
-                    }
-                    if let Some((perm, more)) = ask {
-                        {render_ask_panel(&ctx, &id, &perm, more)}
+                // The build, ahead of the repo and the branch on
+                // purpose: a red one is the only thing on this line
+                // that is asking for something, and `.session-meta`
+                // wraps, so a row that has one does not push anything
+                // off the end — it gains a second line.
+                if let Some((build_dot, build_word)) = build {
+                    span { class: "chip",
+                        span { class: "{build_dot}" }
+                        "{build_word}"
                     }
                 }
-            }
-            SwipeDelete {
-                on_delete: move |()| confirm_delete.set(Some(id.clone()))
+                span { "{meta.repo}" }
+                if !meta.branch.is_empty() {
+                    span { "{meta.branch}" }
+                }
+                if let Some(word) = pull_word {
+                    span { "{word}" }
+                }
             }
         }
     }

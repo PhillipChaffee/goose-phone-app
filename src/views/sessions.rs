@@ -27,7 +27,7 @@ pub fn SessionsView() -> Element {
     let searchable = !sessions.is_empty() || !query.trim().is_empty();
 
     rsx! {
-        TopBar { title: "Chats", conn: true }
+        TopBar { title: "Chats", connection: (ctx.conn)() }
         main {
             class: "scroll has-fab",
             "data-refresh": "chats",
