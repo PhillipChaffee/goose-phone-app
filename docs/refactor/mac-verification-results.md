@@ -1512,3 +1512,19 @@ Ran `xcodebuild test` separately for each exact method on the GooseUITests schem
 **Evidence.** The setup helper confirmed software keyboard appearance and dismissal before the measured installs. Ran `xcodebuild test` with the GooseUITests scheme, parallel testing disabled and one exact method per invocation. On copies of the original bundles, `xcresulttool get test-results` confirmed one assigned pass in each. Both Code bounds attachments placed the bottom of Send at y=454 pt, above Done at y=486 pt and the keyboard at y=583 pt. Original logs and bundles remain on the Mac.
 
 **Gaps and follow-up.** No setup failure, blocker or retry occurred. These checks cover the independent chat paths. Use the release-candidate matrix for broader screen and protocol coverage.
+
+## phase-8-7bc8d80-29
+
+**Fail.** Tested `7bc8d806ef709c936b4d5ec8c1964e341b7e1daf` in a clean detached worktree. Verification finished on 2026-12-28 at 02:22 UTC. The locked iOS SDK check passed. Both assigned XCTest methods failed on their first and only execution while opening a chat. Two executed, zero passed, two failed, zero skipped.
+
+| Check | First outcome |
+| --- | --- |
+| iOS SDK | `cargo check --locked -p goose-mobile --target aarch64-apple-ios` passed with iPhoneOS SDK 27.2. |
+| `IndependentBackendTests/testGooseWithUnreachableCode` | Failed at 105.005 s. With only Goose listening, XCTest found the “Seeded example chat” title but timed out waiting for its static text to become hittable. The mock recorded one session list, zero session loads and zero prompts. The reply check was never reached. |
+| `IndependentBackendTests/testCodeWithoutGoose` | Failed at 72.340 s. With only Code listening, XCTest found “Give the sidebar a search box” but timed out on the same hittability assertion. Draft retention, keyboard-visible Send and reply completion were never reached. No Code keyboard or Send bounds were captured. |
+
+**Environment and reproduction.** Apple silicon Mac, macOS 26.6.1, Xcode 27.2 (27B52), Rust 1.98.0, Dioxus CLI 0.7.10. Use a disposable English iPhone 17 Simulator running iOS 26.5 with Large text, light appearance and software keyboard. The headless setup confirmed keyboard appearance and dismissal. Build the synthetic loopback mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server --bins`. Clear development seed overrides and build the debug app once with `dx build --ios`. Both clean installs independently matched the built executable’s SHA-256, `4cb3d77ef88cced1c6f7d2d211b86e80f83a5718d9d039fdab4e4d0cd288e895`.
+
+Follow the [installed test command](device.md#installed-test-command) once per method in table order. Start only the corresponding mock, stop it after the method and reinstall the same app before Code. Each invocation used `xcodebuild test`, the GooseUITests scheme, parallel testing disabled and the exact method filter. Both failures occurred at `tests/ios/Driver/Phone.swift:37` in `reachable`, before tapping the row. Inspection of the two saved result bundles with `xcresulttool get test-results` confirmed one failed method in each. No setup blocker or retry occurred.
+
+**Follow-up.** Both lists now use `ListRow`, which renders a button labelled with the chat title and a separate static title. Inspect the button’s accessibility frame and hit target on iOS alongside the static text selected by the driver. The failed runs establish that the static text was unreachable. Opening the chat through the labelled button and subsequent composer behavior remain unverified. Request another two-method smoke after resolving row targeting.
