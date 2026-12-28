@@ -2,10 +2,15 @@
 
 ## Current status
 
-**Phase 7 is complete. Phase 8 is next.** The shared UI work starts from
-`0631a637cc3c4f2c21117f53e648019aa3efa343`. The original [protected
-reference](protected.json) and [signed Simulator measurements](mac-verification-results.md#phase-3-89b9fff-24)
-remain the reference for the refactor.
+**Phase 8 implementation is published. The installed chat checks need a fix.**
+On `7bc8d806ef709c936b4d5ec8c1964e341b7e1daf`, both chat lists displayed
+the seeded title, but the title was unreachable as static text. Neither
+installed test opened the conversation. Goose recorded one list, zero loads
+and zero prompts. Code did not reach the draft or keyboard checks. The iOS
+SDK and Android ARM64 builds passed. All 1,091 app tests and 397 protected
+Rust cases passed. The signed report records both first attempts. Fix the row
+target and repeat the same two installed cases on the corrected candidate.
+[Request 29](mac-verification-results.md#phase-8-7bc8d80-29)
 
 **Phase 8 · Starting UI behavior.** On `813b79b`, the scroll diagnostic passed
 in both themes with the software keyboard raised and lowered. The Jump button
@@ -15,6 +20,12 @@ scroll log byte for byte. The composer diagnostic and its stylesheet input
 were also byte-identical to the [pinned sweep](visual-reference.md#completed-pinned-comparisons).
 The retained output still records 84 known Min-label clipping findings. Its
 SHA-256 is `a901e5d0861e30fb3932711b063bff5ca4b5d6b67acce44d4e894617cb5d3347`.
+
+**Phase 8 · Visual checks.** The [full pinned rerun](visual-reference.md#phase-8-shared-controls)
+reproduced all 84 Min-label clipping findings. The stored gallery passed its
+audit. Both chats kept the same composer geometry in 576 paired layouts.
+All 96 browser trials retained textarea focus and scroll position while
+reading earlier messages. The milestone covers keyboard-visible Send. The full installed keyboard matrix is due at release.
 
 **Phase 8 · Shared transcript.** Both chats now use the [same renderer](../../src/views/transcript.rs).
 The new host case passed before and after the move. Markup from a mixed

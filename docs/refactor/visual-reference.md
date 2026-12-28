@@ -70,6 +70,44 @@ Both original runs used revision `06415837a9694b4267baf38b2a5d5a2e557c3716` and 
 
 **Composer remains red.** The three complete logs were byte-identical across 15,552 layouts each. All 84 positions, width and root pairs, model labels and measured tier and name widths matched the [original ledger](#unchanged-composer-reruns). The Min tier clips at root 23 px in 42 cases at 360 pt, 18 at 375 pt, 12 at 390 pt and 12 at 393 pt. No new or worsened observations. Keep the clipping open for separate layout review. The original gallery retained two known occlusions and two known indicators. The mobile audit retained one of each.
 
+### Phase 8 shared controls
+
+The gallery, scripts, styles and fonts matched `0334f59`. The rerun used the
+[pinned Linux environment](#measurement-environment) in an isolated, offline
+namespace. Both complete logs matched the mobile logs above byte for byte.
+
+- `node docs/measure-composer.js` exited 1. All 15,552 layouts ran. The same
+  84 Min labels clipped at root 23 px, with 42, 18, 12 and 12 findings at
+  360, 375, 390 and 393 pt respectively. The issue remains open.
+- `node docs/audit.js both` exited 0 with the complete source tree. The first
+  setup lacked `src/nav.rs` and stopped during preflight. The audit covered
+  104 stored phone states in two themes, six sizes and four roots, including
+  20 Jump states at the bottom and while reading earlier messages. Contrast
+  ran at 402 × 874 and root 16 px. One known occlusion and one known indicator
+  remained. The gallery predates the changes to 28 list states.
+
+A separate comparison used HTML captured from the mounted Goose and Code
+chats before and after sharing the composer. Each backend covered empty input,
+loading, a multiline draft, an active turn, a parked follow-up and a photo
+without text. After correcting the Send and Stop callbacks, a fresh process
+reproduced all 12 original documents byte for byte. The mounted test also
+confirmed that each textarea retained its identity.
+
+Chromium 156.0.8078.79 rendered those views at 320, 360, 375, 390, 393 and
+402 pt wide, height 874, roots 16, 17, 23 and 53 px, in both themes.
+All 576 pairs matched in composer markup, element bounds, scroll dimensions,
+display, font size and colors across 10,656 boxes per version. Every Send
+and Stop center hit its target. The revised row selectors matched no element
+in these documents.
+
+In 96 dark-theme trials, Playwright typed into the focused textarea while
+reading 240 px above the bottom. Focus, typed text and that offset survived
+three simulated stream appends. After Jump and one more append the bottom gap
+was always zero. These trials exercised the viewport scripts on captured HTML.
+The mounted tests exercised the Rust callbacks separately. Keep the installed
+gallery recapture, keyboard focus, scrolling and accessibility checks for
+[release](device.md).
+
 ## Measurement environment
 
 | Input | Observed value |
