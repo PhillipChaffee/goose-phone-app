@@ -850,20 +850,12 @@ impl ConfigRequest {
         }
     }
 
-    // A later tap can fail. Order successful choices separately from pending
-    // intent, and preserve provider -> model -> effort dependencies when
-    // merging snapshots that overlap another confirmation.
-    fn confirm(&self, ctx: &AppCtx, options: &[ConfigOption]) -> bool {
-        let mut requests = ctx.chats.config_requests;
-        let mut requests = requests.write();
-        if !self.target.is_open(ctx)
-            || self.session != Some(requests.session)
-            || self.superseded(&requests, &self.option)
-            || options.is_empty()
-        {
-            return false;
-        }
-        let mut merged = ctx.chats.config_options.peek().clone();
+    fn merge_options(
+        &self,
+        requests: &mut ConfigRequests,
+        merged: &mut Vec<ConfigOption>,
+        options: &[ConfigOption],
+    ) {
         let full = requests.revision == self.revision;
         if full {
             merged.retain(|option| {
@@ -873,7 +865,7 @@ impl ConfigRequest {
         }
         for option in options {
             let field = &option.config_id;
-            if (!full && !self.affects(field)) || self.superseded(&requests, field) {
+            if (!full && !self.affects(field)) || self.superseded(requests, field) {
                 continue;
             }
             if let Some(old) = merged.iter_mut().find(|old| old.config_id == *field) {
@@ -889,6 +881,23 @@ impl ConfigRequest {
                 requests.unconfirmed.remove(field);
             }
         }
+    }
+
+    // A later tap can fail. Order successful choices separately from pending
+    // intent, and preserve provider -> model -> effort dependencies when
+    // merging snapshots that overlap another confirmation.
+    fn confirm(&self, ctx: &AppCtx, options: &[ConfigOption]) -> bool {
+        let mut requests = ctx.chats.config_requests;
+        let mut requests = requests.write();
+        if !self.target.is_open(ctx)
+            || self.session != Some(requests.session)
+            || self.superseded(&requests, &self.option)
+            || options.is_empty()
+        {
+            return false;
+        }
+        let mut merged = ctx.chats.config_options.peek().clone();
+        self.merge_options(&mut requests, &mut merged, options);
         for option in &merged {
             let field = &option.config_id;
             if self.affects(field) && !self.superseded(&requests, field) {

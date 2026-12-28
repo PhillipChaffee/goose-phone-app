@@ -111,10 +111,7 @@ fn end_goose_login(ctx: &AppCtx) {
     forget_server_lists(ctx);
 }
 
-async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice) -> bool {
-    let mut conn = ctx.conn;
-    let mut client_slot = ctx.client;
-    let mut want = ctx.want_connected;
+fn begin_connection_attempt(ctx: &AppCtx, draft: &Settings, choice: AccountChoice) -> RequestId {
     let changed = *ctx.goose_login.peek()
         && (choice != AccountChoice::Reconnect || !draft.same_goose_login(&ctx.settings.peek()));
     let attempt = invalidate_connection(ctx);
@@ -124,6 +121,14 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
         let next = ctx.goose_owner.peek().reconnected();
         ctx.goose_owner.clone().set(next);
     }
+    attempt
+}
+
+async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice) -> bool {
+    let mut conn = ctx.conn;
+    let mut client_slot = ctx.client;
+    let mut want = ctx.want_connected;
+    let attempt = begin_connection_attempt(ctx, &draft, choice);
     let cfg = match connect_config(&draft) {
         Ok(cfg) => cfg,
         Err(e) => {
