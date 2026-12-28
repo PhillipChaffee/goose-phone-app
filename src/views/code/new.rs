@@ -322,9 +322,9 @@ pub fn NewCodeChatView() -> Element {
         }
 
             // The textarea owns its scroll position. Pulling a draft must not trigger a refresh.
-        main { class: "compose", "aria-label": "New code session",
+        main { class: "new-code-chat", "aria-label": "New code session",
             textarea {
-                class: "compose-field",
+                class: "new-code-chat-field",
                 placeholder: "{placeholder}",
                 value: "{task}",
                 oninput: move |e| task.set(e.value()),
