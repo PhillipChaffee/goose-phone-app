@@ -97,3 +97,11 @@ CI checks remain in place.
 ## Phase 8 measurements
 
 On `c22fff1baf3d91e8faf270bf3a9a07adb998c0fc`, the pinned checks covered 308 tracked Rust files. None exceeded 1,000 effective lines. Functions above the cognitive complexity limit of 15 fell from 25 to 21. The four UI functions identified in Phase 7 are within the limit. The production state functions still over it are `dial` (16) and `confirm` (22).
+
+## Phase 9 gate readiness
+
+The pinned source checks covered 308 Rust files on `d4d8165`. No file exceeded 1,000 effective lines. Functions above 15 fell from 21 to 19. The connection attempt helper leaves `dial` at 12, and separating option merging leaves `confirm` at 10.
+
+The existing CI remains authoritative. The shared marker rule still flags 37 occurrences of the real Todoist key. Four functions in frozen tests and fixtures score 20, 17, 20 and 28. A separate review of the shared rules is needed to enforce them while keeping both the published reference and the real key.
+
+The pinned mutation command enumerated 2,644 mutations in the app on `0334f59`. Explicit workspace discovery found 4,096 across all five packages. Discovery measures scope only. No application mutation score or hosted 60-minute result is available. The existing mandatory coverage upload, platform builds, test placement, baseline verification and history secret scan remain in force. A fresh full coverage run, the scheduled mutation result and a dedicated replay runner are still needed for the corresponding claims.

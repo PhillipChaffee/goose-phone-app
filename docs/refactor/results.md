@@ -2,7 +2,11 @@
 
 ## Current status
 
-**Phase 8 is complete.** Both chats now share the transcript, schedule editor, list actions and message composer. Phase 9 covers naming, replay measurements and CI.
+**Phase 8 is signed off. Phase 9 is in progress.** Both chats share the transcript, schedule editor, list actions and composer. In Phase 9 the connection and option-confirmation code is simpler, the diagnostics have clearer names, and the app and gallery now load styles in the same order.
+
+**Phase 9 · Naming, connections and gallery.** On `d4d8165`, the two remaining production state functions fell below the complexity limit. The checked source passed 1,532 workspace Rust tests and strict Clippy. All 397 protected cases passed on the integrated revision. Both gallery generator tests and all three layout-selector tests passed. The pinned pull-to-refresh and scroll diagnostics matched the previous output. The stylesheet ordering change preserved 52 stored states across 48 screen configurations. The same check covered four freshly mounted Goose and Code lists on the corrected row implementation. No computed property changed. Neither comparison covers platform-only rules or pseudo-elements. Historical source citations now resolve against their reviewed commits. The local link check passed for all tracked Markdown files.
+
+The external-link module move and the replay comparator's machine-mismatch test await the owner's Phase 9 test decision. The new Code form selectors occur in three captured screens. Change those selectors, their test references and the installed captures together at release under the [milestone policy](handoff.md#current-simulator-policy). Full-lint enforcement awaits [CI parity](lint.md#phase-9-gate-readiness), and scheduled replay remains unverified on dedicated hardware.
 
 **Phase 8 · Corrected chat rows.** An invisible button covered the visible title in both lists. The row now opens when the title receives a tap. A keyboard user can activate the leading button, and permission and swipe actions have separate targets. The unchanged smoke tests passed on `c22fff1baf3d91e8faf270bf3a9a07adb998c0fc`. With Code offline, Goose opened the seeded chat, loaded it once, sent one prompt and completed the reply. With Goose offline, Code opened the selected chat, kept its two-line draft through keyboard dismissal and refocus, and sent one completed reply. Send stayed reachable with the keyboard visible. Both installs used the same executable. [Signed request 30 report](mac-verification-results.md#phase-8-c22fff1-30)
 

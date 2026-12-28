@@ -257,6 +257,8 @@ Task 5 moved to [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-rem
 
 **Coverage** · NAME-19 · NAME-20 · NAME-22 · CLEAN-14
 
+The measurement names and stylesheet order are verified in [the Phase 9 results](../../refactor/results.md#current-status). The external-link module and its private test should move together. Under the owner's milestone policy, keep the new Code form class changes with the full installed gallery recapture at release. The stored form states, Rust markup, CSS and browser references must agree at every published revision.
+
 **Files:**
 - Create: `src/external_links.rs`, `docs/measure-pull-to-refresh.js`, `src/external_links/tests.rs`
 - Modify: `src/main.rs`, `src/external.rs`, `src/views/code/new.rs`, `docs/measure-ptr.js`, `docs/measure-scroll-bottom.js`, `docs/audit.js`, `assets/shared.css`, `CONTEXT.md`, `AGENTS.md`, `src/external/tests.rs`
