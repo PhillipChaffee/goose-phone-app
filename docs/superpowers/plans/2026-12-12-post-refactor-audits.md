@@ -98,6 +98,8 @@ git commit -m "archive the unchanged post-refactor comparison"
 
 **Coverage** · Test · audit
 
+The [test audit](../../refactor/test-audit.md) maps all 41 inventory IDs to assertions, observed results and limits. Three independent faults in a disposable copy of `ab79b73` each failed the intended assertion. All 229 focused host cases passed on stock and after restoration. The three affected production files and frozen test sources match the final candidate `a154aaa`, where all 397 protected Rust cases passed. The workspace mutation score remains part of the [separate CI follow-up](../../refactor/lint.md#shared-ci-follow-up).
+
 **Files:**
 - Create: `docs/refactor/test-audit.md`
 - Modify: `docs/refactor/results.md`
@@ -107,7 +109,7 @@ git commit -m "archive the unchanged post-refactor comparison"
 - Consumes: Immutable comparison, test list, coverage by line, region and function, scheduled mutation survivors, mock contracts and installed evidence.
 - Produces: A matrix of functional and performance IDs to package, target, name, actual assertion, result, weak point, recommendation and priority.
 
-- [ ] **Step 1: Run `wrong_chat_mutation_is_detected`**
+- [x] **Step 1: Run `wrong_chat_mutation_is_detected`**
 
 In disposable copies introduce one wrong target, one duplicate prompt and one dropped permission decision separately. Run these focused suites against each applicable fault. Restore the original checkout between trials.
 
@@ -117,25 +119,25 @@ cargo test --locked -p goose-mobile --bin goose-mobile behavior::code
 cargo test --locked -p goose-mobile --bin goose-mobile behavior::goose
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/check-baseline.py verify`
 
 Expected — Clean reference passes. Each injected fault must fail its related assertion. A surviving mutation is a finding.
 
-- [ ] **Step 3: Trace each suite**
+- [x] **Step 3: Trace each suite**
 
 Start with Goose on iOS, then independent Code, native interactions, Android and shared mobile behavior. Audit unit tests, integration, end-to-end and performance. Record missing cases, flaky or duplicated tests, weak assertions, overfitted mocks, test-only pass paths and implementation coupling.
 
-- [ ] **Step 4: Rank follow-up work**
+- [x] **Step 4: Rank follow-up work**
 
 Assign keep, strengthen, add or propose retirement with evidence. Separate test quality improvements from product decisions. Preserve current protected cases and original baseline until a reviewed successor is explicitly accepted.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Repeat Step 2. All test levels, all inventory IDs and each surviving mutation have a conclusion. The unchanged protected suite still passes.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/test-audit.md docs/refactor/results.md scripts/tests/test_check_baseline.py
