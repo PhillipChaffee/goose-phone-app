@@ -52,21 +52,32 @@ LABELS = {
     "settings": "Settings",
 }
 
-# EVERY stylesheet the app embeds, in the order `src/css.rs` concatenates them.
-#
-# shared.css alone was a live bug, and the same one `docs/audit.js` documents at
-# its own top ("Linking shared.css alone would rebuild every feature screen
-# unstyled and then measure the result, which passes"). The audit fixed it for
-# itself; this file, which is generated alongside it and read by a human rather
-# than by a walk, never got the same fix — so every recipes, skills, scheduler,
-# extensions and session-history frame in the gallery has been rendering
-# against 149 lines of missing CSS. Enumerated rather than listed for the
-# reason `src/css.rs` states: a feature brings a sheet of its own, and a list
-# here would be a second place to remember.
-FEATURES = sorted(p.name for p in (ROOT / "assets" / "features").glob("*.css"))
+def embedded_stylesheets() -> list[str]:
+    source = ROOT / "src" / "css.rs"
+    if not source.is_file():
+        # A standalone copy of the generator can render a gallery from just
+        # the supplied assets. There is no Rust cascade in that distribution.
+        features = sorted((ROOT / "assets/features").glob("*.css"))
+        return ["../assets/shared.css", *(f"../assets/features/{p.name}" for p in features)]
+    block = re.search(r"^pub\(crate\) const STYLES: &str = concat!\(([\s\S]*?)^\);", source.read_text(), re.M)
+    if not block:
+        raise ValueError("Missing STYLES declaration in src/css.rs")
+    sheets = []
+    for line in block[1].splitlines():
+        code = line.partition("//")[0].strip()
+        if not code:
+            continue
+        item = re.fullmatch(r'include_str!\("(\.\./assets/[^"]+\.css)"\),?', code)
+        if not item:
+            raise ValueError(f"Unrecognized stylesheet in src/css.rs: {code}")
+        sheets.append(item[1])
+    if not sheets:
+        raise ValueError("Empty STYLES declaration in src/css.rs")
+    return sheets
+
 
 def head() -> str:
-    sheets = ["../assets/shared.css"] + [f"../assets/features/{f}" for f in FEATURES]
+    sheets = embedded_stylesheets()
     links = "".join(f'<link rel="stylesheet" href="{href}">' for href in sheets)
     return (
         '<meta charset="utf-8">'
@@ -272,11 +283,12 @@ def render(states: dict[str, str]) -> None:
     if not states or any(key.startswith("desktop-") for key in states):
         raise ValueError("Expected a non-empty phone capture")
     ordered = [k for k in LABELS if k in states] + sorted(states.keys() - LABELS.keys())
+    document_head = head()
     cells = "\n".join(
         CELL.format(
             label=html.escape(LABELS.get(key, key)),
             srcdoc=html.escape(
-                f"<!doctype html><html lang=en><head>{head()}</head>"
+                f"<!doctype html><html lang=en><head>{document_head}</head>"
                 f"<body>{states[key]}</body></html>",
                 quote=True,
             ),

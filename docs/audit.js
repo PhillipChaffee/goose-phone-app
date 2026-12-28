@@ -77,19 +77,24 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const STATES = path.join(__dirname, 'gallery-states.json');
-// Every stylesheet the app embeds, in the order src/css.rs concatenates them:
-// assets/shared.css is the design system and comes first, and a feature brings
-// assets/features/<name>.css of its own. Linking shared.css alone would rebuild
-// every feature screen unstyled and then measure the result, which passes.
+// Follow the app's cascade, including the order between feature stylesheets.
 const ASSETS = path.join(__dirname, '..', 'assets');
-const FEATURE_CSS = path.join(ASSETS, 'features');
-const STYLESHEETS = [
-  path.join(ASSETS, 'shared.css'),
-  ...(fs.existsSync(FEATURE_CSS)
-    ? fs.readdirSync(FEATURE_CSS).filter((f) => f.endsWith('.css')).sort()
-      .map((f) => path.join(FEATURE_CSS, f))
-    : []),
-];
+const STYLE_SOURCE = path.join(__dirname, '..', 'src', 'css.rs');
+function embeddedStylesheets(source) {
+  const block = /^pub\(crate\) const STYLES: &str = concat!\(([\s\S]*?)^\);/m.exec(source);
+  if (!block) throw new Error('Missing STYLES declaration in src/css.rs');
+  const sheets = [];
+  for (const line of block[1].split('\n')) {
+    const code = line.split('//', 1)[0].trim();
+    if (!code) continue;
+    const item = /^include_str!\("(\.\.\/assets\/[^"]+\.css)"\),?$/.exec(code);
+    if (!item) throw new Error(`Unrecognized stylesheet in src/css.rs: ${code}`);
+    sheets.push(path.resolve(path.dirname(STYLE_SOURCE), item[1]));
+  }
+  if (!sheets.length) throw new Error('Empty STYLES declaration in src/css.rs');
+  return sheets;
+}
+const STYLESHEETS = embeddedStylesheets(fs.readFileSync(STYLE_SOURCE, 'utf8'));
 // A sheet that is present but EMPTY is the same fault stated quietly, and this
 // walk cannot see it from the inside: `<link>`ing a zero-byte file fires the
 // load event, and `document.styleSheets` counts a link that 404s too, so

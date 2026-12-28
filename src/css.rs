@@ -5,11 +5,9 @@
 //! It is a `concat!` rather than one file because `assets/shared.css` is one
 //! file five branches would all be appending to at once. A feature that needs
 //! rules of its own brings `assets/features/<feature>.css` and replaces its
-//! own placeholder line below; nothing else in this list moves. The directory
-//! is part of the contract: `docs/audit.js` links `shared.css` plus everything
-//! in `assets/features/`, so a stylesheet parked anywhere else audits as
-//! markup with no rules against it. `assets/platform/` is the one exception,
-//! and it is one on purpose — see [`PLATFORM`].
+//! own placeholder line below. The layout audit and gallery read [`STYLES`]
+//! to link the same sheets in cascade order. Platform adjustments are
+//! selected separately for each target. See [`PLATFORM`].
 
 /// Every stylesheet in the app, in cascade order. `shared.css` is the design
 /// system — tokens, chrome, the shared components — so it comes first and
