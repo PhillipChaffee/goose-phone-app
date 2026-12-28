@@ -31,7 +31,7 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 
 ---
 
-[Sequence and common checks](2026-12-12-goose-mobile-refactor.md) · **Entry.** Phase 10. All cutting, restructuring and enforcement are complete. Preserve the original reference, the protected commit and the final comparison revision.
+[Sequence and common checks](2026-12-12-goose-mobile-refactor.md) · **Entry.** Phase 10 follows the mobile restructuring and its Phase 9 milestone. The current CI remains required under the [owner’s CI decision](../../refactor/lint.md#shared-ci-follow-up). Preserve the original reference, the protected commit and the final comparison revision.
 
 ## File map
 

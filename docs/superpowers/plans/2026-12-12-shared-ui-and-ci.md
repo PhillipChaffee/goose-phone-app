@@ -5,9 +5,9 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Share proven interactions across the two backends and make full-lint enforceable without losing current coverage.
+**Goal:** Share proven interactions across the two backends, preserve current CI and record what the shared checks need before adoption.
 
-**Architecture:** Move the existing renderer first. Keep server decisions in each feature and move only common interactions into views. Promote checks after a clean checkout demonstrates parity.
+**Architecture:** Move the existing renderer first. Keep server decisions in each feature and move only common interactions into views. The owner moved promotion of shared checks to a separate follow-up.
 
 **Tech Stack:** Rust 1.98.0, Dioxus 0.7.10, XCUITest, Playwright, full-lint, GitHub Actions.
 
@@ -19,7 +19,7 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 - The project owner decides what to simplify or remove. Keep undecided features and coverage. Follow `CONTEXT.md` for names and preserve wire and storage keys.
 - Keep test bodies and fixtures in dedicated files. Use synthetic data. Keep deliberate failures, destructive actions, persistent permission changes and merges on mocks.
 - Preserve the mobile stylesheet order. Regenerate from the running phone app after markup changes.
-- Full-lint thresholds are 1,000 effective lines, cognitive complexity ≤15, 95% each for lines, regions and functions and 85% mutation. Preserve history secret scanning.
+- For the separate CI follow-up, full-lint thresholds are 1,000 effective lines, cognitive complexity ≤15, 95% each for lines, regions and functions and 85% mutation. Preserve history secret scanning.
 
 ## Review Focus
 
@@ -369,6 +369,8 @@ git commit -m "publish advisory mock replay measurements from stable hardware"
 
 ### Task 8: Prove CI parity and require full-lint
 
+**Owner decision.** The current CI remains required for the mobile refactor. The owner moved the cutover and its seven original steps below to the [shared CI follow-up](../../refactor/lint.md#shared-ci-follow-up). Those steps remain open for that work. This decision clears the CI dependency for Phase 10.
+
 **Coverage** · LINT-01 · LINT-02 · LINT-03 · LINT-04 · LINT-05 · TEST-04
 
 **Files:**
@@ -431,4 +433,4 @@ git commit -m "adopt pinned full-lint checks with platform and coverage parity"
 
 ## Exit
 
-A fresh checkout runs the pinned checks and original coverage protections. Require the nightly evidence separately. The frozen scenarios, Simulator milestone cases, Android checks and phone visual checks pass. Preserve explicit unrun records for unavailable hardware and block any dependent claims.
+Use the existing CI and coverage protections for the mobile milestone. The shared-rule cutover has its own clean-checkout and scheduled evidence requirements. The frozen scenarios, Simulator milestone cases, Android checks and phone visual checks pass. Preserve explicit unrun records for unavailable hardware and block any dependent claims.
