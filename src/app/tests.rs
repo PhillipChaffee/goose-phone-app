@@ -153,11 +153,9 @@ fn new_names_preserve_rendered_states() -> Result<(), Box<dyn std::error::Error>
     assert!(!screen.html().contains("<h2>Select model</h2>"));
     screen.with(|ctx| show_toast(ctx, "Check the session list"));
     screen.settle_for(3);
-    assert!(screen.html().contains("Check the session list"));
-    check(
-        "-toast",
-        &screen.html(),
-        &[r#"aria-describedby="toast-status""#],
-    );
+    let notice = screen.html();
+    drop(screen);
+    assert!(notice.contains("Check the session list"));
+    check("-toast", &notice, &[r#"aria-describedby="toast-status""#]);
     Ok(())
 }
