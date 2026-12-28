@@ -838,7 +838,7 @@ Start with advisory reports. Run repeatable benchmarks in CI on stable hardware 
 
 ## Optional post-refactor reviews
 
-After all cleanup and refactoring are complete, the project owner can decide which of these reviews to pursue. All four are optional.
+After all cleanup and refactoring are complete, the project owner can decide which of these reviews to pursue. All four are optional. The [owner decision log](refactor/decisions.md#optional-post-refactor-reviews) records each review’s scope and current evidence.
 
 - **Security and privacy** — Authentication, certificate validation, credential storage, sensitive logs, WebView security and tool permissions.
 - **Data integrity and persistence** — Local storage, migrations, cache consistency, interrupted writes and isolation between servers.

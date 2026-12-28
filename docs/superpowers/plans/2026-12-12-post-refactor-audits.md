@@ -249,6 +249,8 @@ git commit -m "document measured performance experiments and decisions"
 
 **Coverage** · Owner · decision
 
+The [decision log](../../refactor/decisions.md#optional-post-refactor-reviews) records all four choices ahead of Phase 10. Each is pending the owner’s decision. The release comparison still follows the milestone schedule.
+
 **Files:**
 - Modify: `docs/refactor/decisions.md`, `docs/review-findings.md`
 - Test: `docs/refactor/decisions.md`
@@ -257,7 +259,7 @@ git commit -m "document measured performance experiments and decisions"
 - Consumes: [Optional post-refactor reviews](../../review-findings.md#optional-post-refactor-reviews) and the decisions log.
 - Produces: Four independent optional entries with rationale, known gaps and owner disposition. No automatic new audit or feature change.
 
-- [ ] **Step 1: Check `four_optional_reviews_remain_optional`**
+- [x] **Step 1: Check `four_optional_reviews_remain_optional`**
 
 Check the existing optional section. Verify that choosing none leaves the refactor complete.
 
@@ -265,23 +267,23 @@ Check the existing optional section. Verify that choosing none leaves the refact
 grep -A 10 '^## Optional post-refactor reviews' docs/review-findings.md
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `git diff --check`
 
 Expected — No required cleanup or enforcement work depends on an optional review.
 
-- [ ] **Step 3: Record the four options**
+- [x] **Step 3: Record the four options**
 
 Keep security and privacy, data integrity and persistence, mobile UX and accessibility, and release readiness as separate follow-ups. Cross-link known gaps and mark each as optional pending the owner’s decision.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run `grep -A 10 '^## Optional post-refactor reviews' docs/review-findings.md`
 
 Expected — The same four options remain in the tracker. No unrequested review has started.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/decisions.md docs/review-findings.md
