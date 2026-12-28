@@ -864,7 +864,7 @@ Three diagnostics exercise behavior that a resting screenshot cannot show.
 ```sh
 node docs/measure-scroll-bottom.js
 node docs/measure-composer.js
-node docs/measure-ptr.js
+node docs/measure-pull-to-refresh.js
 ```
 
 The scroll diagnostic exercises the scripts shipped in the app. Check that

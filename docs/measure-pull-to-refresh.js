@@ -1,6 +1,6 @@
 // Is the pull-to-refresh indicator where it should be, in each of its states?
 //
-//   node docs/measure-ptr.js [light|dark|both]
+//   node docs/measure-pull-to-refresh.js [light|dark|both]
 //
 // The gesture itself is verified on a device — it is touch, and nothing here
 // can stand in for that. What this covers is the half that a device run cannot

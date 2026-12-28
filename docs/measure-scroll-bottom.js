@@ -2,7 +2,7 @@
 //
 //   node docs/measure-scroll-bottom.js [light|dark|both]
 //
-// Same problem as docs/measure-ptr.js, and the same answer. Whether this
+// Same problem as docs/measure-pull-to-refresh.js, and the same answer. Whether this
 // button is on screen is a class a JS scroll listener puts on <body>
 // (src/viewport.rs), so it is never in a captured gallery state: the capture
 // runs when the UI settles, and a transcript that has settled is at its
@@ -36,7 +36,7 @@
 // whole store.
 //
 // The markup is built by src/views/mod.rs (`ScrollToBottom`) and restated here
-// the way measure-ptr.js restates the pull indicator's. Keep the two in step;
+// the way measure-pull-to-refresh.js restates the pull indicator's. Keep the two in step;
 // if the button grows a part, add it here. The *scripts* are not restated —
 // they are read out of src/viewport.rs and run as they ship, because a copy
 // of a script is a copy that can drift while still passing.
@@ -183,17 +183,17 @@ const TOOL = '<div class="tool status-completed"><div class="tool-head">'
 // scrolled at all — and fires no scroll event to say so.
 const STEPS = [
   { label: 'at the bottom of a long transcript', pinned: true },
-  { label: 'a streamed part lands', act: 'grow', pinned: true },
-  { label: 'the reader scrolls up', act: 'up', away: true },
-  { label: 'a part lands while they read back', act: 'grow', away: true, held: true },
-  { label: 'the keyboard opens while they read', act: 'keyboard', away: true, held: true },
-  { label: 'the keyboard closes', act: 'nokeyboard', away: true },
-  { label: 'the reader returns to the bottom', act: 'down', pinned: true },
-  { label: 'the keyboard opens under them', act: 'keyboard', pinned: true },
-  { label: 'the draft grows to four lines', act: 'draft', pinned: true },
-  { label: 'the keyboard closes again', act: 'nokeyboard', pinned: true },
-  { label: 'the reader scrolls up again', act: 'up', away: true },
-  { label: 'and taps the button', act: 'tap', pinned: true },
+  { label: 'a streamed part lands', action: 'grow', pinned: true },
+  { label: 'the reader scrolls up', action: 'up', away: true },
+  { label: 'a part lands while they read back', action: 'grow', away: true, held: true },
+  { label: 'the keyboard opens while they read', action: 'keyboard', away: true, held: true },
+  { label: 'the keyboard closes', action: 'nokeyboard', away: true },
+  { label: 'the reader returns to the bottom', action: 'down', pinned: true },
+  { label: 'the keyboard opens under them', action: 'keyboard', pinned: true },
+  { label: 'the draft grows to four lines', action: 'draft', pinned: true },
+  { label: 'the keyboard closes again', action: 'nokeyboard', pinned: true },
+  { label: 'the reader scrolls up again', action: 'up', away: true },
+  { label: 'and taps the button', action: 'tap', pinned: true },
 ];
 
 // A ResizeObserver delivers before the next paint and a scroll event lands
@@ -202,7 +202,7 @@ const settle = (p) => p.evaluate(() => new Promise((done) => {
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 32)));
 }));
 
-const look = (p) => p.evaluate(() => {
+const readScrollState = (page) => page.evaluate(() => {
   const el = document.getElementById('chat-scroll');
   return {
     distance: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight),
@@ -212,21 +212,21 @@ const look = (p) => p.evaluate(() => {
   };
 });
 
-const act = async (p, what) => {
-  switch (what) {
+const performScrollAction = async (page, action) => {
+  switch (action) {
     // Content arrives and the view pins, which is what src/views/chat.rs does
     // on every change to the transcript.
     case 'grow':
-      await p.evaluate((part) => {
+      await page.evaluate((part) => {
         document.getElementById('chat-scroll').insertAdjacentHTML('beforeend', part);
       }, '<div class="msg agent"><p>Another paragraph.</p></div>');
-      await p.evaluate(PIN);
+      await page.evaluate(PIN);
       break;
     case 'up':
-      await p.evaluate(() => { document.getElementById('chat-scroll').scrollTop -= 500; });
+      await page.evaluate(() => { document.getElementById('chat-scroll').scrollTop -= 500; });
       break;
     case 'down':
-      await p.evaluate(() => {
+      await page.evaluate(() => {
         const el = document.getElementById('chat-scroll');
         el.scrollTop = el.scrollHeight;
       });
@@ -234,25 +234,25 @@ const act = async (p, what) => {
     // What src/viewport.rs writes onto the root when the visual viewport
     // shrinks. The shell follows it, and the transcript is what gives.
     case 'keyboard':
-      await p.evaluate(() => {
+      await page.evaluate(() => {
         document.documentElement.style.setProperty('--vv-height', '520px');
       });
       break;
     case 'nokeyboard':
-      await p.evaluate(() => {
+      await page.evaluate(() => {
         document.documentElement.style.removeProperty('--vv-height');
       });
       break;
     case 'draft':
-      await p.evaluate(() => { document.querySelector('.input').style.height = '96px'; });
+      await page.evaluate(() => { document.querySelector('.input').style.height = '96px'; });
       break;
     case 'tap':
-      await p.evaluate(JUMP);
+      await page.evaluate(JUMP);
       break;
     default:
       break;
   }
-  await settle(p);
+  await settle(page);
 };
 
 const readingBack = async (browser) => {
@@ -265,11 +265,11 @@ const readingBack = async (browser) => {
   await settle(p);
 
   let bad = 0;
-  let before = await look(p);
+  let before = await readScrollState(p);
   console.log('\n  reading back');
   for (const step of STEPS) {
-    await act(p, step.act);
-    const now = await look(p);
+    await performScrollAction(p, step.action);
+    const now = await readScrollState(p);
     const problems = [];
     if (now.shown !== now.distance > NEAR) {
       problems.push(now.shown
