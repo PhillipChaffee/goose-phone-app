@@ -98,8 +98,8 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/side-effect.XXXXXX")"
 echo "== work dir: $WORK"
 
 if [ ! -x "$BIN" ]; then
-  echo "== building the harness"
-  (cd "$HERE" && cargo build -q -p goose-acp-client --example perm_loss) || exit 1
+	echo "== building the harness"
+	(cd "$HERE" && cargo build -q -p goose-acp-client --example perm_loss) || exit 1
 fi
 
 # `-` tells the harness to take the secret from the environment.
@@ -110,129 +110,133 @@ run() { "$BIN" "$BASE" - "$@"; }
 # one that is shaped like a phone, which suspends a backgrounded app with its
 # socket still open.
 run_case() {
-  local shape="$1" log="$WORK/$1.log"
-  local path_nonce content_nonce probe
-  path_nonce="$(openssl rand -hex 6)"
-  content_nonce="probe-$(openssl rand -hex 8)"
-  probe="/tmp/perm-loss-probe-$path_nonce.txt"
+	local shape="$1" log="$WORK/$1.log"
+	local path_nonce content_nonce probe
+	path_nonce="$(openssl rand -hex 6)"
+	content_nonce="probe-$(openssl rand -hex 8)"
+	probe="/tmp/perm-loss-probe-$path_nonce.txt"
 
-  echo
-  echo "=============================================================="
-  echo "== CASE: $shape"
-  echo "== probe file:    $probe"
-  echo "== probe content: $content_nonce   (never said to the readback)"
-  echo "=============================================================="
+	echo
+	echo "=============================================================="
+	echo "== CASE: $shape"
+	echo "== probe file:    $probe"
+	echo "== probe content: $content_nonce   (never said to the readback)"
+	echo "=============================================================="
 
-  run sideeffect "$path_nonce" "$content_nonce" "$shape" > "$log" 2>&1 &
-  local wrapper=$!
+	run sideeffect "$path_nonce" "$content_nonce" "$shape" >"$log" 2>&1 &
+	local wrapper=$!
 
-  local pid="" sid=""
-  for _ in $(seq 1 120); do
-    if grep -q "PARKED" "$log" 2>/dev/null; then
-      pid="$(grep -m1 -o 'PARKED pid=[0-9]*' "$log" | cut -d= -f2)"
-      sid="$(grep -m1 -o 'PARKED .*session=.*' "$log" | sed 's/.*session=//')"
-      break
-    fi
-    if grep -q "PROMPT RESOLVED" "$log" 2>/dev/null; then
-      echo "!! the turn finished without a second ask. Either the model made only"
-      echo "!! one tool call, or the server is not in 'approve' mode. Last lines:"
-      tail -8 "$log"
-      kill "$wrapper" 2>/dev/null
-      return 1
-    fi
-    sleep 2
-  done
+	local pid="" sid=""
+	for _ in $(seq 1 120); do
+		if grep -q "PARKED" "$log" 2>/dev/null; then
+			pid="$(grep -m1 -o 'PARKED pid=[0-9]*' "$log" | cut -d= -f2)"
+			sid="$(grep -m1 -o 'PARKED .*session=.*' "$log" | sed 's/.*session=//')"
+			break
+		fi
+		if grep -q "PROMPT RESOLVED" "$log" 2>/dev/null; then
+			echo "!! the turn finished without a second ask. Either the model made only"
+			echo "!! one tool call, or the server is not in 'approve' mode. Last lines:"
+			tail -8 "$log"
+			kill "$wrapper" 2>/dev/null
+			return 1
+		fi
+		sleep 2
+	done
 
-  if [ -z "$pid" ]; then
-    echo "!! no parked ask within 240s. Last lines:"; tail -10 "$log"
-    kill "$wrapper" 2>/dev/null; return 1
-  fi
+	if [ -z "$pid" ]; then
+		echo "!! no parked ask within 240s. Last lines:"
+		tail -10 "$log"
+		kill "$wrapper" 2>/dev/null
+		return 1
+	fi
 
-  echo "-- SETUP VERDICT (from the live stream, before anything died):"
-  grep -E 'ASK:|ANSWERING|WRITE COMPLETED|SETUP |SHAPE OBSERVED' "$log" | sed 's/^/     /'
-  echo "-- session=$sid client pid=$pid"
+	echo "-- SETUP VERDICT (from the live stream, before anything died):"
+	grep -E 'ASK:|ANSWERING|WRITE COMPLETED|SETUP |SHAPE OBSERVED' "$log" | sed 's/^/     /'
+	echo "-- session=$sid client pid=$pid"
 
-  echo "-- freezing the client with kill -STOP (this is the phone going away)"
-  kill -STOP "$pid" 2>/dev/null
-  echo "-- waiting 75s"
-  sleep 75
-  kill -CONT "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null
-  kill -9 "$wrapper" 2>/dev/null
+	echo "-- freezing the client with kill -STOP (this is the phone going away)"
+	kill -STOP "$pid" 2>/dev/null
+	echo "-- waiting 75s"
+	sleep 75
+	kill -CONT "$pid" 2>/dev/null
+	sleep 1
+	kill -9 "$pid" 2>/dev/null
+	kill -9 "$wrapper" 2>/dev/null
 
-  echo
-  echo "-- OBSERVATION 1: the transcript. Does it admit the write happened? --"
-  local replay="$WORK/$shape.replay"
-  run inspect "$sid" > "$replay" 2>&1
-  tail -60 "$replay"
-  echo
-  # NOT a grep for the nonce. The user's prompt names the probe path and the
-  # content nonce, and the user's prompt is precisely the thing section 0 found
-  # survives — so "the nonce is in the replay" is true even when nothing else
-  # is. The discriminator is whether a TOOL CALL was replayed at all, which in
-  # section 0 was zero.
-  local tool_lines write_lines
-  tool_lines="$(grep -cE '^REPLAY ToolCall' "$replay")"
-  # And of those, the ones that are the WRITE rather than the second tool. A
-  # replayed shell call and a replayed write mean opposite things.
-  write_lines="$(grep -E '^REPLAY ToolCall' "$replay" | grep -c "$path_nonce")"
-  echo "   TRANSCRIPT: $tool_lines replayed tool-call update(s), $write_lines naming the probe."
-  grep -E '^REPLAY ToolCall' "$replay" | sed 's/^/     /'
-  local in_transcript=no
-  if [ "$write_lines" -gt 0 ]; then in_transcript=yes; fi
-  if [ "$tool_lines" -gt 0 ] && [ "$write_lines" -eq 0 ]; then
-    echo "   !! tool calls were replayed but none names the probe. Read the lines"
-    echo "   !! above by hand before believing the verdict: perm_loss's inspect"
-    echo "   !! truncates each update at 160 chars, so a long title can hide the"
-    echo "   !! path (crates/goose-acp-client/examples/perm_loss.rs, fn short)."
-  fi
+	echo
+	echo "-- OBSERVATION 1: the transcript. Does it admit the write happened? --"
+	local replay="$WORK/$shape.replay"
+	run inspect "$sid" >"$replay" 2>&1
+	tail -60 "$replay"
+	echo
+	# NOT a grep for the nonce. The user's prompt names the probe path and the
+	# content nonce, and the user's prompt is precisely the thing section 0 found
+	# survives — so "the nonce is in the replay" is true even when nothing else
+	# is. The discriminator is whether a TOOL CALL was replayed at all, which in
+	# section 0 was zero.
+	local tool_lines write_lines
+	tool_lines="$(grep -cE '^REPLAY ToolCall' "$replay")"
+	# And of those, the ones that are the WRITE rather than the second tool. A
+	# replayed shell call and a replayed write mean opposite things.
+	write_lines="$(grep -E '^REPLAY ToolCall' "$replay" | grep -c "$path_nonce")"
+	echo "   TRANSCRIPT: $tool_lines replayed tool-call update(s), $write_lines naming the probe."
+	grep -E '^REPLAY ToolCall' "$replay" | sed 's/^/     /'
+	local in_transcript=no
+	if [ "$write_lines" -gt 0 ]; then in_transcript=yes; fi
+	if [ "$tool_lines" -gt 0 ] && [ "$write_lines" -eq 0 ]; then
+		echo "   !! tool calls were replayed but none names the probe. Read the lines"
+		echo "   !! above by hand before believing the verdict: perm_loss's inspect"
+		echo "   !! truncates each update at 160 chars, so a long title can hide the"
+		echo "   !! path (crates/goose-acp-client/examples/perm_loss.rs, fn short)."
+	fi
 
-  echo
-  echo "-- OBSERVATION 2: the server's disk. Did the write happen? --"
-  local disk="$WORK/$shape.disk"
-  if [ -n "${PROBE_CHECK_CMD:-}" ]; then
-    # shellcheck disable=SC2086
-    ${PROBE_CHECK_CMD} "$probe" > "$disk" 2>&1
-    echo "   (via PROBE_CHECK_CMD)"
-  else
-    echo "   (no PROBE_CHECK_CMD set — using a separate readback session)"
-    run readback "$probe" > "$disk" 2>&1
-  fi
-  tail -25 "$disk"
-  echo
-  local on_disk=no
-  if grep -q "$content_nonce" "$disk"; then on_disk=yes; fi
-  echo "   DISK: file present with the right contents? $on_disk"
+	echo
+	echo "-- OBSERVATION 2: the server's disk. Did the write happen? --"
+	local disk="$WORK/$shape.disk"
+	if [ -n "${PROBE_CHECK_CMD:-}" ]; then
+		# shellcheck disable=SC2086
+		${PROBE_CHECK_CMD} "$probe" >"$disk" 2>&1
+		echo "   (via PROBE_CHECK_CMD)"
+	else
+		echo "   (no PROBE_CHECK_CMD set — using a separate readback session)"
+		run readback "$probe" >"$disk" 2>&1
+	fi
+	tail -25 "$disk"
+	echo
+	local on_disk=no
+	if grep -q "$content_nonce" "$disk"; then on_disk=yes; fi
+	echo "   DISK: file present with the right contents? $on_disk"
 
-  echo
-  echo "-- WHAT THIS CASE MEANS --"
-  case "$on_disk/$in_transcript" in
-    yes/no)
-      echo "   PREDICTED-WORST. The work is on disk and the session denies it."
-      echo "   docs/permission-durability.md section 3 stands as written."
-      ;;
-    yes/yes)
-      echo "   SOFTER. The finished round WAS flushed; only the in-flight round"
-      echo "   is lost. Section 3's severity claim needs rewriting: the user"
-      echo "   loses the pending ask, not the record of completed work."
-      ;;
-    no/no)
-      echo "   NO ORPHAN. The write never ran, so there is nothing to be"
-      echo "   orphaned. Check the SETUP VERDICT above before concluding: if it"
-      echo "   said DEGRADED or INVALID this is a setup failure, not a result."
-      echo "   If it said SETUP OK, section 3's fear is unfounded for this shape."
-      ;;
-    no/yes)
-      echo "   FIFTH WORLD. The transcript claims the write and the file is not"
-      echo "   there. Check the DISK output first — a readback that never showed"
-      echo "   the content nonce proves nothing, so re-check with PROBE_CHECK_CMD"
-      echo "   before believing this. If it holds, write it up on its own;"
-      echo "   nothing in section 7.6 predicted it."
-      ;;
-    *) echo "   unclassified: on_disk=$on_disk in_transcript=$in_transcript" ;;
-  esac
-  echo
-  echo "   session under test (keep it, it is the evidence): $sid"
-  echo "   probe to clean up on the server later: rm -f $probe"
+	echo
+	echo "-- WHAT THIS CASE MEANS --"
+	case "$on_disk/$in_transcript" in
+	yes/no)
+		echo "   PREDICTED-WORST. The work is on disk and the session denies it."
+		echo "   docs/permission-durability.md section 3 stands as written."
+		;;
+	yes/yes)
+		echo "   SOFTER. The finished round WAS flushed; only the in-flight round"
+		echo "   is lost. Section 3's severity claim needs rewriting: the user"
+		echo "   loses the pending ask, not the record of completed work."
+		;;
+	no/no)
+		echo "   NO ORPHAN. The write never ran, so there is nothing to be"
+		echo "   orphaned. Check the SETUP VERDICT above before concluding: if it"
+		echo "   said DEGRADED or INVALID this is a setup failure, not a result."
+		echo "   If it said SETUP OK, section 3's fear is unfounded for this shape."
+		;;
+	no/yes)
+		echo "   FIFTH WORLD. The transcript claims the write and the file is not"
+		echo "   there. Check the DISK output first — a readback that never showed"
+		echo "   the content nonce proves nothing, so re-check with PROBE_CHECK_CMD"
+		echo "   before believing this. If it holds, write it up on its own;"
+		echo "   nothing in section 7.6 predicted it."
+		;;
+	*) echo "   unclassified: on_disk=$on_disk in_transcript=$in_transcript" ;;
+	esac
+	echo
+	echo "   session under test (keep it, it is the evidence): $sid"
+	echo "   probe to clean up on the server later: rm -f $probe"
 }
 
 run_case sequential
