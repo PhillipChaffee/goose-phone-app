@@ -46,6 +46,8 @@ Read the [Simulator measurement procedure](2026-12-12-protected-baselines.md#tas
 
 ### Task 1: Compare the same cases on the finished build
 
+The [archived comparison](../../refactor/final-comparison.md) records the exact candidate, reference and per-case outcomes. Step 3 retains the release matrix and matching timing comparison.
+
 **Coverage** · LIVE-01 · LIVE-02 · LIVE-03 · PERF-01 · PERF-02 · PERF-03 · PERF-04 · PERF-05 · PERF-06
 
 **Files:**
@@ -57,11 +59,11 @@ Read the [Simulator measurement procedure](2026-12-12-protected-baselines.md#tas
 - Consumes: The original inventory, reviewed BASE, current HEAD, build instructions, case manifest, device matrix and reference workloads.
 - Produces: A row per case with reference and final build, platform, fixture, correctness, comparison, raw evidence location and explicit gaps.
 
-- [ ] **Step 1: Check `same_cases_same_conditions`**
+- [x] **Step 1: Check `same_cases_same_conditions`**
 
 Run the negative controls in `python3 -m unittest discover -s scripts/tests -p test_check_baseline.py`. In disposable copies feed an incomplete Simulator result directory, a stale source SHA, or two functional bundles in place of measurements. Each must fail before any timing comparison.
 
-- [ ] **Step 2: Verify the finished checkout**
+- [x] **Step 2: Verify the finished checkout**
 
 ```bash
 test -s "$REFERENCE" || exit 1
@@ -77,17 +79,17 @@ Expected — All protected files and passing names match. Preserve FINAL_SHA bef
 
 Use the [milestone schedule](2026-12-12-goose-mobile-refactor.md#simulator-milestones). If Phase 10 precedes release, run only the ordinary smoke and defer the full comparison until release. At release repeat Phase 3 Task 7 on FINAL_SHA with matching fixture, tools, mock behavior, OS, configurations and profile. Verify both local summaries and their independent run IDs. Compare matching scenario and metric names, launch mode, units, observed values and correctness. Show incompatible conditions explicitly. No single-run performance classification. Preserve the final checksum. Keep private services and physical-only observations unrun without separate authorization.
 
-- [ ] **Step 4: Reconcile the record**
+- [x] **Step 4: Reconcile the record**
 
 Compare the compiled inventory against the original plus the intentional moves, approved retirements and new cases. Flag an unexplained loss even if a package still passes. Archive the comparison before changing tests.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `git diff --check`
 
 Expected — All 32 functional, three live and six performance IDs have outcomes. Unrun and incomparable cases are explicit. No silent promotion of a later baseline.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/final-comparison.md docs/refactor/results.md
@@ -146,6 +148,8 @@ git commit -m "audit post-refactor test effectiveness and gaps"
 
 ### Task 3: Run the first performance audit on the reduced app
 
+The [pre-release audit](../../refactor/performance-audit.md) records all six timing scenarios and the synthetic OS and memory controls. Comparison and attribution of a real change require matched release data.
+
 **Coverage** · PERF-01 · PERF-02 · PERF-03 · PERF-04 · PERF-05 · PERF-06
 
 **Files:**
@@ -157,7 +161,7 @@ git commit -m "audit post-refactor test effectiveness and gaps"
 - Consumes: Task 1 final sample sets and Task 2 validity findings. `compare(reference: list[dict], candidate: list[dict]) -> dict`.
 - Produces: Ranking by user frequency, visible delay, variation, correctness failures and secondary costs, with an evidence link and a proposed experiment per confirmed bottleneck.
 
-- [ ] **Step 1: Write `test_incompatible_devices_and_memory_tradeoffs`**
+- [x] **Step 1: Write `test_incompatible_devices_and_memory_tradeoffs`**
 
 Compare same-case samples with a changed OS, then a compatible faster launch paired with higher sustained memory. Exclude invalid answers and preserve failure counts.
 
@@ -167,7 +171,7 @@ self.assertLess(launch["absolute_change"], 0)
 self.assertGreater(memory["absolute_change"], 0)
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 -m unittest discover -s scripts/tests -p test_compare_performance.py`
 
@@ -195,6 +199,8 @@ git commit -m "rank measured iPhone performance after the refactor"
 ```
 
 ### Task 4: Run controlled optimization experiments
+
+The [experiment record](../../refactor/experiments.md) records the pre-release stopping decision. No reproducible post-refactor slowdown has been measured. Revisit only if the release comparison identifies one.
 
 **Coverage** · Performance · iteration
 
