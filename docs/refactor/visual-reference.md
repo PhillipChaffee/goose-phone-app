@@ -72,6 +72,15 @@ Both original runs used revision `06415837a9694b4267baf38b2a5d5a2e557c3716` and 
 
 ### Phase 8 shared controls
 
+On the corrected row revision `c22fff1`, the pinned gallery audit again
+matched the original output byte for byte. The stored states predate the
+correction. Linux WebKit and [Simulator request 30](mac-verification-results.md#phase-8-c22fff1-30)
+separately verified that taps reach the visible chat titles. The composer
+generator embeds the shared stylesheet. The only changed rules require
+a list class absent from all 648 distinct bodies in the 15,552 generated
+documents and from the 12 mounted composer pairs. The earlier full sweep
+remains the measurement, including 84 open Min-label clipping findings.
+
 The gallery, scripts, styles and fonts matched `0334f59`. The rerun used the
 [pinned Linux environment](#measurement-environment) in an isolated, offline
 namespace. Both complete logs matched the mobile logs above byte for byte.

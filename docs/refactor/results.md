@@ -2,14 +2,18 @@
 
 ## Current status
 
-**Phase 8 implementation is published. The installed chat checks need a fix.**
-On `7bc8d806ef709c936b4d5ec8c1964e341b7e1daf`, both chat lists displayed
+**Phase 8 is complete.** Both chats now share the transcript, schedule editor, list actions and message composer. Phase 9 covers naming, replay measurements and CI.
+
+**Phase 8 · Corrected chat rows.** An invisible button covered the visible title in both lists. The row now opens when the title receives a tap. A keyboard user can activate the leading button, and permission and swipe actions have separate targets. The unchanged smoke tests passed on `c22fff1baf3d91e8faf270bf3a9a07adb998c0fc`. With Code offline, Goose opened the seeded chat, loaded it once, sent one prompt and completed the reply. With Goose offline, Code opened the selected chat, kept its two-line draft through keyboard dismissal and refocus, and sent one completed reply. Send stayed reachable with the keyboard visible. Both installs used the same executable. [Signed request 30 report](mac-verification-results.md#phase-8-c22fff1-30)
+
+The corrected tree passed 1,532 workspace Rust tests, 376 Python tests, 116 browser tests and all 397 protected Rust cases. Both mobile SDK checks, strict Clippy and Rustdoc, all-target host checks and test placement passed. Linux WebKit reproduced the missed title on the first revision and confirmed it received the hit after the fix. All 3,168 measured row boxes matched. On the smallest viewport at 53 px text, the existing New Chat button still partially covers the second tile. Full installed gallery recapture awaits release. Private services, physical devices and Android emulator interaction remain unrun.
+
+**Phase 8 · Initial installed row failure.** On `7bc8d806ef709c936b4d5ec8c1964e341b7e1daf`, both chat lists displayed
 the seeded title, but the title was unreachable as static text. Neither
 installed test opened the conversation. Goose recorded one list, zero loads
 and zero prompts. Code did not reach the draft or keyboard checks. The iOS
 SDK and Android ARM64 builds passed. All 1,091 app tests and 397 protected
-Rust cases passed. The signed report records both first attempts. Fix the row
-target and repeat the same two installed cases on the corrected candidate.
+Rust cases passed. The signed report records both first attempts. The same two installed cases were repeated on the corrected candidate.
 [Request 29](mac-verification-results.md#phase-8-7bc8d80-29)
 
 **Phase 8 · Starting UI behavior.** On `813b79b`, the scroll diagnostic passed

@@ -93,3 +93,7 @@ report, namely `restore_thumbnails` (16), `transcript_with_delivery` (18),
 functions over the limit were `dial` (16) and `confirm` (22). The other
 findings are in examples, tests, support or analysis tools. The existing
 CI checks remain in place.
+
+## Phase 8 measurements
+
+On `c22fff1baf3d91e8faf270bf3a9a07adb998c0fc`, the pinned checks covered 308 tracked Rust files. None exceeded 1,000 effective lines. Functions above the cognitive complexity limit of 15 fell from 25 to 21. The four UI functions identified in Phase 7 are within the limit. The production state functions still over it are `dial` (16) and `confirm` (22).
