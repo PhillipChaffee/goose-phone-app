@@ -38,7 +38,7 @@ mod domdump;
 
 mod extensions;
 
-mod external;
+mod external_links;
 
 mod icons;
 

@@ -2,7 +2,7 @@ use crate::code::review::{
     can_offer_merge, checks_label, merge_pull, mergeability_label, pull_state_label,
 };
 use crate::code::CodeScreen;
-use crate::external::open_external;
+use crate::external_links::open_external;
 use crate::icons::Icon;
 use crate::state::{use_app_ctx, AppCtx};
 use crate::views::Confirm;
@@ -131,7 +131,7 @@ fn render_pull(
             class: "session-item",
             title: "Open on GitHub",
             onclick: move |_| {
-                if crate::external::is_web_url(&url) {
+                if crate::external_links::is_web_url(&url) {
                     open_external(&url);
                 } else {
                     crate::state::show_toast(&ctx, "This pull request came without a web address");
