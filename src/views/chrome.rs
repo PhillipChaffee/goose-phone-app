@@ -184,24 +184,27 @@ pub(crate) fn ListRow(
     rsx! {
         li {
             class: "session-item",
+            aria_label: "{title}",
             div { class: "session-swipe",
-                button {
-                    class: "session-open",
-                    aria_label: "{title}",
-                    onclick: move |_| on_open.call(()),
-                }
+                // The title must receive taps itself in WebKit. Clicks from
+                // the text and keyboard activation of the tile bubble here.
                 div {
-                    class: if attention { "session-tile attention" } else { "session-tile" },
-                    Icon { name: icon }
-                }
-                div { class: "session-main",
-                    div { class: "session-head",
-                        div { class: "session-title", "{title}" }
-                        if let Some(trailing) = trailing {
-                            span { class: "session-age", "{trailing}" }
-                        }
+                    class: "session-open",
+                    onclick: move |_| on_open.call(()),
+                    button {
+                        class: if attention { "session-tile attention" } else { "session-tile" },
+                        aria_label: "Open {title}",
+                        Icon { name: icon }
                     }
-                    {children}
+                    div { class: "session-main",
+                        div { class: "session-head",
+                            div { class: "session-title", "{title}" }
+                            if let Some(trailing) = trailing {
+                                span { class: "session-age", "{trailing}" }
+                            }
+                        }
+                        {children}
+                    }
                 }
                 if let Some(accessory) = accessory {
                     div { class: "session-accessory", {accessory} }

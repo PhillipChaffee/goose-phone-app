@@ -1586,42 +1586,33 @@ select.field {
   padding: 12px;
 }
 
-/* The open button covers the row face. The swipe tray is a sibling. */
+/* The face owns the tap, including its padding. Keep the title exposed
+ * to the hit test and the permission panel outside the face. */
+.session-swipe:has(> .session-open) {
+  display: block;
+  padding: 0;
+}
+
 .session-open {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+}
+
+.session-open > button {
   padding: 0;
   border: 0;
-  background: transparent;
   cursor: pointer;
 }
 
-.session-open:focus-visible {
-  outline-offset: -3px;
-}
-
-/* The positioned attention dot paints above the open button. The whole
- * leading tile still belongs to the row's navigation target. */
-.session-open + .session-tile {
-  pointer-events: none;
-}
-
-/* Permission controls occupy a second row below the open button. Anchor
- * the button to the first grid line after the metadata, even as it wraps. */
-.session-swipe:has(> .session-accessory) {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  row-gap: 0;
-}
-
-.session-swipe:has(> .session-accessory) > .session-open {
-  grid-row-end: 2;
+.session-open:has(+ .session-accessory) {
+  padding-bottom: 0;
 }
 
 .session-accessory {
-  grid-column: 2;
+  /* Align the panel with the text after the inset, tile and gap. */
+  padding: 0 12px 12px 64px;
   cursor: default;
 }
 
