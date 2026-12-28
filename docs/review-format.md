@@ -41,7 +41,7 @@ A reproduced defect can be **Open** while its fix is **Proposed**. An agreed fix
 
 ### Short example from the organization review
 
-**ORG-02 · Open** — At `0641583`, selecting **New chat** retained the previous draft in a Linux test with a mock server. [Session creation](../src/state.rs#L2059) clears the attachment tray and leaves the text in place. A user could send that text to the wrong chat. The proposed fix distinguishes a blank start from an intentional draft. Check [CROSS-04](review-findings.md#cross-feature-behavior) and confirm that the new composer is empty and no prompt was sent.
+**ORG-02 · Open** — At `0641583`, selecting **New chat** retained the previous draft in a Linux test with a mock server. [Session creation](https://github.com/PhillipChaffee/goose-phone-app/blob/06415837a9694b4267baf38b2a5d5a2e557c3716/src/state.rs#L2059) clears the attachment tray and leaves the text in place. A user could send that text to the wrong chat. The proposed fix distinguishes a blank start from an intentional draft. Check [CROSS-04](review-findings.md#cross-feature-behavior) and confirm that the new composer is empty and no prompt was sent.
 
 ## Connecting related reviews
 
