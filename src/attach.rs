@@ -1077,13 +1077,12 @@ pub(crate) fn restore_thumbnails(thumbs: &HashMap<(String, u64), String>, items:
         return;
     }
     for item in items {
-        if let ChatItem::User { attachments, .. } = item {
-            for attachment in attachments.iter_mut() {
-                if attachment.thumb.is_empty() {
-                    if let Some(thumb) = thumbs.get(&attachment.identity()) {
-                        attachment.thumb.clone_from(thumb);
-                    }
-                }
+        let ChatItem::User { attachments, .. } = item else {
+            continue;
+        };
+        for attachment in attachments.iter_mut().filter(|file| file.thumb.is_empty()) {
+            if let Some(thumb) = thumbs.get(&attachment.identity()) {
+                attachment.thumb.clone_from(thumb);
             }
         }
     }

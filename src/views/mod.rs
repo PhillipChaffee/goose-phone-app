@@ -2,6 +2,8 @@ pub(crate) mod attach;
 
 pub(crate) mod chat;
 
+pub(crate) mod transcript;
+
 /// Mounting a view and pressing something in it. Test-only, and shared —
 /// `viewport.rs` and `shell/mod.rs` reach for it too, because the handlers
 /// they own are only reachable through an event.

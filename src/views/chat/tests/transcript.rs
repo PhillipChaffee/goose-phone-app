@@ -204,7 +204,7 @@ fn every_tool_kind_renders_one_glyph_without_a_kind_word() {
     ];
     let html = render(|| {
         let tools = KINDS.map(|kind| tool(kind, "Example", kind, "running"));
-        super::super::render_transcript(&tools, &[])
+        crate::views::transcript::render_transcript(&tools, &[])
     });
     let cards = html
         .split(r#"class="tool-head""#)

@@ -1,11 +1,13 @@
 use super::{
-    clock_label, crowding, format_tokens, goose_setting_rows, is_mode_chip, mode_chip_label,
-    mode_choices, permission_button_class, permission_label, tool_icon, tool_kind_phrase,
-    tool_run_summary, tool_status_label, ConfigOption,
+    crowding, format_tokens, goose_setting_rows, is_mode_chip, mode_chip_label, mode_choices,
+    permission_button_class, permission_label, ConfigOption,
 };
 use crate::ask_journal::{AskRecord, AskState, LostCause};
 use crate::state::{ChatItem, ChatState};
 use crate::testkit::{render, render_seeded};
+use crate::views::transcript::{
+    clock_label, tool_icon, tool_kind_phrase, tool_run_summary, tool_status_label,
+};
 use dioxus::prelude::*;
 use goose_acp_client::{
     ConfigChoice, FileDiff, PermissionOption, PermissionRequest, SessionInfo, ToolCallContent,

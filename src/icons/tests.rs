@@ -2,7 +2,7 @@ use super::{path_for, Icon, STROKE};
 use dioxus::prelude::*;
 
 use crate::selfscan::{groups, literal, writer_sources_cached};
-use crate::views::{chat::tool_icon, session_settings::mode_icon, sessions::session_icon};
+use crate::views::{session_settings::mode_icon, sessions::session_icon, transcript::tool_icon};
 use goose_acp_client::SessionKind;
 use proc_macro2::TokenTree;
 use std::collections::BTreeSet;

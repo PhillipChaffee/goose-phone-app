@@ -16,6 +16,17 @@ were also byte-identical to the [pinned sweep](visual-reference.md#completed-pin
 The retained output still records 84 known Min-label clipping findings. Its
 SHA-256 is `a901e5d0861e30fb3932711b063bff5ca4b5d6b67acce44d4e894617cb5d3347`.
 
+**Phase 8 · Shared transcript.** Both chats now use the [same renderer](../../src/views/transcript.rs).
+The new host case passed before and after the move. Markup from a mixed
+conversation was byte-identical across the two implementations. Completed
+tool pairs collapsed, while pending and failed tools remained visible.
+Grouping a mixed run prematurely made the case fail. Thumbnail restoration
+kept the original image and matched missing thumbnails by identity. All
+1,088 host app tests passed, including the original replay and attachment
+checks. Strict Clippy passed. With concurrent scratch builds, the first protected run
+recorded chunk 25 at 1.186 s against a 960 ms target in the unchanged mock
+stream timing test. The original first attempt is retained separately.
+
 **Phase 7 · Platform checks.** Both independent chats passed on their first
 installed run on the same iPhone 17 Simulator executable. With Code offline,
 Goose loaded one session, sent one prompt and displayed the reply in 60.803 s.

@@ -91,20 +91,18 @@ impl SettingChoice {
 /// gets the bolt, which is the generic "a mode" mark rather than a claim
 /// about what it does.
 pub(crate) fn mode_icon(id: &str) -> &'static str {
+    const RULES: &[(&[&str], &str)] = &[
+        (&["plan"], "list"),
+        (&["chat"], "message"),
+        (&["approve", "ask"], "shield-check"),
+        (&["build", "edit", "write"], "wrench"),
+        (&["explore", "search", "research"], "search"),
+    ];
     let id = id.to_ascii_lowercase();
-    if id.contains("plan") {
-        "list"
-    } else if id.contains("chat") {
-        "message"
-    } else if id.contains("approve") || id.contains("ask") {
-        "shield-check"
-    } else if id.contains("build") || id.contains("edit") || id.contains("write") {
-        "wrench"
-    } else if id.contains("explore") || id.contains("search") || id.contains("research") {
-        "search"
-    } else {
-        "bolt"
-    }
+    RULES
+        .iter()
+        .find(|(terms, _)| terms.iter().any(|term| id.contains(term)))
+        .map_or("bolt", |(_, icon)| *icon)
 }
 
 /// One row of the sheet.

@@ -59,7 +59,7 @@ Use the [pinned visual reference](2026-12-12-goose-mobile-refactor.md#task-4-est
 - Consumes: `ChatItem`, gap marks, existing `render_transcript`, `mode_icon` and thumbnail restoration.
 - Produces: `transcript::render_transcript(items: &[ChatItem], marks: &[(usize, i64)]) -> Element`, `fn completed_run(items: &[ChatItem]) -> usize` and unchanged `restore_thumbnails(thumbs: &HashMap<(String, u64), String>, items: &mut [ChatItem])`.
 
-- [ ] **Step 1: Write `adjacent_completed_tools_only`**
+- [x] **Step 1: Write `adjacent_completed_tools_only`**
 
 Before the move place the new case in `src/views/chat/transcript_tests.rs` and declare it with `#[cfg(test)] mod transcript_tests;` directly in chat.rs. Move it into the shared view’s test file with its subject. Render one completed, two completed, pending then failed, with speaker changes and an attachment. Collect collapsed run lengths, visible statuses and the original thumbnail. Exercise overlapping and unknown modes.
 
@@ -70,23 +70,23 @@ assert_eq!(mode_icon("PLAN-chat"), "list");
 assert_eq!(mode_icon("unknown"), "bolt");
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one adjacent_completed_tools_only` and `cargo test --locked -p goose-mobile --bin goose-mobile behavior::`.
 
 Expected — Original live and replay cases pass. The mixed status fixture must expose an attempt to hide failures.
 
-- [ ] **Step 3: Extract before simplifying**
+- [x] **Step 3: Extract before simplifying**
 
 Move the renderer out of Chat, import from both views and retain stable keys, order, marks and speaker labels. Group only contiguous completed runs of at least two. Restore missing thumbnails only by identity. Preserve ordered case-insensitive mode matching. Keep event decoding in each feature.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
 Expected — Both views pass identical live and replay evidence, including attachments, reasoning and failed tools. No Chat renderer import remains in Code.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/views/transcript.rs src/views/transcript/tests.rs src/views/mod.rs src/views/chat.rs src/views/code/chat.rs src/attach.rs src/views/session_settings.rs

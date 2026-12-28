@@ -15,11 +15,12 @@ use crate::code::{
 use crate::icons::Icon;
 use crate::state::{use_app_ctx, AppCtx};
 use crate::views::attach::{AttachButton, AttachTray};
-use crate::views::chat::{format_tokens, render_transcript};
+use crate::views::chat::format_tokens;
 use crate::views::session_settings::{
     chip_effort, choice_label, mode_icon, ChoicePickerSheet, SessionSettingsSheet, SettingChoice,
     SettingRow,
 };
+use crate::views::transcript::render_transcript;
 use crate::views::{ConfirmDelete, MenuItem, OverflowButton, OverflowSheet, ScrollToBottom};
 use dioxus::prelude::*;
 use opencode_client::{resolve_agent, ModelInfo, DEFAULT_AGENT};
