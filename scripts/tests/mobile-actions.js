@@ -251,9 +251,9 @@ test('Tab from the last drawer item skips a notice behind the drawer', async t =
 // The list replaces Refresh sessions only after the manager responds.
 for (const [stage, message, controls] of [
   ['refresh', 'Creation uncertain. Refresh the session list before trying again.',
-    ['.compose-field', '.composer .btn']],
+    ['main[aria-label="New code session"] textarea', '.composer .btn']],
   ['listed', 'Creation uncertain. Check the session list before starting another session.',
-    ['.compose-field', '.composer .hint', '.send']],
+    ['main[aria-label="New code session"] textarea', '.composer .hint', '.send']],
   ['workspace', 'Preparing workspace for goose-phone-app…',
     ['.input', '.scroll-bottom', '.send']],
 ]) {
@@ -272,7 +272,7 @@ for (const [stage, message, controls] of [
           return;
         }
         // DOM captures omit the current textarea value.
-        document.querySelector('.compose-field').value = 'Rotate the certificate';
+        document.querySelector('main[aria-label="New code session"] textarea').value = 'Rotate the certificate';
         if (stage === 'refresh') {
           document.querySelector('.send').disabled = true;
           document.querySelector('.composer .hint').outerHTML =

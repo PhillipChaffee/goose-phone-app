@@ -108,7 +108,7 @@ fn a_session_cannot_be_started_until_a_model_is_picked() {
         "an empty draft cannot start a session: {said:.400}",
     );
 
-    screen.type_into("class=\"compose-field\"", "rotate the certificate");
+    screen.type_into("placeholder=\"Start a task", "rotate the certificate");
     let typed = screen.markup();
     assert!(
         typed.contains("title=\"Start the session\" disabled=true"),
