@@ -2,7 +2,11 @@
 
 ## Current status
 
-**Phase 8 is signed off. Phase 9 is in progress.** Both chats share the transcript, schedule editor, list actions and composer. In Phase 9 the connection and option-confirmation code is simpler, the diagnostics have clearer names, and the app and gallery now load styles in the same order.
+**The Phase 9 changes and Phase 10 host audits are complete.** The final app and test candidate is `a154aaa1298e35273eaf8ad0be0601a2ae3490f0`. [Request 31](https://github.com/PhillipChaffee/goose-phone-app/blob/c9a7ae0/docs/refactor/mac-verification-request.md) assigns its two installed smoke checks and iOS SDK check. The signed result is pending.
+
+All 1,533 Rust tests passed and matched the reconciled inventory. The candidate passed 377 Python tests, all 397 frozen Rust cases, seven test-placement checks, the repository placement scan, formatting, strict Clippy and Rustdoc, and the all-target host check. Android ARM64 compiled. All 116 browser tests passed. The gallery audit reported no new geometry or contrast findings within its checked configurations. Android and browser inputs matched the final candidate byte for byte.
+
+The [41-case comparison](final-comparison.md) separates host, installed, private and release evidence. The [test audit](test-audit.md) caught all three faults in disposable builds, then passed all 229 selected cases after restoration. The [performance audit](performance-audit.md) records six scenarios for matched release measurements. The [experiment record](experiments.md) retains the original reference and records the decision to await those measurements before choosing an optimization.
 
 **Phase 9 · Naming, connections and gallery.** On `d4d8165`, the two remaining production state functions fell below the complexity limit. The checked source passed 1,532 workspace Rust tests and strict Clippy. All 397 protected cases passed on the integrated revision. Both gallery generator tests and all three layout-selector tests passed. The pinned pull-to-refresh and scroll diagnostics matched the previous output. The stylesheet ordering change preserved 52 stored states across 48 screen configurations. The same check covered four freshly mounted Goose and Code lists on the corrected row implementation. No computed property changed. Neither comparison covers platform-only rules or pseudo-elements. Historical source citations now resolve against their reviewed commits. The local link check passed for all tracked Markdown files.
 
