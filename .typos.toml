@@ -1,0 +1,7 @@
+[default.extend-identifiers]
+# Charis SIL is the font used by the mobile layout audit.
+Charis = "Charis"
+
+[default.extend-words]
+# Xcode identifies devices by UDID, including in names such as device_udid.
+udid = "udid"
