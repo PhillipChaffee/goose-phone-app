@@ -104,3 +104,60 @@ fn toast_replacement_gets_its_own_four_seconds_even_when_the_text_repeats() {
     assert!(!screen.html().contains("Schedule not saved"));
     drop(screen);
 }
+
+#[test]
+fn new_names_preserve_rendered_states() -> Result<(), Box<dyn std::error::Error>> {
+    use dioxus::prelude::*;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/gallery-states.json");
+    let captures: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&std::fs::read(path)?)?;
+    let mut screen = Mounted::mount(
+        |ctx| {
+            let (mut tab, mut screen) = (ctx.tab, ctx.code.screen);
+            tab.set(crate::state::Tab::Code);
+            screen.set(crate::code::CodeScreen::New);
+        },
+        || rsx! { super::AppShell {} {super::toast()} },
+    );
+    let key = screen
+        .with(|ctx| (crate::nav::current(ctx).key)(ctx))
+        .ok_or("missing active Code destination")?;
+    assert_eq!(key, "code-new");
+
+    let check = |suffix: &str, html: &str, markers: &[&str]| {
+        let state = format!("{key}{suffix}");
+        for marker in [
+            r#"aria-label="New code session""#,
+            r#"aria-label="Discard this session""#,
+        ]
+        .into_iter()
+        .chain(markers.iter().copied())
+        {
+            assert!(html.contains(marker), "mounted {state} lost {marker}");
+            assert!(
+                captures[&state].contains(marker),
+                "captured {state} lost {marker}"
+            );
+        }
+    };
+
+    check(
+        "",
+        &screen.html(),
+        &[r#"title="Model — pick one to start""#],
+    );
+    screen.press_in("", r#"title="Model"#);
+    check("-picker", &screen.html(), &["<h2>Select model</h2>"]);
+    screen.press_in("", r#"class="modal-backdrop""#);
+    assert!(!screen.html().contains("<h2>Select model</h2>"));
+    screen.with(|ctx| show_toast(ctx, "Check the session list"));
+    screen.settle_for(3);
+    assert!(screen.html().contains("Check the session list"));
+    check(
+        "-toast",
+        &screen.html(),
+        &[r#"aria-describedby="toast-status""#],
+    );
+    Ok(())
+}
