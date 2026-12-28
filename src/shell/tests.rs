@@ -108,7 +108,7 @@ fn the_shared_views_name_the_machine_the_reader_is_actually_at() {
         markup.contains("Tailscale app enabled on this phone."),
         "{markup}"
     );
-    assert!(crate::recipes::runs_without_you().contains("this phone"));
+    assert!(crate::views::schedule_editor::runs_without_you().contains("this phone"));
 }
 
 #[test]

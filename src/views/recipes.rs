@@ -1,22 +1,18 @@
-//! The two recipe screens and the sheet that schedules one.
-//!
-//! Components only: every decision this file renders — which sentence an
-//! empty list gets, whether there is a Run button, which rows the schedule
-//! sheet holds — is a free function in `crate::recipes` or `crate::cron`,
-//! taken over plain data and tested there. What is left here is markup.
+//! The recipe list and recipe detail.
 
 use dioxus::prelude::*;
 use goose_acp_client::RecipeListEntry;
 
 use super::Heading;
-use crate::cron::{self, Schedule};
+use crate::cron;
 use crate::icons::Icon;
 use crate::recipes::{
-    close, facts, list_state, open, refresh, row_meta, run_offer, schedule_rows, set_schedule,
+    close, facts, list_state, open, refresh, row_meta, run_offer, set_schedule,
     start_chat_from_recipe, ListState, RunOffer, ScanState,
 };
 use crate::state::{relative_time, rfc3339_to_epoch, use_app_ctx, AppCtx};
 use crate::views::chrome::{ListRow, RowAction, TopBar};
+use crate::views::schedule_editor::{fact_row, CronSheet, CRON_SET_ELSEWHERE};
 use crate::views::session_settings::SettingRow;
 use crate::views::ConfirmDelete;
 
@@ -245,6 +241,7 @@ pub fn RecipeDetailView() -> Element {
             CronSheet {
                 title: entry.recipe.title.clone(),
                 current: entry.schedule_cron.as_deref().and_then(cron::parse),
+                allow_never: true,
                 on_close: move |()| sheet_open.set(false),
                 on_save: {
                     // Moved, not cloned: the sheet is the last thing this
@@ -340,7 +337,7 @@ fn schedule_row(ctx: &AppCtx, entry: &RecipeListEntry, mut sheet_open: Signal<bo
                 "schedule",
                 "Schedule",
                 cron,
-                crate::recipes::CRON_SET_ELSEWHERE,
+                CRON_SET_ELSEWHERE,
             ));
         }
     }
@@ -352,184 +349,6 @@ fn schedule_row(ctx: &AppCtx, entry: &RecipeListEntry, mut sheet_open: Signal<bo
             span { class: "setting-main",
                 span { class: "setting-name", "Schedule" }
                 span { class: "setting-value", "{value}" }
-            }
-            Icon { name: "chevron-right" }
-        }
-    }
-}
-
-/// A fact in the settings sheet's row grammar.
-///
-/// Spelled here rather than borrowed from `session_settings`, whose renderer
-/// is private to the sheet it drives and whose control rows push a drill-in
-/// signal rather than opening an overlay. Same classes, same two shapes, so
-/// the card reads as the sheet does.
-///
-/// `pub(crate)` because the Scheduler's detail draws the same card: a job's
-/// recipe, its last run and a cadence it cannot edit are facts in exactly this
-/// grammar, and a second copy of eight lines of markup is a second thing to
-/// keep in step with the stylesheet.
-pub(crate) fn fact_row(row: &SettingRow) -> Element {
-    rsx! {
-        div { key: "{row.id}", class: "setting-row fact",
-            span { class: "setting-main",
-                span { class: "setting-name", "{row.name}" }
-                span { class: "setting-value", "{row.value}" }
-                if let Some(note) = row.note.as_ref() {
-                    span { class: "setting-note", "{note}" }
-                }
-            }
-        }
-    }
-}
-
-/// A schedule, as choices.
-///
-/// The settings sheet's two-level grammar — a list of rows, each drilling
-/// into a list of values — so this needs no overlay type of its own and
-/// `domdump` files it under the same `-sheet` and `-choices` keys everything
-/// else uses.
-///
-/// **There is no validation state anywhere in it**, because every combination
-/// it can produce is a legal cron: the rows are the alphabet, `crate::cron`
-/// spells the string, and nothing here can be typed. That is also why the
-/// sheet keeps a draft and saves once — five taps to say "weekly, Monday,
-/// 9:30" is one schedule, not five round trips.
-///
-/// Shared with the Scheduler's detail screen, which edits an existing job's
-/// cadence through the same rows and the same `crate::cron` grammar. The only
-/// difference is which method Save calls — and which questions get asked, for
-/// which see `rows`.
-#[component]
-pub(crate) fn CronSheet(
-    title: String,
-    /// The schedule as it stands, or `None` when the recipe has none.
-    current: Option<Schedule>,
-    /// Whether "Never" is one of the answers.
-    ///
-    /// It is here on a recipe, whose schedule can be removed with a null cron,
-    /// and not on a scheduled job, where `schedules/update` takes a required
-    /// cron and there is no null to send. A job with no cadence is not a job
-    /// with a blank one; it is a deleted one, which is a different question
-    /// with a confirm of its own. Offering the choice anyway would be a
-    /// control with no method behind it — design rule 11.
-    ///
-    /// A prop rather than two sheets, because the difference is one entry in
-    /// one list and everything else about the two is identical.
-    #[props(default = true)]
-    allow_never: bool,
-    on_save: EventHandler<Option<String>>,
-    on_close: EventHandler<()>,
-) -> Element {
-    let mut schedule = use_signal(|| current.unwrap_or_default());
-    let mut on = use_signal(|| current.is_some());
-    let mut open_row = use_signal(|| None::<String>);
-
-    let rows = if allow_never {
-        schedule_rows(schedule(), on())
-    } else {
-        crate::scheduler::cadence_rows(schedule(), on())
-    };
-    let drilled = open_row().and_then(|id| rows.iter().find(|row| row.id == id).cloned());
-
-    let body = match drilled {
-        Some(row) => rsx! {
-            div { class: "sheet-head",
-                button {
-                    class: "icon-btn back",
-                    title: "Back",
-                    onclick: move |_| open_row.set(None),
-                    Icon { name: "chevron-left" }
-                }
-                h2 { "{row.name}" }
-            }
-            div { class: "choice-list",
-                for choice in row.choices.iter() {
-                    button {
-                        key: "{choice.value}",
-                        class: if row.current.as_deref() == Some(choice.value.as_str()) {
-                            "choice selected"
-                        } else {
-                            "choice"
-                        },
-                        onclick: {
-                            let (id, value) = (row.id.clone(), choice.value.clone());
-                            move |_| {
-                                crate::recipes::choose(
-                                    &mut schedule.write(),
-                                    &mut on.write(),
-                                    &id,
-                                    &value,
-                                );
-                                open_row.set(None);
-                            }
-                        },
-                        span { class: "choice-name", "{choice.label}" }
-                        if row.current.as_deref() == Some(choice.value.as_str()) {
-                            Icon { name: "check" }
-                        }
-                    }
-                }
-            }
-        },
-        None => rsx! {
-            h2 { "Schedule" }
-            p { class: "modal-session", "{title}" }
-            div { class: "setting-list",
-                for row in rows.iter() {
-                    {control_row(row, open_row)}
-                }
-                // The live sentence: what these choices mean, updated as they
-                // are made, so nobody has to imagine the cron they add up to.
-                {fact_row(&SettingRow::fact(
-                    "summary",
-                    "Result",
-                    if on() { cron::describe(schedule()) } else { "Not scheduled".to_owned() },
-                    crate::recipes::runs_without_you(),
-                ))}
-            }
-            div { class: "modal-actions",
-                button {
-                    class: "btn secondary",
-                    onclick: move |_| on_close.call(()),
-                    "Cancel"
-                }
-                button {
-                    class: "btn primary",
-                    onclick: move |_| {
-                        on_save.call(on().then(|| cron::build(schedule())));
-                    },
-                    "Save"
-                }
-            }
-        },
-    };
-
-    rsx! {
-        div { class: "modal-backdrop", onclick: move |_| on_close.call(()),
-            div {
-                class: "modal sheet",
-                onclick: move |e: Event<MouseData>| e.stop_propagation(),
-                {body}
-            }
-        }
-    }
-}
-
-/// A control in the sheet's row grammar: name, current value, chevron.
-fn control_row(row: &SettingRow, mut open_row: Signal<Option<String>>) -> Element {
-    let id = row.id.clone();
-    rsx! {
-        button {
-            key: "{row.id}",
-            class: "setting-row",
-            onclick: move |_| open_row.set(Some(id.clone())),
-            span { class: "setting-main",
-                span { class: "setting-name", "{row.name}" }
-                span { class: "setting-value", "{row.value}" }
-                if let Some(note) = row.note.as_ref() {
-                    span { class: "setting-note", "{note}" }
-                }
             }
             Icon { name: "chevron-right" }
         }

@@ -27,6 +27,8 @@ checks. Strict Clippy passed. With concurrent scratch builds, the first protecte
 recorded chunk 25 at 1.186 s against a 960 ms target in the unchanged mock
 stream timing test. The original first attempt is retained separately.
 
+**Phase 8 · Schedule editing.** Recipes can remove a schedule with Never. Scheduler offers the supported intervals, keeps a cancelled change local, and sends one update for a saved cadence. Both screens use the same [schedule editor](../../src/views/schedule_editor.rs). The new case passed on the original and shared implementations. All 1,089 host app tests and strict Clippy passed.
+
 **Phase 7 · Platform checks.** Both independent chats passed on their first
 installed run on the same iPhone 17 Simulator executable. With Code offline,
 Goose loaded one session, sent one prompt and displayed the reply in 60.803 s.

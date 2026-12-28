@@ -212,12 +212,12 @@ fn the_recipe_name_drops_the_path_and_the_extension() {
 /// with no method behind it. Taking a job off its timer is Delete.
 #[test]
 fn the_cadence_sheet_offers_no_never() {
-    let rows = cadence_rows(Schedule::default(), true);
+    let rows = crate::views::schedule_editor::schedule_rows(Schedule::default(), true, false);
     assert!(
         !rows
             .iter()
             .flat_map(|row| &row.choices)
-            .any(|choice| choice.value == crate::recipes::SCHEDULE_OFF),
+            .any(|choice| choice.value == crate::views::schedule_editor::SCHEDULE_OFF),
         "the cadence sheet still offers Never"
     );
     // And the rest of the sheet is untouched — this drops one choice, it
@@ -362,6 +362,6 @@ fn the_last_run_note_names_the_machine_the_reader_is_at() {
         .find(|row| row.name == "Last run")
         .and_then(|row| row.note.clone())
         .unwrap_or_default();
-    assert_eq!(note, crate::recipes::runs_without_you());
+    assert_eq!(note, crate::views::schedule_editor::runs_without_you());
     assert!(note.contains("whether or not this phone is on"), "{note}");
 }

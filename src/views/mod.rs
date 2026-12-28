@@ -18,6 +18,8 @@ pub(crate) mod recipes;
 
 pub(crate) mod skills;
 
+pub(crate) mod schedule_editor;
+
 pub(crate) mod scheduler;
 
 pub(crate) mod extensions;

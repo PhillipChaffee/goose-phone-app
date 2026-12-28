@@ -302,23 +302,6 @@ pub(crate) fn cadence(job: &ScheduledJob) -> Cadence {
     cron::parse(&job.cron).map_or_else(|| Cadence::Fixed(job.cron.clone()), Cadence::Editable)
 }
 
-/// The cadence sheet's rows: the Recipes sheet without its "Never".
-///
-/// A job that exists always has a cron — `schedules/update` takes
-/// `cron: String`, not an `Option`, and there is no null to send — so "Never"
-/// would be a choice with no method behind it, which is design rule 11's exact
-/// target. Taking a job off its timer is Delete: a different question, with a
-/// confirm of its own, already on this screen.
-pub(crate) fn cadence_rows(schedule: Schedule, on: bool) -> Vec<SettingRow> {
-    let mut rows = crate::recipes::schedule_rows(schedule, on);
-    if let Some(repeat) = rows.first_mut() {
-        repeat
-            .choices
-            .retain(|choice| choice.value != crate::recipes::SCHEDULE_OFF);
-    }
-    rows
-}
-
 /// The facts card: what is true about this job that no control here changes.
 pub(crate) fn facts(job: &ScheduledJob, now: i64) -> Vec<SettingRow> {
     let mut rows = vec![SettingRow::fact(
@@ -331,7 +314,7 @@ pub(crate) fn facts(job: &ScheduledJob, now: i64) -> Vec<SettingRow> {
         "last_run",
         "Last run",
         last_run_label(job),
-        crate::recipes::runs_without_you(),
+        crate::views::schedule_editor::runs_without_you(),
     ));
     if job.currently_running {
         rows.push(SettingRow::fact(

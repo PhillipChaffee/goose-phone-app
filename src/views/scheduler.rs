@@ -28,7 +28,7 @@ use crate::state::{
     now_secs, relative_time, rfc3339_to_epoch, use_app_ctx, AppCtx, RemoteList, Tab,
 };
 use crate::views::chrome::{ListRow, RowAction, RowFace, TopBar};
-use crate::views::recipes::{fact_row, CronSheet};
+use crate::views::schedule_editor::{fact_row, CronSheet, CRON_SET_ELSEWHERE};
 use crate::views::session_settings::SettingRow;
 use crate::views::ConfirmDelete;
 
@@ -374,7 +374,7 @@ fn cadence_row(ctx: &AppCtx, job: &ScheduledJob) -> Element {
             // same shared constant, and the sentence names the client rather
             // than the hardware: what cannot express the cron is this app's
             // five-row form.
-            crate::recipes::CRON_SET_ELSEWHERE,
+            CRON_SET_ELSEWHERE,
         )),
         Cadence::Editable(schedule) => rsx! {
             button {

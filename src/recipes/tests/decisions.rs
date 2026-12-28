@@ -1,4 +1,8 @@
 use super::*;
+use crate::cron::{Repeat, Schedule};
+use crate::views::schedule_editor::{
+    choose, runs_without_you, schedule_rows, CRON_SET_ELSEWHERE, SCHEDULE_OFF,
+};
 
 /// The one wire key this file writes. `_meta.recipeId` is the whole
 /// mechanism — it is what makes the new session the recipe's — and goose
@@ -313,7 +317,7 @@ fn rows_outrank_every_way_of_being_empty() {
 }
 
 fn row_names(schedule: Schedule, on: bool) -> Vec<String> {
-    schedule_rows(schedule, on)
+    schedule_rows(schedule, on, true)
         .into_iter()
         .map(|row| row.name)
         .collect()
@@ -380,7 +384,7 @@ fn every_row_is_pickable_and_reads_as_words() {
         minute: 30,
         ..Schedule::default()
     };
-    let values: Vec<(String, String)> = schedule_rows(schedule, true)
+    let values: Vec<(String, String)> = schedule_rows(schedule, true, true)
         .into_iter()
         .map(|row| {
             assert!(row.choices.len() > 1, "{} degraded to a fact", row.name);

@@ -42,7 +42,7 @@ Follow the [Simulator milestones](2026-12-12-goose-mobile-refactor.md#simulator-
 
 ### UI checks for every task
 
-Use the [pinned visual reference](2026-12-12-goose-mobile-refactor.md#task-4-establish-the-visual-reference). Read [common checks](2026-12-12-goose-mobile-refactor.md) and run the functional scheme after every shared interaction change. Keep `docs/gallery-states.json` and `docs/style-gallery.html` together in the commit when regenerated. Compare original and candidate state keys, focused element, scroll position and text at all four font sizes. For CSS moves compare computed styles on every element across both themes and six phone sizes. Preserve existing stylesheet ordering across every consumer. Keep pure renames separate from changed appearance or copy.
+Use the [pinned visual reference](2026-12-12-goose-mobile-refactor.md#task-4-establish-the-visual-reference). Use host and browser checks for each shared interaction change. At the [Simulator milestone](2026-12-12-goose-mobile-refactor.md#simulator-milestones), run the two installed chat checks. At release, recapture the full gallery from the mobile app and run the complete functional scheme. Keep `docs/gallery-states.json` and `docs/style-gallery.html` together in the commit when regenerated. Compare original and candidate state keys, focused element, scroll position and text at all four font sizes. For CSS moves compare computed styles on every element across both themes and six phone sizes. Preserve existing stylesheet ordering across every consumer. Keep pure renames separate from changed appearance or copy.
 
 ## Tasks
 
@@ -107,7 +107,7 @@ git commit -m "share transcript rendering across both chat views"
 - Consumes: Existing `Schedule`, `SettingRow`, `CronSheet` and cron parser.
 - Produces: `schedule_editor::CronSheet(title: String, current: Option<Schedule>, allow_never: bool, on_save: EventHandler<Option<String>>, on_close: EventHandler<()>) -> Element` and `schedule_rows(schedule: Schedule, on: bool, allow_never: bool) -> Vec<SettingRow>`.
 
-- [ ] **Step 1: Write `never_is_explicit_policy`**
+- [x] **Step 1: Write `never_is_explicit_policy`**
 
 Start from the existing cadence tests in the dedicated test child of `src/views/scheduler.rs`. Transfer the new case with its subject. Build both row sets with a leading non-cadence row. Choose Never in Recipes, cancel Scheduler and save one supported cadence in Scheduler.
 
@@ -117,23 +117,23 @@ assert!(!job_labels.contains(&"Never"));
 assert_eq!((recipe_removals, cancelled_writes, job_updates), (1, 0, 1));
 ```
 
-- [ ] **Step 2: Check the starting behavior**
+- [x] **Step 2: Check the starting behavior**
 
 Run `python3 scripts/test-inventory.py one never_is_explicit_policy` and `cargo test --locked -p goose-mobile --bin goose-mobile cadence`.
 
 Expected — Existing cadence and cancel checks pass. Removing the first item positionally fails the reordered fixture.
 
-- [ ] **Step 3: Move the sheet and rows together**
+- [x] **Step 3: Move the sheet and rows together**
 
 Build Never only when allow_never is true. Pass true for Recipes and false for an existing scheduled job. Remove first-row removal. Keep the two save callbacks independent and reject unsupported cron edits as before.
 
-- [ ] **Step 4: Verify the result**
+- [x] **Step 4: Verify the result**
 
 Run `cargo test --locked -p goose-mobile --bin goose-mobile`
 
 Expected — No cross-feature imports for the editor. Never, cancel and save counts match, including after row reordering.
 
-- [ ] **Step 5: Commit the reviewed change**
+- [x] **Step 5: Commit the reviewed change**
 
 ```bash
 git add -- src/views/schedule_editor.rs src/views/schedule_editor/tests.rs src/views/mod.rs src/views/recipes.rs src/views/scheduler.rs src/recipes.rs src/scheduler.rs
@@ -183,7 +183,7 @@ cargo test --locked -p goose-mobile --bin goose-mobile
 node docs/audit.js both
 ```
 
-Expected — The phone displays independent Goose and Code statuses. Tapping approval or delete never navigates. IOS-01 passes after recapture.
+Expected — The phone displays independent Goose and Code statuses. Tapping approval or delete never navigates. Verify navigation and accessory hit areas on the rendered rows. The full installed navigation and gallery recapture follow at release.
 
 - [ ] **Step 5: Commit the reviewed change**
 
@@ -241,7 +241,7 @@ node docs/measure-composer.js
 node docs/measure-scroll-bottom.js
 ```
 
-Expected — The new case and original keyboard and picker journeys pass. Compare each width and text size with the pinned sweep. Require a clean result against a clean reference, otherwise report surviving classified problems and block any new, worsened or unexplained ones. Verify scroll and input position during a real iPhone keyboard transition.
+Expected — The new case and original keyboard and picker journeys pass. Compare each width and text size with the pinned sweep. Require a clean result against a clean reference, otherwise report surviving classified problems and block any new, worsened or unexplained ones. Measure focus and scrolling on the host. Record keyboard and Send geometry from the installed Code smoke at the phase boundary. The full native keyboard matrix runs at release.
 
 - [ ] **Step 6: Commit the reviewed change**
 

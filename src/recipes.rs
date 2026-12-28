@@ -26,9 +26,9 @@ use goose_acp_client::RecipeListEntry;
 use serde_json::{json, Value};
 
 use crate::chats::sessions::start_chat_with_metadata;
-use crate::cron::{self, Repeat, Schedule};
+use crate::cron;
 use crate::state::{load_remote, show_toast, AppCtx, RemoteList, Tab};
-use crate::views::session_settings::{SettingChoice, SettingRow};
+use crate::views::session_settings::SettingRow;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
@@ -342,142 +342,6 @@ pub(crate) const fn run_offer(needs_input: bool, scan: ScanState) -> RunOffer {
         // Pending included: the verdict is advice, and a button that is not
         // there yet reads as a button that will not come.
         _ => RunOffer::Run,
-    }
-}
-
-/// The Repeat row's value for a recipe that is not on a timer.
-///
-/// "Off" is a choice in the Repeat list rather than a switch of its own: a
-/// separate toggle would be a second control for the same fact, and this way
-/// the sheet has exactly one row that decides whether the others exist.
-pub(crate) const SCHEDULE_OFF: &str = "off";
-
-/// What a cron this app has no form for says about itself.
-///
-/// The sentence lives as ONE shared constant, rendered by the recipe's
-/// Schedule row in `views/recipes.rs` and the job's Cadence row in
-/// `views/scheduler.rs`. One sentence, because two copies of a sentence are
-/// two sentences to correct, and the second one is the one that is missed.
-///
-/// The five-row schedule form cannot edit arbitrary cron expressions.
-pub(crate) const CRON_SET_ELSEWHERE: &str =
-    "Set on another client, in a form this app cannot edit — change it there.";
-
-/// What a schedule promises about the machine you set it from.
-///
-/// The sentence is worded once, here, and rendered in two places — the
-/// schedule sheet in `views/recipes.rs` and the facts card in `scheduler.rs`
-/// — because two copies of a sentence are two sentences to correct, and the
-/// second one is the one that is missed.
-///
-pub(crate) fn runs_without_you() -> String {
-    "goose runs this on the server, whether or not this phone is on.".to_owned()
-}
-
-/// The schedule sheet, as rows.
-///
-/// Which rows exist follows from the repeat: an hourly schedule has no hour
-/// to pick, a weekly one has a day and a monthly one has a date. A row that
-/// could not affect the result is not rendered disabled, it is not rendered
-/// (design rule 11).
-pub(crate) fn schedule_rows(schedule: Schedule, on: bool) -> Vec<SettingRow> {
-    let mut repeats = vec![SettingChoice::new(SCHEDULE_OFF, "Never")];
-    repeats.extend(
-        Repeat::ALL
-            .into_iter()
-            .map(|repeat| SettingChoice::new(repeat.id(), repeat.label())),
-    );
-    let current = if on {
-        schedule.repeat.id()
-    } else {
-        SCHEDULE_OFF
-    };
-    let mut rows = vec![SettingRow::select(
-        "repeat",
-        "Repeat",
-        Some(current),
-        repeats,
-        None,
-    )];
-    if !on {
-        return rows;
-    }
-
-    match schedule.repeat {
-        Repeat::Weekly => rows.push(SettingRow::select(
-            "weekday",
-            "Day",
-            Some(&schedule.weekday.to_string()),
-            (0..7)
-                .map(|day| SettingChoice::new(day.to_string(), cron::weekday_name(day)))
-                .collect(),
-            None,
-        )),
-        Repeat::Monthly => rows.push(SettingRow::select(
-            "day",
-            "Day of month",
-            Some(&schedule.day.to_string()),
-            (1..=31)
-                .map(|day| SettingChoice::new(day.to_string(), cron::ordinal(day)))
-                .collect(),
-            // Stated only where it is true. cron skips a month that has no
-            // such day rather than clamping to its last one, and a schedule
-            // that quietly misses February is worth one line.
-            (schedule.day > 28)
-                .then(|| "Months without this day are skipped, February most of all.".to_owned()),
-        )),
-        Repeat::Hourly | Repeat::Daily | Repeat::Weekdays => {}
-    }
-    if schedule.repeat != Repeat::Hourly {
-        rows.push(SettingRow::select(
-            "hour",
-            "Hour",
-            Some(&schedule.hour.to_string()),
-            (0..24)
-                .map(|hour| SettingChoice::new(hour.to_string(), cron::hour_label(hour)))
-                .collect(),
-            None,
-        ));
-    }
-    rows.push(SettingRow::select(
-        "minute",
-        "Minute",
-        Some(&schedule.minute.to_string()),
-        cron::MINUTES
-            .into_iter()
-            .map(|minute| SettingChoice::new(minute.to_string(), cron::minute_label(minute)))
-            .collect(),
-        None,
-    ));
-    rows
-}
-
-/// Fold one tap in the sheet into the draft schedule.
-///
-/// Every value it can be handed came out of [`schedule_rows`], so an
-/// unreadable one is not a user error to report — it is impossible, and
-/// ignoring it is how this stays a function with no failure mode. Values the
-/// current repeat does not use are still written: picking Monday, switching
-/// to Daily and switching back must land on Monday again.
-pub(crate) fn choose(schedule: &mut Schedule, on: &mut bool, row: &str, value: &str) {
-    match row {
-        "repeat" => {
-            *on = value != SCHEDULE_OFF;
-            if let Some(repeat) = Repeat::from_id(value) {
-                schedule.repeat = repeat;
-            }
-        }
-        "weekday" => set(&mut schedule.weekday, value),
-        "day" => set(&mut schedule.day, value),
-        "hour" => set(&mut schedule.hour, value),
-        "minute" => set(&mut schedule.minute, value),
-        _ => {}
-    }
-}
-
-fn set(field: &mut u8, value: &str) {
-    if let Ok(parsed) = value.parse() {
-        *field = parsed;
     }
 }
 
