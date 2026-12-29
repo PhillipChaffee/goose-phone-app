@@ -1592,3 +1592,33 @@ Follow the [installed test command](device.md#installed-test-command) once per m
 To reproduce the debug probe failure, select Recipes, press Home, wait for SpringBoard to enter the foreground and immediately sample the app state. The assertion requiring a background state at that instant failed. The app process remained alive. The continuation verified the same PID before activating the app and after exercising the restored controls. There was one debug cold launch. The optimized probe waited for the app’s background transition before activating it.
 
 **Gaps and follow-up.** The installed `simctl` exposes no supported command for discarding only this scene while preserving the process. The Home observations establish ordinary background and foreground behavior. The debug bundle is retained locally for the iOS 26.5 release run. Chat, gallery and timing checks were outside this request.
+
+## phase-10-c004dd9-34
+
+**Pass.** Verified `c004dd971046a658debbf78ccb103a6f17ba76fb` at the published tip of `refactor/release-ios-34`. Completed 2026-12-29 at 22:52 UTC. Both builds passed the disconnected launch and Home checks on iOS 27.2. On iOS 26.5 the same debug executable produced all 52 gallery states. The [signed fixture commit](https://github.com/PhillipChaffee/goose-phone-app/commit/e955b366135e03a909d58b50c29b832492091140) is ready for the pinned browser comparison.
+
+**Build and launch.** Used Apple silicon, macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Rust and Cargo 1.98.0, Dioxus CLI 0.7.10 and iOS SDK 27.2 (24B8118). In a clean detached checkout, `cargo check --locked -p goose-mobile --target aarch64-apple-ios` passed with objc2 0.6.5. Built with `dx build --ios --target aarch64-apple-ios-sim --codesign=false` and the same command with `--release`. Both were fresh, unseeded Simulator builds with minimum OS 14.0 and the single-scene manifest. The checkout and lockfile stayed clean.
+
+| Build | SHA-256 of built and installed executable | First outcome on iOS 27.2 (24B8117) |
+| --- | --- | --- |
+| Debug | `594c593f1323c3e4893347297f552cfba81d223745e7b22ea4602c063f7cf583` | Passed cold launch and foreground return in one process. This digest also matched each 26.5 gallery install. |
+| Optimized | `8f3f98bfb1fcce6b3f894b8e343ccca992103130c6c5a4b19ec228bfb6cbd448` | Passed cold launch and foreground return in one process. |
+
+On a dedicated headless iPhone 17, `xcodebuild test` ran the request 33 probe that waits for the app to enter the background. Both cold launches showed Settings with empty server fields and seven hittable drawer destinations. Returning from Home restored Recipes and its offline text. The drawer then navigated back to Settings. Host-side process observations recorded one app PID per build.
+
+**Installed gallery.** Used a second headless iPhone 17 on iOS 26.5 (23F77), English, Large text, light appearance and software keyboard. Built the two loopback mocks with `cargo build --locked -p mock-goose-server -p mock-opencode-server`. The setup-only keyboard check passed. Recovered the request 15/16 interaction driver from the verification history and supplied its Goose route to the current test initializer in scratch. Used the full test directory, `simctl install`, `simctl launch --console-pty` and `xcodebuild test` with separate fresh installs for Goose and Code.
+
+- Goose produced 45 complete dumps. Chats retained Load more. One mock prompt showed the pending shell command and four permission choices. Tapping Allow once produced the completed, fenced Bash reply. The runnable Daily standup recipe and its schedule notice were captured.
+- Code produced 29 complete dumps. The list exposed separate Deny and Approve buttons beside the row-open target. The first chip-row menu capture, opened immediately after Reject, lacked the stopped reply. Reopening the same chat and its menu captured the completed stylesheet read and stopped reply. The first short visit to the swiped list drawer also missed its dump. Holding the drawer open until the DOM settled captured it on the same install.
+- The 503 relay refused the single mock creation attempt before forwarding it, then allowed list refresh. The creation notice and populated session hint appeared together. All three New Code captures retained the form and discard labels and used `new-code-chat` and `new-code-chat-field`. The picker showed Select model. Accessibility snapshots and actual touch interactions covered row titles, permission controls, the picker, the hint and the notice.
+
+**Generated files.** Ran `python3 -B scripts/capture-gallery.py <goose-log> <code-log>` once with both complete candidate logs. All 52 JSON bodies matched the last nonempty source dump for their key. All 52 HTML frames matched those bodies. The saved comparison store and `node scripts/check-phone-gallery.js <previous.json> docs/gallery-states.json` confirmed zero missing keys, zero additions, zero desktop states and both content controls. The offline package-name install initially missed the cached Playwright metadata. The first tarball attempt lacked write access to npm’s cache temp directory. With cache access, the same pinned tarballs supplied Playwright 1.62.1 for the local checker with Node 26.8.2 and Python 3.13.3.
+
+Reviewed both generated files, including changed text, accessibility labels, origins, paths and identifiers. The skill path comes from the checked-in synthetic mock. The changing Goose session identifier matched the local mock events. GitHub verified the signature, exact candidate parent, two-file change and file contents on `refactor/phone-gallery-c004dd9-34` at `e955b366135e03a909d58b50c29b832492091140`.
+
+| Published file | SHA-256 |
+| --- | --- |
+| `docs/gallery-states.json` | `fa3447a00d48188ff0cf419d576eb48a4cd4b5f6825bd8e8cb1baa837c7d2aa5` |
+| `docs/style-gallery.html` | `777a618359811f0d00a09edf87a56a9dda059a4f9e8fe2bbc775575ca8b46488` |
+
+**Remaining work.** Run the pinned browser comparison against the signed fixture commit and use the retained debug executable for the separately assigned release matrix. Forced scene discard, physical devices and hardware VoiceOver were unrun. Both disposable Simulators and the local mocks were retired. Original captures and bundles remain on the Mac.
