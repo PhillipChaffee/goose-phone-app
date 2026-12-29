@@ -324,3 +324,9 @@ Four standalone cases covered drawer and refresh, picker cancellation, approval 
 [Trial 12](mac-verification-results.md#phase-2b-0b203fb-12) at the same revision passed the pilot and 27/36 first attempts. Nine timeouts during Mac sleep and wake cycles passed on retry and remain first-attempt failures. The iOS target check, Simulator build, fast desktop launch and 1,726 workspace tests passed. Xcode discovered nine functional and six performance methods. No Phase 3 measurements were taken.
 
 Signed iPhone, LIVE-01 through LIVE-03, Android, VoiceOver, Accessibility Inspector and digest-pinned Linux remain open. The iOS 27.2 UIScene launch failure remains separate for owner review.
+
+## iOS 27.2 release check
+
+The [first launch on iOS 27.2](mac-verification-results.md#phase-10-a154aaa-32) **failed** before Settings opened. Both releases of iOS used the same executable from `a154aaa`. That rules out a different build as the reason for the different results. UIKit stopped the app because it lacked the required scene lifecycle. The owner approved fixing this for release while retaining Android’s existing window code.
+
+The release candidate uses a single iOS scene. The app’s window library supplies its delegate at runtime. The app keeps the same window when the user goes Home. If iOS discards it and later requests a new one in the same process, the app creates a fresh view. The checks on candidate `b675fb7` keep that case separate from returning to a live window. Full measurements still use iOS 26.5 to match the original reference.
