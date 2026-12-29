@@ -1622,3 +1622,112 @@ Reviewed both generated files, including changed text, accessibility labels, ori
 | `docs/style-gallery.html` | `777a618359811f0d00a09edf87a56a9dda059a4f9e8fe2bbc775575ca8b46488` |
 
 **Remaining work.** Run the pinned browser comparison against the signed fixture commit and use the retained debug executable for the separately assigned release matrix. Forced scene discard, physical devices and hardware VoiceOver were unrun. Both disposable Simulators and the local mocks were retired. Original captures and bundles remain on the Mac.
+
+
+## phase-10-c004dd9-35
+
+**Pass for the assigned release Simulator matrix.** Tested `c004dd971046a658debbf78ccb103a6f17ba76fb`. All 36 trials passed on their first attempt. The serial run and verification took place on 2026-12-29 from 23:03:03 to 23:56:12 UTC. Report completed 2026-12-29 23:58 UTC. Candidate summary SHA-256 `66ea9775be442d87a19e586e9929b50da1e79165a52618dd472ef4dad61d5f04`. The comparison found the same replay ordering on both builds. Accessibility XXXL still clips some labels on compact screens.
+
+### Environment and provenance
+
+The retained unseeded Dioxus debug executable from request 34 matched the installed executable at each completed install. Request 24 used debug as well. The two original disposable Simulators were unavailable. Their replacements matched the reference models, screen sizes, English language and iOS 26.5 (23F77). The iPhone 17 was 402 × 874 points and the third-generation iPhone SE was 375 × 667 points. Private device keys differ between builds.
+
+The Apple silicon Mac ran macOS 26.6.1 (25G76), Xcode 27.2 (27B52), Simulator SDK 27.2 (24B8118), Rust and Cargo 1.98.0, Dioxus CLI 0.7.10 and Python 3.13.3. The build minimum was iOS 14.0. Before the pilot, 125 GiB was available. The headless setup confirmed the software keyboard and selected the 24-byte file once on each Simulator. Host pasteboard sharing was disabled.
+
+| Input | SHA-256 |
+| --- | --- |
+| Request 24 executable | `68a0015d7da6b24a41b7850596ea26ab6320a1a16c11b05310fea65caea74c8e` |
+| Request 35 executable | `594c593f1323c3e4893347297f552cfba81d223745e7b22ea4602c063f7cf583` |
+| Fixture manifest | `c306c226d17b7caee9f1ba8a4032716744c209d49571c84e02cc843ed0d483c1` |
+| Frozen Goose mock | `9d5c70662cf33b0f558d3c5d1c4b16842f92693fad2077b134be767ec55dcdbd` |
+| Frozen Code mock | `ac7c8fcaf5a836365a2960d68180e871eebef10be9b0a084a07777df1cef1354` |
+| Frozen native session observer | `b54c7409ded3ff15c5803bec6ca7d513af3f65e695619e4744ffb8d914ee2272` |
+| Request 24 reference summary, rechecked | `b887539cf699e0c3ef466f142d9865e53ac8e636feedb1de365a654e7c4747ac` |
+
+The fixture controller, image generator and fixture manifest matched the frozen source at `89b9fff4ed351269f0476c2d61e453bb1cedbfe3`. The stock mock executables and native observer also matched their retained digests. `xcodebuild build-for-testing` and `test-without-building -enumerate-tests` succeeded for GooseUITests and GoosePerformance (nine and six methods). The release wrapper ran one method at a time under `caffeinate -i`, using fresh installs and isolated loopback services.
+
+### Functional first outcomes
+
+| Check | Installed result and independent evidence |
+| --- | --- |
+| Goose pilot | Passed. The native before/after observer agreed with the method log. Counts were 12 lists, three loads, one prompt and one deletion. Cancel preserved the row. Confirm removed only the selected row. |
+| Four standalone cases on 17 Large light | Passed. Drawer refresh recovered and loaded once. Canceling the picker and removing the selected file preserved the draft with zero prompts. Approval resume/restart produced two loads, one prompt, one permission request and zero replies. Goose with unreachable Code loaded once and sent once. |
+| Keyboard and follow, eight cells | Passed on both models at Large and accessibility XXXL, in light and dark. Each observed one Goose load, two prompts, one matched cancellation and 25–26 numbered lines before streaming stopped. Each Code observer saw one message fetch and one send, including the exact 24-byte file. |
+| Six independent Code cases | Passed text-only, file and unreachable-Goose on 17 Large light and SE XXXL dark. Each had one message fetch and one send. File name, bytes and multiline caption matched. Only the unreachable-Goose cases sent a permission rejection, one each. |
+
+`python3 -B scripts/simulator-baseline.py functional` recorded all 19 original first outcomes. The isolated host check `python3 -B scripts/test-inventory.py one standalone_backends_keep_credentials_separate` also passed with its synthetic endpoints.
+
+Across 53 geometry attachments, the entire draft field and action button cleared both Done and the software keyboard. This includes five checks in each of the eight keyboard/follow configurations. In portrait, Done and the keyboard began at 486 and 583 points on the 17, and 354 and 451 points on the SE. The smallest action-button clearance above Done was 32 points on the 17 and 15 on the SE.
+
+On iPhone 17 at Large, the Chats list displayed distinct titles, snippets and counts. The pilot opened two named rows, canceled a deletion, then confirmed a deletion and reopened the surviving row. The drawer trial exercised all seven destinations. In both appearances the focused draft, software keyboard, Send and Stop were visible. The Code chat showed separate Diff and Pull requests actions.
+
+At accessibility XXXL the row titles and chat headers visibly truncated. On the SE light capture, the permission card had distinct Deny and Approve buttons above the next Code row. The floating New session button wrapped to two lines. With the keyboard visible the filename and secondary controls were clipped in the compact composer. On the 17, the full filename was readable in one capture while the adjacent pull-request label extended beyond the visible strip. To reproduce, open the Code fixture, attach the 24-byte file and focus the draft at accessibility XXXL, then compare both models. XCTest hit tests and independent wire observations cover touch behavior. VoiceOver focus order, spoken labels, hardware keyboard behavior and Web Inspector viewport dimensions remain unverified.
+
+### Timing evidence
+
+Ran `scripts/performance-fixtures.py serve --bin-dir <frozen-debug-binaries> --load-timings <trial-directory>` and `scripts/run-simulator-measurement.py --reset-dir <trial-directory>` with a fresh controller and fresh install for each of 17 single-method trials on 17 Large light. The 18 reset callbacks, including the launch warm-up, matched independent receipts. Each replay recorded two distinct loads, zero prompts and zero additional loads on retained reopen. The three recovery request checks matched. Exactly one Files Open selected the sole 4,096 × 3,072 image (3,149,108 bytes), yielding one named thumbnail. The tray used six separate verified inputs totaling 7,999,999 bytes.
+
+`python3 -B scripts/simulator-baseline.py verify` exited zero over the 36 original directories. The JSON contained 19 functional results, 15 ordinary trials with 78 intervals, and two controls with 12 intervals. The verifier read copies of the result bundles, checked their digests and validated the replay recordings. Independent checks found no shared run IDs, result-bundle digests or callback identities between the original 54 directories and the new 36.
+
+Ran `scripts/compare-performance.py` separately on independently recorded ordinary and delay-control inputs, with one stable set index per trial. The comparator flagged all 78 ordinary pairs and all 12 control pairs as incomparable because their Simulator instance keys differed. Both timing sets used AC power, the same model and OS, debug build mode, process relaunch, fixture, frozen mocks, controller cadence and toolchain. Thermal state was unrecorded. The first metadata extraction selected a non-Xcode dwarfdump that rejected the UUID option. Selecting Xcode’s tool recovered the Mach-O identities from the retained binaries. No trial was repeated.
+
+### Ordinary observations
+
+Read the values in the metric order shown. “Each” means those endpoints had the same recorded value in that trial. Single observations leave any speed change unverified.
+
+| Scenario and phase | Metrics in order | Request 24 (ms) | Request 35 (ms) |
+| --- | --- | ---: | ---: |
+| process-relaunch · launch-process-relaunch | settings, connect, resume | 3,016.11 / 1,434.16 / 1,157.25 | 3,062.03 / 1,429.63 / 1,163.32 |
+| seeded · server-load | question, completed-tool, answer, ready | 373.07 each | 398.68 each |
+| seeded · retained-reopen | question, completed-tool, answer, ready | 379.20 each | 385.88 each |
+| history-50 · server-load | question, completed-tool, answer, complete, ready | 420.67 each | 419.33 each |
+| history-50 · retained-reopen | question, completed-tool, answer, complete, ready | 423.37 each | 423.49 each |
+| history-200 · server-load | question, completed-tool, answer, complete, ready | 544.13 each | 576.43 each |
+| history-200 · retained-reopen | question, completed-tool, answer, complete, ready | 547.00 each | 576.09 each |
+| history-600 · server-load | question, completed-tool, answer, complete, ready | 934.64 each | 1,019.80 each |
+| history-600 · retained-reopen | question, completed-tool, answer, complete, ready | 898.13 each | 980.04 each |
+| seeded · stream | local-echo, first-answer, completion | 633.95 / 690.75 / 1,444.07 | 638.89 / 700.30 / 1,448.83 |
+| seeded · stop | recovery | 2,939.54 | 2,925.68 |
+| even · stream | local-echo, first-answer, completion | 617.20 / 617.20 / 2,195.42 | 622.61 / 622.61 / 2,173.57 |
+| burst · stream | local-echo, first-answer, completion | 639.83 / 940.36 / 2,201.98 | 628.06 / 940.43 / 2,214.28 |
+| slow · stream | local-echo, first-answer, completion | 609.30 / 1,388.31 / 17,067.25 | 623.73 / 1,414.24 / 17,084.84 |
+| resume · recovery-resume | ready, probe | 125.55 / 2,808.28 | 135.25 / 2,791.25 |
+| close · recovery-close | ready, first-retry, probe | 2,123.60 / 4.25 / 2,815.34 | 2,026.85 / 4.46 / 2,806.66 |
+| silent · recovery-silent | ready, first-retry, probe | 145.12 / 88,208.83 / 2,852.07 | 161.38 / 88,187.50 / 2,835.54 |
+| image · picker-image | cycle-1 | 165.19 | 21.56 |
+| tray · picker-tray | file-1, file-2, file-3, file-4, file-5, file-6 | 56.24 / 21.62 / 21.50 / 68.23 / 25.27 / 25.88 | 22.08 / 26.27 / 24.59 / 23.68 / 27.41 / 31.32 |
+| code-diff · code | cold-content, cold-ready, cached, echo, first-answer, complete, fresh, ready, diff | 382.18 / 382.18 / 394.38 / 616.78 / 786.85 / 2,111.44 / 2,226.24 / 2,226.24 / 2,986.15 | 383.04 / 383.04 / 383.71 / 634.93 / 755.07 / 2,068.12 / 2,236.00 / 2,236.00 / 3,095.94 |
+
+### Delay controls
+
+| Scenario and phase | Metrics in order | Request 24 (ms) | Request 35 (ms) |
+| --- | --- | ---: | ---: |
+| load-delay · server-load | question, completed-tool, answer, ready | 364.35 / 364.35 / 364.35 / 744.22 | 376.64 / 376.64 / 376.64 / 719.01 |
+| load-delay · retained-reopen | question, completed-tool, answer, ready | 369.07 each | 381.86 each |
+| answer-delay · stream | local-echo, first-answer, completion | 627.70 / 1,145.52 / 1,968.85 | 650.02 / 1,206.10 / 1,954.87 |
+| answer-delay · stop | recovery | 2,925.65 | 2,947.79 |
+
+| Delay relative to seeded | Metric(s) | Request 24 shift (ms) | Request 35 shift (ms) |
+| --- | --- | ---: | ---: |
+| load-delay | server-load.answer, server-load.completed-tool, server-load.question | -8.72 | -22.05 |
+| load-delay | server-load.ready | +371.15 | +320.33 |
+| load-delay | retained-reopen.answer, retained-reopen.completed-tool, retained-reopen.question, retained-reopen.ready | -10.13 | -4.02 |
+| answer-delay | stream.completion | +524.78 | +506.03 |
+| answer-delay | stream.first-answer | +454.77 | +505.81 |
+| answer-delay | stream.local-echo | -6.25 | +11.12 |
+| answer-delay | stop.recovery | -13.89 | +22.10 |
+
+### Visible replay ordering
+
+Reviewed adjacent frames from private copies of all four checksum-verified recordings. The rows give presentation timestamps in milliseconds from the start of each individual recording. For each open, the question, completed tool and full answer first became readable in the same frame. Every initial open showed a dim Send arrow before it darkened. In both delayed loads the full answer was readable while “Loading history…” was still visible. Every retained reopen first showed the content with a dark arrow.
+
+| Build and recording | Initial open, last absent → first readable (ms) | Darkening Send frame (ms) | Retained reopen, last absent → first readable with dark Send (ms) |
+| --- | ---: | ---: | ---: |
+| 24 seeded | 29,126.7 → 29,146.7 | 29,178.3 | 30,995.0 → 31,013.3 |
+| 35 seeded | 31,678.3 → 31,698.3 | 31,728.3 | 33,578.3 → 33,598.3 |
+| 24 load delay | 28,230.0 → 28,250.0 | 28,778.3 | 30,446.7 → 30,466.7 |
+| 35 load delay | 28,703.3 → 28,725.0 | 29,253.3 | 30,903.3 → 30,923.3 |
+
+The Send transition spans multiple frames. The table identifies a visibly darkening frame. The surrounding frame intervals bound the visible order. The video, XCTest and mock clocks lack a shared timing anchor, and recording adds overhead.
+
+**Gaps and follow-up.** No assigned trial failed, was blocked or was skipped. The seven picker inputs covered one photo selection and six tray files. Repeated photo import remains a separate issue. Review the accessibility XXXL composer and list truncation, particularly on SE. VoiceOver focus and physical-device timing, energy and rendering remain open. The raw captures, videos, controller receipts and original summaries remain local.
