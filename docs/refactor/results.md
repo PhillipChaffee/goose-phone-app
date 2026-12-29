@@ -2,7 +2,7 @@
 
 ## Current status
 
-**The Phase 9 changes and Phase 10 host audits are complete.** The final app and test candidate is `a154aaa1298e35273eaf8ad0be0601a2ae3490f0`. [Request 31](https://github.com/PhillipChaffee/goose-phone-app/blob/c9a7ae0/docs/refactor/mac-verification-request.md) assigns its two installed smoke checks and iOS SDK check. The signed result is pending.
+**The pre-release mobile refactor is signed off.** The final app and test candidate is `a154aaa1298e35273eaf8ad0be0601a2ae3490f0`. Request 31 passed the locked iOS SDK check and both independent chat tests on an iPhone 17 Simulator running iOS 26.5. Goose loaded the selected chat and completed one prompt with Code unavailable. With Goose unavailable, Code kept its two-line draft through keyboard dismissal and refocus, then sent one prompt and completed the reply. Both installs matched the built executable. Both methods passed on the first run, with zero skips. [Signed Mac report](mac-verification-results.md#phase-9-a154aaa-31)
 
 All 1,533 Rust tests passed and matched the reconciled inventory. The candidate passed 377 Python tests, all 397 frozen Rust cases, seven test-placement checks, the repository placement scan, formatting, strict Clippy and Rustdoc, and the all-target host check. Android ARM64 compiled. All 116 browser tests passed. The gallery audit reported no new geometry or contrast findings within its checked configurations. Android and browser inputs matched the final candidate byte for byte.
 
@@ -12,7 +12,7 @@ The [41-case comparison](final-comparison.md) separates host, installed, private
 
 The three diagnostic shell scripts now pass the pinned formatter and ShellCheck. Their parsed commands and literal arguments matched before and after formatting. The verification did not contact a service. Five spelling fixes in API comments passed the strict documentation build. [Shell formatting](https://github.com/PhillipChaffee/goose-phone-app/commit/c7de8f8) · [API comments](https://github.com/PhillipChaffee/goose-phone-app/commit/94ae27b)
 
-The [dependency review](lint.md#phase-9-dependency-review) reduced the two lockfiles from 33 advisory findings to six. The updated dependency graph passed 1,532 Rust tests, 376 Python tests, all 397 protected Rust cases, the existing browser code-block check, strict Clippy and Rustdoc, and Android ARM64 compilation. The installed iOS check for these versions is due at the Phase 9 boundary.
+The [dependency review](lint.md#phase-9-dependency-review) reduced the two lockfiles from 33 advisory findings to six. The updated dependency graph passed 1,532 Rust tests, 376 Python tests, all 397 protected Rust cases, the existing browser code-block check, strict Clippy and Rustdoc, and Android ARM64 compilation. The final candidate passed the [installed iOS checks](mac-verification-results.md#phase-9-a154aaa-31) with these versions.
 
 The owner approved the Phase 9 tests. The web-link test passed at both its old and new module paths with byte-identical assertions. The four new Code form test references now use the accessible form or its task prompt. The new replay check failed on the old comparator and passed on the new one, alongside all 39 existing comparator checks. The [naming review](naming-review.md) covers all 23 findings. Apply the [release form rename](https://github.com/PhillipChaffee/goose-phone-app/commit/d3359061a42a3f5535512976ce327f245d587e7a) to the release candidate and regenerate the gallery from the installed app before publishing its final CSS and recorded markup together.
 
