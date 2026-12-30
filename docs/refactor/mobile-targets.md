@@ -116,3 +116,21 @@ An app-private scratch file passed write, rename, read-back and removal on the s
 [The Android change](https://github.com/PhillipChaffee/goose-phone-app/commit/eb088eedca2a5d74294327b45f594fe3e78c6ed7) reuses an existing application directory when a previous installation provided a home. Otherwise [Android startup](../../src/android.rs) asks the Activity for `getNoBackupFilesDir()` using Wry's existing safe callback. The first APK allowed Android system backups. Fresh account files belong outside them. The SDK and [cache writer](../../src/state/ownership.rs) now use the same process-wide directory. There is no new permission, dependency, storage key or file format. Failure to initialize storage shows an explanation before mounting the app.
 
 The locked ARM64 target check and strict target Clippy passed. The new module is Android-only. The iOS initialization and cache logic are unchanged after accounting for the target conditions. The platform adapter, Apple launch code, Cargo manifest and lockfile, Dioxus configuration, assets, gallery, native tests and both mocks match [the list correction](https://github.com/PhillipChaffee/goose-phone-app/commit/576ae0c996e2527badbacaae19771e01b919287a). Keep the exact tested revisions separate.
+
+### Corrected Android packages
+
+All three APKs came from the app at [`eb088ee`](https://github.com/PhillipChaffee/goose-phone-app/commit/eb088eedca2a5d74294327b45f594fe3e78c6ed7). The ARM64 release build used `dx --frozen build --android --target aarch64-linux-android --release`. The generated Gradle project completed `assembleRelease` offline with lint and R8 enabled. The x86_64 debug update used the same source and an incremental package. Its ZIP retained unused space around the replaced library. None of these package sizes measures runtime memory.
+
+| Build | Signing | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| ARM64 optimized | Debug key | 10,150,052 | `7de8e9208c6dcfc2f6b73b60d5f2f23978a61b2c3521dbfe5eb42991a90780bb` |
+| ARM64 release | Unsigned | 5,759,705 | `47fe21c4f5f9bc20cd7a8c76e79f0f98ff61aae6a536a499773217f67641fd39` |
+| x86_64 emulator | Debug key | 73,692,129 | `ab12dfb11444661e6a40b8149f2fb40b7f74cddde62191b602c80277ea29b934` |
+
+Both ARM64 packages contain identical native code. The SHA-256 of `libmain.so` is `b50d19f80d187af89f3a7ebf3339d372ad0ad3db0a5d94cedc936aa9c974e471`. The APKs have valid ZIP entries, the expected architecture, the corrected stylesheet and the private storage lookup. No native library contained either known mock password. The release APK targets API 34 with minimum API 24. Its ELF load segments use 4 KiB alignment. Distribution signing, store acceptance and 16 KiB device compatibility remain unverified.
+
+### Android WebView diagnosis
+
+On the original Android 14 emulator the update installed and cold launch reported success. The app created `no_backup/goose-mobile` without setting a home folder. The earlier storage panic did not recur. After Android loaded WebView 113.0.5672.136, its renderer stopped with `SIGTRAP`. Chromium then terminated the parent app. No Settings controls or mock requests appeared.
+
+The built-in WebView Browser Tester fetched a local text page without JavaScript or external content. Its renderer stopped at exactly the same instruction in the same WebView library as Goose. Both parent processes then reported an unhandled renderer crash. This failure reproduced independently of Goose. A normal package manager update to WebView 124.0.6367.219 from Google's AOSP API 35 image passed matching signer and architecture checks. That version also stopped with a renderer trap on the same text page. Both controls used software CPU emulation and SwiftShader graphics. The evidence does not identify the underlying cause.
