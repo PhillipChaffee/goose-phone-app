@@ -117,7 +117,7 @@ pub(crate) fn format_bytes(n: u64) -> String {
     }
 }
 
-const PICK_FILES: &str = r#"
+const PICK_FILES: &str = r"
 (() => {
   if (window.__attachWired) return;
   window.__attachWired = true;
@@ -335,7 +335,7 @@ const PICK_FILES: &str = r#"
     pending = input;
     input.type = 'file';
     input.multiple = true;
-    input.style.cssText = "position:fixed;left:-9999px;width:1px;height:1px;opacity:0";
+    input.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
     document.body.appendChild(input);
     const release = () => {
       if (pending === input) pending = null;
@@ -401,7 +401,7 @@ const PICK_FILES: &str = r#"
     return { pick: id, target: picked, conversation: conv, owner: scope, files, rejected };
   };
 })();
-"#;
+";
 
 pub(crate) fn picker_js() -> String {
     PICK_FILES

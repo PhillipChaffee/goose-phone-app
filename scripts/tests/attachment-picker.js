@@ -10,7 +10,7 @@ const { attachments } = require('../../tests/fixtures/performance/v1.json');
 
 function picker() {
   const source = fs.readFileSync(path.join(__dirname, '../../src/attach.rs'), 'utf8');
-  const script = source.match(/const PICK_FILES: &str = r#"([\s\S]*?)"#;/)[1];
+  const script = source.match(/const PICK_FILES: &str = r(#?)"([\s\S]*?)"\1;/)[2];
   return script.replace(/__(\w+)__/g, (_, name) => {
     const number = source.match(new RegExp('const ' + name + ': \\w+ = ([0-9_]+);'))[1];
     return number.replaceAll('_', '');
