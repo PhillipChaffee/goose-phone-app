@@ -1731,3 +1731,146 @@ Reviewed adjacent frames from private copies of all four checksum-verified recor
 The Send transition spans multiple frames. The table identifies a visibly darkening frame. The surrounding frame intervals bound the visible order. The video, XCTest and mock clocks lack a shared timing anchor, and recording adds overhead.
 
 **Gaps and follow-up.** No assigned trial failed, was blocked or was skipped. The seven picker inputs covered one photo selection and six tray files. Repeated photo import remains a separate issue. Review the accessibility XXXL composer and list truncation, particularly on SE. VoiceOver focus and physical-device timing, energy and rendering remain open. The raw captures, videos, controller receipts and original summaries remain local.
+
+## phase-10-576ae0c-37
+
+**Pass for the corrected release Simulator matrix across two execution windows.** Tested `576ae0c996e2527badbacaae19771e01b919287a`. Five original passes and 31 completed continuation checks satisfied the unchanged verifier. The interrupted keyboard attempt remains separately recorded. The original build and installed checks ran on December 30, 2026 from 01:32:43 to 01:49:02 UTC. The continuation ran the matrix from 03:37:59 to 04:24:24 UTC. Report completed 2026-12-30T04:25:11+00:00. Combined summary SHA-256 `9f1db9dc1b1abc4076917ec3def95318a2f20dc57409094e5b27da7a929e59bb`.
+
+### Interruption and recovery
+
+After the original builds, request 36’s release matrix started at 01:42:39 UTC. The pilot and four standalone trials passed. The first iPhone 17 Large/light keyboard-and-follow attempt began at 01:48:24 UTC. Its last event at 01:49:02 UTC occurred 32.30 seconds into XCTest, while entering the opening prompt. The loopback observer saw the session load. The capture contained neither a completed assertion verdict nor a wrapper exit status. Xcode’s result reader exited 64 on a private copy of the unfinalized bundle. The evidence leaves the cause of the interruption unknown.
+
+Before starting the continuation, the worker confirmed the earlier runner and mocks had stopped, checked the published release branch tip against the clean detached checkout, and matched both original iOS 26.5 Simulator instances, their settings, the executable, fixture, observer and both mock binaries. The worker verified the five completed captures against the recovery checkpoint by digest, XCTest outcome, selected method and destination. The original partial keyboard capture and its independent logs remain separate from the set submitted to the verifier.
+
+The separately recorded second attempt of the interrupted keyboard case passed on the same iPhone 17 at Large in light appearance. The observer recorded one load, two prompts, one matching cancellation and 25 numbered stream lines. Code fetched messages once and sent the exact 24-byte attachment once. The five earlier completed trials were carried forward without repetition.
+
+### Build and compatibility
+
+The tested release branch pointed to the requested commit. Relative to the request 34/35 build, `assets/shared.css` was the only changed product file. The Rust views, iOS launch code, fixture, controller and installed test sources matched. The two gallery files matched the signed request 34 pair, so its 52 installed DOM states supplied the gallery evidence.
+
+On Apple silicon with macOS 26.6.1, Xcode 27.2 (27B52), Rust and Cargo 1.98.0, Dioxus 0.7.10 and Python 3.13.3, `cargo check --locked -p goose-mobile --target aarch64-apple-ios` passed. Fresh unseeded `dx build --ios --target aarch64-apple-ios-sim --codesign=false` builds passed in debug and with `--release`. Both arm64 Simulator executables reported SDK 27.2 and minimum OS 14.0. Each installed digest matched its built executable.
+
+| Build | Executable SHA-256 | iOS 27.2 (24B8117) |
+| --- | --- | --- |
+| Debug | `40a5bf923fcebbda32311a45bc397b718eb5ab5787e25bbe4aac46b263ed8a7c` | Passed cold launch and Home return with one app process. This executable also supplied every 26.5 installation. |
+| Optimized | `5ac7efd6e87e938bd9cd9a30b09fd0e7a0ceec779cf628b2d233438d856117f1` | Passed cold launch and Home return with one app process. |
+
+The first private compatibility harness build exited 65 because its copy omitted the fixture resource `v1.json`. It executed zero tests and launched zero app processes. Restoring the checked-in resource to the scratch harness allowed the retained request 34 transition check to execute. Both profiles showed disconnected Settings, empty server fields and seven hittable drawer destinations. Each opened offline Recipes, reached the background, resumed Recipes and navigated back to Settings.
+
+### Installed list correction
+
+On the disposable third-generation iPhone SE at 375 × 667 points, English, accessibility XXXL and light appearance, an independent XCTest probe pressed screen coordinates at the center of each revealed leading tile. These two checks ran outside the measured captures. The fixed action stayed in the same position during each drag. Both primary actions ended at y = 647, leaving 20 points to the screen bottom.
+
+| Target | Installed observation |
+| --- | --- |
+| Code lower tile | Five drags brought the 40 × 41 point tile for “Give the sidebar a search box” from y = 1,922 to y = 302. Its bottom cleared New session by 190 points. The touch opened that row’s transcript. A separate touch on New session opened the task form. |
+| Chats lower tile | Two drags brought the 40 × 41 point “Seeded example chat” tile from y = 1,238 to y = 476. Its bottom cleared New chat by 73 points. The touch opened the seeded transcript with the expected question. New chat separately opened an empty composer. |
+| Chats pagination | Four drags revealed the 343 × 69 point Load more control at y = 501. Its bottom cleared New chat by 20 points. Tapping it exposed the next page, including “Nightly dependency audit.” |
+
+The headless captures show the buttons below the scrolling region, separated from the tile and Load more. Long titles still ellipsize. The two-line New session label remained readable. This SE has a Home button. An installed handset with a bottom home indicator was outside this targeted XXXL check.
+
+### Matrix setup
+
+Request 36 created the two headless Simulators after the request 35 instances were retired. Request 37 reused those same two instances. They matched the reference models, iOS 26.5 (23F77), English locale, software keyboard and screen sizes (402 × 874 and 375 × 667 points). Both setup checks opened the exact 24-byte Files fixture. Request 36 recorded 75.5 GiB available at its initial preflight. Each stock test scheme built and enumerated its expected methods (GooseUITests nine, GoosePerformance six). The tests ran serially under an idle-sleep assertion with fresh installs and isolated loopback services.
+
+| Request 24 input, rechecked | SHA-256 |
+| --- | --- |
+| Frozen reference executable | `68a0015d7da6b24a41b7850596ea26ab6320a1a16c11b05310fea65caea74c8e` |
+| Original verified summary | `b887539cf699e0c3ef466f142d9865e53ac8e636feedb1de365a654e7c4747ac` |
+| Fixture manifest | `c306c226d17b7caee9f1ba8a4032716744c209d49571c84e02cc843ed0d483c1` |
+| Frozen Goose mock | `9d5c70662cf33b0f558d3c5d1c4b16842f92693fad2077b134be767ec55dcdbd` |
+| Frozen Code mock | `ac7c8fcaf5a836365a2960d68180e871eebef10be9b0a084a07777df1cef1354` |
+| Native before/after observer | `b54c7409ded3ff15c5803bec6ca7d513af3f65e695619e4744ffb8d914ee2272` |
+
+### Functional results and keyboard access
+
+| Installed checks | Outcome and independent observations |
+| --- | --- |
+| Goose pilot | Passed once. Native before/after observations agreed with 12 lists, three loads, one prompt and one deletion. |
+| Four standalone cases | All passed once. Drawer refresh recovered. Picker cancellation and removal preserved the draft with zero prompts. Approval resume/restart had two loads, one prompt, one permission request and zero replies. Goose with unreachable Code loaded once and sent once. |
+| Eight keyboard-and-follow configurations | Passed on both models at Large and accessibility XXXL in both appearances. Each independent observer saw one Goose load, two prompts, one matching cancellation and 25–27 numbered stream lines. Code fetched and sent once, with the expected multiline caption and 24-byte file. |
+| Six independent Code cases | Text, file and unreachable-Goose each passed on 17 Large/light and SE XXXL/dark. Each fetched and sent once. The file cases matched the original bytes. Only the unreachable-Goose cases sent a permission rejection, one each. |
+
+`scripts/simulator-baseline.py functional` selected one XCTest method per clean installation. Across 53 geometry attachments the full draft field and the action button cleared both the Done toolbar and the software keyboard. Measurements below are portrait screen points.
+
+| Model | Samples | Toolbar top | Keyboard top | Minimum field clearance | Minimum button clearance |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| iPhone 17 | 27 | 486 | 583 | 77 | 32 |
+| iPhone SE | 26 | 354 | 451 | 77 | 15 |
+
+On the Large iPhone 17 and SE, the installed Code transcript showed Diff and Pull requests. On the SE at Large the complete attachment filename was readable. In the SE XXXL light captures, the permission card displayed separate Deny and Approve actions, and New session wrapped onto two lines. The attachment chip exposed only the beginning of its filename, although the observer received the full name and all 24 bytes. Long chat rows and headers also ellipsized. The targeted center-tap and scrolling checks above establish reachability on those two lists. The retained screen and geometry evidence does not establish VoiceOver focus order.
+
+### Timing and comparison checks
+
+The 15 ordinary trials ran before the two delay controls. Each used a fresh installation and a separate loopback controller. The commands were `scripts/performance-fixtures.py serve --bin-dir … --load-timings …` and `scripts/run-simulator-measurement.py --reset-dir …`. Seeded replay and load delay also used `--replay-video`. The wrapper preserved the original result bundle for each trial. All 18 reset receipts, including the launch warm-up, matched the independently observed invocations. The image check selected one photo. The tray check used six distinct verified files.
+
+`scripts/simulator-baseline.py verify` accepted 19 functional captures, 15 ordinary timing captures and two delay controls, rechecking copies of all 36 result bundles. The original request 24 reference summary matched its published digest. Across the 54 reference captures and the 36 release captures the run identifiers, bundle digests and callback identifiers were disjoint. The two sets used the same model and runtime, toolchain, unseeded debug profile, fixture, frozen mocks and loopback cadence.
+
+`scripts/compare-performance.py` compared one observation per interval with the recorded conditions and a stable trial index. All 78 ordinary pairs and all 12 control pairs were incompatible because the reference and release used different disposable Simulator instances. Thermal state was unrecorded. In independent identical-input checks, `--control` produced 78 ordinary and 12 control changes of exactly zero. Ordinary comparison rejected both reused inputs. These data do not establish a speed change.
+
+The independent Goose observer counted two distinct loads and zero prompts in every replay, including the delayed replay. Retained reopen added no load. Seeded stream and answer delay each recorded one load and two prompts. Even, burst and slow each recorded one load and one prompt. Neither launch nor Code-only timing generated a Goose load or prompt. Each picker trial loaded once and sent zero prompts.
+
+All three recovery request checks matched. Resume recorded one load, one prompt and one proxy attempt. Close recorded two loads, one prompt and three proxy attempts, with the first retry at 3.93 ms. Silent recovery recorded two loads, one prompt and two proxy attempts, with the first retry at 88,234.39 ms. The single 4,096 × 3,072 image was 3,149,108 bytes. The six verified tray files totaled 7,999,999 bytes.
+
+Both timing sets ran on AC power and recorded process relaunch.
+
+### Ordinary timing observations
+
+Metrics are listed in the order of the millisecond observations. “Each” indicates an exact tie across the listed endpoints.
+
+| Scenario and phase | Metrics in order | Request 24 (ms) | Requests 36–37 (ms) |
+| --- | --- | ---: | ---: |
+| process-relaunch · launch-process-relaunch | settings, connect, resume | 3,016.11 / 1,434.16 / 1,157.25 | 3,176.33 / 1,424.35 / 1,164.59 |
+| seeded · server-load | question, completed-tool, answer, ready | 373.07 each | 371.71 each |
+| seeded · retained-reopen | question, completed-tool, answer, ready | 379.20 each | 375.22 each |
+| history-50 · server-load | question, completed-tool, answer, complete, ready | 420.67 each | 408.54 each |
+| history-50 · retained-reopen | question, completed-tool, answer, complete, ready | 423.37 each | 411.51 each |
+| history-200 · server-load | question, completed-tool, answer, complete, ready | 544.13 each | 579.61 each |
+| history-200 · retained-reopen | question, completed-tool, answer, complete, ready | 547.00 each | 575.57 each |
+| history-600 · server-load | question, completed-tool, answer, complete, ready | 934.64 each | 1,010.95 each |
+| history-600 · retained-reopen | question, completed-tool, answer, complete, ready | 898.13 each | 1,003.50 each |
+| seeded · stream | local-echo, first-answer, completion | 633.95 / 690.75 / 1,444.07 | 634.10 / 694.15 / 1,487.10 |
+| seeded · stop | recovery | 2,939.54 | 2,892.33 |
+| even · stream | local-echo, first-answer, completion | 617.20 / 617.20 / 2,195.42 | 621.67 / 621.67 / 2,192.82 |
+| burst · stream | local-echo, first-answer, completion | 639.83 / 940.36 / 2,201.98 | 635.24 / 944.69 / 2,168.02 |
+| slow · stream | local-echo, first-answer, completion | 609.30 / 1,388.31 / 17,067.25 | 609.78 / 1,437.98 / 17,076.70 |
+| resume · recovery-resume | ready, probe | 125.55 / 2,808.28 | 162.74 / 2,770.60 |
+| close · recovery-close | ready, first-retry, probe | 2,123.60 / 4.25 / 2,815.34 | 2,063.02 / 3.93 / 2,755.70 |
+| silent · recovery-silent | ready, first-retry, probe | 145.12 / 88,208.83 / 2,852.07 | 141.40 / 88,234.39 / 2,815.46 |
+| image · picker-image | cycle-1 | 165.19 | 56.23 |
+| tray · picker-tray | file-1, file-2, file-3, file-4, file-5, file-6 | 56.24 / 21.62 / 21.50 / 68.23 / 25.27 / 25.88 | 55.45 / 63.38 / 26.27 / 25.05 / 26.11 / 25.61 |
+| code-diff · code | cold-content, cold-ready, cached, echo, first-answer, complete, fresh, ready, diff | 382.18 / 382.18 / 394.38 / 616.78 / 786.85 / 2,111.44 / 2,226.24 / 2,226.24 / 2,986.15 | 374.33 / 374.33 / 377.38 / 627.97 / 963.91 / 2,268.20 / 2,234.28 / 2,234.28 / 2,872.04 |
+
+### Delay controls
+
+| Scenario and phase | Metrics in order | Request 24 (ms) | Requests 36–37 (ms) |
+| --- | --- | ---: | ---: |
+| load-delay · server-load | question, completed-tool, answer, ready | 364.35 / 364.35 / 364.35 / 744.22 | 369.35 / 369.35 / 369.35 / 751.41 |
+| load-delay · retained-reopen | question, completed-tool, answer, ready | 369.07 each | 369.75 each |
+| answer-delay · stream | local-echo, first-answer, completion | 627.70 / 1,145.52 / 1,968.85 | 651.00 / 1,181.89 / 1,973.83 |
+| answer-delay · stop | recovery | 2,925.65 | 2,906.31 |
+
+| Delay relative to seeded | Metric(s) | Request 24 shift (ms) | Requests 36–37 shift (ms) |
+| --- | --- | ---: | ---: |
+| load-delay | server-load.answer, server-load.completed-tool, server-load.question | -8.72 | -2.36 |
+| load-delay | server-load.ready | +371.15 | +379.69 |
+| load-delay | retained-reopen.answer, retained-reopen.completed-tool, retained-reopen.question, retained-reopen.ready | -10.13 | -5.46 |
+| answer-delay | stream.completion | +524.78 | +486.73 |
+| answer-delay | stream.first-answer | +454.77 | +487.74 |
+| answer-delay | stream.local-echo | -6.25 | +16.89 |
+| answer-delay | stop.recovery | -13.89 | +13.98 |
+
+### Visible replay ordering
+
+Local review checked copies of all four recordings against their stored SHA-256 digests. Presentation timestamps are milliseconds from the start of each recording. The intervals below run from the last frame without the full set of content to the first frame with it. The Send column reports the first visibly dark arrow with content present. Events sharing a frame remain unordered within that frame. Video, XCTest and the mock observers have independent clocks.
+
+| Build and recording | Initial open (ms) | Question / completed tool / answer (ms) | Send darkens (ms) | Loading indicator at first full content | Retained reopen (ms) | Retained dark Send (ms) |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| 24 seeded | 29,126.67 → 29,146.67 | 29,146.67 / 29,146.67 / 29,146.67 | 29,178.33 | Absent in sampled frame | 30,995.00 → 31,013.33 | 31,013.33 |
+| 24 load delay | 28,230.00 → 28,250.00 | 28,250.00 / 28,250.00 / 28,250.00 | 28,778.33 | Visible | 30,446.67 → 30,466.67 | 30,466.67 |
+| 36–37 seeded | 28,846.67 → 28,866.67 | 28,866.67 / 28,866.67 / 28,866.67 | 28,881.67 | Absent in sampled frame | 30,696.67 → 30,716.67 | 30,716.67 |
+| 36–37 load delay | 27,933.33 → 27,953.33 | 27,953.33 / 27,953.33 / 27,953.33 | 28,481.67 | Visible | 30,133.33 → 30,151.67 | 30,151.67 |
+
+On both builds the question, completed tool and answer first became readable in the same frame. On initial open, Send was still dim in that frame. During load delay the loading indicator was also visible. On retained reopen Send was already dark when the content appeared.
+
+**Gaps and follow-up.** All 31 assigned continuation checks completed. The first keyboard attempt has no verdict or exit code, and its termination cause is unknown. Every completed trial was preserved without repetition. Long labels and compact accessibility layouts warrant visual follow-up. VoiceOver focus order, hardware behavior, live services and physical-device performance remain unverified. A sandboxed offline text-recognition preflight stopped before producing output. The local macOS Vision pass read the retained frames successfully. Original captures, raw logs, observer evidence, recordings and both summaries remain on the Mac.
