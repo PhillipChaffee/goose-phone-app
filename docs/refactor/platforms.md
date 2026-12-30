@@ -341,6 +341,8 @@ The [upstream objc2 fix](https://github.com/madsmtm/objc2/pull/862) addresses a 
 
 ## Android release check
 
-The [release packages](mobile-targets.md#android-release-verification) use the same app source and stylesheet as [the corrected iOS candidate](https://github.com/PhillipChaffee/goose-phone-app/commit/576ae0c996e2527badbacaae19771e01b919287a). The locked ARM64 target check passed. Both ARM64 packages use the same optimized native library. Only the debug package is signed. The unsigned release APK is for inspection and still needs distribution signing. These API 34 builds have 4 KiB native alignment. Compatibility with 16 KiB devices and store acceptance remain unverified.
+The [initial Android packages](mobile-targets.md#android-release-verification) used the same app source and stylesheet as [the corrected iOS candidate](https://github.com/PhillipChaffee/goose-phone-app/commit/576ae0c996e2527badbacaae19771e01b919287a). The locked ARM64 target check passed. Both ARM64 packages use the same optimized native library. Only the debug package is signed. The unsigned release APK is for inspection and still needs distribution signing. These API 34 builds have 4 KiB native alignment. Compatibility with 16 KiB devices and store acceptance remain unverified.
 
 The [emulator work](mobile-targets.md#emulator-build-and-startup) uses a separate x86_64 debug APK and an Android 14 software emulator. Keep ARM64 build evidence distinct from interactive behavior.
+
+The initial install of `6120710` succeeded, then [startup failed](mobile-targets.md#android-startup-failure) before Settings. No chat or connection ran. The [storage correction](mobile-targets.md#android-storage-correction) at `eb088ee` passed both `cargo check --locked -p goose-mobile --target aarch64-linux-android` and `cargo clippy --locked -p goose-mobile --target aarch64-linux-android -- -D warnings`. Both commands used the offline cache.

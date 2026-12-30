@@ -10,7 +10,7 @@
 
 **The [list repair](visual-reference.md#list-controls-at-large-text) passed the browser checks.** At large text, New session took all nine taps meant for a Code list icon. The primary button now has its own space. The full audit found no blocked controls after removing the Load more exception. The [52 mock captures](visual-reference.md#installed-release-captures) and the renamed Code form match. The [scrolling test](visual-reference.md#command-output-in-chat) now follows the Bash reply it inserts, even when another reply is already present. All 20 combinations and all assertions remain. The owner approved both test changes. The complete browser suite passed all 116 tests.
 
-**Android builds passed.** The ARM64 target check, optimized app with a debug signature, unsigned release package and x86_64 emulator build all passed. [Build details and limits](mobile-targets.md#android-release-verification) include the target Android API, signing and memory page alignment. Packaging alone cannot demonstrate a successful chat.
+**Android opened a blank screen on the first install.** The initial ARM64 and emulator packages built successfully. The [emulator run](mobile-targets.md#android-startup-failure) found that the startup code assumed a home folder existed. On this Android process it did not. The [Android correction](mobile-targets.md#android-storage-correction) uses private storage for settings and chat data. The corrected app passed the ARM64 target check and strict linting.
 
 **Known limits.** The installed 36-trial result above predates the corrected list layout. Accessibility XXXL can still clip secondary labels and filenames, especially on SE. The one-photo check does not cover repeated imports. The owner waived physical iPhone measurements. VoiceOver, live private connections and distribution signing remain outside these results.
 
@@ -23,6 +23,10 @@ The [local coverage check](lint.md#release-coverage) passed at 96.30% of lines a
 On `b675fb7`, the first workspace run received all 40 chunks, with one 602 ms gap against an upper bound of 580 ms. During the protected run, a burst chunk arrived 1,427 ms after the first, outside its 1,200 ± 220 ms window. Both occurred during concurrent builds and browser checks. An exploratory direct run from the workspace root could not find the package-relative fixture. In the package directory, both original test binaries passed all nine cases on a reserved core. The subsequent complete workspace run on `6120710` passed all 1,533 cases, including both timing checks. No assertions, timings or thresholds changed.
 
 The first Python run used a shared Cargo output directory. The tests expected the two mock binaries under the checkout's own `target/debug`. They recorded five missing-file errors and eleven fixture failures. Placing the byte-identical mock executables there cleared all 377 checks.
+
+A protected run on `522c6df` received all 40 ordered burst chunks. Its first chunk arrived after 2,117.61 ms, outside the 700 ± 170 ms window. All nine workload tests then passed on a different CPU with the original assertions. The first outcome remains recorded. This check times a mock server on a shared host.
+
+After the [Android storage repair](https://github.com/PhillipChaffee/goose-phone-app/commit/eb088eedca2a5d74294327b45f594fe3e78c6ed7), all 1,533 Rust tests passed with no skips and matched the complete inventory. The full verifier passed all 397 protected Rust cases against `0641583` and matched the nine functional and six timing methods. Both runs included the burst check above. All 377 Python tests and seven placement tests passed, as did the repository placement scan, formatting, all-target checks, strict Clippy and Rustdoc. No test or threshold changed for Android.
 
 ### Pre-release sign-off
 
