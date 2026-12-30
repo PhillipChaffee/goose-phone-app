@@ -29,7 +29,7 @@ dx build --ios                       # on a Mac with Xcode
 dx build --android                   # with Android SDK and NDK
 ```
 
-**Simulator schedule.** During the refactor, use [milestones only](docs/superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones). The owner waived physical iPhone measurements. Use the [Simulator reference](docs/refactor/performance.md#simulator-reference) for this refactor. Run the [two smoke cases](docs/refactor/device.md#phase-boundary-smoke-check) at each phase boundary and reserve the full suite for baseline freeze and release.
+**Simulator schedule.** Run the [Goose and Code smoke checks](docs/refactor/device.md#phase-boundary-smoke-check) at milestones. Reserve the [full suite](docs/refactor/performance.md#simulator-reference) for baseline freeze and release. The reference uses Simulators. Physical iPhone measurements were waived.
 
 **Testing on iOS Simulator.** Run the mock servers in separate terminals on
 the Mac. These debug seeds supply defaults on a fresh install. A saved URL or
@@ -56,21 +56,13 @@ the way the goose one takes `slow`, `notool`, `diff` and `nokind`. `diff` adds a
 file edit with both halves of its diff. Use `nokind` to check the fallback
 glyph when the server omits the tool kind.
 
-Lint policy: `[workspace.lints]` in the root `Cargo.toml` turns on clippy's
-pedantic, nursery and cargo groups plus restriction picks (`unwrap_used`,
-`expect_used`, `panic`, `print_stdout`, ...). Every blanket exception is
-justified in that table; one-off exceptions go in the code as
-`#[expect(lint, reason = "...")]` — `expect`, not `allow`, so an exception
-that stops being needed fails the build instead of rotting. The doc lints do
-not take that courtesy: `missing_docs` is deny and `[workspace.lints.rustdoc]`
-denies the whole stable rustdoc group, in local builds as well as CI —
-`cargo check` fails until the doc exists, and `RUSTDOCFLAGS='-D warnings'
-cargo doc` fails on every broken link it carries.
+The [workspace lint policy](Cargo.toml) enables Clippy’s pedantic, nursery and
+cargo groups plus selected restrictions. For a narrow exception use
+`#[expect(lint, reason = "...")]` so the build fails when it becomes unnecessary.
 
-Use comments for constraints that the code cannot express. Document wire and
-storage names, defaults, fallback behavior, errors, safety and protocol
-requirements. Prefer clear names to repeating signatures or narrating issue
-history. Preserve public API docs, license notices and tool directives.
+Keep the public API documentation required by `missing_docs` and rustdoc,
+license notices and tool directives. Prefer clear names and tests to explanatory
+comments. Put operating instructions and compatibility decisions in the guides.
 
 Keep domain spellings in `clippy.toml`'s `doc-valid-idents` when appropriate.
 Only show values available from the server in product copy and examples.
@@ -103,7 +95,6 @@ to review the captured states. Use
 `python3 -B scripts/capture-gallery.py /tmp/applog.txt` with complete mock
 phone logs to regenerate it and `docs/gallery-states.json` together. Never
 edit the generated files by hand.
-
 
 The toolchain is pinned in `rust-toolchain.toml` and rustup honours it
 automatically, so a local `cargo clippy` sees exactly the lints CI sees.

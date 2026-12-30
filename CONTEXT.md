@@ -6,7 +6,7 @@ Use this reference for code, files, UI copy, tests, issues and documentation in 
 
 **Before introducing a name**, search this document, the owning module and its callers. Reuse the established term when the meaning and scope match. Call existing APIs by their current names, even where the preferred spelling differs. Avoid creating a wrapper just to introduce a synonym.
 
-The examples guide new work. The [naming audit](docs/review-findings.md#naming) records proposals for existing code. The [keeper terminology](#the-keeper-and-its-notifications) belongs to a proposed architecture.
+The examples guide new work. Existing [public interfaces and stored data](docs/refactor/decisions.md) retain their established spellings. The [keeper terminology](#the-keeper-and-its-notifications) belongs to a proposed architecture.
 
 ## Language
 
@@ -43,7 +43,7 @@ The examples guide new work. The [naming audit](docs/review-findings.md#naming) 
 | Chat | A conversation the user can open. The **transcript** is its ordered content. | Use **Goose chat** or **Code chat** when both backends are in scope. |
 | Goose session | The server-side ACP record behind a Goose chat. The phone [connects directly over ACP](src/state/connection.rs) and loads history from the server. | Use `session_id` within Goose and `goose_session_id` when both backends are in scope. |
 | Code chat | The manager’s record for a repository, branch and workspace. Some controls currently call it a “session”. Deleting the chat can also delete its workspace. | Use `chat_id` for the manager record. For a new chat, use `NewCodeChatSpec`, `repo`, `base_branch` for the starting ref, `branch` for the working branch and `initial_prompt` for the first input. |
-| OpenCode session | An agent conversation inside a Code chat. A chat may exist before its session does. Sending a prompt requires [both IDs](crates/opencode-client/src/chat.rs#L297-L300). | Keep `session_id` distinct from `chat_id`. Use `opencode_session_id` alongside Goose sessions. Avoid `sid` and unqualified `id` when multiple IDs are present. |
+| OpenCode session | An agent conversation inside a Code chat. A chat may exist before its session does. Sending a prompt requires [both IDs](crates/opencode-client/src/chat.rs#L279-L282). | Keep `session_id` distinct from `chat_id`. Use `opencode_session_id` alongside Goose sessions. Avoid `sid` and unqualified `id` when multiple IDs are present. |
 | Container | The runtime hosting a chat’s OpenCode server. It can be awake with no turn in progress. | Use `is_container_running`, `wake_container` or `stop_container` for availability. |
 | Message / prompt | A message is a transcript entry. A prompt is the input submitted to start a turn, including attachments. | Use `send_prompt` for submission. A draft can exist before a chat or session has an ID. |
 | Start a chat | Open a blank conversation or prepare editable text. The user taps Send to submit a prompt. | Use `ChatStart::Blank` and `ChatStart::Draft`. `PromptTarget` keeps the session and its client together when sending. |
@@ -64,7 +64,7 @@ The examples guide new work. The [naming audit](docs/review-findings.md#naming) 
 | Permission request | A pending question from a backend. Existing code also says “ask”. A **decision** is the answer. Reserve `approval` for an affirmative decision. | Use `permission_request`, `permission_decision` and `pending_permissions`. Prefix shared fields with the backend, such as `goose_pending_permissions`. |
 | Permission journal | The phone’s local record of Goose requests. A record can be open, waiting for a write, lost or acknowledged. Writing records the attempt without storing the decision. Acknowledging a loss dismisses a notice and grants no permission. | Use `permission_journal` in code and preserve the storage key `lost_asks`. A journal entry (`AskRecord`) can outlive a request. Code’s `PendingAsk` represents a pending decision. |
 | Live permission | A single arrival of a permission request on one connection. | Preserve the JSON type of `request_id`. Capture the owner and the arrival’s `PermissionToken` in `LivePermission`. Use `JournalKey` for the saved account, session and tool call. Never answer a request from a journal entry. |
-| Request ID / tool call ID | ACP replies target a [live request](crates/goose-acp-client/src/types/mod.rs#L541). The [journal](src/ask_journal.rs#L110-L113) tracks tool calls across connection loss. | Use `request_id` for the ACP reply and `tool_call_id` in the journal. For a Code decision use `chat_id` and the [OpenCode permission ID](crates/opencode-client/src/types.rs#L514-L519), `permission_id`. |
+| Request ID / tool call ID | ACP replies target a [live request](crates/goose-acp-client/src/types/mod.rs#L500). The [journal](src/ask_journal.rs) tracks tool calls across connection loss. | Use `request_id` for the ACP reply and `tool_call_id` in the journal. For a Code decision use `chat_id` and the [OpenCode permission ID](crates/opencode-client/src/types.rs#L467-L472), `permission_id`. |
 
 ### Goose features
 
@@ -117,7 +117,7 @@ Name the result a caller actually gets. For example, `request_started` describes
 
 ### Before a rename
 
-1. Follow the identifier across the app, clients, mocks, tests, scripts and docs. Check string-based consumers too. The [scroll measurement](docs/measure-scroll-bottom.js#L83) even finds Rust functions by source text.
-2. Preserve public APIs, ACP methods, routes, JSON spelling, persisted data, environment keys, bundle IDs, gallery keys and CSS/DOM hooks. For example, ACP `sessionId` and OpenCode `sessionID` can both map to Rust `session_id`. An internal rename must still read existing `lost_asks` and `code_cache` data. Use explicit serialization names or a compatible migration when needed.
-3. Keep pure renames separate from behavior and UI changes. Preserve the [frozen test cases](docs/review-findings.md#when-refactoring-can-start). A changed label needs separate review and an accessibility check.
-4. For a genuinely new concept, define it under [Language](#language) and distinguish it from similar terms. If two meanings are plausible, record the ambiguity in the review log for the owner. Avoid creating a competing alias.
+1. Follow the identifier across the app, clients, mocks, tests, scripts and docs. Check string-based consumers too. The [scroll measurement](docs/measure-scroll-bottom.js) even finds Rust functions by source text.
+2. Preserve public APIs, ACP methods, routes, JSON spelling, persisted data, environment keys, bundle IDs, gallery keys and CSS/DOM hooks. For example, ACP `sessionId` and OpenCode `sessionID` can both map to Rust `session_id`. An internal rename must still read existing `lost_asks`, `diff_seen` and `code_cache` data. Use explicit serialization names or a compatible migration when needed.
+3. Keep pure renames separate from behavior and UI changes. Preserve the [frozen test cases](docs/refactor/protected.json). A changed label needs separate review and an accessibility check.
+4. For a genuinely new concept, define it under [Language](#language) and distinguish it from similar terms. If two meanings are plausible, raise the ambiguity with the owner. Avoid creating a competing alias.

@@ -1,6 +1,6 @@
-# Product decisions before cleanup
+# Product decisions and compatibility
 
-Each cleanup choice below is **open, preserve**. Keep the listed behavior during cleanup. External Rust consumers are unknown. The owner approved removing the desktop app and using a Simulator reference.
+Preserve these public interfaces, stored data and product behaviors unless their contracts are explicitly revised. External Rust consumers may depend on them. The desktop app was removed and the reference uses Simulators.
 
 | Finding | Contract and evidence | Consequence of removal and alternative |
 | --- | --- | --- |
@@ -19,11 +19,11 @@ Preserve existing server and account boundaries where identity is uncertain. Kee
 
 ## Optional post-refactor reviews
 
-Each review is pending the owner's choice. The mobile refactor can finish with any combination of reviews, including none.
+These reviews remain optional and need a separate decision from the owner.
 
 | Review | Question it would answer | Existing evidence and limits |
 | --- | --- | --- |
 | Security and privacy | How do certificate trust, credential storage, WebView access and permissions behave under the production configuration? | The refactor exercises synthetic certificates and isolated loopback services. Private verification is unrun. [Private Goose compatibility](live.md) |
-| Data integrity and persistence | Can interrupted writes or a migration lose a draft or expose cached content to a different server? | Existing mobile cases check recovery of text and files in a specific chat. A storage review would cover persisted data across interruptions and migrations. [Mobile behavior coverage](mobile-behavior-coverage.md) |
+| Data integrity and persistence | Can interrupted writes or a migration lose a draft or expose cached content to a different server? | Existing mobile cases check recovery of text and files in a specific chat. A storage review would cover persisted data across interruptions and migrations. [Mobile behavior coverage](https://github.com/PhillipChaffee/goose-phone-app/blob/4888dd8fcfdb0322a1d155cb4162d2bdd31712d5/docs/refactor/mobile-behavior-coverage.md) |
 | Mobile UX and accessibility | Can a VoiceOver user navigate every destination and operate its controls at large text sizes? | The browser and Simulator checks cover layout and specific interactions. The device matrix still lists the full VoiceOver pass as unrun. [Device matrix](device.md#device-matrix) |
 | Release readiness | Do signing, installed permissions and production configuration match the intended release? | All 36 release checks passed on `576ae0c` across two execution windows with a debug Simulator build and local mocks. Distribution signing, live routes and production configuration were outside that check. [Release comparison](performance.md#release-simulator-comparison) |

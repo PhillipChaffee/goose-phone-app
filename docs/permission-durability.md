@@ -48,7 +48,7 @@ Goose mock with `MOCK_DIE_ON_CLOSE=abort`. Its interrupted round reproduces the
 observed replay. Verify that a live decision reaches the intended request once,
 a dismissed loss notice grants nothing, and a late response on an old connection
 cannot affect its replacement.
-[Recorded refactor checks](refactor/results.md)
+[Recorded permission and recovery checks](refactor/final-comparison.md#shared-app-behavior)
 
 ## 3. What can be lost
 

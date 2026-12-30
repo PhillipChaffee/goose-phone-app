@@ -2,7 +2,7 @@
 
 ## Simulator reference
 
-The owner chose a [Simulator baseline](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-baseline-decision) for the refactor. Run this complete procedure once before the baseline freeze and once on the release candidate. Use the [two-method smoke](device.md#phase-boundary-smoke-check) at other boundaries. All physical-device procedures later in this document are deferred. They establish no prerequisites for the Simulator run.
+The [frozen manifest](protected.json) records the Simulator reference. Run the full procedure for a new baseline or a release candidate. Use the [two smoke cases](device.md#phase-boundary-smoke-check) at other milestones. Physical iPhone measurements were waived and remain a separate decision.
 
 Use a clean detached checkout, one unseeded debug Simulator app, the same build of both loopback mocks and a new private work directory outside Git. Set `REVISION` to the requested full SHA, `APP_BUNDLE` to the retained .app, and `LARGE` and `SE` to the two local Simulator UUIDs. Use the disposable English iPhone 17 and SE third generation on iOS 26.5. Record the model, OS, tools, profile, fixture and app hashes. Set `CAPTURES` to an empty directory. Keep only one subdirectory per original trial there. Keep all other files, controller directories, optional diagnostics, manual checks and summaries elsewhere. Inspect copies of raw xcresults only.
 

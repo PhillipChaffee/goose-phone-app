@@ -16,7 +16,7 @@ don't have one), your iPhone and a cable, and an Apple ID (free is fine — see
 On the VPS:
 
 ```bash
-git clone -b refactor/mobile https://github.com/PhillipChaffee/goose-phone-app.git
+git clone https://github.com/PhillipChaffee/goose-phone-app.git
 cd goose-phone-app
 ./scripts/check-server.sh
 ```
@@ -65,7 +65,7 @@ dx --version
 Clone the repo on the Mac as well:
 
 ```bash
-git clone -b refactor/mobile https://github.com/PhillipChaffee/goose-phone-app.git
+git clone https://github.com/PhillipChaffee/goose-phone-app.git
 cd goose-phone-app
 ```
 

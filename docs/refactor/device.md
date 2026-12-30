@@ -2,7 +2,7 @@
 
 ## Phase boundary smoke check
 
-Follow the [milestone policy](../superpowers/plans/2026-12-12-goose-mobile-refactor.md#simulator-milestones). Use one clean revision, one unseeded debug build and a disposable English iPhone 17 Simulator on iOS 26.5, Large text, light appearance, software keyboard. No Photos or Files setup, video, performance collection, negative-control build, full pilot or configuration sweep for this check.
+Run just these two checks at milestones. Reserve the full suite for baseline freeze and release. Use one clean revision, one unseeded debug build and a disposable English iPhone 17 Simulator on iOS 26.5, Large text, light appearance, software keyboard. No Photos or Files setup, video, performance collection, negative-control build, full pilot or configuration sweep for this check.
 
 | CASE | Only mock to start | Pass condition |
 | --- | --- | --- |
