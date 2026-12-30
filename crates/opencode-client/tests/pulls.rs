@@ -90,6 +90,14 @@ fn answer(method: &str, path: &str) -> (&'static str, Value) {
         ("GET", "/api/chats/offline/pulls") => {
             ("502 Bad Gateway", json!({"error": "GitHub is unreachable"}))
         }
+        ("POST", "/api/chats/notes-9f2c1a/pulls/43/merge") => ("200 OK", json!([true, "abc"])),
+        ("POST", "/api/chats/notes-9f2c1a/pulls/44/merge") => (
+            "200 OK",
+            json!({"merged":true,"sha":"abc","pull":[44,"Title","merged"]}),
+        ),
+        ("POST", "/api/chats/notes-9f2c1a/pulls/42/merge") => {
+            ("200 OK", json!({"merged": "true", "sha": "abc"}))
+        }
         ("POST", "/api/chats/notes-9f2c1a/pulls/13/merge") => (
             "200 OK",
             json!({
@@ -371,4 +379,19 @@ async fn an_unauthenticated_request_is_a_401() {
         requests(&seen),
         ["GET /api/chats/notes-9f2c1a/pulls auth=no"]
     );
+}
+
+#[tokio::test]
+async fn a_malformed_merge_response_is_a_decode_error() {
+    let (client, seen) = stub().await;
+    for number in [42, 43, 44] {
+        assert!(
+            matches!(
+                client.merge_pull("notes-9f2c1a", number).await,
+                Err(CodeError::Other(_))
+            ),
+            "#{number}"
+        );
+    }
+    assert_eq!(requests(&seen).len(), 3);
 }

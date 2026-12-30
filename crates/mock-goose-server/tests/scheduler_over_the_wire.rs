@@ -172,7 +172,7 @@ async fn every_scheduler_method_reaches_the_mock_and_comes_back() {
 /// `Unsupported` and the screen turns into prose with no Retry, so the whole
 /// degraded state is proved here rather than asserted about a constant.
 #[tokio::test]
-async fn a_scheduler_less_server_says_so_in_goose_s_own_words() {
+async fn disabled_scheduler_returns_unsupported_with_reason_on_first_list_request() {
     let (_server, client) = common::spawn_mock_with(&[("MOCK_NO_SCHEDULER", "1")]).await;
 
     match client.schedules_list().await {

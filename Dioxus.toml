@@ -1,5 +1,6 @@
 [application]
 name = "Goose Mobile"
+android_min_sdk_version = 24
 
 [web.app]
 title = "Goose Mobile"
@@ -8,9 +9,8 @@ title = "Goose Mobile"
 identifier = "com.goosemobile.app"
 publisher = "Goose Mobile"
 
-# iOS: no ATS exceptions are needed for the recommended setups — the app's
-# networking is pure Rust (reqwest/tungstenite), which App Transport Security
-# does not intercept, and `tailscale serve` provides real HTTPS anyway.
-
 [android]
 min_sdk = 24
+
+[ios.plist.UIApplicationSceneManifest]
+UIApplicationSupportsMultipleScenes = false

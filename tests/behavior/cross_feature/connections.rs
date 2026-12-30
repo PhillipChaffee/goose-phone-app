@@ -1,0 +1,531 @@
+use super::{change_manager, connected_goose, pair_with_manager, Journey, KEY, URL};
+
+#[test]
+fn replacement_never_exposes_previous_account() {
+    replace_goose(false);
+}
+
+#[test]
+fn replacement_on_another_endpoint_loads_the_new_accounts_history() {
+    replace_goose(true);
+}
+
+fn replace_goose(change_endpoint: bool) {
+    let mut app = connected_goose();
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    app.type_text("Message goose…", "A draft");
+    assert_eq!(app.draft(), "A draft");
+    app.open_settings();
+    if change_endpoint {
+        let other = app.second_endpoint();
+        app.type_text(URL, &other);
+    }
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("B chat"));
+    assert_eq!(app.titles(), ["B chat"]);
+    app.tap("", "B chat");
+    app.round_trip();
+    let loads = app.calls("B/session/load");
+    let ids: Vec<_> = loads.iter().map(|p| &p["sessionId"]).collect();
+    assert_eq!(ids, ["chat_1"]);
+    assert!(!app.history_visible("A-only"));
+    assert_eq!(app.draft(), "");
+    assert!(app.wait_for_history("B-only"));
+    drop(app);
+}
+
+#[test]
+fn invalid_pin_blocks_refresh_to_previous_account() {
+    let mut app = connected_goose();
+    app.open_settings();
+    app.type_text(KEY, "synthetic-b");
+    app.type_text("AA:BB:CC:…", "11");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Save & Connect"));
+    let before = app.calls("A/session/list").len();
+    app.refresh_goose();
+    assert_eq!(app.calls("A/session/list").len() - before, 0);
+}
+
+#[test]
+fn refused_replacement_does_not_commit_settings_or_refresh_a() {
+    let mut app = connected_goose();
+    app.open_settings();
+    let saved = app.saved_settings();
+    assert!(saved.is_some());
+    app.type_text(KEY, "synthetic-refused");
+    app.type_text("/home/you/projects", "/refused");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Save & Connect"));
+    let before = app.calls("A/session/list").len();
+    app.refresh_goose();
+    assert_eq!(app.calls("A/session/list").len() - before, 0);
+    assert!(app.saved_settings().eq(&saved));
+    drop(app);
+}
+
+#[test]
+fn older_connection_finishing_last_cannot_replace_newer_account() {
+    let mut app = Journey::goose_accounts();
+    let mut first = app.hold("A/initialize");
+    let a = app.start_dial("synthetic-a");
+    app.received(&mut first);
+    let b = app.start_dial("synthetic-b");
+    assert!(app.finish_dial(b));
+    first.release();
+    let accepted = app.finish_dial(a);
+    app.refresh_goose();
+    assert_eq!(app.calls("A/session/list").len(), 0);
+    assert_eq!(app.calls("B/session/list").len(), 1);
+    assert!(!accepted);
+}
+
+#[test]
+fn testing_a_draft_endpoint_keeps_saved_and_active_settings() {
+    let mut app = connected_goose();
+    app.open_settings();
+    let saved = app.saved_settings();
+    assert!(saved
+        .as_ref()
+        .is_some_and(|s| s["server_url"] == app.url() && !s.to_string().contains("synthetic-")));
+    app.type_text(URL, &app.probe_target_b());
+    app.type_text(KEY, "synthetic-b");
+    app.type_text("/home/you/projects", "/other");
+    app.tap("", "Test connection");
+    assert!(app.wait_for("Server reachable, secret accepted ✓"));
+    app.open_chats();
+    app.tap("", "New chat");
+    app.round_trip();
+    let calls = app.calls("A/session/new");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["cwd"], "/demo");
+    assert!(app.saved_settings().eq(&saved));
+    drop(app);
+}
+
+#[test]
+fn reconnect_in_the_same_login_preserves_the_live_draft() {
+    let mut app = connected_goose();
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    app.round_trip();
+    app.type_text("Message goose…", "A draft");
+    app.open_settings();
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("A chat"));
+    app.tap("", "A chat");
+    app.round_trip();
+    assert_eq!(app.calls("A/initialize").len(), 2);
+    assert_eq!(app.draft(), "A draft");
+    assert!(app.wait_for_history("A-only"));
+    drop(app);
+}
+
+#[test]
+fn explicit_disconnect_ends_the_live_scope_even_with_identical_settings() {
+    let mut app = connected_goose();
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    app.round_trip();
+    app.type_text("Message goose…", "A draft");
+    app.open_settings();
+    app.tap("", "Disconnect");
+    assert!(app.wait_for("Save & Connect"));
+    app.type_text(KEY, "synthetic-a");
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("A chat"));
+    app.tap("", "A chat");
+    app.round_trip();
+    assert_eq!(app.draft(), "");
+    assert_eq!(app.calls("A/session/load").len(), 2);
+}
+
+#[test]
+fn interrupted_permission_stays_with_a_after_failed_replacement_then_b() {
+    let mut app = connected_goose();
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    app.round_trip();
+    let mut replay = app.hold("A/session/load");
+    app.type_text("Message goose…", "Read the notes");
+    app.tap("", "Send");
+    assert_eq!(app.received(&mut replay)["sessionId"], "chat_1");
+    replay.release();
+    assert!(app.wait_for("Dismiss"));
+    assert!(app.wait_for_history("A-only"));
+    app.round_trip();
+    assert_eq!(app.calls("A/initialize").len(), 2);
+    assert_eq!(app.visible_count("", "Dismiss"), 1);
+    app.open_settings();
+    app.type_text(KEY, "synthetic-refused");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Save & Connect"));
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("B chat"));
+    app.tap("", "B chat");
+    assert!(app.wait_for_history("B-only"));
+    assert_eq!(app.visible_count("", "Dismiss"), 0);
+}
+
+#[test]
+fn code_password_change_isolates_live_work_at_the_same_url() {
+    let mut app = crate::support::Journey::goose();
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Deny"));
+    let goose_lists = app.calls("session/list");
+    let mut chats = manager.hold("GET /api/chats");
+    app.refresh_code_list();
+    app.received(&mut chats);
+    let mut pulls = manager.hold("GET /api/chats/notes-1/pulls");
+    let mut models = manager.hold("GET /chat/notes-1/config/providers");
+    app.tap("", "Quickstart");
+    app.received(&mut pulls);
+    assert!(app.wait_for_bubble("A-only"));
+    app.type_text("Message the code agent…", "A draft");
+    app.tap("", "Session settings");
+    app.received(&mut models);
+    change_manager(&mut app, &manager, "Reconnect");
+    let mut wake = manager.hold("GET /chat/notes-1/session");
+    app.tap("", "Second chat");
+    app.received(&mut wake);
+    assert!(!app.bubble_visible("A-only"));
+    assert_eq!(app.draft(), "");
+    wake.release();
+    assert!(app.wait_for_bubble("B-only"));
+    app.tap("", "Session settings");
+    assert!(app.wait_for("Second model"));
+    pulls.release();
+    models.release();
+    chats.release();
+    app.round_trip();
+    assert!(!app.visible("First model"));
+    assert_eq!(manager.calls("GET /chat/notes-1/session/ses_2/message"), 1);
+    app.visit_root("Code");
+    assert!(app.visible("Second chat"));
+    assert!(!app.visible("Quickstart"));
+    assert!(!app.visible("Deny"));
+    assert!(app.wait_for("#22 open"));
+    assert!(!app.visible("#11 open"));
+    assert_eq!(app.calls("session/list"), goose_lists);
+    app.visit_root("Chats");
+    app.tap("", "B");
+    assert!(app.wait_for("B"));
+    app.round_trip();
+    assert_eq!(app.calls("session/load")[0]["sessionId"], "B");
+}
+
+#[test]
+fn code_replacement_retires_old_manager_polls() {
+    let mut app = crate::support::Journey::goose();
+    let first = app.manager();
+    let second = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Deny"));
+    let mut permissions = first.hold("GET /api/permissions");
+    app.refresh_code_list();
+    app.received(&mut permissions);
+    change_manager(&mut app, &second, "Reconnect");
+    let old_requests = first.requests();
+    permissions.release();
+    let mut refreshed = second.hold("GET /api/chats");
+    app.refresh_code_list();
+    app.received(&mut refreshed);
+    assert!(!app.visible("Deny"));
+    refreshed.release();
+    app.tap("", "Second chat");
+    assert!(app.wait_for_bubble("B-only"));
+    assert_eq!(first.requests(), old_requests);
+    drop(app);
+}
+
+#[test]
+fn refused_code_replacement_blocks_old_manager_refresh() {
+    let mut app = crate::support::Journey::goose();
+    let first = app.manager();
+    let refused = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Deny"));
+    app.visit_root("Settings");
+    app.type_text("https://brain.tailnet-name.ts.net:4300", refused.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-refused");
+    let mut health = refused.hold("GET /api/health");
+    app.tap("", "Reconnect");
+    app.received(&mut health);
+    let before = first.requests();
+    health.release();
+    app.visit_root("Code");
+    assert!(app.wait_for("error"));
+    app.refresh_code_list();
+    app.round_trip();
+    assert_eq!(first.requests(), before);
+    assert!(!app.visible("Quickstart"));
+    assert!(!app.visible("Deny"));
+    drop(app);
+}
+
+#[test]
+fn delayed_code_repository_list_cannot_replace_new_allowlist() {
+    let mut app = crate::support::Journey::goose();
+    let first = app.manager();
+    let second = app.manager();
+    let mut repos = first.hold("GET /api/repos");
+    pair_with_manager(&mut app, &first);
+    app.received(&mut repos);
+    change_manager(&mut app, &second, "Reconnect");
+    repos.release();
+    app.round_trip();
+    app.tap("", "New session");
+    app.tap("", "Repository");
+    assert!(app.wait_for("second"));
+    assert!(!app.visible("notes"));
+    assert_eq!(first.calls("GET /api/permissions"), 0);
+    assert_eq!(second.calls("GET /api/permissions"), 1);
+    drop(app);
+}
+
+#[test]
+fn code_file_pick_stays_with_its_manager() {
+    let mut app = crate::support::Journey::goose();
+    let first = app.manager();
+    let second = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    let file = app.pick_file("first.txt");
+    app.finish_pick(&file);
+    assert!(app.wait_for("first.txt"));
+    let delayed = app.pick_file("delayed.txt");
+    assert!(app.wait_for("Reading a file…"));
+    change_manager(&mut app, &second, "Reconnect");
+    app.tap("", "Second chat");
+    assert!(app.wait_for_bubble("B-only"));
+    assert!(!app.visible("first.txt"));
+    app.finish_pick(&delayed);
+    assert!(!app.visible("delayed.txt"));
+    assert!(!app.visible("Reading a file…"));
+    drop(app);
+}
+
+#[test]
+fn clearing_both_code_fields_disables_code_independently() {
+    let mut app = crate::support::Journey::goose();
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Deny"));
+    app.visit_root("Settings");
+    app.type_text("https://brain.tailnet-name.ts.net:4300", "");
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("offline"));
+    app.refresh_code_list();
+    app.round_trip();
+    assert_eq!(manager.calls("GET /api/health"), 1);
+    assert_eq!(manager.calls("GET /api/chats"), 1);
+    assert_eq!(app.calls("session/list").len(), 1);
+    drop(app);
+}
+
+#[test]
+fn code_connection_completing_last_cannot_replace_a_newer_manager() {
+    let mut app = crate::support::Journey::goose();
+    let first = app.manager();
+    let late = app.manager();
+    let newest = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    let mut response = late.hold("GET /api/health");
+    app.type_text("https://brain.tailnet-name.ts.net:4300", late.url());
+    app.tap("", "Reconnect");
+    app.received(&mut response);
+    app.type_text("https://brain.tailnet-name.ts.net:4300", newest.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-b");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Second chat"));
+    response.release();
+    app.round_trip();
+    let mut refresh = newest.hold("GET /api/chats");
+    app.refresh_code_list();
+    app.received(&mut refresh);
+    refresh.release();
+    assert!(app.visible("Second chat"));
+    assert_eq!(late.calls("GET /api/chats"), 0);
+    drop(app);
+}
+
+#[test]
+fn goose_file_pick_stays_with_its_account() {
+    let mut app = connected_goose();
+    app.tap("", "A chat");
+    assert!(app.wait_for_history("A-only"));
+    let file = app.pick_file("first.txt");
+    app.finish_pick(&file);
+    assert!(app.wait_for("first.txt"));
+    let delayed = app.pick_file("delayed.txt");
+    assert!(app.wait_for("Reading a file…"));
+    app.open_settings();
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("B chat"));
+    app.tap("", "B chat");
+    assert!(app.wait_for_history("B-only"));
+    assert!(!app.visible("first.txt"));
+    app.finish_pick(&delayed);
+    assert!(!app.visible("delayed.txt"));
+    assert!(!app.visible("Reading a file…"));
+    drop(app);
+}
+
+#[test]
+fn code_without_a_goose_connection_can_be_replaced() {
+    let mut app = Journey::goose();
+    let manager = app.manager();
+    app.type_text("https://brain.tailnet-name.ts.net:4300", manager.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-a");
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-b");
+    app.tap("", "Save & Connect");
+    assert!(app.wait_for("Second chat"));
+    assert!(!app.visible("Quickstart"));
+    assert!(app.calls("session/list").is_empty());
+    drop(app);
+}
+
+#[test]
+fn reverting_pending_code_replacement_keeps_a_and_does_not_reconnect_goose() {
+    let mut app = Journey::goose();
+    let first = app.manager();
+    let late = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    let mut pending = late.hold("GET /api/health");
+    let url = "https://brain.tailnet-name.ts.net:4300";
+    app.type_text(url, late.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-b");
+    app.tap("", "Reconnect");
+    app.received(&mut pending);
+    app.type_text(url, first.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-a");
+    app.tap("", "Reconnect");
+    pending.release();
+    assert!(app.wait_for("Quickstart"));
+    app.round_trip();
+    assert_eq!(app.calls("session/list").len(), 1);
+    assert_eq!(late.calls("GET /api/chats"), 0);
+    assert!(app
+        .saved_settings()
+        .is_some_and(|settings| settings["code_server_url"] == first.url()));
+    drop(app);
+}
+
+#[test]
+fn edited_probe_draft_discards_the_old_response() {
+    let mut app = Journey::goose();
+    let probe = app.goose_probe();
+    let mut pending = probe.hold("GET /acp");
+    app.type_text(URL, &probe.base_url);
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Test connection");
+    app.received(&mut pending);
+    app.type_text(KEY, "other");
+    pending.release();
+    assert!(app.wait_for("Test connection"));
+    assert!(!app.visible("Server reachable, secret accepted ✓"));
+    drop(app);
+}
+
+#[test]
+fn leaving_settings_cancels_the_pending_probe() {
+    let mut app = connected_goose();
+    app.open_settings();
+    let probe = app.goose_probe();
+    let mut pending = probe.hold("GET /acp");
+    let mut closed = probe.hold("probe/closed");
+    app.type_text(URL, &probe.base_url);
+    app.type_text(KEY, "synthetic-b");
+    app.tap("", "Test connection");
+    app.received(&mut pending);
+    app.open_chats();
+    app.received(&mut closed);
+    closed.release();
+    pending.release();
+    app.round_trip();
+    assert!(app.visible("A chat"));
+    assert!(!app.visible("Server reachable, secret accepted ✓"));
+    drop(app);
+}
+
+#[test]
+fn resubmitting_saved_code_after_a_refusal_only_reconnects_code() {
+    let mut app = Journey::goose();
+    let first = app.manager();
+    let refused = app.manager();
+    pair_with_manager(&mut app, &first);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.visit_root("Settings");
+    app.type_text("https://brain.tailnet-name.ts.net:4300", refused.url());
+    app.type_text("OPENCODE_SERVER_PASSWORD value", "synthetic-refused");
+    let mut denied = refused.hold("GET /api/health");
+    app.tap("", "Reconnect");
+    app.received(&mut denied);
+    denied.release();
+    app.visit_root("Code");
+    assert!(app.wait_for("Check Code connection details in Settings."));
+    assert_eq!(first.calls("GET /api/health"), 1);
+    app.visit_root("Settings");
+    app.tap("", "Reconnect");
+    assert!(app.wait_for("Quickstart"));
+    app.round_trip();
+    assert_eq!(first.calls("GET /api/health"), 2);
+    assert_eq!(app.calls("session/list").len(), 1);
+    drop(app);
+}
+
+#[test]
+fn replaced_manager_cannot_restore_a_turn_into_the_same_chat_id() {
+    let mut app = Journey::goose();
+    let manager = app.manager();
+    pair_with_manager(&mut app, &manager);
+    app.visit_root("Code");
+    assert!(app.wait_for("Quickstart"));
+    app.tap("", "Quickstart");
+    assert!(app.wait_for_bubble("A-only"));
+    let file = app.pick_file("first.txt");
+    app.finish_pick(&file);
+    app.type_text("Message the code agent…", "First prompt");
+    let route = "POST /chat/notes-1/session/ses_1/prompt_async";
+    let mut post = manager.hold(route);
+    app.tap("", "Send");
+    app.received(&mut post);
+    change_manager(&mut app, &manager, "Reconnect");
+    app.tap("", "Second chat");
+    assert!(app.wait_for_bubble("B-only"));
+    app.type_text("Message the code agent…", "Second draft");
+    post.release_http_status(400, r#"{"error":"refused"}"#);
+    app.round_trip();
+    assert_eq!(app.draft(), "Second draft");
+    assert!(!app.visible("first.txt"));
+    assert!(!app.bubble_visible("First prompt"));
+    drop(app);
+    assert_eq!(manager.calls(route), 1);
+    assert_eq!(
+        manager.calls("POST /chat/notes-1/session/ses_2/prompt_async"),
+        0
+    );
+}

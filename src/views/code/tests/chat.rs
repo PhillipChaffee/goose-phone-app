@@ -1,0 +1,335 @@
+use super::*;
+
+fn seed_open_chat(ctx: &AppCtx) {
+    let mut chat = ctx.code.chat;
+    chat.set(CodeChatState {
+        chat_id: Some("c1".to_owned()),
+        title: "Rotate the Tailscale cert".to_owned(),
+        repo: "acme/infra".to_owned(),
+        branch: "agent/c1".to_owned(),
+        items: vec![
+            ChatItem::User {
+                text: "rotate the cert".to_owned(),
+                attachments: Vec::new(),
+            },
+            ChatItem::Assistant {
+                message_id: None,
+                text: "Rotated it.".to_owned(),
+            },
+        ],
+        ..CodeChatState::default()
+    });
+}
+
+#[test]
+fn an_open_code_chat_names_itself_and_where_it_is() {
+    let html = render_seeded(seed_open_chat, || rsx! { CodeChatView {} });
+    assert!(
+        html.contains("<h1 class=\"title ellipsis\">Rotate the Tailscale cert</h1>"),
+        "the heading lost the session title: {html:.400}"
+    );
+    assert!(
+        html.contains("acme/infra") && html.contains("agent/c1"),
+        "the subtitle carries the repo and the branch: {html:.400}"
+    );
+    assert!(
+        html.contains("rotate the cert") && html.contains("Rotated it."),
+        "the transcript is the screen: {html:.400}"
+    );
+    assert!(
+        !html.contains("Loading history\u{2026}"),
+        "a loaded transcript must not also claim to be loading"
+    );
+    assert!(
+        !html.contains("dot-anim"),
+        "nothing is running, so there is no typing indicator"
+    );
+}
+
+#[test]
+fn a_waking_chat_says_the_transcript_is_cached_and_closes_the_composer() {
+    let html = render_seeded(
+        |ctx| {
+            let mut chat = ctx.code.chat;
+            chat.set(CodeChatState {
+                chat_id: Some("c1".to_owned()),
+                title: "Rotate the cert".to_owned(),
+                waking: true,
+                ..CodeChatState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        html.contains("Waking the container \u{2014} showing the cached transcript\u{2026}"),
+        "a cached transcript passed off as live is the whole failure this \
+             banner exists for: {html:.400}"
+    );
+    assert!(
+        html.contains("placeholder=\"Waking\u{2026}\""),
+        "the field says why it is closed: {html:.400}"
+    );
+}
+
+#[test]
+fn loading_history_is_said_only_when_there_is_nothing_to_show() {
+    let cold = render_seeded(
+        |ctx| {
+            let mut chat = ctx.code.chat;
+            chat.set(CodeChatState {
+                chat_id: Some("c1".to_owned()),
+                loading: true,
+                ..CodeChatState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        cold.contains("Loading history\u{2026}"),
+        "a cold open with nothing cached has to say what it is doing: {cold:.400}"
+    );
+
+    let warm = render_seeded(
+        |ctx| {
+            let mut chat = ctx.code.chat;
+            chat.set(CodeChatState {
+                chat_id: Some("c1".to_owned()),
+                loading: true,
+                items: vec![ChatItem::Assistant {
+                    message_id: None,
+                    text: "Cached answer.".to_owned(),
+                }],
+                ..CodeChatState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        warm.contains("Cached answer.") && !warm.contains("Loading history\u{2026}"),
+        "a cached transcript is shown instantly and the loading line stays \
+             out of its way: {warm:.400}"
+    );
+}
+
+#[test]
+fn a_running_turn_swaps_send_for_stop() {
+    let html = render_seeded(
+        |ctx| {
+            let mut chat = ctx.code.chat;
+            chat.set(CodeChatState {
+                chat_id: Some("c1".to_owned()),
+                turn_in_progress: true,
+                ..CodeChatState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        html.contains("dot-anim"),
+        "a running turn shows the transcript is alive: {html:.400}"
+    );
+    assert!(
+        html.contains("send stop") && html.contains("title=\"Stop\""),
+        "a running turn has to be stoppable: {html:.400}"
+    );
+    assert!(
+        !html.contains("title=\"Send\""),
+        "send and stop were offered at the same time"
+    );
+}
+
+#[test]
+fn the_action_chips_carry_numbers_only_once_there_is_an_answer() {
+    let silent = render(|| rsx! { CodeChatView {} });
+    assert!(
+        silent.contains("Diff</button>") && silent.contains("Pull requests</button>"),
+        "both chips are always offered — the pull chip is answered from \
+             GitHub and works on a chat that is fast asleep: {silent:.400}"
+    );
+    assert!(
+        !silent.contains("stat add") && !silent.contains("stat count"),
+        "a count nobody has read is not zero: {silent:.400}"
+    );
+
+    let answered = render_seeded(
+        |ctx| {
+            let mut diff = ctx.code.diff;
+            diff.set(DiffState {
+                status: DiffStatus::Ready,
+                last_good: Some(vec![
+                    diff_file("src/a.rs", FileStatus::Modified, 9, 2, MODIFIED_PATCH),
+                    diff_file("src/b.rs", FileStatus::Added, 3, 1, MODIFIED_PATCH),
+                ]),
+                ..DiffState::default()
+            });
+            let mut pulls = ctx.code.pulls;
+            pulls.set(PullsState {
+                pulls: vec![
+                    pull(42, "Rotate", PullState::Open, Checks::Passing, Some(true)),
+                    pull(43, "Retry", PullState::Merged, Checks::Passing, None),
+                ],
+                loaded: true,
+                ..PullsState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        answered.contains("stat add\">+12<") && answered.contains("stat del\">\u{2212}3<"),
+        "the diff chip totals every file in the session's diff: {answered:.400}"
+    );
+    assert!(
+        answered.contains("stat count\">2<"),
+        "the pull chip counts what GitHub answered for this branch: {answered:.400}"
+    );
+}
+
+#[test]
+fn a_half_that_answered_empty_loses_its_chip_and_an_unanswered_one_never_does() {
+    assert_eq!(action_chips(None, None), (true, true));
+    assert_eq!(action_chips(None, Some(false)), (true, true));
+    assert_eq!(action_chips(Some(false), None), (true, true));
+
+    assert_eq!(action_chips(Some(true), Some(true)), (true, true));
+    assert_eq!(action_chips(Some(true), Some(false)), (true, false));
+    assert_eq!(action_chips(Some(false), Some(true)), (false, true));
+    assert_eq!(action_chips(Some(false), Some(false)), (false, false));
+}
+
+#[test]
+fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
+    let nothing = render_seeded(
+        |ctx| {
+            let mut diff = ctx.code.diff;
+            diff.set(DiffState {
+                status: DiffStatus::Ready,
+                last_good: Some(Vec::new()),
+                ..DiffState::default()
+            });
+            let mut pulls = ctx.code.pulls;
+            pulls.set(PullsState {
+                loaded: true,
+                ..PullsState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        !nothing.contains("action-row"),
+        "a chat that has changed nothing and opened nothing still offered \
+             two controls leading to two empty screens: {nothing:.400}"
+    );
+
+    let only_diff = render_seeded(
+        |ctx| {
+            let mut diff = ctx.code.diff;
+            diff.set(DiffState {
+                status: DiffStatus::Ready,
+                last_good: Some(vec![diff_file(
+                    "src/a.rs",
+                    FileStatus::Modified,
+                    9,
+                    2,
+                    MODIFIED_PATCH,
+                )]),
+                ..DiffState::default()
+            });
+            let mut pulls = ctx.code.pulls;
+            pulls.set(PullsState {
+                loaded: true,
+                ..PullsState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        only_diff.contains("action-row") && only_diff.contains("stat add\">+9<"),
+        "the half with something behind it keeps its chip and its numbers: \
+             {only_diff:.400}"
+    );
+    assert!(
+        !only_diff.contains("Pull requests"),
+        "`Pull requests \u{b7} 0` prints the very zero the count's own rule \
+             refuses: {only_diff:.400}"
+    );
+
+    let only_pulls = render_seeded(
+        |ctx| {
+            let mut diff = ctx.code.diff;
+            diff.set(DiffState {
+                status: DiffStatus::Ready,
+                last_good: Some(Vec::new()),
+                ..DiffState::default()
+            });
+            let mut pulls = ctx.code.pulls;
+            pulls.set(PullsState {
+                pulls: vec![pull(
+                    42,
+                    "Rotate",
+                    PullState::Open,
+                    Checks::Passing,
+                    Some(true),
+                )],
+                loaded: true,
+                ..PullsState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        only_pulls.contains("stat count\">1<"),
+        "a branch with a pull request open keeps the chip that reaches it: \
+             {only_pulls:.400}"
+    );
+    assert!(
+        !only_pulls.contains("Diff</button>"),
+        "a session whose working tree is clean still offered a review of \
+             nothing: {only_pulls:.400}"
+    );
+}
+
+#[test]
+fn the_composer_chips_name_what_the_next_message_runs_on() {
+    let html = render_seeded(
+        |ctx| {
+            let mut models = ctx.code.models;
+            models.set(vec![sonnet()]);
+            let mut agents = ctx.code.agents;
+            agents.set(vec![agent("plan", AgentMode::Primary, None)]);
+            let mut chat = ctx.code.chat;
+            chat.set(CodeChatState {
+                chat_id: Some("c1".to_owned()),
+                model: Some("anthropic/claude-sonnet-4-5".to_owned()),
+                effort: Some("medium".to_owned()),
+                agent: Some("plan".to_owned()),
+                ..CodeChatState::default()
+            });
+        },
+        || rsx! { CodeChatView {} },
+    );
+    assert!(
+        html.contains("chip-model\">Claude Sonnet 4.5<"),
+        "the chip names the model, not its reference: {html:.400}"
+    );
+    assert!(
+        html.contains("chip-effort\">Med<"),
+        "`medium` is shortened because the model name beside it needs the \
+             room: {html:.400}"
+    );
+    assert!(
+        html.contains("chip-label\">Plan<"),
+        "the mode chip names the resolved agent: {html:.400}"
+    );
+
+    let bare = render(|| rsx! { CodeChatView {} });
+    assert!(
+        bare.contains("chip-model\">Default<"),
+        "with no model known the chip states what will happen rather than \
+             naming the control: {bare:.400}"
+    );
+    assert!(
+        !bare.contains("chip-effort"),
+        "a default tier is not worth saying — spelling it out turns the one \
+             place effort is visible at a glance into noise"
+    );
+}

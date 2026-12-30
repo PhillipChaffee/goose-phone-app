@@ -1,65 +1,3 @@
-/* Goose — the shared design system.
- *
- * BOTH SHELLS LINK THIS SHEET, which is what the name means and why it is no
- * longer called main.css. `src/css.rs` puts it first in `STYLES` and
- * `src/app.rs` emits that into the phone and the desktop alike, so a
- * declaration here lands in a 1440pt window as surely as on a 402pt one.
- *
- * The phone-only exceptions are three and this is the whole list: `.ptr`
- * (502-576), created only by the pull-to-refresh gesture in `src/viewport.rs`;
- * the drawer panel head (3363-3445) — `.drawer`, `.drawer-scrim`,
- * `.drawer-brand` — emitted only by `src/shell/mobile.rs`; and `.drawer-group`
- * (4580-4607), whose `render_group` in `src/shell/mod.rs` carries the same
- * `#[cfg(any(ios, android))]`. That is 186 lines of 4,607, about 4%. All the
- * rest reaches the desktop — including the drawer ROWS below the panel head,
- * which the sidebar renders. To change how a rule lands there, add an
- * override in `assets/desktop/`; do not edit it here.
- *
- * TWO OF THOSE THREE RANGES HAD GONE STALE BEFORE THIS EDIT MOVED THEM, both
- * by 53 lines: the second pointed at `.modal-body` and the third at the drawer
- * panel's own transform. The LENGTHS were right — 75, 83 and 28, the same
- * three numbers as now — so the drift is an insertion above them that nobody
- * re-derived, and nothing in the repo reads these offsets, which is why
- * nothing caught it. A reader who follows a stale range concludes the opposite
- * of what this paragraph says: that the rule in front of them is shared. So
- * they are re-derived against this file rather than shifted by the size of the
- * edit below, and re-derive them again after any insertion above line 4580.
- *
- * ATTRIBUTION, and the reason these numbers are not free to taste: the
- * palette, type scale, radii and shadow ramp mirror the goose desktop app's
- * design tokens, so the two read as one product. Treat them as tracking an
- * upstream source — change a value to fix a real problem here, not to
- * preference, and change it in both themes.
- *
- * Light is the base; dark comes from the system preference, or from
- * data-theme on the root element when the user overrides it.
- *
- * Two rules hold the sheet together.
- *
- * ROUNDING IS TIERED, and nothing is square: pills (--radius-full) for
- * anything whose shape is its identity — icon buttons, tabs, chips, send;
- * 16px for containers that hold other things — cards, bubbles, the composer,
- * modals; 12px for controls and insets inside them — buttons, fields, tool
- * calls, code blocks. A control never sits at a tighter radius than the
- * container around it, which is what makes a UI read as boxy.
- *
- * BORDERS SEPARATE, SHADOWS FLOAT. Anything in normal flow (tool cards,
- * dividers, table cells) gets a 1px hairline and no shadow; only things that
- * leave the flow — the bars, the composer, modals, toasts — cast one.
- *
- * CHROME FLOATS, CONTENT SCROLLS UNDER IT. The top bar and tab bar are not
- * edge-to-edge boxes bolted to the frame: they are inset capsules floating
- * over the page, translucent, with the content passing beneath them. This is
- * the current iOS pattern (nav bars, toolbars and tab bars became floating
- * glass in iOS 26) and it is the single thing that stops a phone UI reading
- * as a stack of rectangles. Their heights are tokens because the scroll
- * areas pad themselves by exactly that much — change one, not the other.
- *
- * Full rationale and sources: docs/design.md
- */
-
-/* ── tokens: light ──────────────────────────────────────────────────── */
-
 :root {
   color-scheme: light dark;
 
@@ -68,22 +6,11 @@
   --bg-tertiary: #e3e6ea;
   --bg-inverse: #000000;
   --bg-info: #5c98f9;
-  /* Darkened from upstream's #f94b4b so the white label on .btn.danger
-   * clears 4.5:1 — at #f94b4b "Delete" and "Stop" measured 3.4:1. */
   --bg-danger: #d93030;
-  /* A status dot is a non-text indicator and needs 3:1 against the surface
-   * it sits on. Upstream's #91cb80 measured about 1.7:1 on the light glass
-   * bar, where the connection dot is the only thing reporting state. */
   --bg-success: #4a9b34;
   --bg-warning: #b8860b;
-  --bg-disabled: #e3e6ea;
 
   --text-primary: #3f434b;
-  /* Upstream tunes the accent colours as fills. Every one this app also sets
-   * as text is darkened here so it clears 4.5:1 on the surface it actually
-   * lands on — which is the tool card (--tool-surface), not the page: status
-   * labels, link text and error text all sit there. Measured, not eyeballed;
-   * these are deliberate deviations, not mistakes to "correct" back. */
   --text-secondary: #6f6f6f;
   --text-tertiary: #a7b0b9;
   --text-inverse: #ffffff;
@@ -91,30 +18,16 @@
   --text-danger: #c62828;
   --text-success: #487a38;
   --text-warning: #8a6100;
-  /* #cbd1d6 measured 1.5:1 against the glass bar — a disabled control is
-   * exempt from the text threshold but still has to be visible. This lands
-   * where the dark theme's disabled text already sat. */
-  --text-disabled: #8e99a4;
 
   --border-primary: #e3e6ea;
   --border-secondary: #cbd1d6;
   --border-danger: #f94b4b;
 
-  /* Accent. Used in exactly one place: the inline-code tint on dark. */
   --block-teal: #13bbaf;
 
-  /* The assistant's surface. Light mode has none — the reply is plain text
-   * on the page, which is what keeps a transcript reading as prose. */
-  /* The agent's turn is never a panel. It is prose on the page, in both
-   * themes: it is the longest thing on screen, and a box around the longest
-   * thing on screen is the boxiest possible layout. Dark mode used to give it
-   * a faint raised surface to separate it from the near-black page; the serif
-   * does that job now, and does it without drawing a rectangle. */
   --agent-surface: transparent;
   --agent-padding: 0;
 
-  /* One step off the page, for in-flow blocks that are their own object:
-   * tool calls. Not a shadow — these do not float. */
   --tool-surface: #f4f6f7;
 
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
@@ -129,30 +42,9 @@
 
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
-  /* Prose is set in the system serif — New York on iOS, which ui-serif
-   * resolves to with no font file to ship. Chrome (buttons, labels, meta,
-   * status) stays in the sans stack: the serif is the reading voice, not the
-   * interface voice. */
   --font-serif: ui-serif, "New York", Charter, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
-  /* THE SCALE IS RELATIVE, AND THAT IS WHAT MAKES DYNAMIC TYPE ONE LINE.
-   *
-   * Every size below is a rem, and rem means the root's font-size. On iOS
-   * assets/platform/ios.css sets that root to `-apple-system-body`, so it IS
-   * the content size category the reader chose — 17px at Large, 23 at
-   * xxxLarge, 53 at AX5 — and the whole scale follows without a media query,
-   * a script or a second set of numbers. On Android and the desktop dev build
-   * that sheet is not compiled in and the root stays at the browser's 16px,
-   * which is what these values were authored against.
-   *
-   * The trap for anyone editing this block: `rem` used ON the root resolves
-   * against font-size's INITIAL value (16px), not against the root's computed
-   * value. These tokens are safe because a custom property substitutes at its
-   * point of USE, which is never the root — but a rule that set a font-size on
-   * html or :root from one of them would silently be pinned at 16px, and
-   * `html { font-size: clamp(16px, 1rem, 28px) }` evaluates to 16px always.
-   * Clamping the scale has to be done per token, with min(), off the root. */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-md: 1rem;
@@ -162,137 +54,40 @@
   --lh-xs: 1rem;
   --lh-sm: 1.25rem;
   --lh-md: 1.5rem;
-  /* The rung the scale was missing. --text-xl had nothing above --lh-md to
-   * pair with, a ratio of 1.09, and the audit measures the drawer's serif
-   * wordmark 2px outside its own line box at every text size because of it.
-   * There is no --lh-lg: --text-lg against --lh-md is 1.33 and measures
-   * clean, so a token for it would have no user. */
   --lh-xl: 2rem;
 
-  /* ICONS ARE NOT TEXT, and this is the line between them.
-   *
-   * Every icon in the app is an SVG sized by `.icon { width: 1em }`, so a
-   * glyph inside a box that sets a font-size takes that size. Six rules set
-   * one in px, and all six are a glyph inside a FIXED tap target — a 44px
-   * circle, a 40px send button, a 40px tile. A target that does not grow
-   * cannot hold a glyph that does: 53px of chevron in a 44px circle is the
-   * failure, not the fix. So they get a scale of their own, with a ceiling
-   * the circle can hold (26 in 44 leaves a 9px ring; 34 in 44 leaves 5) and a
-   * floor at what they read as today. */
   --icon-md: clamp(20px, 1.25rem, 26px);
   --icon-lg: clamp(28px, 1.75rem, 34px);
 
-  /* CODE IS NOT PROSE, and a column count is part of its legibility.
-   *
-   * The one place the app stops following the system size, and it is one
-   * decision applied to all three monospace slabs — the review screen's body,
-   * a markdown code block and a tool's output — rather than three. Measured
-   * at 402pt with a 50-character probe inside .diff-code: 52 columns at a
-   * 16px root, 48 at the iOS default of 17, 36 at xxxLarge and 15 at AX5 —
-   * and at 15 every source line wraps three or four times with the 2ch
-   * hanging indent taking two of them. That is not a diff.
-   *
-   * 20px is the ceiling, which is where xxxLarge lands. The line-height is
-   * the same ratio the slabs have always had (20/12), so a capped slab is
-   * today's slab scaled up rather than a new set of proportions. Recorded in
-   * the Deviations section of docs/design.md. Everything else scales
-   * unbounded, INCLUDING inline `.md code`, which sits in a sentence and has
-   * to match the sentence around it. */
   --text-code: min(var(--text-xs), 20px);
   --lh-code: calc(var(--text-code) * 5 / 3);
 
-  /* Code slabs stay this dark in both themes. What that looks like in LIGHT —
-   * the slab is then the highest-contrast object on the page, 14.00:1 against
-   * white where in dark it is 1.15:1 against the pane — is a taste call the app
-   * has made, and docs/design.md's Deviations section is where it is argued.
-   * Read that before reversing this: the reason is #2f6b3d measuring 2.19:1 on
-   * a light slab, not habit. */
   --code-bg: #282c34;
   --code-fg: #e6e6e6;
-  /* Everything below is set ON --code-bg, which does not swap with the
-   * theme — so none of these may either, and they are deliberately absent
-   * from the dark blocks.
-   *
-   * The trap that forces them to exist: --bg-danger is the obvious token for
-   * a deletion marker, and its dark value (#ff6b6b) measures 5.04:1 on
-   * --code-bg while its light value (#d93030) measures 2.94:1 and FAILS the
-   * 3:1 a non-text indicator needs. Wiring the marker to it ships a deletion
-   * rule that passes in dark and vanishes in light — exactly the mistake
-   * that only ever shows up in one theme.
-   *
-   * The trap that forces the *values*: each of these paints two things — the
-   * 3px leading rule (an indicator, 3:1) and the +/- glyph in .diff-sign,
-   * which is TEXT sitting on the row tint and therefore wants 4.5:1. The
-   * glyph is the binding constraint and it is much the stricter of the two.
-   * At the more saturated #57a05a / #ef5350 the rules measured a comfortable
-   * 4.39:1 and 4.02:1 on the slab while the glyphs measured 3.38:1 and
-   * 3.27:1 on the tint and failed. Lifted until the glyph passes. */
-  --diff-add: #79c07c; /* 6.43:1 on --code-bg, 4.90:1 on --diff-add-fill */
-  --diff-del: #ff8a80; /* 6.13:1 on --code-bg, 4.80:1 on --diff-del-fill */
-  /* The secondary voice on a code slab. --text-secondary is the reflex and
-   * measures 2.79:1 there in light; this is 6.37:1 in both. */
+  --diff-add: #79c07c;
+  --diff-del: #ff8a80;
   --code-muted: #a7b0b9;
-  /* Row fills: a 14% tint of the two above. ~1.3:1 against the slab, which
-   * is the point — the tint is reinforcement, while the glyph and the
-   * leading rule carry the signal. Not 18%: at 18% the tint lifts far enough
-   * that the deletion glyph on it drops to 4.43:1. --code-fg on these
-   * measures 8.56:1 and 8.78:1. Rule 7: a tint, not a slab. */
   --diff-add-fill: #33413e;
   --diff-del-fill: #46393f;
   --code-chip-bg: var(--bg-secondary);
-  /* The upstream burnt orange (#ff4f00) is 3.3:1 on this fill at 12px; same
-   * hue, darkened until it passes. */
   --code-chip-fg: #c2410c;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
-  /* Floating chrome. --edge is the gutter every floating thing shares, so the
-   * bars, the composer and the alerts all line up down the same margin — and
-   * the scroll regions pad themselves by it, so the page's own content lines
-   * up down it too. Giving it up is how the review screen goes full-bleed. */
   --edge: 16px;
-  /* How far the floating bars sit inside the safe area. Every scroll pad and
-   * composer margin has to add this too, or the gap you asked for is 8px
-   * smaller than the number you wrote: the bars start 8px lower than the
-   * safe-area edge the padding was measured from. */
   --chrome-gap: 8px;
-  /* Width of the tool card's leading icon column. The disclosure chevron
-   * below uses it too, so "Output" lines up with the tool title above it.
-   *
-   * rem, not px: the column holds a `.icon` at 1em of the body size, so
-   * pinned at 18 it is the FIRST thing in the app to break — measured 3px out
-   * at xxxLarge, which is a setting people use, and 18px at AX5 — and it
-   * takes that alignment promise with it, since the chevrons are set at
-   * --text-md. 1.125rem is 18px at a 16px root. */
   --tool-gutter: 1.125rem;
-  /* One title line plus the air around it. 24 + 28 = 52, so this is exactly
-   * what it was as a constant at a 16px root and an expression above it.
-   *
-   * The bar is not the only thing derived from it: `.app::before` (the scrim)
-   * and every `.scroll`'s top padding read this token too, which is why the
-   * two-line variant below is stated on the ROOT rather than on .topbar —
-   * scoped to the bar, the scrim and the padding would stay sized for a
-   * one-line title while the bar grew. */
   --topbar-h: calc(var(--lh-md) + 28px);
   --glass-blur: blur(20px) saturate(180%);
-  /* Thin enough that the blur is visibly doing its job. Where the blur is
-   * genuinely absent the answer is the prefers-reduced-transparency rule
-   * below, not a permanently thicker pane for everyone. */
   --glass-tint: 78%;
-  /* How far past the bar the scroll-edge scrim runs before it fades out. The
-   * fade has to happen *below* the bar: put it inside the bar's own band and
-   * it thins the material exactly where the title sits. */
   --scrim-fade: 24px;
 
-  /* Anything that floats over content sits above it. */
   --z-scrim: 15;
   --z-chrome: 20;
   --z-toast: 60;
   --z-modal: 100;
 }
-
-/* ── tokens: dark ───────────────────────────────────────────────────── */
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -304,15 +99,8 @@
     --bg-danger: #ff6b6b;
     --bg-success: #a3d795;
     --bg-warning: #ffd966;
-    --bg-disabled: #474e57;
 
     --text-primary: #ffffff;
-    /* Lifted from upstream's #878787 and #ff6b6b. Tuned against
-     * --bg-secondary (#3f434b), which is the lightest surface this actually
-     * lands on — an earlier note claimed that was --tool-surface (#33373e)
-     * and was wrong, leaving the session preview and the composer chips at
-     * 3.8:1. #b8b8b8 measures 5.0:1 on #3f434b, 6.0:1 on #33373e, 7.8:1 on
-     * the page. */
     --text-secondary: #b8b8b8;
     --text-tertiary: #606c7a;
     --text-inverse: #000000;
@@ -320,26 +108,19 @@
     --text-danger: #ff8080;
     --text-success: #a3d795;
     --text-warning: #ffd966;
-    --text-disabled: #525b68;
 
     --border-primary: #3f434b;
     --border-secondary: #525b68;
     --border-danger: #ff6b6b;
 
-    /* Dark is the only mode where the agent gets a surface of its own. */
     --agent-surface: transparent;
     --agent-padding: 0;
 
-    /* A lighter step in dark, where the agent surface goes darker than the
-     * page — a tool call should read as sitting on top of the reply. Kept
-     * clear of --code-bg (#282c34) so the output slab inside a tool card
-     * still reads as inset rather than merging with it. */
     --tool-surface: #33373e;
 
     --code-chip-bg: transparent;
     --code-chip-fg: var(--block-teal);
 
-    /* Dark glass needs to be more opaque or the text on it loses contrast. */
     --glass-tint: 86%;
 
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.2);
@@ -357,10 +138,8 @@
   --bg-danger: #ff6b6b;
   --bg-success: #a3d795;
   --bg-warning: #ffd966;
-  --bg-disabled: #474e57;
 
   --text-primary: #ffffff;
-  /* Same measured lift as the media-query block above. */
   --text-secondary: #b8b8b8;
   --text-tertiary: #606c7a;
   --text-inverse: #000000;
@@ -368,7 +147,6 @@
   --text-danger: #ff8080;
   --text-success: #a3d795;
   --text-warning: #ffd966;
-  --text-disabled: #525b68;
 
   --border-primary: #3f434b;
   --border-secondary: #525b68;
@@ -387,8 +165,6 @@
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.2);
 }
 
-/* ── base ───────────────────────────────────────────────────────────── */
-
 * {
   box-sizing: border-box;
   margin: 0;
@@ -396,17 +172,6 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The document itself must not be scrollable.
- *
- * When a field is focused, iOS reveals it by scrolling the VISUAL viewport —
- * which slides the whole page up and carries the floating header off the top
- * of the screen. It can only do that if there is a document to scroll. Pinned
- * like this there is not, and the only scroller left is the inner .scroll,
- * which the layout already sizes to the space the keyboard leaves.
- *
- * `interactive-widget=resizes-content` in the viewport meta is the standards
- * answer to the same problem, and it is set — but iOS 26's WKWebView did not
- * honour it in testing, so this does the work. */
 html,
 body {
   position: fixed;
@@ -424,21 +189,13 @@ body {
   line-height: var(--lh-md);
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
-  /* A phone app is not a web page. Long-pressing a bar title, a settings
-   * label or a tab popped iOS's text-selection UI with grab handles, and a
-   * drag that began on a label selected text instead of scrolling the list.
-   * Selection is switched back on below for the things that are genuinely
-   * content and worth copying. */
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
 
-/* Content, not chrome: an answer, a code block, tool output and a session
- * preview are all things you might legitimately want to copy out. */
 .md,
 .bubble-text,
-.session-snippet,
 .tool-output pre,
 .diff-code,
 code,
@@ -447,15 +204,6 @@ pre {
   user-select: text;
 }
 
-/* The mono token, on the elements the UA stylesheet has an opinion about.
- * Without this line a <code> outside `.md` — the two in `.hint` on the
- * settings screen, the one in `.recipe-prose` — computes to the bare generic
- * `monospace`, which is not a face: it is a question put to whatever is
- * installed. iOS answers Courier, a Linux CI runner answers WenQuanYi Zen Hei
- * Mono, and this Mac answers Menlo, so the same paragraph is three different
- * widths. `--font-mono` is what the design says code is set in and there is no
- * reason for an element to opt out of it by being outside a wrapper class.
- * `.md code` still adds the chip on top; this is only the face. */
 code,
 kbd,
 samp,
@@ -467,11 +215,6 @@ pre {
   height: 100%;
 }
 
-/* Sized and placed against the VISUAL viewport, not the layout one. See
- * src/viewport.rs: with the keyboard up iOS offsets the visual viewport
- * rather than shrinking the layout, and everything in here is positioned
- * against the shell. The fallbacks are what a browser without the
- * VisualViewport API gets, which is the old behaviour. */
 .app {
   position: absolute;
   top: var(--vv-top, 0px);
@@ -486,16 +229,6 @@ pre {
   background: var(--bg-primary);
 }
 
-/* The shared material for floating chrome: a tinted, blurred pane. The solid
- * background is the fallback — where backdrop-filter is unsupported the
- * surfaces are simply opaque, which is correct, just less alive.
- *
- * The top of the screen is no longer one bar. It is a row of detached
- * controls — a circle at the leading edge, a group pill at the trailing edge
- * — with the title floating between them over the page itself. The material
- * belongs to the controls, not to a container behind them; what keeps the
- * title readable is the scroll-edge scrim further down this file. */
-.glass,
 .topbar > .icon-btn,
 .topbar-actions,
 .scroll-bottom,
@@ -504,17 +237,6 @@ pre {
   box-shadow: var(--shadow-md);
 }
 
-/* The pull-to-refresh indicator.
- *
- * It rides above the chrome scrim and travels down on its own rather than
- * pushing the list: iOS already applies elastic overscroll to the scroller, so
- * moving the content too would double the motion and leave the swipe rows
- * somewhere their gesture handler does not expect them. Fixed rather than
- * absolute because the pull is a property of the screen, not of whichever
- * list is mounted.
- *
- * --ptr-y is written by the gesture (src/viewport.rs); everything else here
- * follows from it. */
 .ptr {
   position: fixed;
   top: calc(var(--safe-top) + var(--chrome-gap));
@@ -537,8 +259,6 @@ pre {
   opacity: 1;
 }
 
-/* Released without reaching the threshold, the indicator should snap back
-   rather than glide, so a half-pull does not read as a refresh that failed. */
 .ptr:not(.on) {
   transition: opacity 100ms ease, transform 100ms ease;
 }
@@ -549,8 +269,6 @@ pre {
   transition: transform 180ms ease;
 }
 
-/* Armed: the icon turns to say the gesture has been recognised, so you know
-   it will fire before you let go rather than after. */
 .ptr.armed {
   color: var(--text-primary);
 }
@@ -580,8 +298,6 @@ pre {
   }
 }
 
-/* Controls inside the group pill share its material rather than stacking a
- * second pane on top of it. */
 .topbar-actions > .icon-btn {
   background: transparent;
   box-shadow: none;
@@ -590,26 +306,17 @@ pre {
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .glass,
   .topbar > .icon-btn,
   .topbar-actions,
   .scroll-bottom {
     background: color-mix(in srgb, var(--bg-primary) var(--glass-tint), transparent);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
-    /* A hairline ring, not a border: on a white page a white bar is carried
-     * by its shadow alone and the edge disappears. Inset so it does not
-     * count as a separator between it and anything else. */
     box-shadow: var(--shadow-md), inset 0 0 0 1px var(--border-primary);
   }
 }
 
-/* Reduce Transparency turns the blur off at the OS level, which would leave a
- * 78%-opaque pane with sharp text showing straight through it. Ask for the
- * preference rather than guessing at it: everyone else keeps the glass, and
- * the people who switched it off get an honest opaque bar. */
 @media (prefers-reduced-transparency: reduce) {
-  .glass,
   .topbar > .icon-btn,
   .topbar-actions,
   .scroll-bottom {
@@ -619,12 +326,6 @@ pre {
   }
 }
 
-/* The status bar band. The bars float 8px below the safe-area edge, so above
- * them is a 70px strip that scrolled content passes through with nothing over
- * it — on device the transcript ran straight into the clock and the Dynamic
- * Island. This is the same material as the bars, fading out at its lower edge
- * so there is no hard line across the page. Opaque base, glass only where
- * backdrop-filter exists, matching every other glass surface here. */
 .app::before {
   content: "";
   position: absolute;
@@ -639,13 +340,6 @@ pre {
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .app::before {
-    /* Same tint as the bars, so the band above the capsule and the capsule
-     * itself read as one material. The fade runs from the bar's bottom edge
-     * down, and only there: expressed as a percentage of the band it used to
-     * start at 55%, which on a 122px band put the whole 52px bar inside the
-     * fade. The icon buttons did not care — they carry glass of their own —
-     * but the title does not, so a dark code block scrolling under it stayed
-     * legible straight through the serif. */
     background: color-mix(in srgb, var(--bg-primary) var(--glass-tint), transparent);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
@@ -654,13 +348,6 @@ pre {
   }
 }
 
-/* ── top bar ────────────────────────────────────────────────────────── */
-
-/* A two-line bar is two line boxes plus the air around them, and it has to be
- * stated HERE rather than on .topbar: `.app::before` and every `.scroll` read
- * --topbar-h off the root, and a value scoped to the bar would leave both of
- * them sized for a one-line title with a two-line one in front of them.
- * 24 + 16 + 12 is 52 — exactly what this was before it had to scale. */
 html:has(.titlegroup) {
   --topbar-h: calc(var(--lh-md) + var(--lh-xs) + 12px);
 }
@@ -674,17 +361,9 @@ html:has(.titlegroup) {
   display: flex;
   align-items: center;
   gap: 4px;
-  /* min-height, so the box tells the truth. While this was `height` the bar
-   * measured exactly --topbar-h whatever was in it, which meant the audit's
-   * SCRIM check compared the scrim against a bottom edge that could not move
-   * and reported clean with the title painted outside the material that makes
-   * it readable — 5px over at xxxLarge, 14px at AX5. The audit's TITLE-TALLER
-   * check is what asks the question directly. */
   min-height: var(--topbar-h);
 }
 
-/* Allowed to shrink before the controls do, so a long chat name never pushes
- * them off the bar. */
 .topbar .title {
   flex: 1;
   min-width: 0;
@@ -704,33 +383,10 @@ html:has(.titlegroup) {
   white-space: nowrap;
 }
 
-/* The title centres on the screen's centre line. It is out of flow because
- * the leading and trailing control groups are different widths on every
- * screen, and centring "between them" is not centring — it lands half a
- * back-button off, which is what the flex version did.
- *
- * Being centred, it has to clear whichever side is wider — twice over, since
- * shrinking it takes the same off both ends. So the reserve is not "space for
- * the controls", it is space for the *widest* group, doubled. It was a flat
- * 180px while the trailing pill was empty; the moment that pill gained two
- * buttons, a long title ran four pixels underneath it. Derived from the sizes
- * that decide it, so the next control to arrive moves this on its own. */
 .topbar {
-  /* One 44px control at the leading edge. */
   --topbar-reserve: calc(var(--edge) + 44px + 8px);
 }
 
-/* Two, plus the pill's own padding, at the trailing edge.
- *
- * `:not(:empty)` is load-bearing, because `TopBar` renders the pill on every
- * screen and lets CSS hide the ones with nothing in them: the bar on Chats,
- * on Settings and on every future screen with no trailing control carries an
- * empty `.topbar-actions`, and a bare `:has(.topbar-actions)` widened the
- * reserve for two buttons that are not there — about 100px off a centred
- * title, which shrinks from both ends. `:empty` is the same matcher the
- * `display: none` below already relies on and it holds here: Dioxus renders an
- * absent child as an HTML comment, and a comment does not stop an element
- * being empty. */
 .topbar:has(.topbar-actions:not(:empty)) {
   --topbar-reserve: calc(var(--edge) + 2 * 44px + 6px + 8px);
 }
@@ -746,16 +402,10 @@ html:has(.titlegroup) {
   white-space: nowrap;
 }
 
-/* In a bar the connection state is just its dot — everywhere, however the
- * badge is nested. The agent name and version are ~107px of text, and a
- * centred title cannot clear them: on Settings the two ran straight into each
- * other. Rule 6 of the design guide already says state rides on a dot, and
- * Settings names what it is connected to in its own body instead. */
 .topbar .conn-label {
   display: none;
 }
 
-/* With the title out of flow the trailing group has to push itself over. */
 .topbar > .conn-badge,
 .topbar > .topbar-actions {
   margin-left: auto;
@@ -765,10 +415,6 @@ html:has(.titlegroup) {
   margin-left: 8px;
 }
 
-/* The trailing group is one cell, so any number of controls can live there
- * without each claiming a column of its own. */
-/* A two-line title: the thing, then where it lives. Takes the centre cell of
- * the bar the same way a single-line title does. */
 .titlegroup {
   position: absolute;
   left: 50%;
@@ -793,14 +439,10 @@ html:has(.titlegroup) {
   line-height: var(--lh-xs);
 }
 
-/* A status chip that carries its own dot. */
 .chip .dot {
   margin-right: 2px;
 }
 
-/* The trailing controls share one pill, the way the reference apps group a
- * secondary action next to an overflow menu. One control in it still reads as
- * a circle, because the pill is exactly as wide as what it holds. */
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -814,10 +456,6 @@ html:has(.titlegroup) {
   display: none;
 }
 
-/* ── icons ──────────────────────────────────────────────────────────── */
-
-/* Line icons size to the text around them and inherit its colour, so every
- * existing colour rule keeps working without knowing an icon is there. */
 .icon {
   width: 1em;
   height: 1em;
@@ -825,22 +463,11 @@ html:has(.titlegroup) {
   display: block;
 }
 
-/* ── buttons ────────────────────────────────────────────────────────── */
-
-/* True circles at the HIG's 44pt. They used to be 40px on the argument that
- * the surrounding bar padding made up the difference — but there is no bar
- * any more, these float on their own, and nothing is padding them. The glyph
- * is set larger than body text because a chevron or gear at 16px reads as a
- * smudge, not a control. */
 .icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 44px;
-  /* min-height, not height: .icon-btn.action below inherits this rule and is
-   * a LABELLED button, so its text would otherwise sit in a box pinned at 44
-   * however large the label got. The circle is unchanged — its glyph is
-   * capped at 26px, so 44 is still what the box comes to. */
   min-height: 44px;
   flex-shrink: 0;
   padding: 0;
@@ -854,9 +481,6 @@ html:has(.titlegroup) {
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-/* A labelled action in a bar: sized to its text, not squeezed into a circle.
- * A label in a fixed 40px circle wraps and overflows — which is exactly what
- * "⇪ PR" and the old "‹ Back" were doing. */
 .icon-btn.action {
   width: auto;
   min-width: 44px;
@@ -868,16 +492,6 @@ html:has(.titlegroup) {
   white-space: nowrap;
 }
 
-/* The back chevron carries a whole navigation gesture on one thin glyph, so
- * it gets the size to look deliberate.
- *
- * It used to carry `padding-right: 3px` and a comment about optically
- * centring "‹", which sits right of centre in most fonts. There is no "‹":
- * `views::chrome::TopBar` renders `Icon { name: "chevron-left" }`, an SVG
- * from src/icons.rs drawn on a 24 grid from x=8 to x=15 — so its ink is
- * already half a pixel LEFT of centre, and the 3px was pushing it a further
- * 3px the wrong way. `font-weight` went with it: an SVG has no weight, it has
- * the icon set's 2px stroke. */
 .icon-btn.back {
   color: var(--text-primary);
   font-size: var(--icon-lg);
@@ -888,15 +502,11 @@ html:has(.titlegroup) {
   color: var(--text-primary);
 }
 
-/* Faded, the same way .btn:disabled is: one disabled treatment across every
- * control. The token swap it replaces measured 1.5:1 against the light glass
- * bar — exempt from the text threshold, but invisible is not "disabled". */
 .icon-btn:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-/* Text buttons take the control radius; the round variant is .icon-btn. */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -916,8 +526,6 @@ html:has(.titlegroup) {
   transition: opacity 120ms ease, background-color 120ms ease;
 }
 
-/* The default action is an inverted surface — black on white, light on dark.
- * Presses alpha-dim the fill rather than picking a second colour. */
 .btn.primary {
   background: var(--bg-inverse);
   color: var(--text-inverse);
@@ -927,9 +535,6 @@ html:has(.titlegroup) {
   opacity: 0.9;
 }
 
-/* The fill alone is 1.08:1 against the light page — "Test connection" had no
- * visible button at all. The hairline is what gives it an edge; in dark the
- * fill already separates and the border just firms it up. */
 .btn.secondary {
   background: var(--bg-secondary);
   border-color: var(--border-primary);
@@ -959,20 +564,11 @@ html:has(.titlegroup) {
   background: var(--bg-secondary);
 }
 
-/* Every variant reads as disabled, not just the primary one — by fading the
- * variant's own colours rather than swapping in the disabled tokens. Painting
- * --text-disabled onto --bg-disabled put two near-identical greys on top of
- * each other and the label vanished. */
 .btn:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-/* Deleted along with the confirm row it was written for, and wanted again by
- * the review screen's "Mark all" — which was written on another branch, back
- * when the stylesheet still had this. Without it that button comes out at the
- * full 40px with a 14px label: taller than the 32px progress row it sits in,
- * and louder than the "N of M files reviewed" text it is subordinate to. */
 .btn.small {
   min-height: 32px;
   padding: 0 12px;
@@ -984,47 +580,12 @@ html:has(.titlegroup) {
   flex: 1;
 }
 
-/* Same grid as the modal's actions, for the same reason: buttons sized to
- * their own labels left a ragged row of different widths against a page of
- * full-width cards. Two per row, and a row holding one button — or an odd
- * last one — takes the whole width. */
-/* Two per row until two per row stops fitting, and then one. Never three.
- *
- * `1fr 1fr` cannot say the first half of that. A grid item's automatic minimum
- * size is its content, so a pair of tracks each demanding a whole label is a
- * row that runs off the page rather than one that gives way — measured at AX5,
- * the settings screen's primary button ends 100px past the right edge of the
- * phone. `auto-fit` reflows instead, and the floor is what tells it when.
- *
- * The floor is a max() of two terms and each says one of those things.
- *
- * `(100% + 8px) / 3` is a third of the row plus its gap, and it is what makes
- * "never three" arithmetic rather than hope: a third track needs 3S + 16px, so
- * any S above (100% - 16px) / 3 forbids one, and this is above it by
- * construction at every container width. Without it `auto-fit` does what its
- * name says and packs in as many tracks as fit — the permission modal came out
- * as three 115px buttons where it had always been two 176px ones.
- *
- * `6rem` is when the pair gives up. It is a proxy — CSS cannot ask whether the
- * labels fit — but it is the right SHAPE of proxy, since what makes them stop
- * fitting is the text size. 96px at a 16px root, which is under a third of
- * every container this grid is used in down to a 320pt phone, so nothing at
- * all moves at the sizes the layout was designed at; the stack arrives at AX2
- * and above, which is where iOS stacks a paired alert too.
- *
- * `min(100%, …)` is what makes the stack reachable: without it a floor wider
- * than the whole row still lays out two tracks.
- *
- * The odd-last-child rules still hold: `1 / -1` is the whole explicit row
- * whether that row has one column or two. */
 .btn-row,
 .modal-actions,
 .session-ask-actions {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(6rem, (100% + 8px) / 3)), 1fr));
 }
 
-/* A grid item's automatic minimum is its content too, so a label longer than
- * its track holds the track open even after the reflow above. */
 .btn-row > *,
 .modal-actions > *,
 .session-ask-actions > * {
@@ -1041,10 +602,6 @@ html:has(.titlegroup) {
   grid-column: 1 / -1;
 }
 
-/* The primary action floats over the list at the bottom right, where a thumb
- * reaches it on any screen length, instead of sitting in a row at the top
- * that scrolls away. High-contrast fill so it reads as the one thing to do
- * here. */
 .fab {
   position: absolute;
   right: var(--edge);
@@ -1053,38 +610,7 @@ html:has(.titlegroup) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  /* min-height: this is a labelled pill, and at AX5 its label is a 79px line
-   * box. Pinned at 48 the label was clipped by 31px — and clipped is the
-   * charitable reading, since nothing here sets an overflow, so it was
-   * painted straight through the pill onto the list behind it. */
   min-height: 48px;
-  /* IT IS PINNED ON ONE SIDE, SO WITHOUT THIS IT IS BOUNDED ON NEITHER.
-   *
-   * `right` is set and `left` is auto, which makes this shrink-to-fit:
-   * clamp(min-content, available, max-content), where available is the whole
-   * viewport less the one gutter. Nothing in that formula knows about the
-   * gutter on the other side, so as the label grows the pill simply walks out
-   * to x=0. Measured at AX5, before this line: left=0.00 at 320, 360, 375, 390
-   * AND 402 — a floating action button 110px tall, spanning the screen, with
-   * 16px of margin on one side and none on the other. --edge above calls
-   * itself "the gutter every floating thing shares"; this was the floating
-   * thing that did not.
-   *
-   * The audit never said so because a box can only report OVERFLOW-X once its
-   * MIN-content passes the viewport, and this one's cleared 320pt by 10px in
-   * San Francisco and missed by 3 in the wider face a Linux runner picked —
-   * which is how the same commit was green here and red in CI. GUTTER in
-   * docs/audit.js is the check that now states the rule instead of waiting for
-   * the arithmetic to break it.
-   *
-   * `overflow-wrap: anywhere` is what makes the bound safe rather than merely
-   * stated: on a 320pt screen the cap is 288px and the pill's min-content at
-   * AX5 — 16 padding, a 46px icon, an 8px gap, the word "extension" and 20
-   * padding — is 295, and a min-content floor that cannot be met is not a
-   * narrower pill, it is text painted outside one. Set on the button rather
-   * than on this one label, so it holds for whatever a future screen puts
-   * there: the five labels in the app today are all short, and that stops
-   * being true the first time one is not. */
   max-width: calc(100% - 2 * var(--edge));
   overflow-wrap: anywhere;
   padding: 0 20px 0 16px;
@@ -1103,38 +629,43 @@ html:has(.titlegroup) {
   opacity: 0.9;
 }
 
-/* The list keeps clear of the floating action's landing zone — which is a box
- * that grows, so the clearance has to. 24 + 36 is the 60 this was.
- *
- * Three line boxes of the pill's own label, not `--lh-md + 36px`, since the
- * pill got a `max-width` above: bounded to the gutters it is 288px wide on a
- * 320pt screen, and at AX5 "Add extension" does not fit that on two lines, so
- * the landing zone went from 110px to 165 and the old term cleared 115.
- * Measured against every scale this walks, at 320pt where the pill is at its
- * tallest: 48px tall against 60 of clearance at root 16 and 17, 48 against 72
- * at 23, 165 against 167 at 53. The pill sets no line-height, so a line box is
- * `normal` — 1.18 x the font size for San Francisco and for New York, which is
- * what docs/audit.js now pins its stand-ins to; 1.2 is that rounded up so the
- * clearance is a ceiling rather than a coin toss. */
 .scroll.has-fab {
   padding-bottom: calc(var(--safe-bottom) + var(--chrome-gap) + 24px
     + max(60px, 3 * 1.2 * var(--text-sm)));
 }
 
-/* A lone refresh keeps its place in the bar rather than joining the fab. */
-.list-actions {
-  grid-template-columns: 1fr auto;
-  margin-top: 0;
-  margin-bottom: 12px;
+.app > .scroll.has-fab:has(.session-list, .recipe-prose) {
+  padding-bottom: 12px;
+  scroll-padding-top: calc(var(--safe-top) + var(--chrome-gap) + var(--topbar-h));
 }
 
-.list-actions > :last-child:nth-child(odd) {
-  grid-column: auto;
+.app > .scroll.has-fab:has(.session-list, .recipe-prose) + .fab {
+  position: static;
+  order: 1;
+  flex: none;
+  align-self: flex-end;
+  margin: 8px var(--edge) calc(var(--safe-bottom) + var(--chrome-gap) + 12px);
 }
 
-/* ── connection badge + status dots ─────────────────────────────────── */
+.app > .scroll:has(.recipe-prose) ~ .toast {
+  position: relative;
+  bottom: auto;
+  align-self: flex-start;
+  flex: none;
+  max-height: 33%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-xl);
+}
 
-/* State rides on a bare 8px dot; numbers are monospace. No chips. */
+.app > .scroll:not(.has-fab):has(.recipe-prose) ~ .toast {
+  margin-bottom: calc(var(--safe-bottom) + var(--chrome-gap));
+}
+
+.app > .scroll.has-fab:has(.recipe-prose) .setting-row .icon {
+  font-size: min(1em, var(--icon-md));
+}
+
 .conn-badge {
   display: inline-flex;
   align-items: center;
@@ -1151,34 +682,12 @@ html:has(.titlegroup) {
 }
 
 .conn-label {
-  /* Wide enough for "goose-mock 1.47.0"; at 96px it ellipsised mid-version
-   * ("goose-mock 1....") which reads as a rendering fault rather than as a
-   * shortened name. The title beside it shrinks first — it has min-width 0
-   * and its own ellipsis, and a truncated title is normal.
-   *
-   * rem, because the cap is stated in terms of a string: 9.25rem is the 148px
-   * this was at a 16px root, and it holds the same string at every root. */
   max-width: 9.25rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* inline-block, not inline: the session title is a -webkit-box for line
- * clamping rather than a flex row, and an inline span ignores width and
- * height — the per-session status dot collapsed to nothing there. In the
- * flex contexts (.conn-badge, .error-box) the value is blockified anyway,
- * so one declaration covers both. */
-/* Rule 8's dot rides the text it reports on, so it is sized in em with a
- * floor at the 8px it has always been. `vertical-align: 0.08em` already
- * assumed that relationship; this finishes it. 0.5em of --text-xs is 6px at a
- * 16px root, so the floor is what applies today and nothing moves — but at
- * AX5 the alternative is an 8px speck beside 40px text, which is not a dot
- * saying anything.
- *
- * The badges drawn on fixed graphics — .session-tile.attention::after on a
- * 40px tile, .composer-chip.needed::after on a pill — are deliberately NOT
- * this class, and stay pinned to what they sit on. */
 .dot {
   display: inline-block;
   vertical-align: 0.08em;
@@ -1193,59 +702,6 @@ html:has(.titlegroup) {
   background: var(--bg-success);
 }
 
-/* --text-secondary, AND IT WAS --text-tertiary. A NON-TEXT INDICATOR OWES 3:1
- * (WCAG 1.4.11) and this one paid 1.85.
- *
- * This is the mark that says the app has lost its server, and it was the least
- * visible thing on the screen. Measured over every captured state in both
- * themes, composited against the first opaque paint behind it, worst first:
- *
- *   1.85:1  #606c7a on #3f434b  dark, a card — the Code plane's pull rows
- *   2.03:1  #a7b0b9 on #f4f6f7  light, the desktop band and every card
- *   2.20:1  #a7b0b9 on #ffffff  light, the page — extensions, schedules
- *   2.87:1  #606c7a on #22252a  dark, the page
- *   3.02:1  #606c7a on #1e2126  dark, the desktop canvas — the only pass
- *
- * So it failed in BOTH themes and on every surface but one, which is worth
- * saying because #213 filed it as a light-only fault: its table is the desktop
- * band alone, and the phone's own darkest pairing is the worse of the two.
- *
- * The token is why, and the sheet already knew the number twice over:
- * `assets/desktop/00-tokens.css` says "--text-tertiary is banned at every rung
- * — 3.26 dark at its best and 2.20 light", and `assets/desktop/55-panes.css`
- * says "--text-tertiary would be 2.03:1 in light". Both bans are written for
- * TEXT. This rule spent the same token as a FILL, where the floor is 3:1
- * instead of 4.5, and nothing carried the ban across.
- *
- * --text-secondary and not a new token, which is the whole reason this edit is
- * one line in a sheet that is otherwise closed for the campaign: the rung
- * already exists in both themes and in the desktop's remap of them, and it
- * clears the bar on every ground above with room —
- *
- *   light   #6f6f6f  5.02:1 on #ffffff   4.64:1 on #f4f6f7
- *   dark    #b8b8b8  7.75:1 on #22252a   5.00:1 on #3f434b   (the phone)
- *   dark    #98a1ac  6.66:1 on #181a1e   6.17:1 on #1e2126   (the desktop)
- *
- * — and "off" reading at the same weight as secondary ink is the design call
- * #213 asks for and leaves open. It is the right one: an unreachable server is
- * not a decoration, and every other state of this dot (`.on`, `.busy`, `.err`)
- * is already a full-strength hue. Off was the only one whispering.
- *
- * .dot.busy IS NOT MOVED, and that is a decision rather than an oversight —
- * #213 asks for it to be looked at in the same pass. --bg-warning #b8860b
- * measures exactly 3.00:1 on the light band, which clears 1.4.11 and is the
- * number the audit's own walk tests as `>= 3`. Moving it means moving a status
- * hue that .dot.wait, the session tile and the sidebar's own marks all share,
- * in a sheet this campaign is not otherwise opening — for a value that is not
- * failing. Written down so the next reader knows it was measured, not missed.
- *
- * The bare `.dot` above still takes --text-tertiary and is deliberately left:
- * no state in the gallery renders a dot without one of the five state classes,
- * so it is a fallback nothing reaches, and changing it would be a claim about
- * markup that does not exist. `.dot-anim` (below) spends the same token at 6px
- * and DOES fail, at 2.20:1 light and 2.87:1 dark; it is `src/views/chat.rs`'s
- * thinking indicator, it is still on `docs/audit.js`'s FILL_KNOWN ledger, and
- * it is a separate decision about a separate element. */
 .dot.off {
   background: var(--text-secondary);
 }
@@ -1259,10 +715,6 @@ html:has(.titlegroup) {
   animation: pulse 1.4s ease-in-out infinite;
 }
 
-/* Blocked on an answer. Same amber as .dot.busy and as the dot on the tile —
- * it is the same fact, told once for a scroll down the list and once for a
- * reader who has stopped on the row — but still, because the pulse is what
- * says a turn is moving and this one is not going anywhere without you. */
 .dot.wait {
   background: var(--bg-warning);
 }
@@ -1277,10 +729,6 @@ html:has(.titlegroup) {
   }
 }
 
-/* ── scroll regions ─────────────────────────────────────────────────── */
-
-/* Content runs the full height of the shell and passes beneath the bars; the
- * padding is what keeps the first and last rows out from under them. */
 .scroll {
   flex: 1;
   overflow-y: auto;
@@ -1289,17 +737,11 @@ html:has(.titlegroup) {
   -webkit-overflow-scrolling: touch;
 }
 
-/* On chat screens the composer sits below the scroll area and already clears
- * the tab bar, so the transcript only needs its own breathing room. */
 .scroll.chat {
   padding-bottom: 8px;
 }
 
-/* The new-session screen's page: one field filling everything the chrome
- * leaves. Not a .scroll — the textarea is its own scroller, so a long draft
- * scrolls inside the field rather than sliding under the pills, and there is
- * nothing on this screen to pull down for. */
-.compose {
+.new-code-chat {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1307,12 +749,7 @@ html:has(.titlegroup) {
     var(--edge) 8px;
 }
 
-/* Chromeless like .input, and one step larger. This is the screen's content
- * rather than a line in a control row, and --text-sm filling a 700px column
- * reads as a form field someone forgot to finish. Sans, not the serif: the
- * serif is the voice of what the agent says (rule 1), and this is what you are
- * about to say to it. */
-.compose-field {
+.new-code-chat-field {
   flex: 1;
   width: 100%;
   min-height: 0;
@@ -1327,24 +764,18 @@ html:has(.titlegroup) {
   overflow-y: auto;
 }
 
-.compose-field::placeholder {
+.new-code-chat-field::placeholder {
   color: var(--text-secondary);
 }
 
-.compose-field:focus {
+.new-code-chat-field:focus {
   outline: none;
 }
 
-/* An empty screen is mostly empty screen: pinned to the top of an 844px
- * phone the message reads as a failed load. Give it room and centre it in
- * that room, slightly above true centre where the eye expects it. */
 .empty {
   font-family: var(--font-serif);
   display: grid;
   place-items: center;
-  /* The scroll box already pads itself clear of both bars, so 100% here is
-   * exactly the space between them. 42vh was a guess and it centred the text
-   * in the upper third. */
   min-height: 100%;
   padding: 32px 24px;
   text-align: center;
@@ -1352,8 +783,6 @@ html:has(.titlegroup) {
   font-size: var(--text-sm);
   line-height: var(--lh-sm);
 }
-
-/* ── cards, fields, settings ────────────────────────────────────────── */
 
 .card {
   padding: 16px;
@@ -1374,20 +803,9 @@ html:has(.titlegroup) {
   line-height: var(--lh-xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  /* Nothing clips a card head, so a word too wide for it is painted outside
-   * rather than cut. The two declarations above are what make that reachable:
-   * uppercase and 0.06em of tracking put "Credentials" at 290px inside a 254px
-   * card at AX5 on a 320pt screen, whose ink then lands 3px past the right
-   * edge of the SCREEN and is saved only by `.app`'s own overflow. `anywhere`
-   * rather than `break-word`, here and in the three rules below: only
-   * `anywhere` also lowers the min-content size the box is being sized from. */
   overflow-wrap: anywhere;
 }
 
-/* Groups run label → field → optional hint, repeated. Without a gap between
- * groups a hint sat hard against the next label and the two read as one
- * paragraph; the sibling selectors add it only between groups, so the first
- * label under a section heading is untouched. */
 .field + .field-label,
 .hint + .field-label {
   margin-top: 16px;
@@ -1401,7 +819,6 @@ html:has(.titlegroup) {
   line-height: var(--lh-xs);
 }
 
-/* Ring-less focus: the border steps up a shade, nothing glows. */
 .field {
   width: 100%;
   min-height: 40px;
@@ -1424,8 +841,6 @@ html:has(.titlegroup) {
   border-color: var(--border-secondary);
 }
 
-/* No resize grip: it is the one hard-cornered thing in a rounded field, and
- * the gesture does not exist on the platform this ships to anyway. */
 textarea.field {
   resize: none;
 }
@@ -1441,11 +856,6 @@ select.field {
   background-repeat: no-repeat;
 }
 
-/* A hint names things: an environment variable, a hostname, a path. Those are
- * unbreakable tokens, and `GOOSED_CERT_FINGERPRINT` is 538px of one at AX5 in
- * a 336px column — it does not clip, it paints off the side of the card. The
- * same `anywhere` `.md`, `.session-swipe` and `.skill-facts .setting-note`
- * already use, for the same reason. */
 .hint {
   margin-top: 6px;
   overflow-wrap: anywhere;
@@ -1454,19 +864,10 @@ select.field {
   line-height: var(--lh-sm);
 }
 
-/* A tinted surface carrying red text and a red hairline, not a saturated
- * slab: a full-bleed red rectangle was the loudest and most rectangular
- * thing on the screen, and it sat directly above an equally solid Retry.
- * The tint is mixed from the danger colour so it tracks both themes from one
- * declaration. It stays in flow — it explains the screen it is on, so it
- * takes a border and no shadow, like everything else that does not float. */
 .error-box {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  /* An error quotes what went wrong, and what went wrong is a server string —
-   * an extension name, a command, a URL. Unbreakable at any size, and past
-   * the tint's edge at the accessibility ones. */
   overflow-wrap: anywhere;
   margin: 0 0 16px;
   padding: 12px 16px;
@@ -1478,14 +879,6 @@ select.field {
   line-height: var(--lh-sm);
 }
 
-/* State rides on a dot here too, so the message reads as text rather than as
- * a painted band. Drawn rather than marked up, because .error-box is a bare
- * <p> in five places. */
-/* Same em relationship, same 8px floor, as `.dot` — this is the same rule 8
- * dot drawn rather than marked up, because .error-box is a bare <p> in five
- * places. The margin centres it on the FIRST line under `align-items:
- * flex-start`, so it is the leftover half of that line box: (20 - 8) / 2 is
- * the 6px it was, and both halves now follow the text. */
 .error-box::before {
   content: "";
   flex-shrink: 0;
@@ -1496,19 +889,6 @@ select.field {
   background: var(--bg-danger);
 }
 
-/* The same box in the warning register, for the one thing that wears it: a
- * permission ask whose answer never reached the agent, reported in the
- * transcript where the round would have been.
- *
- * Amber and not red, deliberately, and it is the same argument `.session-ask`
- * makes on the Code list: a lost answer is the same fact as the question it
- * belonged to, so it is the same colour. Red would rank it with a failed
- * request, and nothing failed — the round was thrown away.
- *
- * A modifier on `.error-box` rather than a box of its own because rule 7 is
- * one shape (12% tint, 45% hairline, coloured text, a dot) and this is that
- * shape in a second colour. Three declarations and the dot; nothing existing
- * moves. */
 .error-box.warn {
   background: color-mix(in srgb, var(--bg-warning) 12%, var(--bg-primary));
   border-color: color-mix(in srgb, var(--bg-warning) 45%, transparent);
@@ -1519,13 +899,6 @@ select.field {
   background: var(--bg-warning);
 }
 
-/* The card's contents, so the box can hold a sentence AND the control that
- * dismisses it. `min-width: 0` for the same reason every other grid and flex
- * child in here has it: the automatic minimum is the content's, and a tool
- * title is an unbreakable server string.
- *
- * `.btn.small` and not the full 40px, matching `.session-ask-actions`: the
- * transcript is what you are reading and this is subordinate to it. */
 .lost-ask {
   min-width: 0;
 }
@@ -1553,31 +926,12 @@ select.field {
   color: var(--text-primary);
 }
 
-/* ── session list ───────────────────────────────────────────────────── */
-
 .session-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-/* A card that behaves: it does not tint on press, it lifts.
- *
- * It is also the swipe scroller. The row's actions are laid out *after* the
- * card body in a horizontal snap container, so at rest they are past the
- * right edge and clipped away, and dragging the row left brings them in.
- *
- * A scroller rather than an ontouchmove-driven transform on purpose: the
- * native renderer serialises every listened-to event through a *synchronous*
- * XHR (`handleVirtualdomEventSync`), so tracking a finger in Rust means ~60
- * blocking round-trips a second, each with a vdom diff behind it. WebKit does
- * the tracking, the rubber band, the momentum and the snap on the compositor
- * for free, with no IPC and no re-render — and it does not synthesise a click
- * from a touch that became a scroll, so the row's own tap handler needs no
- * threshold and no suppression flag to keep a swipe from opening the chat.
- *
- * Nothing here sets a transform on an ancestor of the floating chrome, so
- * backdrop-filter is untouched. */
 .session-item {
   display: flex;
   align-items: stretch;
@@ -1593,38 +947,18 @@ select.field {
   transition: box-shadow 140ms ease, transform 140ms ease;
 }
 
-/* A scrollbar under every row in a list of rows is a stripe of chrome the
- * design does not have. Mail shows no affordance either; the gesture is the
- * affordance. */
 .session-item::-webkit-scrollbar {
   display: none;
 }
 
-/* The lift is a shadow, and a shadow on a near-black page is nothing at all,
- * so a press in dark had no feedback. The tint is what carries it there. */
 .session-item:active {
   background: var(--bg-secondary);
   box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
 
-/* The card body — what the row itself used to be. Exactly the width of the
- * row, so the tray is out of sight until it is dragged in, and the snap point
- * at its start is what "closed" means.
- *
- * `flex-basis: 100%` does not say that on its own: a flex item's automatic
- * min-width is its min-content width, so one unbreakable token — a URL in a
- * `curl` the agent is asking to run, a branch name, a session id — grows the
- * pane past the row and carries the right-hand half of the card off the
- * screen with it, taking the ask panel's Approve button with it. The two
- * declarations below are the rule stated in full: break anywhere rather than
- * push (`anywhere`, not `break-word`, because only `anywhere` also lowers the
- * min-content width the flex sizing reads), and never wider than the row
- * whatever the content. Nothing in here is measured by the audit's overflow
- * walk — a swiped row is a horizontal scroller on purpose, so the walk
- * exempts everything inside it — but with a fixed pane an over-long token
- * becomes a clipped box, which the audit does see. */
 .session-swipe {
+  position: relative;
   flex: 0 0 100%;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1635,30 +969,45 @@ select.field {
   padding: 12px;
 }
 
-/* Full row height, and the second snap point: releasing anywhere past halfway
- * settles with the tray exactly flush to the row's trailing edge. */
+.session-swipe:has(> .session-open) {
+  display: block;
+  padding: 0;
+}
+
+.session-open {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+}
+
+.session-open > button {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.session-open:has(+ .session-accessory) {
+  padding-bottom: 0;
+}
+
+.session-accessory {
+  padding: 0 12px 12px 64px;
+  cursor: default;
+}
+
 .session-actions {
   flex: 0 0 auto;
   display: flex;
   scroll-snap-align: end;
 }
 
-/* The destructive control rule 7 exempts: this one is pressed, so it takes
- * the saturated fill rather than a tint. It carries the card's curve on the
- * trailing edge and is square only along the seam the card body covers — and
- * that curve is concentric, 15px inside the row's 16px behind a 1px border,
- * for the same reason the tool-call slab is 11px inside 12px. */
 .swipe-action {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  /* min-width: the tray holds a WORD, and "Delete" wants 98px at AX3 and
-   * 115px at AX5. In an 84px box it was not clipped — nothing here sets an
-   * overflow — it was painted onto the card behind it. The tray is the item
-   * after the card body in a snap scroller, so a wider action is simply a
-   * longer drag, and the snap point is `end` rather than a measurement. */
   min-width: 84px;
   padding: 0 8px;
   border: 0;
@@ -1683,8 +1032,6 @@ select.field {
   opacity: 0.9;
 }
 
-/* A leading tile, the way both reference apps mark a row. It is a shape, not
- * a picture: the icon inside is the same line set as everywhere else. */
 .session-tile {
   flex-shrink: 0;
   display: grid;
@@ -1694,20 +1041,9 @@ select.field {
   border-radius: var(--radius-lg);
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  /* Pinned, and so is the tile: this is a graphic mark on a row, not a
-   * control sized for a thumb and not text. The icon scale's ceiling is what
-   * keeps the glyph inside the square. */
   font-size: var(--icon-md);
 }
 
-/* This chat is blocked waiting for an answer (rule 8: state is a dot). It
- * rides the tile rather than the panel below so a scroll down the list says
- * which row wants you without reading a word of it, and it is warning rather
- * than danger because nothing has gone wrong — something is waiting.
- *
- * The ring is the page colour, not a border: a 10px dot half over the tile's
- * corner and half over the card needs an edge on both, and one hairline
- * cannot be two colours. */
 .session-tile.attention {
   position: relative;
 }
@@ -1729,16 +1065,12 @@ select.field {
   min-width: 0;
 }
 
-/* Title and its age share a line; the age never wraps and never shrinks. */
 .session-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
 }
 
-/* Secondary, not tertiary: this is the row's only recency signal, and
- * tertiary measured 2.2:1 in light. Tertiary stays for dots and rules, which
- * are non-text and only need 3:1. */
 .session-age {
   flex-shrink: 0;
   margin-left: auto;
@@ -1747,9 +1079,6 @@ select.field {
   line-height: var(--lh-sm);
 }
 
-/* The last thing said, quoted inside the row on its own surface. This is the
- * part that makes a list of sessions scannable — the title says what it was
- * about, the quote says where it got to. */
 .session-quote {
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1775,19 +1104,6 @@ select.field {
   line-height: var(--lh-md);
 }
 
-.session-snippet {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin-top: 4px;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  line-height: var(--lh-sm);
-}
-
-/* Flex so a repo and a branch wrap as whole items with even gaps, instead of
- * a long branch name breaking across lines mid-value. */
 .session-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1799,13 +1115,6 @@ select.field {
   line-height: 1.5;
 }
 
-/* The permission ask, inset in the card that is blocked on it.
- *
- * Same geometry as .session-quote — 12px inside the row's 16px, rule 4 — but
- * tinted rather than grey. A goose row already carries a grey panel of quoted
- * text, so grey here would be one more thing to read rather than the one row
- * in the list that wants a decision. Rule 7's dot for the tint sits on the
- * tile instead of in here: two amber dots 30px apart is fussing. */
 .session-ask {
   margin-top: 10px;
   padding: 10px 12px;
@@ -1814,9 +1123,6 @@ select.field {
   border-radius: var(--radius-lg);
 }
 
-/* Clamped, not ellipsised: a tool title is a command, and the front of one
- * ("Run git push --force-with-lease origin…") is the part that decides the
- * answer. Two lines of it beats one line and a chevron. */
 .session-ask-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1827,23 +1133,12 @@ select.field {
   line-height: var(--lh-sm);
 }
 
-/* Two equal answers, same grid as .modal-actions and .btn-row: buttons sized
- * to their own labels leave a ragged row, and neither answer is the
- * recommended one.
- *
- * .btn.small rather than the full 40px: the row itself is the primary target
- * (rule 9) and these are subordinate to it, the same relationship the review
- * screen's "Mark all" has to the progress row it sits in. */
 .session-ask-actions {
   display: grid;
   gap: 8px;
   margin-top: 10px;
 }
 
-/* The panel's own colour, not --text-secondary: a tint carries coloured text
- * (rule 7), and grey measured 4.44:1 on this one — under the 4.5 bar by the
- * width of a rounding error, which is exactly how the other tinted surfaces
- * in here got their colours. Size is what separates it from the title. */
 .session-ask-more {
   margin-top: 8px;
   color: var(--text-warning);
@@ -1851,31 +1146,16 @@ select.field {
   line-height: var(--lh-xs);
 }
 
-/* ── chat transcript ────────────────────────────────────────────────── */
-
 .chat {
   display: flex;
   flex-direction: column;
   padding-bottom: 24px;
 }
 
-/* The transcript is a flex column that is also the scroll container, so its
- * children shrink to fit by default — a long tool output was squashed to a
- * fraction of its height and the next message drew straight over the clipped
- * remains. Turns keep their natural height and the container scrolls. */
 .chat > * {
   flex-shrink: 0;
 }
 
-/* A transcript grows upward from the composer. Without this a two-turn chat
- * sat at the top of the screen with half a viewport of white under it.
- *
- * Not justify-content: flex-end — that makes overflowing content unreachable
- * at the top in WebKit. Not `> *:first-child` either: the framework renders
- * hidden placeholder elements for its conditional blocks, so the first child
- * is often not the first thing you can see. A generated box is always the
- * first flex item, and its auto margin collapses to nothing the moment the
- * content fills the box. */
 .chat::before {
   content: "";
   margin-top: auto;
@@ -1890,7 +1170,6 @@ select.field {
   margin-top: 0;
 }
 
-/* The user's turn is an inverted pill — dark on light, light on dark. */
 .bubble.user {
   align-self: flex-end;
   width: fit-content;
@@ -1909,9 +1188,6 @@ select.field {
   line-height: var(--lh-sm);
 }
 
-/* The agent's turn has no bubble in light mode — plain text on the page.
- * Dark mode gives it a faint raised surface so it separates from the
- * near-black page. */
 .bubble.assistant {
   align-self: stretch;
   max-width: 100%;
@@ -1921,10 +1197,6 @@ select.field {
   color: var(--text-primary);
 }
 
-/* ── thinking ───────────────────────────────────────────────────────── */
-
-/* The quietest element in the app: no box, no fill — a whisper under the
- * answer. */
 .thought {
   margin-top: 16px;
   color: var(--text-secondary);
@@ -1951,10 +1223,6 @@ select.field {
   line-height: var(--lh-sm);
 }
 
-/* ── tool calls ─────────────────────────────────────────────────────── */
-
-/* Its own object on the page: a surface one step off the background, with a
- * hairline to separate it. In flow, so no shadow. */
 .tool {
   margin-top: 16px;
   background: var(--tool-surface);
@@ -1991,9 +1259,6 @@ select.field {
   line-height: var(--lh-xs);
 }
 
-/* A word, so it is set like one: no monospace, no shouting. Uppercased
- * backend enum names ("IN_PROGRESS") read as debug output and ate the width
- * the tool title needed. */
 .tool-status {
   flex-shrink: 0;
   color: var(--text-secondary);
@@ -2002,9 +1267,6 @@ select.field {
   line-height: var(--lh-xs);
 }
 
-/* Both backends' vocabularies are covered, so no state falls through: ACP
- * emits pending/in_progress/completed/failed, OpenCode emits
- * pending/running/completed/error. */
 .tool.status-completed .tool-status {
   color: var(--text-success);
 }
@@ -2019,8 +1281,6 @@ select.field {
   color: var(--text-warning);
 }
 
-/* Secondary rather than tertiary: this is a word the reader has to read, and
- * tertiary on the tool surface measures 2.2:1. */
 .tool.status-pending .tool-status {
   color: var(--text-secondary);
 }
@@ -2030,9 +1290,6 @@ select.field {
   border-color: var(--border-danger);
 }
 
-/* Sections are introduced by a hairline. Nothing nests, nothing gets its own
- * radius or fill — depth is expressed with rules, not boxes. Scoped to the
- * card, because the permission modal reuses this element standalone. */
 .tool > .tool-output {
   border-top: 1px solid var(--border-primary);
 }
@@ -2050,10 +1307,6 @@ select.field {
   display: none;
 }
 
-/* The native marker is dropped because it is a filled triangle that matches
- * nothing else here, but dropping it left "Output" and "Thinking" looking
- * like stray labels with no hint that they open. One chevron, rotated when
- * the section is open, for both. */
 .tool-output summary,
 .thought summary {
   display: flex;
@@ -2067,9 +1320,6 @@ select.field {
   flex-shrink: 0;
   width: var(--tool-gutter);
   text-align: center;
-  /* Secondary, not tertiary: this glyph is the only indication that the
-   * section opens and the only indication of its state, so it is a non-text
-   * indicator rather than decoration. Tertiary measured 2.0:1 here. */
   color: var(--text-secondary);
   font-size: var(--text-md);
   line-height: 1;
@@ -2080,9 +1330,6 @@ details[open] > summary::before {
   transform: rotate(90deg);
 }
 
-/* Inside the card it closes the box, so it takes that card's bottom corners
- * (11px inside a 12px border). Standalone — in the modal — it is just a slab
- * and rounds on all four. */
 .tool-output pre {
   margin: 0;
   padding: 10px 12px;
@@ -2090,7 +1337,6 @@ details[open] > summary::before {
   background: var(--code-bg);
   color: var(--code-fg);
   font-family: var(--font-mono);
-  /* One of the three monospace slabs, capped together — see --text-code. */
   font-size: var(--text-code);
   line-height: var(--lh-code);
   white-space: pre;
@@ -2101,9 +1347,6 @@ details[open] > summary::before {
   border-radius: 0 0 11px 11px;
 }
 
-/* In the modal the disclosure is a standalone block: it needs its own gap
- * before the actions, and its summary lines up with the modal's own text
- * rather than being indented like a card's section header. */
 .modal .tool-output {
   margin-bottom: 16px;
 }
@@ -2112,14 +1355,12 @@ details[open] > summary::before {
   padding: 0 0 6px;
 }
 
-/* "There was a gap here, and it resumed at this time." A rule either side of
- * the time, so it reads as a divider rather than as a message. */
 .timemark {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-top: 20px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
 }
@@ -2132,8 +1373,6 @@ details[open] > summary::before {
   background: var(--border-primary);
 }
 
-/* A folded run of tool calls. Closed it is one quiet line; open it is the
- * cards exactly as they render on their own. */
 .tool-run {
   margin-top: 16px;
 }
@@ -2165,13 +1404,9 @@ details[open] > summary::before {
   transform: rotate(90deg);
 }
 
-/* The first card inside an open run does not need its own top margin — the
- * summary above it already provides the gap. */
 .tool-run[open] > .tool:first-of-type {
   margin-top: 8px;
 }
-
-/* ── typing indicator ───────────────────────────────────────────────── */
 
 .typing {
   display: flex;
@@ -2218,16 +1453,6 @@ details[open] > summary::before {
   line-height: var(--lh-xs);
 }
 
-/* ── action row ─────────────────────────────────────────────────────── */
-
-/* What the session has produced, stated above the box where you say the next
- * thing to it. These used to be chips inside the composer, which put them in a
- * fixed budget of horizontal space shared with the model name — and made them
- * read as things you do to your message rather than to the work.
- *
- * Scrolls sideways rather than wrapping: a second row here would push the
- * composer down, and the composer's position is the one thing on this screen a
- * thumb learns. */
 .action-row {
   display: flex;
   gap: 8px;
@@ -2274,8 +1499,6 @@ details[open] > summary::before {
   color: var(--text-secondary);
 }
 
-/* The counts are the point of the chip, so they are not quieter than the
- * label — they are the same size, coloured by what they mean. */
 .action-chip .stat {
   font-variant-numeric: tabular-nums;
 }
@@ -2288,86 +1511,45 @@ details[open] > summary::before {
   color: var(--text-danger);
 }
 
-/* ── scroll to bottom ───────────────────────────────────────────────── */
-
-/* A slot with no height, sitting between the transcript and everything under
- * it. The button hangs out of it, so it floats above whatever comes next — the
- * action row on the code tab, the composer on the goose tab — and follows that
- * as the composer grows with the draft and as the shell tracks the visual
- * viewport. Pinning it to the bottom of the screen instead would bury it under
- * the composer, and under the keyboard the moment one opened. */
 .scroll-bottom-slot {
   position: relative;
   flex-shrink: 0;
   height: 0;
 }
 
-/* Shown only while the transcript is scrolled away from its bottom. That is a
- * class a passive JS listener puts on <body> (src/viewport.rs): deciding it in
- * Rust would mean an onscroll handler, and the native renderer sends every
- * listened-to event through a synchronous XHR — a blocking round trip on every
- * frame of every scroll. Rust owns the button and its tap; JS owns whether it
- * is there to be tapped. */
-/* ── AT THE TRAILING EDGE, NOT ON THE COLUMN — #261 ─────────────────────
- *
- * `left: 50%` and `translate(-50%, …)` are gone. The slot above defends the
- * BOTTOM anchoring in its own words and it is right; nothing has ever defended
- * the CENTRING, and centring is what put a 44px opaque disc on the middle of
- * the transcript's last line.
- *
- * WHAT IT WAS LANDING ON. `docs/audit.js`'s OCCLUDED walk drives
- * `body.away-from-bottom` (#250) and reported the disc over a tool card's
- * output disclosure — the control that expands what a tool printed. Measured
- * by taking `button.scroll-bottom >> summary` off OCCLUSION_KNOWN and running
- * `node docs/audit.js both` against the sheet as it was: **8 findings**, four
- * at 2 of 9 sample points and four at 3, spread over `code-chat` in two themes
- * and in the stressed copy of it. With this change: **0**, and nothing else in
- * the grid moves — the run is Clean over 98 phone states x 2 themes x 6 sizes
- * x 4 text sizes.
- *
- * ONE CELL, BOTH WAYS, so the number above is not the only evidence. `code-chat`
- * light, root 23, transitions killed, the disc's box then the disclosure's:
- *
- *              before                     after
- *   390x844    disc 173.0,635.3 44x44     disc 330.0,635.3 44x44
- *              `summary` 17.0,633.4 356x35, unmoved
- *              overlap 44.0x33.1          overlap 43.0x33.1
- *              3 of 9 points              0 of 9 points
- *
- * THE OVERLAP BARELY SHRINKS AND THAT IS NOT THE POINT — 44px wide becomes 43,
- * in the same four of that state's twenty-four phone cells, because on a 375pt
- * screen the reading column IS the screen (`--measure` is 40rem and never
- * binds) and there is no gutter to move into. WHICH 43px is the whole of the
- * improvement: the disclosure's triangle and the word "Output" are at x=17, so
- * the disc comes off the part of the control that carries its label and its
- * natural target and sits on the empty end of the row instead. Nine points of a
- * 3x3 grid inset to 15% is the audit's noise floor, and 0 of 9 is where a
- * reader is likely to press.
- *
- * THE TRAILING EDGE IS THIS SHEET'S OWN ANSWER for a control that floats over
- * a list — `.fab` is `right: var(--edge)` and says why: "the bottom right,
- * where a thumb reaches it on any screen length". `--edge` and not `--gutter`
- * for the reason `assets/desktop/80-measure.css` states at the same three
- * rules; on a phone the two are the same 16px anyway.
- *
- * `z-index: var(--z-chrome)` STAYS, and this is the one place the phone and the
- * desktop still differ. The desktop drops it to `auto` because there the disc
- * only has to paint over the scroller it hangs into; here it floats over the
- * composer, and 20 is what keeps it there.
- *
- * AND THE DESKTOP DOES NOT MOVE. `80-measure.css` has answered this question
- * for that shell since #209 with exactly these declarations on
- * `.pane-main .scroll-bottom`, which is every `.scroll-bottom` a desktop
- * binary renders — `section.pane.pane-main` is the only pane
- * (`src/shell/desktop/mod.rs`). CHECKED RATHER THAN ARGUED, because "the
- * override has the same value" is a claim about a cascade and not a
- * measurement: all 21 captured desktop states, in both themes, in all three
- * shell cells `docs/audit.js` walks and in both scroller states — the whole
- * tree at 1440x860 (every element, sorted computed style and border-box rect)
- * and the disc alone at all 13 window sizes, 1,032 cells. **0 of 1,032
- * differ.** The desktop's own three rules are unchanged and stay; what this
- * edit did to them is turn `left`, `right` and `transform` from overrides into
- * restatements, which is written up beside them. */
+body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+  height: 52px;
+}
+
+.app:has(> #code-chat-scroll) {
+  container: code-chat / size;
+}
+
+@container code-chat (max-height: calc(240px + 8rem)) {
+  body.away-from-bottom .app:has(> .composer > .attach-tray) > #code-chat-scroll ~ * {
+    --jump-side: 52px;
+  }
+}
+
+@container code-chat (max-height: calc(240px + 6rem)) {
+  body.away-from-bottom .app > #code-chat-scroll ~ * {
+    --jump-side: 52px;
+  }
+}
+
+body.away-from-bottom .app > #code-chat-scroll + .scroll-bottom-slot {
+  height: calc(52px - var(--jump-side, 0px));
+}
+
+body.away-from-bottom .app > #code-chat-scroll + .scroll-bottom-slot .scroll-bottom {
+  top: 0;
+  bottom: auto;
+}
+
+body.away-from-bottom .app > #code-chat-scroll + .scroll-bottom-slot + :is(.action-row, .composer) {
+  margin-right: calc(var(--edge) + var(--jump-side, 0px));
+}
+
 .scroll-bottom {
   position: absolute;
   bottom: 8px;
@@ -2382,20 +1564,18 @@ details[open] > summary::before {
   border: 0;
   border-radius: var(--radius-full);
   color: var(--text-primary);
-  /* Pinned, like every other fixed tap target: a circle that does not grow
-   * cannot hold a glyph that does. */
   font-size: var(--icon-md);
+  visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  /* The rise the button is revealed with, and now the whole of what this
-     property does — it used to carry the centring as well, which is why
-     undoing the centring meant touching all three of these rules. */
   transform: translateY(8px);
-  transition: opacity 140ms ease, transform 140ms ease;
+  transition: opacity 140ms ease, transform 140ms ease, visibility 0s 140ms;
   cursor: pointer;
 }
 
 body.away-from-bottom .scroll-bottom {
+  visibility: visible;
+  transition-delay: 0s;
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
@@ -2405,28 +1585,17 @@ body.away-from-bottom .scroll-bottom {
   background: var(--bg-secondary);
 }
 
-/* The fade is not motion and stays; the 8px rise is. */
 @media (prefers-reduced-motion: reduce) {
   .scroll-bottom {
-    transition: opacity 140ms ease;
+    transition: opacity 140ms ease, visibility 0s 140ms;
     transform: translateY(0);
   }
 }
 
-/* A count is a fact about the label it follows, not a second word in the
- * label: "Pull requests 4" reads as a broken sentence, and a separator costs
- * an element the row does not need. */
 .action-chip .stat.count::before {
   content: "· ";
   color: var(--text-secondary);}
 
-/* ── composer ───────────────────────────────────────────────────────── */
-
-/* A floating outlined card inset from the edges — not a docked bar. */
-/* Two rows, the way both reference apps build it: what you are writing on
- * top, and the controls that act on it underneath. The field then gets the
- * full width instead of sharing a line with a button, which is what lets it
- * grow to several lines without the send button drifting around. */
 .composer {
   display: flex;
   flex-direction: column;
@@ -2440,12 +1609,160 @@ body.away-from-bottom .scroll-bottom {
   box-shadow: var(--shadow-sm);
 }
 
-/* The new-session composer holds no field — the page is the field — so it
- * holds nothing but two rows of pills, and a bordered, shadowed box around six
- * capsules that already carry their own edges is a rectangle drawn for its own
- * sake (rule 5). It keeps the margin, so the pills line up down the same
- * gutter as every other floating thing. 8px rather than the card's 6: without
- * the padding around them the two rows need their own air. */
+.app > #chat-scroll {
+  min-height: calc(var(--safe-top) + var(--chrome-gap) + var(--topbar-h)
+    + var(--scrim-fade) + var(--lh-md));
+}
+
+.app > #chat-scroll ~ .composer {
+  flex-shrink: 1;
+  overflow-y: auto;
+  order: 1;
+}
+
+.app > #chat-scroll ~ .composer > * {
+  flex-shrink: 0;
+}
+
+.app:has(> #chat-scroll) {
+  container: goose-chat / size;
+}
+
+@container goose-chat (max-height: calc(240px + 6rem)) {
+  .app::before,
+  .app > .topbar,
+  .app > #chat-scroll {
+    --topbar-h: max(52px, var(--lh-md));
+    --scrim-fade: 8px;
+  }
+
+  .app > #chat-scroll {
+    padding-bottom: 0;
+  }
+
+  .app > #chat-scroll > .error-box:last-child {
+    margin-bottom: 0;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+    height: 0;
+    order: 1;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot .scroll-bottom {
+    top: 0;
+    bottom: auto;
+  }
+
+  body.away-from-bottom .app > #chat-scroll ~ .composer {
+    margin-right: calc(var(--edge) + 52px);
+  }
+}
+
+@container goose-chat (max-height: calc(170px + 5rem)) {
+  .app::before {
+    height: var(--safe-top);
+  }
+
+  .app > .topbar {
+    top: var(--safe-top);
+    left: 4px;
+    width: 94px;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .app > .topbar > .title {
+    position: static;
+    transform: none;
+    max-width: 100%;
+  }
+
+  .app > #chat-scroll {
+    margin: var(--safe-top) 0 0 102px;
+    padding: 0 8px;
+    min-height: 1.65rem;
+  }
+
+  .app > #chat-scroll ~ .toast {
+    left: calc(50% + 51px);
+    max-width: calc(100% - 110px);
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot {
+    position: static;
+  }
+
+  body.away-from-bottom .app > #chat-scroll + .scroll-bottom-slot .scroll-bottom {
+    top: auto;
+    left: 29px;
+    bottom: var(--safe-bottom);
+  }
+
+  .app > #chat-scroll ~ .composer,
+  body.away-from-bottom .app > #chat-scroll ~ .composer {
+    margin-inline: 102px 8px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container code-chat (max-height: calc(240px + 6rem)) {
+  .app::before {
+    height: var(--safe-top);
+  }
+
+  .app > .topbar {
+    top: var(--safe-top);
+    left: 4px;
+    width: 94px;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .app > .topbar > .titlegroup {
+    position: static;
+    transform: none;
+    max-width: 100%;
+  }
+
+  .app > #code-chat-scroll {
+    margin: var(--safe-top) 0 0 102px;
+    padding: 0 8px;
+    min-height: 1.65rem;
+  }
+
+  .app > #code-chat-scroll ~ :is(.action-row, .composer) {
+    margin-left: 102px;
+  }
+
+  .app > #code-chat-scroll ~ .composer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-rows: max-content;
+    align-items: center;
+    flex-shrink: 1;
+    overflow-y: auto;
+    padding-block: 4px;
+  }
+
+  .app > #code-chat-scroll ~ .composer .composer-row {
+    display: contents;
+  }
+
+  .app > #code-chat-scroll ~ .composer .input {
+    max-height: calc(var(--lh-sm) + 8px);
+  }
+
+  .app > #code-chat-scroll ~ .composer .send {
+    grid-area: 1 / 2;
+  }
+
+  .app > #code-chat-scroll ~ .composer :is(.chip-row, .attach-tray) {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+}
+
 .composer.bare {
   gap: 8px;
   padding: 0;
@@ -2460,32 +1777,6 @@ body.away-from-bottom .scroll-bottom {
   gap: 8px;
 }
 
-/* One line, and the model name is the only thing that gives way.
- *
- * The row is the attach button, the model chip, the mode chip and — near the
- * end of a context window — the readout. This used to wrap, and a composer
- * that grows a row under your thumb is worse than a name you can tap to read
- * in full: the sheet the model chip opens states it whole. So the deficit goes
- * entirely on the name, by construction rather than by proportion — every
- * other item in here is `flex-shrink: 0`.
- *
- * `flex: 1` with `min-width: 0`: this takes the row minus the send button and
- * may go under its own content — the chips inside are what shrink, and that is
- * not available if this box is held open at content width.
- *
- * Send stays a child of .composer-row rather than moving in here, so it is
- * pinned to the trailing edge and so the fallback below still has something to
- * key on. It matches `.composer-row > .send:only-child`, which stays reachable
- * for the composer that offers nothing at all — such a screen writes no
- * .chip-row, because there are no chips to put in one. None of today's three
- * is that screen; all of them write it.
- *
- * The sideways scroller is a valve, not a layout, and it is in the same shape
- * .action-row and .attach-tray already use. Measured over 3780 compositions it
- * engages in exactly one family — 320pt with four chips, over budget by 7-35px
- * however the space is divided — and docs/measure-composer.js fails on it
- * everywhere else, so a fifth chip cannot quietly slide off the edge. Without
- * it, those chips paint over the send button. */
 .chip-row {
   display: flex;
   align-items: center;
@@ -2502,12 +1793,6 @@ body.away-from-bottom .scroll-bottom {
   display: none;
 }
 
-/* With no chips to show, the control row holds one button and the two-row
- * shape becomes a tall box with a lone circle floating in it. Fold back to a
- * single row in that case. Both chat composers now carry an attach button, so
- * this is the fallback for a composer that offers nothing at all — kept
- * because "nothing at all" is a state a new screen can reach, not because
- * either of today's two does. */
 .composer:has(.composer-row > .send:only-child) {
   flex-direction: row;
   align-items: flex-end;
@@ -2519,25 +1804,11 @@ body.away-from-bottom .scroll-bottom {
   padding: 8px 0;
 }
 
-/* Chips carry what is real on this screen — the session's settings and the
- * token budget here; what the Code tab's session has produced moved up to
- * .action-row. Only what a backend can actually change becomes a control; the
- * rest is stated as a fact inside the sheet the settings chip opens. See
- * docs/design.md rule 11. */
 .composer-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  /* min-height, not height. A pill sets no overflow, so a label taller than
-   * it is not clipped — it is painted through the pill onto the composer.
-   * That starts the moment the app opts in: at the iOS default of 17px the
-   * chip's own content is 34px in a 32px box. */
   min-height: 32px;
-  /* Chips do not shrink by default. A flex item's automatic minimum size is
-   * its content width, so a chip holding server-supplied text would otherwise
-   * hold the row open at whatever the model happens to be called and push the
-   * send button off the right edge — "Qwen3 Coder 480B A35B Instruct"
-   * measures 237px in a 348px row that also carries Diff, PR and Send. */
   flex-shrink: 0;
   padding: 0 12px;
   border: 1px solid var(--border-primary);
@@ -2549,55 +1820,16 @@ body.away-from-bottom .scroll-bottom {
   white-space: nowrap;
 }
 
-/* Shrinking is granted only to a chip that can actually give way — one whose
- * text is wrapped in .chip-label and can ellipsise. `min-width: 0` on a chip
- * without one does not shorten anything; it just lets the pill close in on
- * text that then renders outside it, which is worse than the overflow it was
- * meant to fix. The model name is the right thing to lose: the sheet the chip
- * opens states it in full. */
 .composer-chip:has(.chip-label) {
   flex-shrink: 1;
   min-width: 0;
 }
 
-/* A chip cannot be squeezed below what it takes to draw itself.
- *
- * 12px of padding either side, 1px of border either side, the 6px gap and one
- * 12px glyph are the pill's own furniture — the model chip's trailing chevron,
- * or the repo and branch pills' leading icon; the arithmetic is the same 44
- * either way. These three are the only chips that give way, so they are the
- * only ones that can be crushed past that, and a crushed pill paints its glyph
- * outside itself: 5px of it at 320pt with four chips, which the measure script
- * could not see until it was taught to look at every child rather than at the
- * label alone.
- *
- * The first selector used to carry `max-width: calc(100% - 44px)`, which
- * decided which item took the second line. There is no second line any more
- * and the cap measures inert (identical name widths at every viewport with and
- * without it), so it is gone and the 44px is a different fact about the same
- * chip: not what it may take, but what it must keep. */
 .composer-chip:has(.chip-model),
 .composer-chip:has(.chip-name) {
-  /* Stated as the arithmetic it has always been rather than as the 44 that
-   * arithmetic came to at a 16px root: the gap and the glyph both follow the
-   * text size, so a floor that does not stops being the pill's own furniture
-   * — which is the only thing this comment claims it is — and a crushed pill
-   * goes back to painting its chevron outside itself. */
   min-width: calc(2 * 12px + 2 * 1px + 6px + 1em);
 }
 
-/* Rule 8: state is a dot. The session cannot start until the model pill has a
- * value, and the send button beside it being disabled says that something is
- * missing without saying which of three pills it is. Warning rather than
- * danger, because nothing has gone wrong — something is outstanding — and the
- * same dot, at the same size, as the list puts on a chat that is waiting on
- * you (.session-tile.attention) — same 10px, same fill, same 2px ring. The
- * ring is the page colour for the reason that one's is: the dot sits half on
- * the pill and half off it, and one hairline cannot be two colours.
- *
- * -2px where the tile's is -3px, and that is the one deliberate difference: a
- * capsule's corner curves away sooner than a rounded square's, so the same
- * offset would float the dot clear of the edge it is meant to sit on. */
 .composer-chip.needed {
   position: relative;
 }
@@ -2614,79 +1846,15 @@ body.away-from-bottom .scroll-bottom {
   box-shadow: 0 0 0 2px var(--bg-primary);
 }
 
-/* Only the label gives way; the chevron beside it must stay, or the chip
- * stops reading as something you can open.
- *
- * min-width here as well as on the chip: this is itself a flex item, and
- * without it the label holds its full content width and spills out of a chip
- * that has already given way — the pill closes in and the text stays put.
- *
- * The label holds two facts, and they give way in a fixed order, so it is a
- * flex row rather than one ellipsised string: ellipsising the string would eat
- * the effort tier first, since it comes last, and the tier is the entire
- * reason the chip says anything beyond a name. The name gives way instead —
- * but only down to a point, because a name cut to one word has stopped
- * naming anything. See .chip-effort for where that point is. */
 .chip-label {
   display: flex;
   align-items: baseline;
-  /* A word space. "Opus 5 Max" is one phrase, not two controls in a row. */
   gap: 5px;
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary);
 }
 
-/* The mode chip does not give way, and the model chip does.
- *
- * Both carry a .chip-label, so the rule above would let both ellipsise — and
- * flexbox shares a deficit in proportion to content width, which takes the
- * same *fraction* off each. A model name has fractions to spare; "Auto" does
- * not, and at 360pt with a long model name beside it the mode chip rendered
- * as a lone ellipsis. So the pressure goes entirely on the model name, which
- * is the one the sheet states in full anyway.
- *
- * Written after that rule deliberately: equal specificity, so source order is
- * what decides.
- *
- * WHAT IT MAY NOT TAKE IS 7ch; WHAT IT MAY KEEP IS 7ch, and #291 is the whole
- * distance between those two sentences. A chip that cannot shrink has to be
- * bounded or it eats the row, and the bound used to be a flat `max-width: 7ch`
- * on the label. THE NUMBER IS RIGHT AND IS STILL HERE: 7ch is the widest bound
- * at which a 360pt goose composer — model chip, mode chip, context chip and
- * send — renders a short model name in full, and anything larger had `GPT-5.2`
- * coming out as `GPT…` whatever the mode was called. What was wrong is that a
- * flat cap cannot know whether the row is full, so it cut a complete word on a
- * window with hundreds of unclaimed pixels beside it.
- *
- * Measured against the mode goose really reported — `smart_approve`, which the
- * chip now renders `Smart approve` — on the captured `chat` and `desktop-chat`
- * bodies, six phone sizes plus eight window sizes x four shell states, 38
- * frames: the label wanted 80px and got 50.7, and was cut in all 38, 16 of
- * them with 43.8 to 87.8px of the chip block unclaimed. With a
- * seven-character model id beside it instead, 36 of the 38 were cut with 7.2
- * to 319.2px spare. On the 1440x860 reference window the 43-character model id
- * was rendered IN FULL while the app's own one-word label was ellipsised.
- *
- * So the 7ch becomes the flex BASIS and the content becomes the cap. The chip
- * starts at the width the old rule pinned it to, grows into free space if the
- * row has any, and stops at `max-content` — the label's own width — so it can
- * never take a pixel it has nothing to put in. `flex-shrink: 0` is unchanged
- * and is what carries the paragraph above: under pressure the basis is the
- * whole story again and the model name is still the only elastic item.
- *
- * The two ends both matter and both are measured. A label SHORTER than the
- * basis is clamped down to its content by the same `max-width`, so `Auto`
- * measures 68.7px here exactly as it did with the cap — the chip did not
- * widen. And after the change, 0 of the 38 frames cut the label while the row
- * had room, at either model length.
- *
- * `max-content` rather than a second length because the width being asked for
- * is the label's, which is a font metric and not a number this sheet can
- * write down. Checked in WebKit as well as Chromium — WKWebView is what
- * ships, every rendered gate in this repo is Chromium, and an intrinsic
- * keyword inside the flex algorithm is exactly where those two have differed
- * before. */
 .composer-chip.mode {
   flex-shrink: 0;
   flex-grow: 1;
@@ -2694,98 +1862,22 @@ body.away-from-bottom .scroll-bottom {
   max-width: max-content;
 }
 
-/* Block, not the flex row .chip-label is by default: this label carries one
- * fact rather than two, and a bare text node inside a flex container is an
- * anonymous flex item — which `text-overflow` does not apply to. That is why
- * the basis above rendered `Manual approval` as `Manual ap` while it was a cap
- * on this element: cut mid-word, with nothing to say it had been cut.
- * `overflow: hidden` comes from .chip-label and `white-space: nowrap` from the
- * chip, so a block box is the only piece missing. .chip-model escapes this
- * only by being a real element.
- *
- * The `max-width: 7ch` that used to sit here moved onto the chip as its flex
- * basis, and had to: a cap on this element is a cap on the LABEL, which the
- * chip cannot grow past even when the row is empty. It is the same 7ch either
- * way at the width it was measured at, plus the pill's furniture. */
 .composer-chip.mode .chip-label {
   display: block;
   text-overflow: ellipsis;
 }
 
-/* The name gives way as far as it has to, and what is cut says that it was
- * cut.
- *
- * This used to carry `min-width: 6ch`, on the argument that a model rendered
- * as four characters tells you nothing. The floor is gone because it was never
- * a floor: .chip-label is `overflow: hidden` with `min-width: 0`, so once the
- * row is one line the label shrinks past 6ch and a 45px .chip-model box inside
- * a 12px label is cut mid-glyph by the PARENT — and `text-overflow` only ever
- * paints on the box that does its own clipping. Measured at 320pt: the box
- * reported 45px and 0-26px of it was painted, with no ellipsis at all, which
- * is precisely the failure the .composer-chip.mode .chip-label comment above
- * warns about. It was unaffordable as well as ineffective: at 320pt the label
- * has 25px and 6ch wants 45.
- *
- * Without it the name's own box is the clipper at every width, so the cut
- * always reads as one. What survives instead of a width floor is the tier
- * (capped at 5ch below) and the chevron, with the sheet the chip opens stating
- * the model in full.
- *
- * The shrink factor is what makes "the name gives way first" a rule rather
- * than a hope. Flexbox shares a deficit in proportion to shrink × content
- * width, so a tier that shrinks at all would take its share while the name
- * still had room — which is the thing .chip-effort's comment forbids. At 1000
- * against the tier's 1 the name absorbs 99.9% of every deficit (measured: the
- * name lands within 0.1px of what a rigid tier gave it, at every width from
- * 320 to 402 and every tier either backend serves), and only once the name is
- * frozen at zero does the remainder reach the tier at all. */
 .chip-model {
   flex-shrink: 1000;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* The repo and branch names on the new-session composer give way exactly as
- * the model name does, and for the same reason: the sheet each pill opens
- * states it in full, and the placeholder sentence above spells the repo out.
- * Its own selector rather than a second class on .chip-model, because the
- * model chip's rules — the 44px floor, the tier beside it — are about a chip
- * these two do not have. */
 .chip-name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Dimmer than the model name, and no dimmer than that. --text-tertiary is the
- * reflex for "quieter still" and measures 2.03:1 on a chip's --bg-secondary
- * fill in light and 1.85:1 in dark — under even the 3:1 a non-text indicator
- * gets, let alone the 4.5:1 this is. There is no headroom below secondary on
- * this fill, so the step is taken from the other end: the name lifts to
- * primary (9.16:1 light, 9.93:1 dark) and the tier keeps the secondary the
- * chip was already using (4.64:1 and 5.00:1).
- *
- * Last to give way, and bounded — taking the first before the second was the
- * bug. The tier is the fact this label grew a second element to carry, so it
- * must not be the part that ellipsises; but an item that never gives way at
- * all spends the label's whole budget before the name gets any, and the goose
- * row's label is 120px at 360pt while "Claude Sonnet 5" wants 94 of it. A
- * six-letter tier left the name reading "Claude…", which is the one thing the
- * chip cannot afford to stop saying. Five characters clears every tier either
- * backend serves — `Xhigh`, the widest, measures 4.3 of them, and
- * session_settings.rs shortens goose's `medium` and OpenCode's `minimal` on
- * the way here — so the cap only ever bites on a word neither of them has, and
- * it bites the tier rather than the name.
- *
- * `flex-shrink: 1` with `min-width: 0`, against .chip-model's 1000, is what
- * orders the two rather than what shares between them (see there). It is not
- * a softening of the rule above: it is the rule's last case. `flex-shrink: 0`
- * here meant that once the name reached zero the tier was still asking for its
- * full width inside a label narrower than that — and the LABEL was then the
- * clipper, which `text-overflow` never paints on. Measured at 375pt on the
- * crowded goose row: a 32.5px `Xhigh` with 14.7px of it painted and no
- * ellipsis, so the chip stated a tier called `Xh`. `Max` came out `Ma` at
- * 320pt on every row. Shrinking here puts the cut back on the tier's own box,
- * where the ellipsis is, so a tier that has given way says so. */
 .chip-effort {
   flex-shrink: 1;
   min-width: 0;
@@ -2817,33 +1909,16 @@ body.away-from-bottom .scroll-bottom {
   color: var(--text-secondary);
 }
 
-/* ── attachments ────────────────────────────────────────────────────── */
-
-/* The + that opens the photo / camera / Files sheet. Square rather than a
- * pill because it holds a glyph and nothing else — a label in a fixed circle
- * wraps and overflows (rule 9) — and 36px so it clears the 32px tap floor
- * with room, between the 32px chips beside it and the 40px send. */
 .composer-chip.attach {
-  /* Square around a 1em glyph, so both sides are stated the same way: 1.5em
-   * of --text-xs is 18px at a 16px root, so 36 is what applies today and the
-   * button is unchanged — and at AX5 the glyph is 40px, which a 36px box
-   * would have had ink 2px outside on both axes. */
   width: max(36px, 1.5em);
   height: max(36px, 1.5em);
   padding: 0;
   justify-content: center;
 }
 
-/* What is attached to the message being written, above the field rather than
- * beside the send button: a file name is server-length text, and the control
- * row is where the send button has to survive it. Scrolls sideways for the
- * same reason .action-row does — wrapping moves the composer, and where the
- * composer sits is the one thing on this screen a thumb learns. */
 .attach-tray {
   display: flex;
   gap: 8px;
-  /* The chips carry a shadowless hairline, but a focus ring would be clipped
-   * flush against a scrollport with no padding. */
   padding: 2px;
   overflow-x: auto;
   overflow-y: hidden;
@@ -2859,11 +1934,7 @@ body.away-from-bottom .scroll-bottom {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  /* Wide enough for a name worth reading, narrow enough that three of them
-   * are visibly three — so it is a cap on a STRING, and stated in rem.
-   * 12.5rem is the 200px this was at a 16px root. */
   max-width: 12.5rem;
-  /* min-height: two stacked lines of --text-xs, which is 106px at AX5. */
   min-height: 44px;
   padding: 4px;
   border: 1px solid var(--border-primary);
@@ -2874,10 +1945,6 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-xs);
 }
 
-/* The picture and the leading glyph occupy the same square, so a photo
- * attachment and a file attachment line up in a tray holding both. 1em is
- * what the glyph is drawn at, so the square has to be at least that; 32px is
- * what it comes to at a 16px root and below. */
 .attach-thumb {
   flex-shrink: 0;
   display: block;
@@ -2896,8 +1963,6 @@ body.away-from-bottom .scroll-bottom {
   color: var(--text-secondary);
 }
 
-/* The name is the only thing here that can give way, and it has to: the file
- * came from a picker and can be called anything at all. */
 .attach-meta {
   display: flex;
   flex-direction: column;
@@ -2916,17 +1981,6 @@ body.away-from-bottom .scroll-bottom {
   font-variant-numeric: tabular-nums;
 }
 
-/* Square around a 1em glyph, like .composer-chip.attach. The 32px floor is
- * also the audit's SMALL-TAP threshold, which this button sits exactly on.
- *
- * `font-size: inherit` for the reason spelled out on `.md input[type=checkbox]`
- * — a form control takes the UA's own font, not its parent's, so without this
- * the `1.5em` resolved against 13.3px, came to 20px, and lost to the 32px
- * floor at every text size there is. The em term could never bind, which made
- * this conversion a no-op wearing a comment that said otherwise. Inheriting
- * the chip's --text-xs, the floor still wins at the shipping default (19.5px
- * at a 16px root) and the square grows past it where the point was that it
- * should. */
 .attach-remove {
   flex-shrink: 0;
   display: inline-flex;
@@ -2947,23 +2001,14 @@ body.away-from-bottom .scroll-bottom {
   background: var(--bg-tertiary);
 }
 
-/* Reading and resizing three photos takes seconds, and a composer that sits
- * there saying nothing is indistinguishable from one that dropped the pick. */
 .attach-chip.reading {
   padding: 4px 12px;
   color: var(--text-secondary);
 }
 
-/* Attachments inside the user's turn. The bubble is inverted, so everything
- * in here takes its colour from the bubble rather than from the page's
- * semantic text tokens — those are tuned against the page and would be the
- * wrong way round on it. */
 .attach-list {
   display: flex;
   flex-wrap: wrap;
-  /* Not the default stretch: a flex row stretches a replaced element's box to
-   * the tallest item in it, and an <img> stretched on one axis with the
-   * default object-fit: fill is a photo of the wrong shape. */
   align-items: flex-start;
   gap: 6px;
 }
@@ -2996,14 +2041,10 @@ body.away-from-bottom .scroll-bottom {
   color: inherit;
 }
 
-/* A tint of the bubble's own ink, not --text-secondary: on the inverted
- * bubble that token is the wrong way round in both themes. 72% measures
- * 6.0:1 in light and 6.1:1 in dark against the bubble. */
 .attach-file .attach-size {
   color: color-mix(in srgb, currentcolor 72%, transparent);
 }
 
-/* Send is a filled circle at the trailing end, always in the same place. */
 .send {
   flex-shrink: 0;
   margin-left: auto;
@@ -3017,8 +2058,6 @@ body.away-from-bottom .scroll-bottom {
   border-radius: var(--radius-full);
   background: var(--bg-inverse);
   color: var(--text-inverse);
-  /* Pinned: a fixed circle, so the glyph in it takes the icon scale rather
-   * than the text one. */
   font-size: var(--icon-md);
   cursor: pointer;
   transition: opacity 120ms ease;
@@ -3038,15 +2077,9 @@ body.away-from-bottom .scroll-bottom {
   opacity: 0.85;
 }
 
-/* Chromeless: every bit of framing comes from the card around it. */
 .input {
   width: 100%;
   min-width: 0;
-  /* Six lines, then it scrolls — which is what 120px was at a 16px root, and
-   * what it stops being the moment the text grows: at AX5 one line is 66px,
-   * so a 120px cap closed the field below TWO lines and put 67px of a draft
-   * out of sight. The vh ceiling is the other half of the promise, since six
-   * lines at AX5 is 400px and the composer still has to leave a transcript. */
   max-height: min(calc(var(--lh-sm) * 6), 40vh);
   padding: 4px 2px;
   background: transparent;
@@ -3066,11 +2099,6 @@ body.away-from-bottom .scroll-bottom {
   outline: none;
 }
 
-/* Send and stop are round, sized to the composer's rhythm.
- *
- * `height: 40px` is gone: it sat directly under a `min-height: 40px` and
- * overrode it, so the minimum this rule appears to state was decorative and
- * the label was in a pinned box. The minimum is the whole intent. */
 .composer .btn {
   min-height: 40px;
   padding: 0 14px;
@@ -3078,12 +2106,7 @@ body.away-from-bottom .scroll-bottom {
   font-size: var(--text-xs);
 }
 
-/* ── markdown prose ─────────────────────────────────────────────────── */
-
-/* The reading voice. Everything the agent says is prose, and prose is set in
- * the serif; the interface around it stays sans. */
 .md {
-  /* A pasted URL is one unbreakable word and ran off the side of the page. */
   overflow-wrap: anywhere;
   font-family: var(--font-serif);
   font-size: var(--text-md);
@@ -3094,8 +2117,6 @@ body.away-from-bottom .scroll-bottom {
   margin-top: 8px;
 }
 
-/* Headings are regular weight — size carries the hierarchy, not boldness.
- * All six levels, or h5/h6 fall back to the browser's bold defaults. */
 .md h1,
 .md h2,
 .md h3,
@@ -3106,19 +2127,12 @@ body.away-from-bottom .scroll-bottom {
   line-height: 1.4;
 }
 
-/* The six sizes in this block were already rem, so they already followed the
- * root and none of them was a Dynamic Type bug — putting them on the tokens
- * is hygiene, and it is exactly lossless: 0.75/1/1.125rem ARE --text-xs,
- * --text-md and --text-lg, and 1.5rem is the new --text-2xl. `.md h2` is the
- * one that stays a literal, below, because it has no token to move to. */
 .md h5,
 .md h6 {
   font-size: var(--text-md);
   color: var(--text-secondary);
 }
 
-/* Left alone, a rule renders as the browser's inset 3D border — a bright bar
- * in dark mode and the heaviest thing on the page. */
 .md hr {
   height: 0;
   margin: 16px 0;
@@ -3130,10 +2144,6 @@ body.away-from-bottom .scroll-bottom {
   font-size: var(--text-2xl);
 }
 
-/* The one size in the scale with no token. --text-xl is 1.375rem, so mapping
- * this to it would make every markdown h2 in the app 0.125rem bigger — a real
- * visual change, and not one that belongs in a commit about text scaling.
- * Left as the literal it has always been, deliberately. */
 .md h2 {
   font-size: 1.25rem;
 }
@@ -3146,36 +2156,29 @@ body.away-from-bottom .scroll-bottom {
   font-size: var(--text-md);
 }
 
-/* Code slabs stay dark in both themes. */
 .md pre {
   padding: 12px;
   background: var(--code-bg);
   border-radius: var(--radius-lg);
   color: var(--code-fg);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .md pre code {
   padding: 0;
   background: transparent;
   color: inherit;
-  /* One of the three monospace slabs, capped together — see --text-code. */
   font-size: var(--text-code);
   line-height: var(--lh-code);
 }
 
-/* Inline code is a burnt-orange chip on light. On dark the chip disappears
- * and the tint goes teal: orange on slate is muddy, and a run of chips makes
- * a paragraph look speckled. */
 .md code {
   padding: 2px 4px;
   background: var(--code-chip-bg);
   border-radius: var(--radius-md);
   color: var(--code-chip-fg);
   font-family: var(--font-mono);
-  /* --text-xs, NOT --text-code: this chip sits inside a sentence, and a
-   * 20px-capped word in the middle of 40px prose is a rendering fault. The
-   * cap is for slabs, where a column count is the thing being protected. */
   font-size: var(--text-xs);
 }
 
@@ -3194,9 +2197,6 @@ body.away-from-bottom .scroll-bottom {
   color: var(--text-secondary);
 }
 
-/* A grid of bordered cells is the boxiest thing markdown can produce, and it
- * was the last one left in the app. Rows are separated by a hairline the way
- * a list is; the columns are held by alignment, not by lines. */
 .md table {
   display: block;
   width: max-content;
@@ -3216,15 +2216,11 @@ body.away-from-bottom .scroll-bottom {
   white-space: nowrap;
 }
 
-/* The last column absorbs the slack, so every row rule spans the full column
- * width instead of stopping wherever the content happened to end. */
 .md tr > *:last-child {
   width: 100%;
   padding-right: 0;
 }
 
-/* The table ends on content, not on a rule — the block below it separates
- * itself. */
 .md tbody tr:last-child > * {
   border-bottom: 0;
 }
@@ -3234,23 +2230,6 @@ body.away-from-bottom .scroll-bottom {
   font-weight: 500;
 }
 
-/* Markdown task lists emit a bare <input type=checkbox>, which the browser
- * paints as a small hard-cornered grey square, off-palette in both themes.
- * Drawn here instead: the tick is one dark stroke, legible on both the light
- * and the dark theme's green without needing a second asset. */
-/* Every number here is em, and every one of them is exactly what it was at a
- * 16px root: this box sits INLINE in a paragraph, so it is the one graphic in
- * the file that has to track the text beside it rather than a tap target. The
- * tick is 0.75em of the box, and the baseline nudge that lines it up with the
- * text is 0.125em — 12px and 2px in a 16px paragraph.
- *
- * `font-size: inherit` is what makes that true, and without it every one of
- * those ems is a lie. A form control does not inherit font-size: the UA
- * stylesheet gives `input` a font of its own (13.333px in Chromium, a system
- * control font in WebKit), so `1em` resolved against THAT — a 13.3px box in a
- * 16px paragraph, a 17% shrink on every platform, and frozen there while the
- * prose beside it goes to 53px. The one graphic in the file that must track
- * the text was the one that could not. */
 .md input[type="checkbox"] {
   appearance: none;
   font-size: inherit;
@@ -3280,17 +2259,8 @@ body.away-from-bottom .scroll-bottom {
   border-radius: var(--radius-lg);
 }
 
-/* ── modals ─────────────────────────────────────────────────────────── */
-
 .modal-backdrop {
   position: fixed;
-  /* Anchored to the VISUAL viewport, like .app, and not to the layout one.
-   * `position: fixed` measures against the layout viewport, which iOS does not
-   * shrink when the keyboard opens — it offsets the visual one
-   * (src/viewport.rs). Until now no modal held a focusable control, so nothing
-   * had exercised it; a picker with a Search field would put that field under
-   * the keys the moment it was tapped. With no keyboard up the two viewports
-   * agree, so nothing else on any screen moves. */
   top: var(--vv-top, 0px);
   left: 0;
   right: 0;
@@ -3303,13 +2273,6 @@ body.away-from-bottom .scroll-bottom {
   background: rgb(0 0 0 / 0.5);
 }
 
-/* The one element that carries both a border and a shadow.
- *
- * The cap is a percentage of the backdrop, not `vh`. The backdrop is the
- * VISUAL viewport now (see above) and `vh` is the layout one, which iOS does
- * not shrink — so with the keyboard up a `vh` cap sizes the sheet against a
- * container that is no longer that tall, and `align-items: flex-end` pushes
- * the overflow off the TOP of the screen, title first. */
 .modal {
   width: 100%;
   max-width: 560px;
@@ -3323,6 +2286,7 @@ body.away-from-bottom .scroll-bottom {
 }
 
 .modal h2 {
+  overflow-wrap: anywhere;
   margin-bottom: 16px;
   font-size: var(--text-lg);
   font-weight: 500;
@@ -3336,9 +2300,6 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-xs);
 }
 
-/* An alert says one sentence about what it is about to cost. That is body
- * text — not the metadata line .modal-session sets, and not the mono slab
- * .modal-tool is for quoting a tool call. */
 .modal-body {
   margin-bottom: 20px;
   color: var(--text-secondary);
@@ -3359,10 +2320,6 @@ body.away-from-bottom .scroll-bottom {
   overflow-x: auto;
 }
 
-/* Four full-width bars stacked is a wall of rectangles. Pair them instead:
- * an action and its "always" variant share a row, and an odd last action —
- * three options rather than four — takes the whole width rather than leaving
- * a hole beside it. */
 .modal-actions {
   display: grid;
   gap: 8px;
@@ -3372,11 +2329,6 @@ body.away-from-bottom .scroll-bottom {
   grid-column: 1 / -1;
 }
 
-/* Which action is solid is decided in Rust from what the option *is*
- * (`permission_button_class`), not from where it lands in the list — the
- * backend controls that order, and a sibling rule here painted whichever
- * allow-option happened to come first. Kept only as a backstop for the code
- * modal, whose two allow buttons are hardcoded in order. */
 .modal-actions .btn.primary ~ .btn.primary {
   background: var(--bg-secondary);
   color: var(--text-primary);
@@ -3390,18 +2342,6 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-xs);
 }
 
-/* ── drawer panel (phone only) ──────────────────────────────────────── */
-
-/* The panel itself, and the only part of the drawer that is the phone's
- * alone. `.drawer`, `.drawer-scrim` and `.drawer-brand` are emitted by
- * `src/shell/mobile.rs` and by nothing else; the desktop has a sidebar in
- * normal flow and needs no sliding panel, no scrim and no wordmark of its
- * own. The rows BELOW this section are a different matter — see the next
- * banner. */
-
-/* A panel over the page, not a column beside it: at phone width there is no
- * room for both. The page dims and stays put behind it, so closing the drawer
- * returns you to exactly what you left. */
 .drawer {
   position: absolute;
   top: 0;
@@ -3410,11 +2350,6 @@ body.away-from-bottom .scroll-bottom {
   z-index: var(--z-modal);
   display: flex;
   flex-direction: column;
-  /* The panel grows with the type it holds, and stops at the page. 18rem is
-   * 288px at a 16px root, so the 300px floor is what applies on Android and
-   * on the desktop build and nothing moves there; at AX5 the panel takes the
-   * 92% instead, which is 370px of a 402pt phone. Without this the
-   * destinations simply ran out through the side — measured 55px at AX5. */
   width: min(max(300px, 18rem), 92%);
   padding: calc(var(--safe-top) + 20px) 16px calc(var(--safe-bottom) + 20px);
   background: var(--bg-primary);
@@ -3428,22 +2363,15 @@ body.away-from-bottom .scroll-bottom {
   transform: translateX(0);
 }
 
-/* The panel is 300px wide and the action floats bottom-right, so the two
- * overlap and the drawer cut the pill in half. It is also not an action that
- * applies while you are choosing a destination. */
 .app:has(.drawer.open) .fab {
   opacity: 0;
   pointer-events: none;
 }
 
-/* Closed, the panel is only translated out of view — its shadow still spilled
- * a grey band down the left edge of every screen in light mode. */
 .drawer:not(.open) {
   box-shadow: none;
 }
 
-/* Not display:none when closed — the panel has to be in the tree for the
- * slide to animate, so it is moved out of view and made unclickable instead. */
 .drawer-scrim {
   position: absolute;
   inset: 0;
@@ -3460,29 +2388,12 @@ body.away-from-bottom .scroll-bottom {
 }
 
 .drawer-brand {
-  /* 12px matches .drawer-item's padding, so the wordmark starts on the same
-   * line as the icons below it. */
   margin: 0 12px 24px;
   font-family: var(--font-serif);
   font-size: var(--text-xl);
   font-weight: 600;
-  /* --lh-xl, not --lh-md. --text-xl against --lh-md is a ratio of 1.09, and
-   * this word is set in a serif and has a descender in it: the audit measures
-   * the wordmark's ink 2px outside its own line box, at every text size
-   * including the default. It is the one pairing in the file where the scale
-   * was short a rung rather than the value being wrong. */
   line-height: var(--lh-xl);
 }
-
-/* ── drawer rows (shared) ───────────────────────────────────────────── */
-
-/* SHARED, despite the class names. `render_destination` in `src/shell/mod.rs`
- * is not gated, and the desktop sidebar calls it twice — once for the Library
- * list and once for the footer — so every rule from here to the next banner
- * paints in both shells. The desktop does not want the phone's numbers and
- * does not edit them: `assets/desktop/30-sidebar-list.css` overrides the
- * scroller at `.navcard .drawer-nav` and the 48px row at `.navcard
- * .drawer-item`, which is the pattern anything else here should follow. */
 
 .drawer-nav {
   display: flex;
@@ -3494,26 +2405,8 @@ body.away-from-bottom .scroll-bottom {
   display: flex;
   align-items: center;
   gap: 14px;
-  /* A row of a scroller, not a spring. `.drawer-nav` (in the section at the
-   * foot of this file) scrolls when the destinations stop fitting — but every
-   * row is a flex item OF that scroller, and the `min-height` on the next line
-   * is an EXPLICIT minimum, so it replaces the automatic content-based one and
-   * licenses flexbox to squeeze the row below its own line box before the
-   * scroller ever engages. Measured at AX5 on a 375x667 phone: every row
-   * crushed to 48px, a two-line "Scheduler" label occupying 389..513 inside a
-   * 427..475 box and painting 28px of real glyph across the "Skills" row above
-   * it. Two destination names on top of each other.
-   *
-   * `.drawer-group` is safe without this only because it has no min-height of
-   * its own and so keeps `min-height: auto`. */
   flex-shrink: 0;
   min-height: 48px;
-  /* A destination's label is a bare text node, so it is an anonymous flex
-   * item whose automatic minimum is its longest word — and at AX5 one word is
-   * wider than the panel. `anywhere` lowers that minimum so the label wraps
-   * inside the row (which is min-height, so it grows) instead of running out
-   * through the side of the drawer. Nothing to preserve: a wrapped
-   * destination name is still the destination name. */
   min-width: 0;
   overflow-wrap: anywhere;
   padding: 0 12px;
@@ -3531,8 +2424,6 @@ body.away-from-bottom .scroll-bottom {
   color: var(--text-secondary);
 }
 
-/* Tertiary, not secondary: at 1.08:1 against the light page the selected
- * destination was indistinguishable from the unselected ones. */
 .drawer-item.active {
   background: var(--bg-tertiary);
 }
@@ -3545,32 +2436,10 @@ body.away-from-bottom .scroll-bottom {
   background: var(--bg-secondary);
 }
 
-/* ── sheets: settings, choices ──────────────────────────────────────── */
-
-/* NOT THE DRAWER, which is where these rules sat for as long as they were
- * filed under the banner above. This is the settings list and the choice
- * sheet — `src/views/settings.rs` and `src/views/session_settings.rs` — and
- * both shells render them; `desktop-settings` is a captured gallery state. */
-
-/* A sheet that is a list of choices: taller than an alert, shorter than a
- * screen, and it stops at what it holds.
- *
- * A percentage of the backdrop rather than `70vh`, for the reason .modal's own
- * cap is: measured at 375x874 with a 30-row branch list, a 612px sheet inside
- * a 538px backdrop (a typical iOS keyboard) put its own top at -74 and its
- * <h2> at -49 — the title of the thing you just opened, off the top of the
- * screen. This is the sheet the search field lives in, so it is the one that
- * raises the keyboard in the first place. */
 .modal.sheet {
   max-height: 70%;
 }
 
-/* A picker long enough to need finding rather than scrolling gets a filter,
- * and it goes at the bottom: within a thumb's reach, and it stays put while
- * the list moves under it. That costs the sheet its single scrollbox — the
- * list becomes the scroller and the sheet becomes a column around it — which
- * is why this is keyed off the field being there rather than applied to every
- * sheet. */
 .modal.sheet:has(.sheet-search) {
   display: flex;
   flex-direction: column;
@@ -3583,9 +2452,6 @@ body.away-from-bottom .scroll-bottom {
   overflow-y: auto;
 }
 
-/* A pill, like everything else you operate here (rule 4: identity tier). The
- * magnifier is the leading mark and the field inside is chromeless — the pill
- * around it is the frame, so there is never a box inside a box. */
 .sheet-search {
   display: flex;
   align-items: center;
@@ -3611,12 +2477,6 @@ body.away-from-bottom .scroll-bottom {
   border: 0;
 }
 
-/* Drilling into one setting swaps the sheet's title for a back control and
- * the name of what you are choosing. The chevron keeps the full 44px tap
- * target every icon button gets and is pulled back out of the modal's
- * padding, so the glyph lines up with the list below it rather than sitting
- * a button's worth of air to its right. The heading drops the block margin
- * it carries at the top of a modal so the two sit on one line. */
 .sheet-head {
   display: flex;
   align-items: center;
@@ -3632,12 +2492,6 @@ body.away-from-bottom .scroll-bottom {
   white-space: nowrap;
 }
 
-/* The settings sheet's row grammar. A row is a control (name, value,
- * chevron, pressable) or a fact (name, value, and the reason it is a fact) —
- * and nothing that cannot change is ever pressable. docs/design.md rule 11.
- *
- * Both shapes are the same box so the list reads as one list; only the
- * chevron, the press state and the reason line differ. */
 .setting-list {
   display: flex;
   flex-direction: column;
@@ -3662,19 +2516,11 @@ body.away-from-bottom .scroll-bottom {
   cursor: pointer;
 }
 
-/* Secondary, not tertiary. A control row and a fact row are the same box —
- * same height, same name, same value, same note — so this chevron is the only
- * thing that says one of them opens. Tertiary measures 2.20:1 in light and
- * 2.87:1 in dark, under the 3:1 this file demands of a non-text indicator,
- * and it is the same argument already made for the tool disclosure caret. */
 .setting-row .icon {
   flex-shrink: 0;
   color: var(--text-secondary);
 }
 
-/* Wraps, so a row that carries a note puts it on its own line instead of
- * letting it fight the value for the same one — without it, "Medium" was
- * ellipsised to "M..." to make room for the description beside it. */
 .setting-main {
   display: flex;
   flex: 1;
@@ -3685,16 +2531,6 @@ body.away-from-bottom .scroll-bottom {
   gap: 0 12px;
 }
 
-/* Never shrinks — the value beside it wraps to its own line instead, which is
- * what .setting-main's `flex-wrap` is for. But once it is alone on that line
- * and still does not fit, there is nothing left to give and the name simply
- * ran out of the row: measured 78px past it at AX5 in the extensions sheet.
- *
- * A maximum rather than a shrink factor, the same argument .diff-name makes:
- * a factor would take something off the name from the first pixel and defeat
- * the rule above, while a cap at the row's own width only ever binds in the
- * case this exists for. `anywhere` is what lets the capped box wrap rather
- * than clip — a settings name can be an MCP server's id. */
 .setting-name {
   flex-shrink: 0;
   max-width: 100%;
@@ -3711,36 +2547,16 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-xs);
 }
 
-/* A fact is not a button: it wraps to hold its reason, and it does not lift
- * under a thumb, because pressing it would do nothing. */
 .setting-row.fact {
   flex-wrap: wrap;
   cursor: default;
 }
 
-/* Destructive rows in an overflow menu. Colour on both the label and the icon,
- * because the icon is what the eye lands on first in a list of them. */
 .setting-row.danger,
 .setting-row.danger .icon {
   color: var(--text-danger);
 }
 
-/* Secondary, not tertiary: this line is the whole reason a fact row exists —
- * it says why the setting is stuck — so it has to be as readable as `.hint`,
- * not as quiet as a divider label.
- *
- * `overflow-wrap: anywhere` because the note is where a *path* goes — a
- * skill's directory, a scheduled job's recipe file — and a path is one
- * unbreakable token with nothing but slashes to break at, which no browser
- * treats as a break opportunity. The note is a flex item that will happily
- * grow to hold it, so without this a job at
- * `/home/x/.local/share/goose/scheduled_recipes/nightly_audit.yaml` measures
- * 470px in a 320pt phone and runs off the right edge of the screen.
- * `anywhere` rather than `break-word` because there is nothing to preserve: a
- * path broken mid-segment is still a path, and the alternative is not seeing
- * the end of it at all. It sits here rather than on one feature because
- * `.setting-value` beside it already takes responsibility for a long value
- * (it ellipsises); the note was the half of the same component that did not. */
 .setting-note {
   flex-basis: 100%;
   margin-top: 4px;
@@ -3766,9 +2582,6 @@ body.away-from-bottom .scroll-bottom {
   align-items: center;
   gap: 12px;
   min-height: 48px;
-  /* Vertical padding as well as the min-height: a mode row carries a
-   * description under its name, and a two-line row taller than 48px would
-   * otherwise have its text against the top and bottom edges. */
   padding: 8px 12px;
   border: 0;
   border-radius: var(--radius-lg);
@@ -3780,9 +2593,6 @@ body.away-from-bottom .scroll-bottom {
   cursor: pointer;
 }
 
-/* Name over description. A column rather than the settings row's wrapping
- * line, because these two are not a name and a value competing for one line —
- * the description is a sentence and always belongs underneath. */
 .choice-main {
   display: flex;
   flex: 1;
@@ -3799,24 +2609,23 @@ body.away-from-bottom .scroll-bottom {
   white-space: nowrap;
 }
 
-/* Same treatment as a setting's note, and secondary for the same reason: it
- * is the line that tells one mode from another, so it has to be as readable
- * as `.hint`. */
+[data-session-settings] .choice {
+  flex-shrink: 0;
+}
+
+[data-session-settings] .setting-value,
+[data-session-settings] .choice-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .choice-note {
   color: var(--text-secondary);
   font-size: var(--text-xs);
   line-height: var(--lh-sm);
-  /* Its parent `.choice-main` is `flex: 1 1 0`, so the flex minimum has
-   * already been lowered — but a lowered minimum only helps if the word can
-   * break. At AX5 on a 320pt screen "commands" is 189px in a 153px note, and
-   * the 36px that will not fit is painted 24px across the check that says
-   * which mode is in force. */
   overflow-wrap: anywhere;
 }
 
-/* The leading mark says which mode this is; only the trailing check says
- * which one is in force, so only the check is coloured as a state. Scoped to
- * a direct child so the wrapped icon in .choice-lead keeps its own colour. */
 .choice > .icon {
   flex-shrink: 0;
   color: var(--text-success);
@@ -3836,16 +2645,9 @@ body.away-from-bottom .scroll-bottom {
   background: var(--bg-secondary);
 }
 
-/* ── toast ──────────────────────────────────────────────────────────── */
-
-/* A fully inverted chip: black on light, light on dark. */
 .toast {
   position: fixed;
   left: 50%;
-  /* The 80px is a clearance over the composer, and the composer is a box that
-   * grows now — its field, its chips and the air between them are all text.
-   * Four line boxes is the 80px this was at a 16px root and tracks it after
-   * that. */
   bottom: calc(var(--safe-bottom) + var(--chrome-gap) + max(80px, var(--lh-sm) * 4));
   z-index: var(--z-toast);
   transform: translateX(-50%);
@@ -3860,6 +2662,43 @@ body.away-from-bottom .scroll-bottom {
   animation: toast-in 150ms ease;
 }
 
+.app:has(#chat-scroll) > .toast,
+.app > :is(#code-chat-scroll, .new-code-chat) ~ .toast {
+  position: relative;
+  bottom: auto;
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin-bottom: var(--chrome-gap);
+  max-height: 18%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-lg);
+}
+
+.app:has(> .toast) > :is(#code-chat-scroll, .new-code-chat) ~ :is(.scroll-bottom-slot, .action-row, .composer) {
+  order: 1;
+}
+
+#toast-status {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  clip-path: inset(50%);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.app:has(.modal-backdrop, .drawer.open) > .toast {
+  interactivity: inert;
+}
+
+@supports not (interactivity: inert) {
+  .app:has(.modal-backdrop, .drawer.open) > .toast {
+    visibility: hidden;
+  }
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -3871,10 +2710,6 @@ body.away-from-bottom .scroll-bottom {
   }
 }
 
-/* ── chips + banners ────────────────────────────────────────────────── */
-
-/* A step brighter than other secondary text: these carry live state
- * ("working", "crashed"), and secondary-on-secondary fails at phone size. */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -3887,8 +2722,6 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-sm);
 }
 
-/* Same treatment as .error-box, for the same reason: a saturated fill across
- * the top of the transcript shouted louder than the message it carried. */
 .banner {
   display: flex;
   align-items: center;
@@ -3904,15 +2737,9 @@ body.away-from-bottom .scroll-bottom {
   font-size: var(--text-xs);
   line-height: var(--lh-sm);
   text-align: center;
-  /* What a banner carries is a transport or an error the server named, and
-   * those are single tokens with nowhere to break: `streamable_http` is 277px
-   * in a 256px banner at AX5 on a 320pt screen, and the banner does not clip,
-   * so the rest is painted out through its own border. */
   overflow-wrap: anywhere;
 }
 
-/* Rule 8's dot again, sized like `.dot`. Centred by the row, so unlike
- * .error-box's it needs no margin of its own. */
 .banner::before {
   content: "";
   flex-shrink: 0;
@@ -3922,42 +2749,15 @@ body.away-from-bottom .scroll-bottom {
   background: var(--bg-info);
 }
 
-/* ── diff review ────────────────────────────────────────────────────── */
-
-/* This used to be `.diff-panel`: one <pre> of every file's patch concatenated,
- * wedged between the transcript and the composer. It could not have worked.
- * OpenCode builds each patch with `context: Number.MAX_SAFE_INTEGER`, so a
- * three-line edit to a 1200-line file arrives as a 1204-line patch — the
- * panel was not showing a blob by accident, it was showing the repo. The
- * re-hunking that makes this readable is in src/diff.rs; what is here is the
- * surface it lands on. */
-
-/* The review screen is the one page whose content is code, and code wants
- * every column the phone has: 47 of them inside a card at 402pt, 52 without
- * one. So this scroller alone gives up the page gutter, and the three things
- * on it that are chrome rather than code state that gutter for themselves.
- *
- * Longhands rather than the shorthand, so the vertical padding that clears the
- * floating chrome survives. `.scroll.diff` (0,2,0) beats `.scroll` (0,1,0) and
- * comes later in the file, so it wins on both counts. */
 .scroll.diff {
   padding-left: 0;
   padding-right: 0;
 }
 
-/* The one direct child of this scroller that is a rounded, bordered card, so
- * the one that has to be handed the gutter back. `p.empty` carries its own
- * 24px padding and needs nothing. */
 .scroll.diff > .error-box {
   margin: 0 var(--edge) 16px;
 }
 
-/* How far you are through the review, and one control to declare yourself
- * done with the rest. Hidden below two files, where the answer is on screen
- * anyway (rule 11: only offer controls that do something).
- *
- * The margin re-states the gutter the scroller just gave up: this row is
- * chrome, not code. */
 .diff-progress {
   display: flex;
   align-items: center;
@@ -3972,15 +2772,9 @@ body.away-from-bottom .scroll-bottom {
   color: var(--text-secondary);
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
-  /* `min-width: 0` above lowered the flex minimum; this is the half that makes
-   * the word actually break. Without it, at AX5 on a 320pt screen "reviewed"
-   * is 152px in a 119px label, and the 34px that will not fit is painted 26px
-   * across the "Mark all" button beside it. */
   overflow-wrap: anywhere;
 }
 
-/* Same gutter as the row above it: the bar must line up with its own label,
- * not run edge to edge like the code. */
 .diff-progress-track {
   height: 4px;
   margin: 0 var(--edge) 16px;
@@ -3989,8 +2783,6 @@ body.away-from-bottom .scroll-bottom {
   background: var(--bg-secondary);
 }
 
-/* A non-text indicator, so 3:1 against the track: 3.21:1 light, 6.01:1
- * dark. */
 .diff-progress-fill {
   height: 100%;
   border-radius: var(--radius-full);
@@ -3998,31 +2790,6 @@ body.away-from-bottom .scroll-bottom {
   transition: width 160ms ease;
 }
 
-/* A band, not a card. It was .tool's card — a surface one step off the page,
- * hairlined, at the control radius — and the two side borders plus the
- * scroller's gutter spent 34 of 402 points, about five columns, on saying
- * "this is an object" about the one thing on the phone that is not an object
- * but a document. The head keeps the page's gutter because it is chrome; the
- * code below it runs edge to edge. Rules rather than a box, for the reason
- * rule 4 exempts a full-bleed surface from rounding: a curve at a corner the
- * screen edge already cuts is a notch, not a card.
- *
- * The bands butt together and SHARE one rule. Each carrying its own pair plus
- * a 12px margin drew a double hairline with a strip of page between every two
- * files, which turns a full-bleed band back into an object sitting on a page —
- * the exact thing the exemption exists to deny. Measured in headless Chromium
- * at 320/360/375/390/393/402 in both themes: 0px between consecutive bands,
- * computed borders 1px/0px on every band and 1px/1px on the last.
- *
- * `:last-of-type`, not `:last-child`: the scroller's other children —
- * .diff-progress, .diff-progress-track, p.error-box, p.empty — are not
- * <details>, and any one of them arriving after the cards would take the
- * closing rule off the final band. Nothing needs a compensating margin either:
- * .diff-progress-track already carries `margin: 0 var(--edge) 16px` above the
- * first band, and .scroll's bottom padding clears the last.
- *
- * `overflow: hidden` stays — it is what contains the no-wrap body's
- * scrollport. */
 .diff-file {
   background: var(--tool-surface);
   border-top: 1px solid var(--border-primary);
@@ -4033,27 +2800,6 @@ body.away-from-bottom .scroll-bottom {
   border-bottom: 1px solid var(--border-primary);
 }
 
-/* The head is against the screen edge now, so its leading chevron and its
- * trailing Viewed checkbox sit on the page's own 16pt margin instead of 4px
- * and 8px inside a card border — the same margin the progress row, the error
- * box and every other screen's content line up down, so it is the spacing
- * scale rather than a new number. With no pill around the control the *word*
- * is what lands on that gutter (measured: the button's right edge is 16px from
- * the viewport edge at every width) rather than a border landing there with
- * the word 12px inside it, so it lines up with the progress label above it.
- *
- * `min-height` keeps the fold target at the HIG size (rule 9) whatever the
- * trailing control's height turns out to be; with today's 44px checkbox it is
- * a no-op and the head measures 56px — unchanged from the card, and unchanged
- * from the two-line head, because the 44px tap target was always the tallest
- * thing in it.
- *
- * `flex-wrap` is the scale valve, and it is scale-triggered: four rigid items
- * on one line overflow this row by 47px at AX5, and at 17 and 23 they all
- * still fit, so the head stays one line at every size it was measured at and
- * .diff-name's promise — that the path gives way directory-first — is
- * untouched there. Above that the Viewed control takes a line of its own,
- * which is the only thing that can happen once the path has been spent. */
 .diff-file-head {
   display: flex;
   align-items: center;
@@ -4070,8 +2816,6 @@ body.away-from-bottom .scroll-bottom {
   display: none;
 }
 
-/* Same chevron as a tool card's disclosure, in the same gutter, rotated by
- * the shared details[open] rule above. */
 .diff-file-head::before {
   content: "\203a";
   flex-shrink: 0;
@@ -4083,17 +2827,6 @@ body.away-from-bottom .scroll-bottom {
   transition: transform 120ms ease;
 }
 
-/* The growable half of the head, and the only one. The basis is 0 (`flex: 1`,
- * not `flex: 1 1 auto`) so the stats and the checkbox are sized from their own
- * content first and the path takes what is left — which is what makes "the
- * path is the only thing that gives way" exact rather than approximate.
- *
- * Do not change `line-height`: it is --lh-sm (20px) against .diff-stat's
- * --lh-xs (16px), chosen when the head was a two-line stack, and measured, the
- * path, the stats, the badge and the Viewed label all land on the same
- * baseline under the head's `align-items: center`. It is the first value to
- * look at if the head is ever re-tuned for height, and nothing to touch until
- * then. */
 .diff-path {
   flex: 1;
   display: flex;
@@ -4104,14 +2837,6 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-sm);
 }
 
-/* The directory gives way first, and is spent to nothing before the filename
- * gives up anything. The filename is what you scan a file list for; a path
- * truncated the usual way loses it and leaves you reading four rows of
- * "crates/opencode-client/src/…".
- *
- * This is the only shrinkable item in the row, which is what makes the order
- * absolute rather than a matter of degree — see .diff-name for why a shrink
- * factor cannot express "last". */
 .diff-dir {
   min-width: 0;
   overflow: hidden;
@@ -4120,47 +2845,6 @@ body.away-from-bottom .scroll-bottom {
   color: var(--text-secondary);
 }
 
-/* Gives way last, rather than not at all. `flex-shrink: 0` said "the filename
- * never shrinks", which is the right *order* but was not a reachable promise:
- * a file at the root of the repo has no .diff-dir in front of it to spend, so
- * a long enough bare name had nothing to give and painted straight over the
- * trailing control instead. Measured at 402pt, with a lowercase name: the old
- * 44px circle was first overlapped at 40 characters, and the Viewed pill is
- * 43px wider, so it would have been reached around 36 — the bug is older than
- * the pill, and widening the control is what made it likely rather than
- * pathological.
- *
- * `max-width` rather than a shrink factor, because a factor cannot say
- * "last". Flexbox splits a deficit in proportion to factor x base size, so any
- * non-zero factor here takes something off the name from the first pixel — and
- * a name one pixel short of its text is a name with the last character
- * replaced by an ellipsis. Measured with .diff-dir at 100 against .diff-name
- * at 1, over every path in this repo: at 402pt the name in
- * `crates/opencode-client/examples/sse_probe.rs` was ellipsised at 86px of the
- * 87 it wanted, while the directory beside it was still showing 162 of its own
- * 231 — and at 360pt `crates/mock-goose-server/src/main.rs` lost the end of
- * `main.rs` with 156 of 210px of directory still on screen. The order was
- * proportional, not ordered.
- *
- * A maximum is absolute instead. The name is unshrinkable and capped at the
- * width of the path row, so its *hypothetical* size — which is what the flex
- * algorithm starts from — is already inside the row, the whole deficit lands
- * on the directory beside it, and the name is only ever cut in the case this
- * rule exists for: the one where the directory has been spent to nothing and
- * the name still does not fit.
- *
- * `max-width: 100%` still resolves against .diff-path now that .diff-path is
- * itself the flex item — the wrapping column it used to sit in is gone, and
- * the head is one line.
- *
- * The path is genuinely narrower for it, and the promise is the ORDER rather
- * than a truncation count. Measured over every path in this repo at
- * 320/360/375/390/393/402, both themes: with no badge beside it, one name is
- * cut at 320 and none at 360 and above; with the widest badge (`deleted +0
- * −3`, 102px) it is 18 at 320, 8 at 360, 5 at 375 and 1 at 390/393/402. Every
- * one of those has its .diff-dir already spent to 0 — which is the rule
- * holding, not failing — and no name overlaps the trailing checkbox at any
- * width. */
 .diff-name {
   flex-shrink: 0;
   max-width: 100%;
@@ -4171,15 +2855,6 @@ body.away-from-bottom .scroll-bottom {
   font-weight: 600;
 }
 
-/* A count cannot be shortened — `+12…` is a number that lies — so this never
- * shrinks, and what gives way beside it is the path, directory first. Without
- * `flex-shrink: 0` the counts are a shrinkable flex item on the same line as
- * the path and would be the first thing squeezed.
- *
- * 6px within against the head's 8px between, so the badge and the two counts
- * read as one item rather than as three things evenly spaced next to the
- * checkbox. Measured widths at every tested viewport: `+3 −2` 37px, `binary`
- * 51px, `added +5 −0` 95px, `deleted +0 −3` 102px. */
 .diff-stat {
   display: flex;
   align-items: center;
@@ -4199,19 +2874,6 @@ body.away-from-bottom .scroll-bottom {
   font-weight: 600;
 }
 
-/* .chip's geometry and .chip's reasoning, one surface lighter: a chip's own
- * fill is --bg-secondary, which in light is the same colour as the card it
- * would sit on. Primary rather than secondary text for the same reason .chip
- * is — secondary on this fill measures 4.01:1 light and 4.24:1 dark. Only
- * present when there is something to say: a plain modified file has no
- * badge.
- *
- * It sits inside .diff-stat, ahead of the counts, and out of .diff-path. For a
- * binary file there are no counts and the badge takes their slot, so every
- * head keeps the same three-part shape and the checkbox column never moves
- * down the list; and .diff-path's whole shrink budget is promised to the
- * filename by .diff-name's max-width, which an unshrinkable badge sharing that
- * line would overflow. */
 .diff-badge {
   padding: 1px 8px;
   border-radius: var(--radius-full);
@@ -4221,56 +2883,15 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-sm);
 }
 
-/* GitLab's "Viewed" checkbox: a plain box with the word beside it. It was a
- * 44px circle holding a tick alone, which is the app's own word for "reviewed"
- * written in a glyph nothing on screen translates — a tick beside a filename
- * could as easily mean the file passed something — and then an outlined 92px
- * capsule, which claims to be the row's action when it is something you tick
- * on the way past. Losing the border and the side padding takes it to 63px
- * (18 box + 6 gap + 39 label) and puts the word itself on the page's gutter.
- *
- * The 44px is height alone now, and it is the tap target (rule 9): nothing
- * draws it, but a thumb still gets 63x44. No fill and no border is also what
- * keeps it honest against the audit's SQUARE check — the answer to an
- * unrounded box is that there is no box, not a radius on one that should not
- * exist. Verified three ways: with `border: 0` and a transparent background the
- * audit reports clean in both themes, and either half put back at radius 0
- * trips it — the border produces `SQUARE button.diff-seen 65x44` and a fill
- * `SQUARE button.diff-seen 63x44`, which is the point: it is having a box at
- * all that the check is about, not having an edge.
- *
- * `padding` is left off entirely — the `*` reset at the top of this file
- * already zeroes it — and `justify-content` with it, which is a no-op on a
- * shrink-to-fit inline-flex. The transition is `color` alone because nothing
- * ever gives this button a background.
- *
- * `flex-shrink: 0` and `white-space: nowrap` because the label is fixed text
- * this app chose, so it is never the right thing to shorten: what gives way
- * beside it is the path, directory first and filename second.
- *
- * It lives inside a <summary>, so its handler stops the click reaching the
- * fold. */
 .diff-seen {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  /* min-height: the 44px is the tap target, and a tap target is a floor. This
-   * holds the word "Viewed", which is a 49px line box at AX5 — ink 5px below
-   * a pinned box, on a button with no overflow to clip it. */
   min-height: 44px;
   flex-shrink: 0;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  /* Every other button in this file carries this line and this one did not,
-   * so "Viewed" was the one label in the app set in **Arial**: the UA
-   * stylesheet's `font` shorthand on a <button> names a family as well as a
-   * size, and overriding `font-size` below leaves the family behind. Found by
-   * docs/audit.js's font guard, which is the whole reason that guard walks
-   * computed families rather than trusting the token override. Arial is a
-   * different width from the sans on every platform this ships to — and on a
-   * Linux runner "Arial" is not even Arial, it is fontconfig answering with
-   * Liberation Sans. */
   font-family: inherit;
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
@@ -4279,20 +2900,6 @@ body.away-from-bottom .scroll-bottom {
   transition: color 120ms ease;
 }
 
-/* The box and the tick occupy the same square, so checking the box moves
- * nothing beside it. Both are 1em icons, so the square is stated here rather
- * than through font-size on the button: --text-xs would draw them at 12px
- * beside 12px text — a mark, not a checkbox.
- *
- * 1.5em, which IS 18px at --text-xs on a 16px root, so nothing moves at the
- * default and the box keeps its relationship to the word beside it as that
- * word grows. This one is not a tap target — .diff-seen is — so it is text's
- * to follow, not the icon scale's. */
-/* The box itself. --text-secondary, not --border-secondary: a hairline reads
- * as an edge, and this is a control. The audit measured that reflex at 1.42:1
- * against the head's own surface, where a graphical object needs 3. This
- * border is now the only thing drawn here at all, so it takes text weight
- * rather than border weight. */
 .diff-seen .cbox {
   position: relative;
   display: inline-flex;
@@ -4301,40 +2908,17 @@ body.away-from-bottom .scroll-bottom {
   width: 1.5em;
   height: 1.5em;
   border: 2px solid var(--text-secondary);
-  /* There is no pill left to nest inside, so rule 4's concentric argument
-   * needs a different footing: 12px — the control tier — on an 18px box is a
-   * circle, and a checkbox that reads as a radio button is the wrong control.
-   * 5px keeps the tier's *proportion* instead, 5/18 being 12/44 — so it is
-   * stated as that proportion, and stays 5px on an 18px box. */
   border-radius: calc(1.5em * 5 / 18);
 }
 
 .diff-seen .cbox .icon {
   position: absolute;
-  /* Back out the border so the tick fills the box rather than the box's
-   * content area, which the 2px edge would otherwise inset it into. */
   inset: -2px;
   width: 1.5em;
   height: 1.5em;
-  /* Heavier than the app's 2: this one is drawn at 18px inside a filled box
-   * rather than at its natural size on a flat surface. */
   stroke-width: 3;
 }
 
-/* Filled, not tinted, and that is what lets the label keep text contrast.
- * --text-inverse on --bg-success measures 3.48:1 in light: enough for a glyph
- * (icons answer to 3:1), not enough for a word (4.5:1). Putting the word
- * beside the box rather than inside it means only the tick is ever on the
- * green, so the word sits on the head's own background at --text-primary.
- *
- * The icon set draws stroke-only paths (fill="none" on the element), so the
- * checked box takes its fill here.
- *
- * Reviewed is said twice, and only one of the two is colour: the word, and the
- * box being ticked. The third went — the band's own edge used to go green
- * above and below — because two saturated rules per file, down a list where
- * most files end up reviewed, turns the whole page green and says nothing the
- * checkbox beside it has not already said. */
 .diff-seen[aria-pressed="true"] {
   color: var(--text-primary);
 }
@@ -4345,12 +2929,6 @@ body.away-from-bottom .scroll-bottom {
   color: var(--text-inverse);
 }
 
-/* The code surface, edge to edge: the width is the whole point of this
- * screen, and there is no card corner left for it to take. */
-/* The whole slab is capped, not just the code in it: the skip bands and the
- * per-file notes sit ON this surface and would read as a rendering fault at
- * twice the size of the lines they are annotating. --text-code is where the
- * argument is written down. */
 .diff-body {
   background: var(--code-bg);
   color: var(--code-fg);
@@ -4359,22 +2937,9 @@ body.away-from-bottom .scroll-bottom {
   line-height: var(--lh-code);
 }
 
-/* A row, not a surface: full-bleed inside the slab above, which is what
- * rounds it. Three channels tell a changed line apart and only one of them
- * is colour — the glyph in .diff-sign, the 3px leading rule, and the tint. */
 .diff-line {
   display: flex;
   align-items: flex-start;
-  /* A blank line has an empty code cell and a space for a sign, and neither
-   * generates a line box — so the row measured zero and every blank line in
-   * the file simply vanished, closing up the gaps the author put there. The
-   * blank rows in an *added* file survived only because "+" is a real glyph,
-   * which is what made the loss look like a parser bug rather than a layout
-   * one. One line's worth of height, whatever the row holds.
-   *
-   * --lh-code, not --lh-sm: this has to be the height of a line of THIS slab,
-   * and the slab is capped. Wired to --lh-sm it would make every blank row
-   * taller than every row with code in it the moment the cap bit. */
   min-height: var(--lh-code);
   padding-right: 8px;
   border-left: 3px solid transparent;
@@ -4390,17 +2955,8 @@ body.away-from-bottom .scroll-bottom {
   border-left-color: var(--diff-del);
 }
 
-/* Its own flex cell rather than the first character of the text, so one
- * sign sits against the whole of a wrapped run and "one source line is one
- * logical row" stays true at four visual rows — which is the thing wrapping
- * normally breaks. */
 .diff-sign {
   flex-shrink: 0;
-  /* A cell holding one monospace glyph, so it is stated in that glyph's own
-   * unit. 2ch is 14.4px at --text-code on a 16px root, and 15 is what this
-   * has always been, so the floor is what applies and the column does not
-   * move; pinned at 15 the glyph's advance was 3px outside it at AX3 and 9px
-   * at AX5. */
   width: max(15px, 2ch);
   text-align: center;
   color: var(--code-muted);
@@ -4416,15 +2972,6 @@ body.away-from-bottom .scroll-bottom {
   color: var(--diff-del);
 }
 
-/* Wrapping is the default, and the reason is that horizontal scroll hides
- * characters — at the 52 columns this width allows, a -/+ pair that differs
- * past column 52 looks identical, and you cannot know there is something to
- * scroll to without scrolling to it. Two smaller reasons: a per-hunk scroll
- * offset does not survive the next card, and a horizontally scrollable child
- * inside a vertically scrolling list captures near-diagonal swipes, so the
- * page reads as stuck. `anywhere` because the long tokens in real code are
- * paths, URLs and base64, which have no break opportunities; the hanging
- * indent keeps a continuation visibly subordinate to its first row. */
 .diff-code {
   flex: 1;
   min-width: 0;
@@ -4434,15 +2981,6 @@ body.away-from-bottom .scroll-bottom {
   padding-left: 2ch;
 }
 
-/* The escape hatch, for the two cases wrapping genuinely loses: a
- * column-aligned table and ASCII art. Screen-level rather than per-file, so
- * flipping it does not leave a handful of independent scroll offsets. */
-/* Both axes stated, and `hidden` on a box whose height is auto clips
- * nothing: it is what says "this scrolls sideways and only sideways". A
- * scroll region that only sets one axis has the other coerced to `auto` by
- * the used-value rules, and then nothing downstream — docs/audit.js
- * included — can tell a deliberate horizontal scrollport from the vertical
- * one every screen already has. */
 .diff-body.nowrap {
   overflow-x: auto;
   overflow-y: hidden;
@@ -4454,8 +2992,6 @@ body.away-from-bottom .scroll-bottom {
   padding-left: 0;
 }
 
-/* The rows have to be as wide as the widest of them, or the tints and the
- * leading rules stop at the fold and the scrolled-to region is bare slab. */
 .diff-body.nowrap .diff-line,
 .diff-body.nowrap .diff-skip,
 .diff-body.nowrap .diff-note {
@@ -4463,10 +2999,6 @@ body.away-from-bottom .scroll-bottom {
   min-width: 100%;
 }
 
-/* Scrolled right, the leading rule is off the left edge and the row's only
- * remaining cue would be a colour it is hard to judge in isolation. The sign
- * is the channel that has to survive, so it stays pinned; it carries the
- * row's own fill so the code passes underneath it rather than through it. */
 .diff-body.nowrap .diff-sign {
   position: sticky;
   left: 0;
@@ -4481,11 +3013,6 @@ body.away-from-bottom .scroll-bottom {
   background: var(--diff-del-fill);
 }
 
-/* A collapsed run of unchanged lines. The line number lives here rather than
- * in a per-row gutter: a gutter costs 4 of 52 columns, and under soft wrap a
- * number is only correct on the first visual row of a source line, so it
- * becomes a mostly-blank column. This band is where you actually need the
- * anchor. */
 .diff-skip {
   display: flex;
   align-items: center;
@@ -4497,7 +3024,6 @@ body.away-from-bottom .scroll-bottom {
   background: color-mix(in srgb, var(--code-fg) 8%, var(--code-bg));
   color: var(--code-muted);
   font-family: var(--font-mono);
-  /* On the slab, so capped with it. */
   font-size: var(--text-code);
   line-height: var(--lh-xs);
   text-align: left;
@@ -4520,34 +3046,19 @@ body.away-from-bottom .scroll-bottom {
   flex-shrink: 0;
 }
 
-/* Prose about a file rather than a line of it — binary, deleted, truncated,
- * no trailing newline — so it is set in the interface voice on the slab. */
 .diff-note {
   padding: 8px 12px 8px 18px;
   color: var(--code-muted);
   font-family: var(--font-sans);
-  /* On the slab, so capped with it — even though it is prose in the interface
-   * voice, because what it is annotating is capped code. */
   font-size: var(--text-code);
   line-height: var(--lh-code);
 }
 
-/* ── pull requests ──────────────────────────────────────────────────── */
-
-/* The list is the session list — same card, same press, same head-and-meta
- * grammar — so all this screen adds is the part a session row has no use for:
- * a control inside the row. */
-
-/* Merge, on the rows where GitHub says it can happen. Inside the card rather
- * than behind a swipe like Delete: it is not destructive enough to hide, and
- * a row that offers it is the exception rather than every row. */
 .pull-actions {
   display: flex;
   gap: 8px;
   margin-top: 10px;
 }
-
-/* ── scrollbars ─────────────────────────────────────────────────────── */
 
 ::-webkit-scrollbar {
   width: 6px;
@@ -4563,8 +3074,6 @@ body.away-from-bottom .scroll-bottom {
   border-radius: var(--radius-full);
 }
 
-/* ── reduced motion ─────────────────────────────────────────────────── */
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -4575,57 +3084,13 @@ body.away-from-bottom .scroll-bottom {
   }
 }
 
-/* ── drawer nav overflow (shared) + group label (phone) ─────────────── */
-
-/* TWO RULES WITH DIFFERENT REACH, which the old name for this section
- * ("drawer, at seven destinations") hid. `.drawer-nav` is emitted by
- * `src/shell/mobile.rs` and by `src/shell/desktop/mod.rs` both, so the
- * overflow below is shared and the desktop restates it for the sidebar's
- * shorter card. `.drawer-group` is the phone's alone: its only caller is
- * `render_group` in `src/shell/mod.rs`, which is
- * `#[cfg(any(target_os = "ios", target_os = "android"))]`, and the desktop
- * groups its nav by plane instead. */
-
-/* Appended as its own section rather than merged into the drawer block
- * above. Five branches are editing this file at once, and an append is the
- * one edit that cannot collide with another; `.drawer-nav` and
- * `.drawer-group` are self-contained, so the cascade does not care where
- * they sit. */
-
-/* The drawer holds three destinations today and seven by the end of this
- * program. Nothing here ever set an overflow, so at the accessibility text
- * sizes the last items were painted past the bottom edge with no way to
- * reach them. `min-height: 0` is the load-bearing half: a flex item's
- * automatic minimum size is its content, so without it the nav refuses to
- * shrink below its seven rows and there is nothing to scroll. */
 .drawer-nav {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  /* The panel floats over a page that scrolls. Without this, a flick past
-   * the end of the destination list carries the screen behind it instead. */
   overscroll-behavior: contain;
 }
 
-/* A section header, not a destination — and deliberately NOT .drawer-item:
- * docs/audit.js keys both its COLLAPSED check and its 44px tap check off
- * that class, and a label is neither tappable nor 44px tall.
- *
- * Secondary, not tertiary. This is normal-weight text, which the audit holds
- * to 4.5:1, and tertiary measures 2.20:1 in light (see the Deviations
- * section of docs/design.md). Tertiary stays for dots and rules, which are
- * non-text and only need 3:1.
- *
- * The only other rule in this file built from uppercase + 0.06em is
- * `.settings h2`, and that pair is exactly what put "Credentials" 36px outside
- * its card — so the absence of `overflow-wrap: anywhere` here is deliberate,
- * not an oversight. This heading is the one place the idiom does not need it:
- * `Group::header()` in src/nav.rs returns a `&'static str`, so the text is the
- * app's own and not a server's. Measured at AX5 on a 320pt screen, the worst
- * case this app can produce: "LIBRARY" is 177px in a 238px box, 62px of slack,
- * which is about two more characters. A group named longer than that needs the
- * declaration adding, and the audit does say so — SPILL fires on this box,
- * because nothing clips it either. */
 .drawer-group {
   margin: 16px 12px 6px;
   color: var(--text-secondary);

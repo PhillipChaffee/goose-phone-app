@@ -1,0 +1,10 @@
+[
+  {
+    "session_id": "chat_1",
+    "session_title": "Legacy conversation",
+    "tool_call_id": "legacy-tool",
+    "title": "Legacy request",
+    "asked_at": 1700000000,
+    "state": "Open"
+  }
+]

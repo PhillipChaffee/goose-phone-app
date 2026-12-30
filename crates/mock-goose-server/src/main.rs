@@ -1,38 +1,5 @@
-//! Protocol-faithful mock of `goose serve` for exercising the app end-to-end
-//! without an AI provider. Speaks ACP JSON-RPC over WebSocket at /acp with
-//! the same auth surface as the real server (X-Secret-Key / ?token=, 401,
-//! and the 406 auth-success probe), streams scripted turns with thinking,
-//! markdown, tool calls and permission round-trips, and replays history on
-//! session/load.
-//!
-//!   cargo run -p mock-goose-server -- `port`          (default 3285, 0 = any)
-//!   `MOCK_SECRET`=...                                    (default mock-secret)
-//!   `MOCK_FIXTURES`=full|empty|broken                        (default full)
-//!   `MOCK_NO_SCHEDULER`=1        (goose started without --enable-scheduler)
-//!   `MOCK_DROP_ALLOWLIST`=1     (a goose that drops `available_tools` too)
-//!   `MOCK_SILENT`=1                    (go dead after the handshake)
-//!   `MOCK_DIE_ON_CLOSE`=abort  (throw away a round whose client went away)
-//!
-//! That last one is the mock being able to be *wrong the way goose is wrong*.
-//! By default a turn parked on a permission ask waits forever, which is not
-//! what a real goose does: see `crate::state::DieOnClose` and
-//! `docs/permission-durability.md` section 0.
-//!
-//! Prompt keywords: "slow" = long stream (time to hit Stop);
-//! "notool" = skip the tool call / permission prompt; "diff" = add a file
-//! edit whose tool result carries both halves of its diff; "nokind" = add a
-//! tool call with no `kind` field, which is the only way to reach the card
-//! that draws a glyph instead of a word.
-//!
-//! This file is the transport and nothing else: the HTTP head parse that lets
-//! one listener serve both HTTP and WebSocket, auth, and the frame loop.
-//! [`state`] holds what the mock knows, [`rpc`] builds frames, [`turn`]
-//! scripts a prompt, and [`features`] answers requests.
+//! Local mock of `goose serve` for testing ACP without an AI provider.
 
-// This binary is a test double, not shipped code: it prints its listening
-// address on purpose, and an unwrap on a fixture here is a failing test rather
-// than a crash on someone's phone. The reasons those lints are denied
-// workspace-wide do not apply to it.
 #![expect(
     clippy::print_stdout,
     clippy::unwrap_used,
@@ -44,8 +11,8 @@ mod features;
 mod rpc;
 mod state;
 mod turn;
+mod workload;
 
-use std::collections::HashMap;
 use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -56,16 +23,12 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::rpc::response_frame;
 use crate::state::{seed, DieOnClose, Shared, State};
-use crate::turn::{run_turn, InFlight, Pending};
-
-// ---------------------------------------------------------------------------
-// A TcpStream with already-read bytes stitched back on the front, so we can
-// inspect the HTTP request head before handing the socket to tungstenite.
+use crate::turn::{run_turn, InFlight, Pending, TurnCancellations};
 
 struct Prefixed {
     prefix: Vec<u8>,
@@ -106,24 +69,73 @@ impl AsyncWrite for Prefixed {
     }
 }
 
-// ---------------------------------------------------------------------------
+static PILOT_LOG: std::sync::OnceLock<Mutex<std::fs::File>> = std::sync::OnceLock::new();
+
+struct LoadTimings {
+    origin: std::time::Instant,
+    invocation: String,
+    file: Mutex<std::fs::File>,
+}
+
+static LOAD_TIMINGS: std::sync::OnceLock<LoadTimings> = std::sync::OnceLock::new();
+
+fn record_pilot_request(state: &Shared, method: &str, params: &Value) {
+    use std::io::Write;
+
+    let Some(log) = PILOT_LOG.get() else { return };
+    let session_id = match method {
+        "session/list" => None,
+        "session/load" | "session/prompt" | "session/delete" => params["sessionId"]
+            .as_str()
+            .filter(|id| state.lock().unwrap().sessions.contains_key(*id)),
+        _ => return,
+    };
+    let event = serde_json::json!({"method": method, "sessionId": session_id});
+    writeln!(log.lock().unwrap(), "{event}").expect("append pilot event");
+}
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), String> {
     let port: u16 = std::env::args()
         .nth(1)
         .and_then(|p| p.parse().ok())
         .unwrap_or(3285);
     let secret = std::env::var("MOCK_SECRET").unwrap_or_else(|_| "mock-secret".to_string());
 
-    let state: Shared = Arc::new(Mutex::new(State::from_env()));
+    let mut initial = State::from_env();
+    let request = std::env::var_os("MOCK_WORKLOAD")
+        .map(|path| workload::read(std::path::Path::new(&path)))
+        .transpose()?;
+    if let Some(run) = &request {
+        initial.scenario = workload::Scenario::parse(run)?;
+    }
+    if let Some(path) = std::env::var_os("MOCK_LOAD_TIMINGS") {
+        let invocation = request
+            .as_ref()
+            .and_then(|run| run["invocation"].as_str())
+            .ok_or("MOCK_LOAD_TIMINGS requires MOCK_WORKLOAD")?;
+        let file =
+            std::fs::File::create_new(path).map_err(|e| format!("MOCK_LOAD_TIMINGS: {e}"))?;
+        LOAD_TIMINGS
+            .set(LoadTimings {
+                origin: std::time::Instant::now(),
+                invocation: invocation.to_owned(),
+                file: Mutex::new(file),
+            })
+            .map_err(|_| "load timings already initialized")?;
+    }
+    let state: Shared = Arc::new(Mutex::new(initial));
     seed(&state);
+    if let Some(path) = std::env::var_os("MOCK_PILOT_LOG") {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .expect("open pilot event log");
+        PILOT_LOG.set(Mutex::new(file)).unwrap();
+    }
 
     let listener = TcpListener::bind(("127.0.0.1", port)).await.expect("bind");
-    // The bound address, not the requested one: port 0 asks the OS for a free
-    // port, which is how a test binds without picking a number that a test in
-    // the next file over also picked. That only works if the port comes back
-    // out, so this line is the harness's input, not decoration.
     let addr = listener.local_addr().expect("local_addr");
     let (fixtures, scheduler, die_on_close) = {
         let s = state.lock().unwrap();
@@ -139,27 +151,10 @@ async fn main() {
          die-on-close: {die_on_close})"
     );
 
-    // STOP WHEN STDIN CLOSES, and this is about coverage rather than about
-    // tidiness.
-    //
-    // The seven integration test binaries drive this server hard — every
-    // method in `features/`, every arm of `turn.rs` — and then drop a `Server`
-    // whose `Drop` calls `Child::kill`. That is SIGKILL, which a process
-    // cannot catch, so this one never reaches an atexit handler and never
-    // writes its `.profraw`. The consequence is that `cargo llvm-cov` reported
-    // `main.rs` and `turn.rs` at **0.00%** while both were being exercised on
-    // every run — an attribution artifact, not untested code, and one that
-    // would have made a 95% workspace bar a lie in either direction.
-    //
-    // A closed stdin rather than a signal: catching SIGTERM needs tokio's
-    // `signal` feature, which this crate does not carry, and stdin costs
-    // nothing. The harness pipes it and drops the handle; the read returns 0,
-    // the loop breaks, `main` returns, and LLVM writes the profile on the way
-    // out. A server run by hand from a terminal keeps stdin open and so runs
-    // forever, exactly as before.
-    //
-    // A blocking thread and not `tokio::io::stdin`, because that spawns a
-    // blocking task per read and this only ever needs one.
+    if let Some(run) = request {
+        println!("{run}");
+    }
+
     let (stop, mut stopped) = tokio::sync::oneshot::channel::<()>();
     std::thread::spawn(move || {
         let mut sink = Vec::new();
@@ -181,10 +176,10 @@ async fn main() {
             let _ = handle_conn(socket, state, secret).await;
         });
     }
+    Ok(())
 }
 
 async fn handle_conn(mut socket: TcpStream, state: Shared, secret: String) -> io::Result<()> {
-    // Read the request head.
     let mut head = Vec::with_capacity(1024);
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") && head.len() < 16384 {
@@ -249,10 +244,125 @@ async fn handle_conn(mut socket: TcpStream, state: Shared, secret: String) -> io
 
 type Ws = tokio_tungstenite::WebSocketStream<Prefixed>;
 
+fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, out: &rpc::Out) {
+    let start = LOAD_TIMINGS
+        .get()
+        .filter(|_| method == "session/load")
+        .map(|log| (log, log.origin.elapsed().as_nanos()));
+    let response = features::dispatch(method, params, state, out);
+    let trace = start.filter(|_| response.is_ok()).map(|(log, dispatch)| {
+        (
+            log,
+            dispatch,
+            log.origin.elapsed().as_nanos(),
+            params["sessionId"].clone(),
+        )
+    });
+    let delayed = method == "session/load"
+        && response.is_ok()
+        && state.lock().unwrap().scenario == workload::Scenario::LoadDelay;
+    let message = Message::Text(response_frame(id, response).to_string().into());
+    let acknowledge = move |sender: &rpc::Out| {
+        use std::io::Write;
+        let send_start = trace
+            .as_ref()
+            .map(|(log, ..)| log.origin.elapsed().as_nanos());
+        if sender.send(message).is_err() {
+            return;
+        }
+        if let Some(((log, dispatch, replay, sid), send_start)) = trace.zip(send_start) {
+            let ack = log.origin.elapsed().as_nanos();
+            let row = serde_json::json!({
+                "invocation": log.invocation, "sessionId": sid, "dispatch_ns": dispatch,
+                "dispatch_complete_ns": replay, "ack_send_start_ns": send_start, "ack_queued_ns": ack
+            });
+            writeln!(log.file.lock().unwrap(), "{row}").expect("append load timing");
+        }
+    };
+    if delayed {
+        let sender = out.downgrade();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if let Some(sender) = sender.upgrade() {
+                acknowledge(&sender);
+            }
+        });
+    } else {
+        acknowledge(out);
+    }
+}
+
+struct Connection {
+    state: Shared,
+    out: rpc::Out,
+    pending: Pending,
+    cancels: Arc<TurnCancellations>,
+    in_flight: InFlight,
+    turns: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Connection {
+    fn dispatch_frame(&mut self, frame: &Value) -> bool {
+        let method = frame.get("method").and_then(Value::as_str);
+        let request_id = frame.get("id").cloned();
+        let params = frame.get("params").cloned().unwrap_or(Value::Null);
+
+        if let (Some(method), Some(_)) = (method, &request_id) {
+            record_pilot_request(&self.state, method, &params);
+        }
+
+        match (method, request_id) {
+            (None, Some(request_id)) => {
+                let key = request_id.to_string();
+                let waiter = self.pending.lock().unwrap().remove(&key);
+                if let Some(tx) = waiter {
+                    let _ = tx.send(frame.get("result").cloned().unwrap_or(Value::Null));
+                }
+            }
+            (Some("session/cancel"), None) => {
+                let session_id = params
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                self.cancels.stop(session_id);
+            }
+            (Some("session/prompt"), Some(request_id)) => {
+                let out = self.out.clone();
+                let state = self.state.clone();
+                let pending = self.pending.clone();
+                let session_id = params
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let cancel = self.cancels.begin(&session_id);
+                let cancels = self.cancels.clone();
+                let rounds = self.in_flight.clone();
+                self.turns.push(tokio::spawn(async move {
+                    run_turn(
+                        request_id,
+                        params,
+                        out,
+                        state,
+                        pending,
+                        cancel.clone(),
+                        rounds,
+                    )
+                    .await;
+                    cancels.finish(&session_id, &cancel);
+                }));
+            }
+            (Some(method), Some(request_id)) => {
+                dispatch_request(method, &request_id, &params, &self.state, &self.out);
+                return method == "initialize";
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
 async fn serve_ws(ws: Ws, state: Shared) {
-    // MOCK_SILENT=1 simulates a half-open connection: the socket stays open
-    // but the peer stops reading and answering (so tungstenite never
-    // auto-pongs). Used to verify the client's ping-timeout detection.
     let silent_after = std::env::var("MOCK_SILENT").is_ok_and(|v| v == "1");
 
     let (mut sink, mut stream) = ws.split();
@@ -266,22 +376,20 @@ async fn serve_ws(ws: Ws, state: Shared) {
         }
     });
 
-    // Pending server->client requests (permission prompts) and per-session
-    // cancellation flags.
-    let pending: Pending = Arc::default();
-    let cancels: Arc<Mutex<HashMap<String, Arc<Notify>>>> = Arc::default();
-    // Rounds this connection started, and the tasks running them. Both are
-    // per-connection on purpose: the failure being modelled is a round dying
-    // with the socket it was started on, and another client's turns are none
-    // of this socket's business.
-    let in_flight: InFlight = Arc::default();
-    let mut turns: Vec<tokio::task::JoinHandle<()>> = Vec::new();
+    let mut connection = Connection {
+        state,
+        out: out_tx,
+        pending: Arc::default(),
+        cancels: Arc::default(),
+        in_flight: Arc::default(),
+        turns: Vec::new(),
+    };
 
     while let Some(Ok(msg)) = stream.next().await {
         let text = match msg {
             Message::Text(t) => t,
             Message::Ping(p) => {
-                let _ = out_tx.send(Message::Pong(p));
+                let _ = connection.out.send(Message::Pong(p));
                 continue;
             }
             Message::Close(_) => break,
@@ -291,91 +399,36 @@ async fn serve_ws(ws: Ws, state: Shared) {
             continue;
         };
 
-        let method = frame
-            .get("method")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let id = frame.get("id").cloned();
-        let params = frame.get("params").cloned().unwrap_or(Value::Null);
-
-        match (method.as_deref(), id) {
-            // Response to one of OUR requests (permission prompt).
-            (None, Some(id)) => {
-                let key = id.to_string();
-                let waiter = pending.lock().unwrap().remove(&key);
-                if let Some(tx) = waiter {
-                    let _ = tx.send(frame.get("result").cloned().unwrap_or(Value::Null));
-                }
+        if connection.dispatch_frame(&frame) && silent_after {
+            #[expect(
+                clippy::print_stderr,
+                reason = "test double: MOCK_SILENT is opt-in test scaffolding, and this \
+                          note belongs on stderr so it stays out of the stdout the \
+                          harness reads for the listening address"
+            )]
+            {
+                eprintln!("MOCK_SILENT: going silent after initialize");
             }
-            (Some("session/cancel"), None) => {
-                let sid = params
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                if let Some(notify) = cancels.lock().unwrap().get(sid) {
-                    notify.notify_waiters();
-                }
-            }
-            (Some("session/prompt"), Some(id)) => {
-                let out = out_tx.clone();
-                let state = state.clone();
-                let pending = pending.clone();
-                let cancel = Arc::new(Notify::new());
-                let sid = params
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                cancels.lock().unwrap().insert(sid.clone(), cancel.clone());
-                let cancels = cancels.clone();
-                let rounds = in_flight.clone();
-                turns.push(tokio::spawn(async move {
-                    run_turn(id, params, out, state, pending, cancel, rounds).await;
-                    cancels.lock().unwrap().remove(&sid);
-                }));
-            }
-            (Some(m), Some(id)) => {
-                let response = features::dispatch(m, &params, &state, &out_tx);
-                let frame = response_frame(&id, response);
-                let _ = out_tx.send(Message::Text(frame.to_string().into()));
-
-                if silent_after && m == "initialize" {
-                    // Answer the handshake, then go dead while holding the
-                    // socket open: stop polling the stream so no pongs are
-                    // ever sent. A correct client notices via ping timeout.
-                    #[expect(
-                        clippy::print_stderr,
-                        reason = "test double: MOCK_SILENT is opt-in test scaffolding, and this \
-                                  note belongs on stderr so it stays out of the stdout the \
-                                  harness reads for the listening address"
-                    )]
-                    {
-                        eprintln!("MOCK_SILENT: going silent after initialize");
-                    }
-                    tokio::time::sleep(Duration::from_secs(600)).await;
-                    return;
-                }
-            }
-            _ => {}
+            tokio::time::sleep(Duration::from_secs(600)).await;
+            return;
         }
     }
 
-    // The socket is gone. What happens to a round that was still running is
-    // the whole question this mock had no answer to; `DieOnClose` is that
-    // answer, and `Park` — doing nothing here — is the old one.
-    let mode = state.lock().unwrap().die_on_close;
+    let mode = connection.state.lock().unwrap().die_on_close;
     if mode == DieOnClose::Abort {
-        discard_rounds(turns, &in_flight, &state).await;
+        discard_rounds(connection.turns, &connection.in_flight, &connection.state).await;
     }
 
     writer.abort();
+    report_disconnect_cleanup();
 }
 
-/// Kill every round this connection had running and keep what a real goose
-/// keeps: the prompt and the title, and nothing the round produced.
-///
-/// See `crate::state::DieOnClose` for why this is a switch rather than the
-/// only behaviour.
+fn report_disconnect_cleanup() {
+    if std::env::var_os("MOCK_REPORT_CLOSE").is_some() {
+        println!("connection cleanup complete");
+    }
+}
+
 async fn discard_rounds(
     turns: Vec<tokio::task::JoinHandle<()>>,
     in_flight: &InFlight,
@@ -383,9 +436,6 @@ async fn discard_rounds(
 ) {
     for turn in turns {
         turn.abort();
-        // Joined, not just aborted: an abort is a request, and draining
-        // `in_flight` before the task has reached its next await point would
-        // race the `remove` a turn does when it finishes cleanly.
         let _ = turn.await;
     }
     let abandoned: Vec<_> = in_flight.lock().unwrap().drain().collect();

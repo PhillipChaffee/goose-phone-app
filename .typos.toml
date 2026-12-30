@@ -1,0 +1,5 @@
+[default.extend-identifiers]
+Charis = "Charis"
+
+[default.extend-words]
+udid = "udid"

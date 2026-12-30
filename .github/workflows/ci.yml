@@ -3,16 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   pull_request:
   workflow_dispatch:
 
-# One run per ref. A push that supersedes an in-flight run cancels it rather than
-# racing it, which matters because the four jobs below are independent and a
-# stale run's Coverage job can report after the run that replaced it.
-#
-# `main` is deliberately excluded from cancellation: every commit on main is a
-# merge someone will look up later, and a cancelled run leaves that commit with
-# no verdict at all. Only branch and PR runs are disposable.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -23,22 +18,12 @@ env:
 
 jobs:
   test:
+    if: github.event_name != 'release'
     name: Check & test (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # The Dioxus desktop renderer (also used by the mobile build) links
-      # against WebKitGTK on Linux.
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev
-
-      # No toolchain step: rust-toolchain.toml pins the channel and its
-      # components, and rustup installs them on the first cargo call. One
-      # source of truth for CI and for a developer's checkout.
       - uses: Swatinem/rust-cache@v2
 
       - name: Formatting
@@ -47,15 +32,21 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Tests
-        run: cargo test --workspace
+      - name: Rust test placement
+        run: |
+          cargo test --locked --manifest-path tools/test-layout/Cargo.toml
+          cargo run --locked --manifest-path tools/test-layout/Cargo.toml -- --root .
 
-  # The doc-quality lints are rustdoc's, not clippy's: none of them can fire
-  # under `cargo clippy`, so they get their own gate or they are never read.
-  # System deps are installed because a `--no-deps` run does not skip
-  # DEPENDENCY build scripts — `webkit2gtk-sys` still runs pkg-config, the
-  # boundary the coverage job documented when it widened to `--workspace`.
+      - name: Tests
+        run: cargo test --locked --workspace
+
+      - name: iOS test configuration
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p test_ios_schemes.py
+          python3 -B -m unittest discover -s scripts/tests -p test_simulator_baseline.py
+
   doc-comments:
+    if: github.event_name != 'release'
     name: Doc comments (Linux)
     runs-on: ubuntu-latest
     env:
@@ -63,96 +54,62 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev
-
       - uses: Swatinem/rust-cache@v2
 
       - name: Build the doc comments
         run: cargo doc --workspace --no-deps
 
-  # The audit reads docs/gallery-states.json — markup the app really produced,
-
-  # captured by scripts/capture-gallery.py — and measures what is easier to
-  # measure than to see: overflow, clipped text, square corners, sub-32px
-  # buttons, and every piece of text and every icon against its contrast bar.
-  # The repo has had it, and its node_modules, since before this job existed;
-  # what it did not have was anything running it, so the gate the styling work
-  # leans on was a gate somebody had to remember.
   ui-audit:
     name: UI audit (gallery)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select mobile layout matrix
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -B -m unittest discover -s scripts/tests -p test_mobile_layout_mode.py
+          mode=$(bash scripts/mobile-layout-mode.sh "$GITHUB_EVENT_NAME" "$GITHUB_REF" "$BASE" "$HEAD_SHA")
+          echo "MOBILE_LAYOUT_MODE=$mode" >> "$GITHUB_ENV"
+          echo "Selected $mode mobile layout matrix"
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      # Chromium only: the audit lays the states out in one, and the other two
-      # engines are a download apiece for nothing this measures.
-      # `npm install`, not `npm ci`: there is no lockfile in the repo, and the
-      # one dependency is a browser driver pinned by a caret range.
       - name: Install Playwright and Chromium
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Attachment picker and phone controls
+        run: >-
+          node --test scripts/tests/attachment-picker.js scripts/tests/chat-code-block.js
+          scripts/tests/chat-recovery.js scripts/tests/chat-timestamp.js scripts/tests/code-jump.js
+          scripts/tests/mobile-actions.js scripts/tests/session-settings.js
+          scripts/tests/chat-follow.js scripts/tests/phone-gallery.js
+
       - name: Audit both themes
         run: node docs/audit.js both
 
   coverage:
+    if: github.event_name != 'release'
     name: Coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # Toolchain comes from rust-toolchain.toml; llvm-tools is needed only
-      # by this job, so it is added here rather than for every checkout.
       - name: Add llvm-tools
         run: rustup component add llvm-tools-preview
 
       - uses: taiki-e/install-action@cargo-llvm-cov
 
-      # The same three the check-and-test job installs, and now needed here for
-      # the same reason: measuring `--workspace` builds `goose-mobile`, which
-      # reaches dioxus-desktop -> wry -> webkit2gtk. While this job measured
-      # only the two protocol libraries it had no GUI dependency at all, and
-      # widening the scope to the workspace is what made these load-bearing.
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev
-
       - uses: Swatinem/rust-cache@v2
 
-      # THE WHOLE WORKSPACE, and it is a gate rather than a report.
-      #
-      # This used to measure the two protocol libraries alone, on the argument
-      # that the Dioxus crate "needs a renderer to execute at all, so counting
-      # its lines would report a number about the test setup rather than about
-      # the code". That argument is now false: `src/testkit.rs` mounts a view
-      # in a VirtualDom with a real `AppCtx` and reads the markup back,
-      # `src/serverkit.rs` puts a real goose on a loopback port in front of an
-      # `AcpClient`, and `src/views/press.rs` dispatches real DOM events into a
-      # mounted dom. Between them the UI crate went from 52% to over 95%.
-      #
-      # `--fail-under-lines 95` is the bar the owner set. It is checked on
-      # LINES rather than regions because a line is the unit a human can point
-      # at in a diff; regions and functions are reported below for context and
-      # gate nothing.
-      #
-      # `--workspace` deliberately includes `crates/mock-goose-server`. It is a
-      # test double rather than shipped code, but it is also 1,700 lines that
-      # the seven wire-level test binaries depend on being correct, and it was
-      # the single largest blind spot here: its `main.rs` and `turn.rs` read
-      # 0.00% for months because the harness SIGKILLed the process and a killed
-      # process never writes its `.profraw`. Closing its stdin instead took
-      # those two files to 78% and 86% without one new test.
       - name: Generate coverage
         run: >
           cargo llvm-cov --workspace
@@ -162,12 +119,6 @@ jobs:
       - name: Coverage summary
         run: cargo llvm-cov report --workspace --summary-only
 
-      # Coveralls authenticates with the GITHUB_TOKEN that Actions provides
-      # automatically: no account to create, no repository secret, and it
-      # registers the repo on first upload. That is why 517f6a2 chose it, and
-      # why a detour through Codecov was a mistake — Codecov needs a token for
-      # uploads onto a protected branch and answers "Repository not found"
-      # until someone signs up, so it reported nothing at all in the meantime.
       - name: Upload to Coveralls
         uses: coverallsapp/github-action@v2
         with:
@@ -175,22 +126,21 @@ jobs:
           format: lcov
 
   ios:
+    if: github.event_name != 'release'
     name: Build check (iOS target)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      # Toolchain comes from rust-toolchain.toml; the iOS target is needed
-      # only by this job.
+      - name: Check isolated mock routes without a device
+        run: |
+          swiftc -warnings-as-errors tests/ios/Driver/MockRoutes.swift scripts/tests/mock-routes.swift -o "$RUNNER_TEMP/mock-routes"
+          "$RUNNER_TEMP/mock-routes"
+
       - name: Add the iOS target
         run: rustup target add aarch64-apple-ios
 
       - uses: Swatinem/rust-cache@v2
 
-      # No feature flags: the renderer is chosen by target-conditional
-      # [dependencies] tables in Cargo.toml, so the triple is the whole
-      # instruction. That is the point of the arrangement — this job used to
-      # be the only place `--features mobile` was typed, which made the
-      # iOS/desktop split depend on a line in a YAML file nobody reads.
       - name: Check the iOS build
         run: cargo check --package goose-mobile --target aarch64-apple-ios

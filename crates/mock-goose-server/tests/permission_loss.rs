@@ -126,7 +126,7 @@ async fn a_round_abandoned_on_an_ask_keeps_only_the_prompt_and_the_title() {
     drop(client);
 
     // A fresh client, exactly as the app does after `reconnect_loop`.
-    let (client, mut events) = server.reconnect().await;
+    let (client, mut events) = server.reconnect_after_cleanup().await;
     let replayed = replay(&client, &mut events, &sid).await;
 
     assert!(
@@ -180,7 +180,7 @@ async fn the_default_mock_still_cannot_reproduce_it() {
     client.close();
     drop(client);
 
-    let (client, mut events) = server.reconnect().await;
+    let (client, mut events) = server.reconnect_after_cleanup().await;
     let replayed = replay(&client, &mut events, &sid).await;
     assert!(
         replayed.is_empty(),

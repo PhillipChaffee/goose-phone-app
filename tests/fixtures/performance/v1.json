@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "scenarios": {
+    "seeded": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "recovery": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "answer-delay": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 500,
+      "load_delay_ms": 0,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "load-delay": {
+      "items": 3,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 500,
+      "digest": "b19a0a83e56acbf7bf0761603d4d077890ac4ff1b0fbbed968da3fe80a29bac2",
+      "bytes": 109
+    },
+    "history-50": {
+      "items": 50,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "86d8b1a0c8ba8857ef6e3e7ee55f395f86851aa14662490b63ca2ab7c0f3414e",
+      "bytes": 701
+    },
+    "history-200": {
+      "items": 200,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "49c4af4b2950ed069d9180f588e365ca9bbfedecc26a55529d03b646d5e835c1",
+      "bytes": 2952
+    },
+    "history-600": {
+      "items": 600,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "b8e271717554e43dcb0d7cd6675c5efdb39d7a4bd2ed7cbea068d26cdc6b9848",
+      "bytes": 9092
+    },
+    "even": {
+      "items": 0,
+      "chunks": 40,
+      "interval_ms": 40,
+      "batch": 1,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "355796dd263b0fbc21722da6ea0aed1344bfbea66d5afe2fc553d0873eb70b54",
+      "bytes": 351
+    },
+    "burst": {
+      "items": 0,
+      "chunks": 40,
+      "interval_ms": 400,
+      "batch": 10,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "355796dd263b0fbc21722da6ea0aed1344bfbea66d5afe2fc553d0873eb70b54",
+      "bytes": 351
+    },
+    "slow": {
+      "items": 0,
+      "chunks": 40,
+      "interval_ms": 400,
+      "batch": 1,
+      "files": 0,
+      "changed_lines": 0,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "a9c243646d27755bd8f07a75cb50fcba62e1627b88f307a792699c39e17c39b1",
+      "bytes": 1751
+    },
+    "code-diff": {
+      "items": 0,
+      "chunks": 0,
+      "interval_ms": 0,
+      "batch": 0,
+      "files": 100,
+      "changed_lines": 2000,
+      "answer_delay_ms": 0,
+      "load_delay_ms": 0,
+      "digest": "2f2ad41dd785e29c6f4f7c339630405629cab5148fa27a33361233bf9bec783d",
+      "bytes": 30940
+    }
+  },
+  "attachments": {
+    "image": {
+      "name": "large.png",
+      "bytes": 3149108,
+      "digest": "47ef7137d4a02fa10c52fbeb77c2a30416c9c1e5de427856d1391f8b6dc04297",
+      "width": 4096,
+      "height": 3072
+    },
+    "tray": {
+      "files": [
+        {
+          "name": "tray-1.txt",
+          "bytes": 3999999,
+          "digest": "2a6907c833f8eb0c52498c465c82edc321a53027980565a7e4ab3354b81e354d"
+        },
+        {
+          "name": "tray-2.txt",
+          "bytes": 800000,
+          "digest": "6598aa6739696ba77dbac63c4ce258e783c45148fc3128bfd6384d09db2d6e4e"
+        },
+        {
+          "name": "tray-3.txt",
+          "bytes": 800000,
+          "digest": "d3842f55e7b60a8f66768c58afa3b03dfde6b065ae109e463b759ffdd31b9df9"
+        },
+        {
+          "name": "tray-4.txt",
+          "bytes": 800000,
+          "digest": "6dbad8e49cb4dd1c390aa2c71cb7daac320e8eb9f99819abad966dae05079272"
+        },
+        {
+          "name": "tray-5.txt",
+          "bytes": 800000,
+          "digest": "5f0a7aa3747142d5d5570c1f8e15dc4f1a7611467746642bf59c571c45b275c8"
+        },
+        {
+          "name": "tray-6.txt",
+          "bytes": 800000,
+          "digest": "3fa3384f90365bf014ecaf20565724e9c7b1cc875d85743a5f4908e7460e0f17"
+        }
+      ],
+      "bytes": 7999999,
+      "digest": "ae8d5cead8b1490b1c817216812eb63d33ba2d0151d3f7b45dfff62f42d5b657"
+    }
+  },
+  "simulator_intervals": {
+    "CoreMeasurements/testLaunchAndConnect": {
+      "first-install": {
+        "launch-first-install.settings": "s",
+        "launch-first-install.connect": "s",
+        "launch-first-install.resume": "s"
+      },
+      "process-relaunch": {
+        "launch-process-relaunch.settings": "s",
+        "launch-process-relaunch.connect": "s",
+        "launch-process-relaunch.resume": "s"
+      }
+    },
+    "CoreMeasurements/testReplayAndWarmOpen": {
+      "seeded": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s"
+      },
+      "history-50": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "server-load.complete": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s",
+        "retained-reopen.complete": "s"
+      },
+      "history-200": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "server-load.complete": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s",
+        "retained-reopen.complete": "s"
+      },
+      "history-600": {
+        "server-load.question": "s",
+        "server-load.completed-tool": "s",
+        "server-load.answer": "s",
+        "server-load.ready": "s",
+        "server-load.complete": "s",
+        "retained-reopen.question": "s",
+        "retained-reopen.completed-tool": "s",
+        "retained-reopen.answer": "s",
+        "retained-reopen.ready": "s",
+        "retained-reopen.complete": "s"
+      }
+    },
+    "CoreMeasurements/testStreamAndStop": {
+      "seeded": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s",
+        "stop.recovery": "s"
+      },
+      "even": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s"
+      },
+      "burst": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s"
+      },
+      "slow": {
+        "stream.local-echo": "s",
+        "stream.first-answer": "s",
+        "stream.completion": "s"
+      }
+    },
+    "WorkloadTests/testRecovery": {
+      "resume": {
+        "recovery-resume.ready": "s",
+        "recovery-resume.probe": "s"
+      },
+      "close": {
+        "recovery-close.first-retry": "s",
+        "recovery-close.ready": "s",
+        "recovery-close.probe": "s"
+      },
+      "silent": {
+        "recovery-silent.first-retry": "s",
+        "recovery-silent.ready": "s",
+        "recovery-silent.probe": "s"
+      }
+    },
+    "WorkloadTests/testAttachments": {
+      "image": {
+        "picker-image.cycle-1": "s"
+      },
+      "tray": {
+        "picker-tray.file-1": "s",
+        "picker-tray.file-2": "s",
+        "picker-tray.file-3": "s",
+        "picker-tray.file-4": "s",
+        "picker-tray.file-5": "s",
+        "picker-tray.file-6": "s"
+      }
+    },
+    "WorkloadTests/testCode": {
+      "code-diff": {
+        "code.cold-content": "s",
+        "code.cold-ready": "s",
+        "code.cached": "s",
+        "code.fresh": "s",
+        "code.ready": "s",
+        "code.echo": "s",
+        "code.first-answer": "s",
+        "code.complete": "s",
+        "code.diff": "s"
+      }
+    }
+  },
+  "phone_observations": {
+    "CoreMeasurements/testLaunchAndConnect": {
+      "first-install": {
+        "os.launch": "s"
+      },
+      "process-relaunch": {
+        "os.launch": "s"
+      }
+    },
+    "CoreMeasurements/testStreamAndStop": {
+      "seeded": {
+        "scroll.duration": "s",
+        "scroll.hitch-time": "s",
+        "scroll.hitches": "count",
+        "scroll.worst-stall": "s",
+        "draft.longest-pause": "s"
+      }
+    },
+    "WorkloadTests/testAttachments": {
+      "image": {
+        "app.before": "bytes",
+        "app.peak": "bytes",
+        "app.settled": "bytes",
+        "app.idle": "s",
+        "webcontent.before": "bytes",
+        "webcontent.peak": "bytes",
+        "webcontent.settled": "bytes",
+        "webcontent.idle": "s"
+      }
+    },
+    "WorkloadTests/testRecovery": {
+      "resume": {
+        "requests": "count",
+        "reconnects": "count",
+        "duplicate-actions": "count"
+      },
+      "close": {
+        "requests": "count",
+        "reconnects": "count",
+        "duplicate-actions": "count"
+      },
+      "silent": {
+        "requests": "count",
+        "reconnects": "count",
+        "duplicate-actions": "count"
+      },
+      "idle-window": {
+        "duration": "s",
+        "energy": "J",
+        "wakeups": "count",
+        "requests": "count",
+        "reconnects": "count"
+      },
+      "stream-window": {
+        "duration": "s",
+        "energy": "J",
+        "wakeups": "count",
+        "requests": "count",
+        "reconnects": "count"
+      }
+    }
+  }
+}

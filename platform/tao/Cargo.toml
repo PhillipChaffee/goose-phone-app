@@ -1,0 +1,18 @@
+[package]
+name = "tao"
+version = "0.34.9+goose"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Windowing compatibility for the Dioxus 0.7 mobile renderer"
+
+[features]
+default = ["rwh_06"]
+rwh_05 = ["scenes/rwh_05", "legacy/rwh_05"]
+rwh_06 = ["scenes/rwh_06", "legacy/rwh_06"]
+
+[target.'cfg(target_os = "ios")'.dependencies]
+scenes = { package = "tao", version = "=0.37.3", default-features = false }
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+legacy = { package = "tao", git = "https://github.com/tauri-apps/tao", rev = "10b26c8712033af65c0721461590a57ec9549bbc", default-features = false }

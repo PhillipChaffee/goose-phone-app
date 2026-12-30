@@ -1,0 +1,606 @@
+use goose_acp_client::SourceType;
+use serde_json::{json, Map, Value};
+
+use dioxus::html::{
+    set_event_converter, PlatformEventData, SerializedHtmlEventConverter, SerializedMouseData,
+};
+use std::any::Any;
+use std::rc::Rc;
+
+use crate::state::{ChatState, ConnState, Screen as HomeScreen, Tab};
+use crate::testkit::{render, render_seeded};
+
+use super::*;
+
+fn entry(source_type: SourceType, writable: Option<bool>, files: &[&str]) -> SourceEntry {
+    SourceEntry {
+        source_type,
+        name: "deploy".to_owned(),
+        description: "Ship it".to_owned(),
+        content: String::new(),
+        path: "/Users/me/work/pilot/.agents/skills/deploy".to_owned(),
+        global: false,
+        writable,
+        supporting_files: (!files.is_empty())
+            .then(|| files.iter().map(|f| (*f).to_owned()).collect()),
+        properties: None,
+        extra: Map::new(),
+    }
+}
+
+fn deploy() -> SourceEntry {
+    SourceEntry {
+        content: "---\nname: deploy\ndescription: Ship it\n---\n\n# Deploy\n\n\
+                      Run `make ship` on the release host.\n"
+            .to_owned(),
+        ..entry(
+            SourceType::Skill,
+            Some(true),
+            &["/Users/me/work/pilot/.agents/skills/deploy/runbook.md"],
+        )
+    }
+}
+
+fn shipped() -> SourceEntry {
+    SourceEntry {
+        name: "brainstorm".to_owned(),
+        description: String::new(),
+        path: "builtin://skills/brainstorm".to_owned(),
+        ..entry(SourceType::BuiltinSkill, Some(false), &[])
+    }
+}
+
+fn connect(ctx: &AppCtx) {
+    let mut conn = ctx.conn;
+    conn.set(ConnState::Connected {
+        agent: "goose".to_owned(),
+    });
+}
+
+fn listed(ctx: &AppCtx) {
+    connect(ctx);
+    let mut list = ctx.skills.list;
+    list.write().items = vec![deploy(), shipped()];
+}
+
+fn listed_in_a_project(ctx: &AppCtx) {
+    listed(ctx);
+    let mut settings = ctx.settings;
+    settings.write().working_dir = "/Users/me/work/pilot".to_owned();
+}
+
+fn open_deploy(ctx: &AppCtx) {
+    let mut open = ctx.skills.open;
+    open.set(Some(deploy()));
+}
+
+fn list_view() -> Element {
+    rsx! { super::SkillsView {} }
+}
+
+fn detail_view() -> Element {
+    rsx! { super::SkillDetailView {} }
+}
+
+#[test]
+fn disconnected_says_where_skills_come_from_rather_than_claiming_there_are_none() {
+    let html = render(list_view);
+    assert!(
+        html.contains("Not connected. Skills are read from your goose server."),
+        "a disconnected Skills screen is blank with no explanation"
+    );
+    assert!(
+        !html.contains("No skills yet."),
+        "an offline phone is claiming the server has no skills, which it \
+             has no way of knowing"
+    );
+}
+
+#[test]
+fn a_server_without_the_feature_is_told_apart_from_one_with_nothing_in_it() {
+    fn seed(ctx: &AppCtx) {
+        connect(ctx);
+        let mut list = ctx.skills.list;
+        list.write().status = crate::state::ListStatus::Unsupported;
+    }
+    let html = render_seeded(seed, list_view);
+    assert!(
+        html.contains("This goose server does not offer skills."),
+        "an unsupported server said nothing about why the screen is blank"
+    );
+    assert!(
+        !html.contains("No skills yet."),
+        "an unsupported server is being described as an empty one, which \
+             reads as 'go and write one' rather than 'this server cannot'"
+    );
+}
+
+#[test]
+fn a_list_still_loading_does_not_claim_the_server_is_empty() {
+    fn seed(ctx: &AppCtx) {
+        connect(ctx);
+        let mut list = ctx.skills.list;
+        list.write().begin();
+    }
+    let html = render_seeded(seed, list_view);
+    assert!(
+        html.contains("Loading skills…"),
+        "the first fetch shows nothing at all while it runs"
+    );
+    assert!(
+        !html.contains("No skills yet."),
+        "the empty state is shown while the first fetch is still running"
+    );
+    assert!(
+        html.contains("data-refreshing=\"true\""),
+        "the pull-to-refresh control has no way to know a fetch is in \
+             flight, so it will never show the spinner"
+    );
+}
+
+#[test]
+fn failed_skill_fetch_shows_inline_error_and_hides_empty_state() {
+    fn seed(ctx: &AppCtx) {
+        connect(ctx);
+        let mut list = ctx.skills.list;
+        list.write().inline_error = Some("sources/list timed out".to_owned());
+    }
+    let html = render_seeded(seed, list_view);
+    assert!(
+        html.contains("<p class=\"error-box\">sources/list timed out</p>"),
+        "a fetch that failed is being shown as a server with no skills"
+    );
+    assert!(
+        !html.contains("No skills yet."),
+        "the empty state is on screen underneath the failure that caused it"
+    );
+}
+
+#[test]
+fn a_row_says_what_the_skill_is_where_it_is_from_and_what_comes_with_it() {
+    let html = render_seeded(listed_in_a_project, list_view);
+    assert!(
+        html.contains("<div class=\"session-title\">deploy</div>"),
+        "the row is not titled with the skill's name"
+    );
+    assert!(
+        html.contains("<span>This project</span>"),
+        "a project skill does not say it belongs to this project, so a \
+             global one of the same name is indistinguishable from it"
+    );
+    assert!(
+        html.contains("<span>1 file</span>"),
+        "the file that comes with the skill is not counted on the row"
+    );
+    assert!(
+        html.contains("<div class=\"session-quote\">Ship it</div>"),
+        "goose's own description of the skill never reached the row"
+    );
+    assert!(
+        html.contains("<span>Built in</span>"),
+        "a built-in skill is described as one of the reader's own"
+    );
+    assert!(
+        !html.contains("session-actions"),
+        "a row that writes nothing is offering a swipe tray, which opens \
+             onto nothing at all"
+    );
+}
+
+#[test]
+fn a_skill_with_no_description_gets_no_empty_quote_under_it() {
+    let html = render_seeded(listed, list_view);
+    assert_eq!(
+        html.matches("session-quote").count(),
+        1,
+        "the built-in, whose description is empty, is rendering a blank \
+             quote block under its name"
+    );
+}
+
+#[test]
+fn a_list_taken_without_a_project_says_what_is_not_in_it() {
+    let without = render_seeded(listed, list_view);
+    assert!(
+        without.contains("Showing global and built-in skills"),
+        "a list fetched with no working directory is presented as the \
+             whole truth, so a project's own skills look like they do not exist"
+    );
+    let within = render_seeded(listed_in_a_project, list_view);
+    assert!(
+        !within.contains("Showing global and built-in skills"),
+        "the hint is on screen for a list that DID carry a project \
+             directory, so it is permanent furniture rather than a warning"
+    );
+}
+
+#[test]
+fn returning_to_skills_leaves_no_selected_row() {
+    fn back_at_the_list(ctx: &AppCtx) {
+        listed(ctx);
+        open_deploy(ctx);
+        let mut tab = ctx.tab;
+        tab.set(Tab::Skills);
+    }
+    let closed = render_seeded(back_at_the_list, list_view);
+    assert!(
+        !closed.contains("session-item on"),
+        "a row kept the highlight after the pane closed, so the list \
+             claims to be showing something the pane says is not open"
+    );
+}
+
+#[test]
+fn the_detail_renders_the_document_and_not_its_frontmatter() {
+    fn seed(ctx: &AppCtx) {
+        connect(ctx);
+        open_deploy(ctx);
+    }
+    let html = render_seeded(seed, detail_view);
+    assert!(
+        html.contains("<h1>Deploy</h1>"),
+        "the skill's own document is not on the screen that exists to show it"
+    );
+    assert!(
+        html.contains("<code>make ship</code>"),
+        "the document is being shown as raw markdown rather than as prose"
+    );
+    assert!(
+        !html.contains("description: Ship it"),
+        "the skill's YAML frontmatter is being rendered as the first thing \
+             on the screen"
+    );
+    assert!(
+        html.contains("<h1 class=\"title ellipsis\">deploy</h1>")
+            && html.contains("<span class=\"subtitle ellipsis\">This project</span>"),
+        "the bar over the open skill has lost its name or where it came from"
+    );
+    assert!(
+        html.contains("<span class=\"setting-value\">Yours</span>")
+            && html.contains("/Users/me/work/pilot/.agents/skills/deploy"),
+        "a skill the reader owns does not say so, or does not say where it \
+             lives — which is the only way to go and edit it"
+    );
+    assert!(
+        html.contains("<span class=\"setting-value\">1 file</span>") && html.contains("runbook.md"),
+        "the file that ships beside the skill is not named, so there is no \
+             way to know the agent has more than the document in front of it"
+    );
+}
+
+#[test]
+fn the_use_button_is_only_offered_when_there_is_somewhere_to_send_it() {
+    fn seed(ctx: &AppCtx) {
+        connect(ctx);
+        open_deploy(ctx);
+    }
+    let live = render_seeded(seed, detail_view);
+    assert!(
+        live.contains("Use this skill") && live.contains("class=\"fab\""),
+        "a connected reader has no way to turn the skill they are reading \
+             into a message"
+    );
+    assert!(
+        live.contains("class=\"scroll has-fab\""),
+        "the document has no room reserved for the button floating over \
+             it, so its last paragraph sits underneath the button"
+    );
+    let offline = render_seeded(open_deploy, detail_view);
+    assert!(
+        !offline.contains("Use this skill"),
+        "the use button is live while disconnected, so pressing it can \
+             only ever fail"
+    );
+    assert!(
+        offline.contains("class=\"scroll\""),
+        "the document is still reserving room for a button that is not \
+             there, leaving a gap at the end of every skill read offline"
+    );
+}
+
+#[test]
+fn a_detail_with_no_skill_still_has_a_title_and_a_way_back() {
+    let html = render(detail_view);
+    assert!(
+        html.contains("This skill is no longer open."),
+        "a cleared skill leaves a blank detail page"
+    );
+    assert!(
+        html.contains("<h1 class=\"title ellipsis\">Skill</h1>"),
+        "the bar over a cleared skill has no title at all"
+    );
+    assert!(
+        html.contains("class=\"icon-btn back\""),
+        "the dead-end screen has no back chevron, so the only way off it \
+             is the drawer"
+    );
+}
+
+#[test]
+fn the_chevron_over_a_cleared_skill_really_goes_back() {
+    fn screen() -> Element {
+        let ctx = crate::state::use_app_ctx_provider();
+        use_hook(|| {
+            let mut sc = ctx.skills.screen;
+            sc.set(skills::Screen::Detail);
+        });
+        rsx! {
+            super::SkillDetailView {}
+            if (ctx.skills.screen)() == skills::Screen::List {
+                p { "back at the list" }
+            }
+        }
+    }
+    assert_eq!(
+        taps_that(screen, |html| html.contains("back at the list")),
+        1,
+        "the screen a cleared skill leaves behind has no single control \
+             that returns to the list, so the reader is stuck on a page that \
+             says only that there is nothing on it"
+    );
+}
+
+#[test]
+fn the_detail_heading_keeps_its_title_and_optional_subtitle() {
+    fn probe() -> Element {
+        let ctx = crate::state::use_app_ctx();
+        let heading = heading(&ctx);
+        let subtitle = heading.subtitle.unwrap_or_default();
+        rsx! { p { "[{heading.title}][{subtitle}]" } }
+    }
+    assert!(
+        render_seeded(open_deploy, probe).contains("<p>[deploy][This project]</p>"),
+        "an open skill's heading lost either its name or where it came from"
+    );
+    assert!(
+        render(probe).contains("<p>[Skill][]</p>"),
+        "a missing skill needs a fallback heading"
+    );
+}
+
+const EVERY_ELEMENT: u32 = 80;
+
+fn tap(app: fn() -> Element, target: u32) -> String {
+    let _ = crate::testkit::storage_dir();
+    set_event_converter(Box::new(SerializedHtmlEventConverter));
+    let reactor = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .expect("a current-thread runtime for the toast timer to register with");
+    let _guard = reactor.enter();
+    let mut dom = VirtualDom::new(app);
+    dom.rebuild_in_place();
+    let data: Box<dyn Any> = Box::new(SerializedMouseData::default());
+    let event: Rc<dyn Any> = Rc::new(PlatformEventData::new(data));
+    dom.runtime().handle_event(
+        "click",
+        dioxus::dioxus_core::Event::new(event, false),
+        dioxus::dioxus_core::ElementId(target as usize),
+    );
+    dom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
+    dioxus_ssr::render(&dom)
+}
+
+fn taps_that(app: fn() -> Element, outcome: fn(&str) -> bool) -> usize {
+    (1..=EVERY_ELEMENT)
+        .filter(|target| outcome(&tap(app, *target)))
+        .count()
+}
+
+#[test]
+fn tapping_a_row_opens_that_skill_and_not_another() {
+    fn screen() -> Element {
+        let ctx = crate::state::use_app_ctx_provider();
+        use_hook(|| listed(&ctx));
+        rsx! {
+            super::SkillsView {}
+            if (ctx.skills.screen)() == skills::Screen::Detail {
+                super::SkillDetailView {}
+            }
+        }
+    }
+    let opened: Vec<String> = (1..=EVERY_ELEMENT)
+        .map(|target| tap(screen, target))
+        .filter(|html| html.contains("class=\"md skill-body\""))
+        .collect();
+    assert_eq!(
+        opened.len(),
+        2,
+        "a two-row list does not have exactly two controls that open a \
+             skill — a row has stopped opening, or something that is not a row \
+             opens one"
+    );
+    assert!(
+        opened.iter().any(|html| html.contains("<h1>Deploy</h1>")),
+        "no row opens the deploy skill's own document"
+    );
+    assert!(
+        opened
+            .iter()
+            .any(|html| html.contains("<h1 class=\"title ellipsis\">brainstorm</h1>")),
+        "both rows open the same skill, so which one you tapped makes no \
+             difference to what you get"
+    );
+}
+
+#[test]
+fn the_detail_goes_back_to_the_list_and_lets_go_of_the_document() {
+    fn screen() -> Element {
+        let ctx = crate::state::use_app_ctx_provider();
+        use_hook(|| {
+            listed(&ctx);
+            open_deploy(&ctx);
+            let mut sc = ctx.skills.screen;
+            sc.set(skills::Screen::Detail);
+        });
+        let held = (ctx.skills.open)().is_some();
+        rsx! {
+            super::SkillDetailView {}
+            if (ctx.skills.screen)() == skills::Screen::List {
+                p { "back at the list, holding={held}" }
+            }
+        }
+    }
+    assert_eq!(
+        taps_that(screen, |html| html.contains("back at the list")),
+        1,
+        "the open skill has no single control that returns to the list, so \
+             the back chevron is either gone or no longer the only thing that \
+             goes back"
+    );
+    let back = (1..=EVERY_ELEMENT)
+        .map(|target| tap(screen, target))
+        .find(|html| html.contains("back at the list"))
+        .expect("no tap went back to the list");
+    assert!(
+        back.contains("holding=false"),
+        "the list is back on screen with the whole of the last skill's \
+             SKILL.md still held behind it"
+    );
+}
+
+#[test]
+fn the_use_button_types_the_invocation_into_the_open_chat() {
+    fn screen() -> Element {
+        let ctx = crate::state::use_app_ctx_provider();
+        use_hook(|| {
+            connect(&ctx);
+            open_deploy(&ctx);
+            let mut chat = ctx.chats.chat;
+            chat.set(ChatState {
+                session_id: Some("s-1".to_owned()),
+                ..ChatState::default()
+            });
+        });
+        let draft = (ctx.chats.chat_draft)();
+        let home = (ctx.tab)() == Tab::Home && (ctx.screen)() == HomeScreen::Chat;
+        rsx! {
+            super::SkillDetailView {}
+            p { class: "probe", "[{draft}][{home}]" }
+        }
+    }
+    assert_eq!(
+        taps_that(screen, |html| html.contains("[Use the deploy skill: ]")),
+        1,
+        "the skill screen does not have exactly one control that types the \
+             invocation into the composer"
+    );
+    let used = (1..=EVERY_ELEMENT)
+        .map(|target| tap(screen, target))
+        .find(|html| html.contains("[Use the deploy skill: ]"))
+        .expect("nothing on the screen used the skill");
+    assert!(
+        used.contains("[Use the deploy skill: ][true]"),
+        "the invocation was typed but the reader was left on the skill's \
+             own screen, so the composer holding it is nowhere in sight"
+    );
+}
+
+use crate::serverkit::Harness;
+
+fn wire(method: &str, params: &Value) -> Value {
+    assert_eq!(method, "_goose/unstable/sources/list");
+    let kind = params
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let sources = if kind == "builtinSkill" {
+        vec![shipped()]
+    } else {
+        vec![deploy()]
+    };
+    json!({ "sources": sources })
+}
+
+#[test]
+fn a_screen_opened_before_connecting_fills_itself_in_when_the_socket_comes_up() {
+    let mut live = Harness::screen(|| rsx! { super::SkillsView {} });
+    live.settle();
+    let before = live.markup();
+    assert!(
+        before.contains("Not connected. Skills are read from your goose server."),
+        "the screen did not start disconnected, so what follows proves \
+             nothing about the connection arriving"
+    );
+    assert!(
+        !before.contains("deploy"),
+        "the list was already full before anything was connected"
+    );
+
+    live.connect(|method, params| crate::serverkit::ok(wire(method, params)));
+    let after = live.markup();
+    assert!(
+        after.contains("<div class=\"session-title\">deploy</div>"),
+        "the connection came up under an open Skills screen and nothing \
+             fetched, so the list stays empty with no control on the phone \
+             that could ever fill it"
+    );
+    assert!(
+        after.contains("<div class=\"session-title\">brainstorm</div>"),
+        "only one of the two kinds of source reached the screen, so \
+             built-in skills are invisible"
+    );
+    assert!(
+        !after.contains("data-refreshing=\"true\""),
+        "the fetch finished but the screen is still showing itself as \
+             loading, so the pull spinner never stops"
+    );
+}
+
+#[test]
+fn a_skill_with_nothing_beside_it_says_only_where_it_is_from() {
+    assert_eq!(meta_parts("Global", 0), ["Global"]);
+}
+
+#[test]
+fn one_file_is_singular() {
+    assert_eq!(meta_parts("This project", 1), ["This project", "1 file"]);
+    assert_eq!(meta_parts("This project", 4), ["This project", "4 files"]);
+}
+
+#[test]
+fn a_built_in_is_named_as_one_and_shows_no_path() {
+    let rows = detail_facts(&entry(SourceType::BuiltinSkill, Some(true), &[]));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].value, "Built in");
+    assert_eq!(rows[0].note.as_deref(), Some("Ships with goose."));
+}
+
+#[test]
+fn a_writable_skill_shows_where_it_lives() {
+    let rows = detail_facts(&entry(SourceType::Skill, Some(true), &[]));
+    assert_eq!(rows[0].value, "Yours");
+    assert_eq!(
+        rows[0].note.as_deref(),
+        Some("/Users/me/work/pilot/.agents/skills/deploy")
+    );
+}
+
+#[test]
+fn read_only_skill_shows_read_only_as_first_detail_fact() {
+    let rows = detail_facts(&entry(SourceType::Skill, Some(false), &[]));
+    assert_eq!(rows[0].value, "Read-only");
+}
+
+#[test]
+fn supporting_files_are_counted_and_named_by_basename() {
+    let rows = detail_facts(&entry(
+        SourceType::Skill,
+        Some(true),
+        &[
+            "/Users/me/work/pilot/.agents/skills/deploy/runbook.md",
+            "/Users/me/work/pilot/.agents/skills/deploy/rollback.sh",
+        ],
+    ));
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].value, "2 files");
+    assert_eq!(rows[1].note.as_deref(), Some("runbook.md · rollback.sh"));
+}
+
+#[test]
+fn basename_survives_the_shapes_a_path_arrives_in() {
+    assert_eq!(basename("/a/b/c.md"), "c.md");
+    assert_eq!(basename("/a/b/dir/"), "dir");
+    assert_eq!(basename("plain.md"), "plain.md");
+    assert_eq!(basename(""), "");
+}
