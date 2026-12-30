@@ -235,7 +235,7 @@ const page = (row, label, effort, names, context, root) => {
   return `<!doctype html><html><head><meta charset="utf-8">
 <style>${CSS}</style>
 <style>html{font-size:${root}px}</style></head><body><div class="app">
-${hasField ? '' : '<main class="compose"><textarea class="compose-field"></textarea></main>'}
+${hasField ? '' : '<main class="new-code-chat"><textarea class="new-code-chat-field"></textarea></main>'}
 <footer class="composer${spec.bare ? ' bare' : ''}">
 ${names && names.length ? tray(names) : ''}
 ${hasField ? '<textarea class="input" rows="1" placeholder="Message the code agent…"></textarea>' : ''}
