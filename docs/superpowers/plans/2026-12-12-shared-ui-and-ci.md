@@ -351,6 +351,8 @@ Trigger weekly on the trusted default branch and by manual dispatch on that bran
 
 - [ ] **Step 5: Verify on the same machine**
 
+The [two local sets](../../refactor/performance.md#release-replay-check) passed on the same shared Linux host with 132 records. The dedicated runner and downloadable scheduled artifact remain unverified.
+
 Start the [Phase 3 controller](2026-12-12-protected-baselines.md#task-4-provide-repeatable-mock-workloads) after `cargo build --locked --release -p mock-goose-server -p mock-opencode-server` with `--bin-dir target/release`. Exercise the workflow’s commands locally on two separate fresh sets. Set PREVIOUS to the first artifact before comparing the second.
 
 ```bash

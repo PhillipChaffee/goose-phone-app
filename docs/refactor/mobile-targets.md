@@ -134,3 +134,16 @@ Both ARM64 packages contain identical native code. The SHA-256 of `libmain.so` i
 On the original Android 14 emulator the update installed and cold launch reported success. The app created `no_backup/goose-mobile` without setting a home folder. The earlier storage panic did not recur. After Android loaded WebView 113.0.5672.136, its renderer stopped with `SIGTRAP`. Chromium then terminated the parent app. No Settings controls or mock requests appeared.
 
 The built-in WebView Browser Tester fetched a local text page without JavaScript or external content. Its renderer stopped at exactly the same instruction in the same WebView library as Goose. Both parent processes then reported an unhandled renderer crash. This failure reproduced independently of Goose. A normal package manager update to WebView 124.0.6367.219 from Google's AOSP API 35 image passed matching signer and architecture checks. That version also stopped with a renderer trap on the same text page. Both controls used software CPU emulation and SwiftShader graphics. The evidence does not identify the underlying cause.
+
+A second graphics configuration used ANGLE over SwiftShader. The first boot failed during package activation. With a slower guest clock, Android completed startup and ran both controls. WebView 124 stopped at the same instruction on the local page and on inline HTML containing only text. The inline page used no server or network. Neither control loaded Goose.
+
+The final control changed only the emulated CPU model to `max`. The stock browser tester opened, its page stayed blank and the renderer stopped at the same WebView 124 instruction (`libwebviewchromium.so` offset `0x17971cc`). Chromium then terminated the tester. No Goose process or HTTP service was involved in this inline check. The Goose mock recorded zero events throughout the Android trials. This shows that the renderer can fail independently of Goose on this emulator. It does not identify the underlying fault or predict behavior on another Android device.
+
+### Android chat check
+
+**Blocked on this runner.** The Android build and private directory creation passed. No chat interaction or restart result is available. Use a disposable emulator with a working WebView for the remaining steps. Hardware acceleration would avoid this runner’s unsupported CPU emulation mode.
+
+1. Confirm that Android’s own WebView can display a local text page. Use a debug build of the app with the matching architecture and a fresh install.
+2. Start the [local Goose mock](../../README.md#try-both-backends-with-local-mocks). Open Settings through the drawer and use the mock address, synthetic secret and working directory. Leave Code disconnected.
+3. Connect, open the seeded chat, send one short prompt and check for one prompt at the mock and a completed reply on screen.
+4. Close and reopen the app. Confirm the saved address and working directory appear and the credential remains empty.

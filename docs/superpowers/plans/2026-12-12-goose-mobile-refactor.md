@@ -358,11 +358,14 @@ Expected — An empty dedicated simulator has no app. A desktop-only run changes
 Run `dx serve --ios` on the dedicated simulator, then Step 1. Verify the mobile drawer and disconnected Settings. Record SDK and build versions without personal identifiers.
 
 - [ ] **Step 4: Verify Android**
-  - [ ] Verify the Android targets on their runner.
+  - [x] [Build and package for ARM64, then install the x86_64 debug package](../../refactor/mobile-targets.md#corrected-android-packages). Android created the app’s private directory on cold launch.
+  - [ ] Open the drawer, connect to the Goose mock, open a chat and send. **Blocked** on the software emulator. The [stock WebView tester](../../refactor/mobile-targets.md#android-webview-diagnosis) also crashed on a page containing only text.
 
 On an NDK-configured runner with target installed execute the Android check below and `dx serve --android` on an emulator. For an ARM64 emulator use the aarch64 target. Use `adb reverse tcp:3285 tcp:3285` on a single dedicated emulator to reach the host’s loopback mock. Start `cargo run --locked -p mock-goose-server -- 3285` separately. Verify drawer, connect, open and send against the local mock.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
+
+The [locked ARM64 check](../../refactor/platforms.md#android-release-check) exited 0 on `eb088ee`. The [emulator record](../../refactor/mobile-targets.md#android-webview-diagnosis) separates startup and interaction from packaging.
 
 Run `cargo check --locked -p goose-mobile --target aarch64-linux-android`
 

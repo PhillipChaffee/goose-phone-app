@@ -24,15 +24,23 @@ The permission journal records when a reply is waiting to be written. It never s
 
 The file suffix is a random local identifier. Account keys contain no password, secret or credential hash. The app leaves earlier unassigned `lost_asks` and `code_cache` records intact and does not display them as another account’s data. When it cannot read an account file, the app warns that local recovery is unavailable and keeps the affected connection’s new data in memory. See the [connection and restart tests](refactor/results.md#account-identity).
 
+## Android storage
+
+On a fresh install, Goose keeps its settings and local chat records in
+`no_backup/goose-mobile` inside the app’s private storage. Android excludes
+that folder from automatic backups. If an older installation already has
+a data folder under its home directory, Goose keeps using that folder.
+The [emulator check](refactor/mobile-targets.md#android-webview-diagnosis)
+confirmed that Android created the folder. A separate WebView crash blocked
+verification of saved settings after restart.
+
 ## Open questions
 
-The Android package builds successfully. Starting the app and verifying its
-storage location on Android remain open. Goose replay timing and the precise
-server-side cleanup sequence depend on the server version and transport. The
-Code manager and OpenCode store also depend on the deployed versions. Check
-grant persistence, event support, and container restart behavior on the target
-version before promising recovery. The loopback mocks cannot establish those
-properties for a private deployment.
+Goose replay timing and the precise server-side cleanup sequence depend on
+the server version and transport. The Code manager and OpenCode store also
+depend on the deployed versions. Check grant persistence, event support and
+container restart behavior on the target version before promising recovery.
+The loopback mocks cannot establish those properties for a private deployment.
 
 The historical investigation records the versions, mock observations and open
 questions about gateway updates, job cleanup, tool side effects, binary attachments
