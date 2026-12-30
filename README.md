@@ -11,8 +11,6 @@ Goose runs on your server and saves your chats there.
   <a href="docs/images/goose-recipes.png"><img src="docs/images/goose-recipes.png" alt="Recipes with a morning brief scheduled for weekdays and a meal plan for Saturdays" width="31%"></a>
 </p>
 
-<sub>These screens show sample data. Select an image to enlarge it.</sub>
-
 ## Features
 
 | Goose Desktop feature | Goose Mobile support |
