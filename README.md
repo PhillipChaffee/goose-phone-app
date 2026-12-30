@@ -1,257 +1,204 @@
 # Goose Mobile
 
-[![CI](https://github.com/PhillipChaffee/goose-phone-app/actions/workflows/ci.yml/badge.svg)](https://github.com/PhillipChaffee/goose-phone-app/actions/workflows/ci.yml)
-[![Coverage Status](https://coveralls.io/repos/github/PhillipChaffee/goose-phone-app/badge.svg?branch=main)](https://coveralls.io/github/PhillipChaffee/goose-phone-app?branch=main)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+Chat with [Goose](https://github.com/aaif-goose/goose) from your phone.
+Goose runs on your server and saves your chats there.
 
-**Chat with your private Goose server from your iPhone.** Send messages and
-attachments, see tool results as they arrive, and answer permission requests.
-Follow the [iPhone setup guide](docs/iphone-setup.md) to connect over your tailnet.
-
-Goose Mobile also runs on Android. If you use OpenCode, the **Code** destination
-connects independently to your code-agent manager. You can use either backend on its own.
+[Server setup](#set-up-goose) · [iPhone and Android](#build-the-app) · [Local demo](#try-it-locally)
 
 <p align="center">
-  <img src="docs/images/code-list.png" alt="The Code screen: two session cards. The first is waiting on you, with an inset panel reading Approve or deny Run: git push origin HEAD and Deny and Approve buttons inside the card" width="32%">
-  <img src="docs/images/code-chat.png" alt="A code-agent chat with a file attached to a message, a row of Diff and Pull requests chips above the composer, and attach, model and mode controls inside it" width="32%">
-  <img src="docs/images/pull-requests.png" alt="The Pull requests screen: five cards showing open, draft and merged states with their check status, one of which offers a Merge button" width="32%">
+  <a href="docs/images/goose-chats.png"><img src="docs/images/goose-chats.png" alt="Chats with a search box and saved conversations about a picnic, gardening, and a book club" width="31%"></a>
+  <a href="docs/images/goose-chat.png"><img src="docs/images/goose-chat.png" alt="A Goose chat in dark mode planning a picnic for six people with two backpacks" width="31%"></a>
+  <a href="docs/images/goose-recipes.png"><img src="docs/images/goose-recipes.png" alt="Recipes with a morning brief scheduled for weekdays and a meal plan for Saturdays" width="31%"></a>
 </p>
 
-<sub>These screenshots come from an iPhone 17 Pro simulator.
-The [style gallery](docs/style-gallery.html) shows the phone screens captured
-for layout and contrast checks.</sub>
+<sub>These screens show sample data. Select an image to enlarge it.</sub>
 
 ## Features
 
-- **Full agent chat** — streamed responses rendered as markdown (code blocks, tables, lists), with the agent's reasoning in collapsible sections.
-- **Tool visibility and control** — every tool call appears as a card with live status and output, and the agent's permission requests become an approval sheet: allow once, always allow, or reject. A run of two or more settled calls folds to one line, and stays open when anything in it failed or is still running. A code agent blocked on a permission says so on the list, and can be answered from there.
-- **Sessions** — browse and resume your server-side sessions. Swipe a saved Goose chat left to rename or delete it. History replays through the same rendering path as live output, so a resumed chat looks identical.
-- **Attachments** — send a photo, a screenshot or a file with your message, on either tab. The picker is iOS's own (photo library, camera, Files); images are downscaled on the phone so a 12-megapixel camera file does not become a multi-megabyte request over the tailnet, and anything too large or of a type neither agent can read is refused by name rather than dropped.
-- **Model, effort and mode, per session** — two chips on the composer, on one line with the send button. One opens a sheet holding whatever that backend can actually change (provider, model, thinking effort); the other picks the mode a turn runs in — goose's own, or an OpenCode agent. Both state a resolved value rather than naming themselves. What cannot change — the context window on either — is stated as a fact instead of being offered as a control that does nothing.
-- **Starting a code session** — a composer, not a form: you write the task and the placeholder names what it will run against. Repository, base branch, model and mode are pills above the keyboard, each opening a sheet that filters once the list is long enough to need it. The model is required.
-- **Pull requests** — the work a code agent has pushed, listed with its state and check status, and mergeable from the phone when GitHub says it can be.
-- **Built for a phone on a flaky network** — Stop cancels a running turn, dropped connections reconnect automatically and replay history, and half-open sockets (the classic "connected but nothing happens" after switching networks) are detected and recovered.
-- **Private by default** — reaches your server over your tailnet, authenticated with a shared secret, with optional certificate pinning.
-- **Light and dark** — both follow the system, and `node docs/audit.js both` walks every captured screen in each of them for contrast and geometry.
-- **Chats and Code** — the drawer opens Chats, Code, Recipes, Skills, Scheduler, Extensions and Settings. Alongside the goose chats (Chats), Code manages code-agent sessions: per-chat OpenCode containers on your server (one container per chat, spun down when idle, woken when you open them). Start a session against an allowlisted repo with any model, watch it stream, approve its permission asks (including `git push`), review the diff in-app — one collapsible card per file, re-hunked on the device, with reviewed marks — and merge the pull requests its branch has open. Opened chats are cached on-device, so a sleeping chat's transcript appears instantly while its container boots. Server side: [personal-ai-setup `docs/code-agents.md`](https://github.com/PhillipChaffee/personal-ai-setup); client side: issue #2. The protocol layer is [`crates/opencode-client`](crates/opencode-client) (HTTP + SSE via reqwest).
+- Search past messages and resume a chat.
+- Send photos, screenshots, or other files.
+- Read replies and tool results as they arrive.
+- Approve or reject requests to run tools.
+- Schedule recipes, such as a daily brief.
+- Browse skills and turn extensions on or off.
+- Review and merge pull requests in [Code](#use-code).
 
-## How it works
+## Set up Goose
 
-```
-                    Tailscale (WireGuard)      ┌──────────────────────┐
-┌──────────────┐  wss://goose-box.tailnet…/acp │  goose serve (ACP)   │
-│ Your device  │ ─────────────────────────────▶│  + tailscaled        │
-│ Goose Mobile │                               └──────────────────────┘
-│  + Tailscale │  https://brain.tailnet…/chat/ ┌──────────────────────┐
-└──────────────┘ ─────────────────────────────▶│  session manager     │
-                    HTTP + SSE                 │  → OpenCode per chat │
-                                               └──────────────────────┘
-```
+You need a Goose server (version 1.42 or later) and an AI provider.
+Goose sends your requests to that provider.
+If your phone already has access to the server, [build the app](#build-the-app).
 
-goose (≥ 1.42) exposes one API: the [Agent Client Protocol](https://agentclientprotocol.com)
-— JSON-RPC 2.0 served by `goose serve` at `/acp`. This app speaks it over a
-WebSocket.
+<details>
+<summary>Start Goose on Linux or macOS and connect over Tailscale</summary>
 
-Code uses one base URL for both the session
-manager (`/api/…`, chat lifecycle) and each chat's own `opencode serve` HTTP API
-(`/chat/<id>/…`, with events on SSE). The gateway wakes a stopped chat on the
-next request to it.
+### Start the server
 
-Each protocol layer is a crate of its own, UI-independent and reusable:
-[`crates/goose-acp-client`](crates/goose-acp-client) (tokio + tungstenite +
-rustls) and [`crates/opencode-client`](crates/opencode-client) (reqwest +
-rustls). Neither one knows Dioxus exists.
+[Install the Goose command-line tool](https://goose-docs.ai/docs/getting-started/installation) on the server.
+Choose an AI provider during setup or run `goose configure` afterward.
 
-## Requirements
-
-- A machine to run goose on (any always-on Linux or macOS box) with an AI provider configured
-- [Tailscale](https://tailscale.com) on that machine and on your phone — the free tier is plenty
-- To build for iOS: a Mac with Xcode. For Android: Android Studio with the NDK
-- Only for the Code destination: the code-agent manager on that same box
-  ([personal-ai-setup `docs/code-agents.md`](https://github.com/PhillipChaffee/personal-ai-setup)).
-  The goose side does not need it
-
-## Quick start
-
-### 1. Run goose as a server
+Create a long, random secret key in a password manager.
+On the server, run these commands in Bash. Paste the key at the prompt.
 
 ```bash
-# Install goose and configure your AI provider once
-curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash
-goose configure
-
-# Start the server. The secret key is the app's password.
-GOOSE_SERVER__SECRET_KEY='pick-a-long-random-secret' \
-  goose serve --platform desktop --enable-scheduler --host 127.0.0.1 --port 3284
+read -rs -p 'Goose secret key: ' GOOSE_SERVER__SECRET_KEY
+echo
+export GOOSE_SERVER__SECRET_KEY
+goose serve --platform desktop --enable-scheduler --host 127.0.0.1 --port 3284
 ```
 
-### 2. Put it on your tailnet
+Leave this terminal open. The `--platform desktop` flag applies to the server.
+With `--enable-scheduler`, Goose can run recipes even when your phone is off.
 
-With Tailscale running on that machine, and **MagicDNS** + **HTTPS Certificates**
-enabled in the [admin console](https://login.tailscale.com/admin/dns):
+### Connect over Tailscale
+
+This setup uses [Tailscale](https://tailscale.com) to connect your devices over a private network called a tailnet.
+
+1. Install Tailscale on the server and your phone.
+2. Connect both devices to the same tailnet.
+3. In the [Tailscale DNS settings](https://login.tailscale.com/admin/dns), turn on MagicDNS and HTTPS Certificates.
+4. In a second terminal on the server, run these commands.
 
 ```bash
 sudo tailscale serve --bg 3284
+tailscale serve status
 ```
 
-Your server is now at `https://<machine>.<tailnet>.ts.net` with a real certificate,
-reachable only from your tailnet, with goose still bound to localhost.
+Copy the HTTPS address that forwards to `127.0.0.1:3284`.
+It looks like `https://<machine>.<tailnet>.ts.net`.
+Use [Tailscale access rules](https://tailscale.com/kb/1018/acls) to limit access to port 443 on the server.
 
-Verify everything is in the shape the app needs:
+</details>
+
+<details>
+<summary>Server diagnostics and other connection options</summary>
+
+If you have this repository on the server, run `./scripts/check-server.sh` from its root.
+It reports the Goose version, listening address, and Tailscale status.
+The second terminal does not inherit the secret key. To test the key, tap Test connection on your phone.
+
+For direct access on port 3284, Goose must listen on an address that the phone can reach.
+If you use `goose serve --tls` with a self-signed certificate, enter `https://<host>:3284` in Settings.
+Copy the `GOOSED_CERT_FINGERPRINT` value from the server terminal into the fingerprint field.
+
+Use plain HTTP only over a trusted, encrypted connection. HTTP sends the key without encryption.
+
+</details>
+
+## Build the app
+
+Install [Rust with rustup](https://rustup.rs/) on your build computer.
+
+For iPhone, use a Mac with Xcode. The [iPhone setup guide](docs/iphone-setup.md) covers signing and installation. If your server is ready, start at step 2.
+
+<details>
+<summary>Build and install on Android</summary>
+
+Install Android Studio with the Android SDK and NDK.
+Enable USB debugging on your phone. Connect it to your computer.
+Run these commands on the computer.
 
 ```bash
-./scripts/check-server.sh
+git clone https://github.com/PhillipChaffee/goose-phone-app.git
+cd goose-phone-app
+cargo install dioxus-cli@0.7.10 --locked
+rustup target add aarch64-linux-android armv7-linux-androideabi \
+                  i686-linux-android x86_64-linux-android
+dx serve --android --device
 ```
 
-It checks the goose process and version, the secret, what address it listens on,
-`tailscale serve`, and the HTTP signals that matter — then prints the exact values
-to enter in the app.
+For an emulator, run `dx serve --android`.
+To create an Android App Bundle, run `dx bundle --android`.
+For an APK, run `dx bundle --android --package-types apk`.
 
-### 3. Build and install
+</details>
 
-Install the Dioxus CLI version used for mobile verification.
+The [release tests](https://github.com/PhillipChaffee/goose-phone-app/pull/348) passed on the iOS Simulator.
+The Android build passed. On the Android emulator, WebView crashed before Settings opened. Android chat still needs testing.
+
+## Connect your phone
+
+Open Settings in Goose Mobile. If you use Tailscale Serve, enter these values.
+
+| Field | Value |
+| --- | --- |
+| Server URL | The HTTPS address from `tailscale serve status` |
+| Secret key | The key you gave Goose at startup |
+| TLS certificate fingerprint | Leave this blank. |
+| Working directory on the server | The full path to an existing folder, such as `/home/you/projects` |
+
+1. Tap Test connection.
+2. When you see “Server reachable, secret accepted ✓”, tap Save & Connect.
+3. In Chats, tap New chat. You can choose a model for each chat.
+4. Choose a [mode that asks for approval](docs/permission-durability.md#choosing-a-goose-approval-mode) before Goose runs tools.
+
+The phone [saves the server address](docs/where-state-lives.md). It does not save the Goose key or Code password.
+After you restart the app, enter your key or password again.
+
+## Use Code
+
+Code is optional and works without Goose. It needs a [manager](crates/opencode-client/src/manager.rs) that runs an OpenCode server for each chat.
+Running `opencode serve` alone does not provide that manager.
+
+1. In Settings, find Code agents. Test connection only tests Goose.
+2. Enter the Code server URL and Code server password (`OPENCODE_SERVER_PASSWORD`).
+3. If Goose is connected, tap Reconnect. Otherwise, tap Save & Connect.
+4. Open Code to start a chat.
+
+## Try it locally
+
+The mock servers simulate Goose and Code with sample chats and scripted replies.
+You can run either one without an API key.
+
+<details>
+<summary>Try Goose in the iOS Simulator</summary>
+
+On an Apple silicon Mac, install Xcode and [Rust](https://rustup.rs/).
+In a terminal, download the source and start the mock server.
+
+```bash
+git clone https://github.com/PhillipChaffee/goose-phone-app.git
+cd goose-phone-app
+cargo run -p mock-goose-server
+```
+
+In a second terminal, open the same `goose-phone-app` directory. Start the app in the iOS Simulator.
 
 ```bash
 cargo install dioxus-cli@0.7.10 --locked
+rustup target add aarch64-apple-ios-sim
+dx serve --ios
 ```
 
-Use an explicit phone target. Host builds support tests and mock servers.
-The `--platform desktop` flag above applies only to the Goose server.
+In Settings, enter `http://127.0.0.1:3285` as the Server URL.
+Use `mock-secret` for the Secret key and `/home/demo` for the working directory.
+Tap Save & Connect. Send `slow` in a new chat to try Stop.
 
-**iOS** — see [`docs/iphone-setup.md`](docs/iphone-setup.md) for the full walkthrough
-(signing is the fiddly part):
+</details>
 
-```bash
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-dx serve --ios              # simulator
-dx serve --ios --device     # your iPhone
-dx bundle --ios --release --codesign
-```
+<details>
+<summary>Try Code or use the Android emulator</summary>
 
-**Android**:
+For Code, run `cargo run -p mock-opencode-server` from the repository root in a separate terminal.
+Use `http://127.0.0.1:4399` as the Code server URL and `mock-code-secret` as the password.
+Send `ask` to see a permission request.
 
-```bash
-rustup target add aarch64-linux-android armv7-linux-androideabi \
-                  i686-linux-android x86_64-linux-android
-dx serve --android          # emulator
-dx serve --android --device # your phone
-dx bundle --android         # .aab (--package-types apk for an APK)
-```
+On the standard Android emulator, replace `127.0.0.1` with `10.0.2.2` for either server.
 
-### 4. Connect
-
-Install Tailscale on your phone, sign in to the same tailnet, turn it on. Then in
-the app's settings:
-
-| Field | Value |
-| --- | --- |
-| **Server URL** | `https://<machine>.<tailnet>.ts.net` |
-| **Secret key** | your `GOOSE_SERVER__SECRET_KEY` |
-| **TLS certificate fingerprint** | leave empty unless you use `goose serve --tls` (see below) |
-| **Working directory on the server** | an absolute path, e.g. `/home/you/projects` |
-
-Tap **Test connection**, then **Save & Connect**.
-
-The **Code agents** section below it is independent: fill it in only if you run
-the code-agent manager. The goose side works without it, and vice versa.
-
-| Field | Value |
-| --- | --- |
-| **Code server URL** | `https://<machine>.<tailnet>.ts.net:4300` |
-| **Code server password** | your `OPENCODE_SERVER_PASSWORD` |
-
-<p align="center">
-  <img src="docs/images/code-chat.png" alt="A connected code-agent chat in light mode, titled with the repo and its session branch: a message carrying an attached PNG, the agent's replies, and a row of Diff and Pull requests chips above the composer" width="45%">
-</p>
-
-## Connection options
-
-| Setup | Server URL | Notes |
-| --- | --- | --- |
-| `tailscale serve` (recommended) | `https://<machine>.<tailnet>.ts.net` | Real Let's Encrypt certificate, goose stays on localhost |
-| goose's own TLS | `https://<host>:3284` | Run `goose serve --tls`; paste the `GOOSED_CERT_FINGERPRINT` it prints into the fingerprint field to pin the self-signed certificate |
-| Plain HTTP over the tailnet | `http://<host>:3284` | Works — Tailscale already encrypts the path, and the app's networking is pure Rust so iOS ATS doesn't block it |
-
-## Try both backends with local mocks
-
-Run either command in its own terminal. Neither mock needs an API key.
-
-```bash
-cargo run -p mock-goose-server      # http://127.0.0.1:3285, secret mock-secret
-cargo run -p mock-opencode-server   # http://127.0.0.1:4399, password mock-code-secret
-```
-
-Use the addresses above in iOS Simulator. On the standard Android emulator,
-replace `127.0.0.1` with `10.0.2.2`. Use `/home/demo` for the Goose working
-directory. Try `slow` to test Stop, `notool` to skip tool calls, `diff` for a
-file edit or `nokind` for a tool without a kind. On Code, try `ask` for a
-permission request or `fail` for a failed turn.
+</details>
 
 ## Development
 
-The workspace contains the mobile app, two protocol clients and two mock servers.
-See the [project guide](AGENTS.md) and the [product vocabulary](CONTEXT.md).
+The [project guide](AGENTS.md) lists build and test commands. The [design guide](docs/design.md) explains the layout tests.
+See the [product vocabulary](CONTEXT.md) for the difference between a chat and a session.
 
-```bash
-cargo check --workspace          # must be warning-free
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --locked --workspace  # host tests, including mounted phone views
-cargo llvm-cov --workspace --fail-under-lines 95 --lcov --output-path lcov.info
-cargo llvm-cov report --workspace --summary-only
-dx build --ios                  # on macOS with Xcode
-dx build --android              # with the Android SDK and NDK
-node docs/audit.js both         # UI geometry + contrast in both themes
-python3 -B scripts/capture-gallery.py /tmp/applog.txt  # complete mock phone logs
-scripts/shoot-simulator.sh chat  # regenerate a README image from the simulator
-node scripts/make-og-card.js     # regenerate the project page's social preview
-```
+The [Goose client](crates/goose-acp-client) uses the [Agent Client Protocol](https://agentclientprotocol.com) over a WebSocket at `/acp`.
+The [Code client](crates/opencode-client) uses `/api/` for the manager and `/chat/<id>/` for each OpenCode server.
 
-The `fast` profile inherits `dev` and sets `opt-level = 2`. Debug builds,
-including `fast`, embed `GOOSE_DEV_*` seeds in the binary. Use mock credentials
-for development. Release builds ignore the seeds.
+Use only mock credentials in `GOOSE_DEV_*` variables.
+Debug builds, including the `fast` profile, embed these values in the app.
+Release builds ignore them.
 
-`docs/audit.js` rebuilds every captured state as a standalone document, at six
-phone sizes from 320×568 to 440×956 — five iPhones and Android's modal 360×800
-— and at four text sizes, and checks each for overflow, clipped text, text
-spilling a box that never clips, square-cornered surfaces, undersized tap
-targets, radius-nesting mistakes and, at the reference size, text below the
-WCAG AA contrast threshold. It exits non-zero on a finding. Refresh the
-gallery after changing the views. See the [design guide](docs/design.md)
-for capture instructions and the rules behind each check.
-
-```
-├── src/                     # Dioxus app
-│   ├── state/               #   app state and Goose connections
-│   ├── chats/               #   Goose sessions, transcripts and permission prompts
-│   ├── code/                #   Code chat lifecycle, stream events, cache and review
-│   ├── diff.rs              #   re-hunking whole-file patches for a phone screen
-│   └── views/               #   Settings / Sessions / Chat / Code / Diff + modals
-├── crates/goose-acp-client/ # ACP protocol library (reusable, UI-independent)
-├── crates/opencode-client/  # code-agent plane: manager API + OpenCode HTTP/SSE
-├── crates/mock-goose-server/    # local Goose server
-├── crates/mock-opencode-server/ # local manager and OpenCode servers
-├── scripts/check-server.sh  # verify a server is app-ready
-├── docs/design.md           # the design rules, and why they are the rules
-├── docs/style-gallery.html  # the captured screen states, against the real stylesheet
-├── docs/index.html          # the project page, for GitHub Pages from /docs
-└── docs/iphone-setup.md     # iPhone deployment walkthrough
-```
-
-CI enforces 95% workspace line coverage and reports coverage to Coveralls
-using the built-in `GITHUB_TOKEN`.
-
-## Security
-
-- Prefer `tailscale serve`: tailnet-only exposure, real certificates, goose bound to loopback.
-- Use a long random `GOOSE_SERVER__SECRET_KEY`. Saved settings omit both the Goose secret key and the Code password.
-- Restrict which devices can reach the goose port with [Tailscale ACLs](https://tailscale.com/kb/1018/acls). Note that `tailscale serve` means peers connect on port **443**, not 3284.
-- Tool permission prompts are your last line of defense — leave goose in an approval mode for remote use.
-
-## Status
-
-The [mobile release checks](https://github.com/PhillipChaffee/goose-phone-app/pull/348)
-record the tested iOS and Android builds and remaining device checks.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+[![CI](https://github.com/PhillipChaffee/goose-phone-app/actions/workflows/ci.yml/badge.svg)](https://github.com/PhillipChaffee/goose-phone-app/actions/workflows/ci.yml)
+[![Coverage Status](https://coveralls.io/repos/github/PhillipChaffee/goose-phone-app/badge.svg?branch=main)](https://coveralls.io/github/PhillipChaffee/goose-phone-app?branch=main)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
