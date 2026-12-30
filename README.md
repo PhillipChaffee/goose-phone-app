@@ -13,16 +13,23 @@ Goose runs on your server and saves your chats there.
 
 <sub>These screens show sample data. Select an image to enlarge it.</sub>
 
-## Goose on mobile
+## Features
 
-You can resume chats, switch models, and use skills from your Goose server.
-
-| On your phone | Limits |
+| Goose Desktop feature | Goose Mobile support |
 | --- | --- |
-| Attach images, text files, or PDFs. | Goose cannot browse folders on your phone. |
-| Approve or reject tool requests. | Shell commands run on the server. |
-| Run or schedule saved recipes. | If a recipe asks for input at launch, start it in Goose Desktop. |
-| Turn extensions on or off. | The app cannot complete browser sign-in for extensions. |
+| Chats and session history | Yes |
+| Model and mode selection | Yes |
+| Tool approvals | Yes |
+| Installed skills | Yes |
+| File attachments | Partial (images, text files, and PDFs) |
+| Recipes | Partial (saved recipes without required inputs) |
+| Scheduler | Partial (no custom schedule editor) |
+| Extensions | Partial (no browser sign-in) |
+| Apps | No |
+| Live voice and built-in dictation | No |
+| Session import and export | No |
+| AI provider setup | No |
+| Running the server on the device | No |
 
 ## Set up Goose
 
@@ -133,23 +140,12 @@ Open Settings in Goose Mobile. If you use Tailscale Serve, enter these values.
 3. In Chats, tap New chat. You can choose a model for each chat.
 4. Choose a [mode that asks for approval](docs/permission-durability.md#choosing-a-goose-approval-mode) before Goose runs tools.
 
-The phone [saves the server address](docs/where-state-lives.md). It does not save the Goose key or Code password.
-After you restart the app, enter your key or password again.
-
-## Use Code
-
-Code is optional and works without Goose. It needs a [manager](crates/opencode-client/src/manager.rs) that runs an OpenCode server for each chat.
-Running `opencode serve` alone does not provide that manager.
-
-1. In Settings, find Code agents. Test connection only tests Goose.
-2. Enter the Code server URL and Code server password (`OPENCODE_SERVER_PASSWORD`).
-3. If Goose is connected, tap Reconnect. Otherwise, tap Save & Connect.
-4. Open Code to start a chat.
+The phone [saves the server address](docs/where-state-lives.md). It does not save your Goose secret key.
+After you restart the app, enter your key again.
 
 ## Try it locally
 
-The mock servers simulate Goose and Code with sample chats and scripted replies.
-You can run either one without an API key.
+The mock Goose server provides sample chats and scripted replies without an API key.
 
 <details>
 <summary>Try Goose in the iOS Simulator</summary>
@@ -177,16 +173,8 @@ Tap Save & Connect. Send `slow` in a new chat to try Stop.
 
 </details>
 
-<details>
-<summary>Try Code or use the Android emulator</summary>
-
-For Code, run `cargo run -p mock-opencode-server` from the repository root in a separate terminal.
-Use `http://127.0.0.1:4399` as the Code server URL and `mock-code-secret` as the password.
-Send `ask` to see a permission request.
-
-On the standard Android emulator, replace `127.0.0.1` with `10.0.2.2` for either server.
-
-</details>
+On the standard Android emulator, use `http://10.0.2.2:3285` to reach the same mock server.
+The secret key and working directory stay the same.
 
 ## Development
 
@@ -194,7 +182,6 @@ The [project guide](AGENTS.md) lists build and test commands. The [design guide]
 See the [product vocabulary](CONTEXT.md) for the difference between a chat and a session.
 
 The [Goose client](crates/goose-acp-client) uses the [Agent Client Protocol](https://agentclientprotocol.com) over a WebSocket at `/acp`.
-The [Code client](crates/opencode-client) uses `/api/` for the manager and `/chat/<id>/` for each OpenCode server.
 
 Use only mock credentials in `GOOSE_DEV_*` variables.
 Debug builds, including the `fast` profile, embed these values in the app.
