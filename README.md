@@ -13,15 +13,16 @@ Goose runs on your server and saves your chats there.
 
 <sub>These screens show sample data. Select an image to enlarge it.</sub>
 
-## Features
+## Goose on mobile
 
-- Search past messages and resume a chat.
-- Send photos, screenshots, or other files.
-- Read replies and tool results as they arrive.
-- Approve or reject requests to run tools.
-- Schedule recipes, such as a daily brief.
-- Browse skills and turn extensions on or off.
-- Review and merge pull requests in [Code](#use-code).
+You can resume chats, switch models, and use skills from your Goose server.
+
+| On your phone | Limits |
+| --- | --- |
+| Attach images, text files, or PDFs. | Goose cannot browse folders on your phone. |
+| Approve or reject tool requests. | Shell commands run on the server. |
+| Run or schedule saved recipes. | If a recipe asks for input at launch, start it in Goose Desktop. |
+| Turn extensions on or off. | The app cannot complete browser sign-in for extensions. |
 
 ## Set up Goose
 
