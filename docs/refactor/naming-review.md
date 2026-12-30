@@ -23,7 +23,7 @@ The original review identified 23 names. This table records what became of each 
 | NAME-17 | The mock merge handler distinguishes the chat and pull number. The Goose permission frame distinguishes the request ID and session ID. Some single-session helpers still use `sid`. |
 | NAME-18 | Goose chat behavior lives in `src/chats/`. Code behavior lives in `src/code/`, including `chat_lifecycle.rs`. Each client owns its transport. |
 | NAME-19 | `src/external_links.rs` opens web links. Its private test moved with the module and retains the same inputs and assertions. The mobile tree has no desktop copy or style-coverage module. |
-| NAME-20 | On the installed release candidate `c004dd9` the New Code form uses `new-code-chat` and `new-code-chat-field`. All three [installed form captures](visual-reference.md#installed-release-captures) have these selectors and retain their accessible labels. The message composer remains separate. |
+| NAME-20 | The New Code form uses `new-code-chat` and `new-code-chat-field`. All three [installed form captures](visual-reference.md#installed-release-captures) have these selectors and retain their accessible labels. The message composer remains separate. |
 | NAME-21 | The desktop-only tree, CSS classes and schedule fields left with the desktop app. |
 | NAME-22 | The design guide uses `measure-pull-to-refresh.js`. The scroll diagnostic uses `readScrollState` and `performScrollAction`. Historical plan examples retain the original names. |
 | NAME-23 | The earlier test-name migration removed the `says_so` suffix. The original inventory and the protected mock test filename retain their historical names. |

@@ -588,10 +588,7 @@ if (REFERENCE.length !== 1) {
 
 // These ledgers may only shrink. A new defect fails the run and a full
 // run must still reproduce each listed defect.
-// At 402x874 with a long title the floating button covers Load more.
-const OCCLUSION_KNOWN = [
-  'button.fab >> button.btn.secondary.grow',
-];
+const OCCLUSION_KNOWN = [];
 
 //   span.dot-anim   `src/views/chat.rs`'s thinking indicator, --text-tertiary
 //                   at 6px: 2.20:1 in light on the page, 2.87:1 in dark.
