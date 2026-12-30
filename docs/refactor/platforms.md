@@ -338,3 +338,9 @@ The [upstream objc2 fix](https://github.com/madsmtm/objc2/pull/862) addresses a 
 **Release builds passed.** [Request 34](mac-verification-results.md#phase-10-c004dd9-34) checked the locked iPhoneOS SDK build and both fresh iOS 27.2 Simulator installations at `c004dd9`. Debug and optimized builds opened disconnected Settings, exposed all seven destinations, opened Recipes, went Home, restored Recipes in the same process and navigated back to Settings. The Mac verified each installed executable against its build. This covers ordinary background and foreground transitions. A forced scene discard with the process still alive remains unverified.
 
 [The app entry point](../../src/main.rs) selects the [single-scene launch code](../../src/ios.rs) only on iOS. Dioxus 0.7 asks for Tao 0.34 on both phones. The [local adapter](../../platform/tao/Cargo.toml) selects Tao 0.37.3 with scene support on iOS. Android keeps the original 0.34.8 source revision and 0.1.4 JNI macro for Wry’s existing activity callbacks. Revisit the adapter when the upstream renderer supports both target interfaces directly.
+
+## Android release check
+
+The [release packages](mobile-targets.md#android-release-verification) use the same app source and stylesheet as [the corrected iOS candidate](https://github.com/PhillipChaffee/goose-phone-app/commit/576ae0c996e2527badbacaae19771e01b919287a). The locked ARM64 target check passed. Both ARM64 packages use the same optimized native library. Only the debug package is signed. The unsigned release APK is for inspection and still needs distribution signing. These API 34 builds have 4 KiB native alignment. Compatibility with 16 KiB devices and store acceptance remain unverified.
+
+The [emulator work](mobile-targets.md#emulator-build-and-startup) uses a separate x86_64 debug APK and an Android 14 software emulator. Keep ARM64 build evidence distinct from interactive behavior.

@@ -39,7 +39,7 @@ CARGO_BUILD_JOBS=2 cargo check --locked -p goose-mobile --target aarch64-linux-a
 
 The locked check passed on the original source and again without the marker and host renderer in a disposable copy. Both emitted two unfulfilled lint expectations in `src/nav.rs`. Settings used the desktop plane lookup and the root action for Code after a successful Code-only account change. With Settings opening the Code destination directly and the stale root-action expectation removed, the same check passed without warnings on the updated source. At that checkpoint the shipping marker and host dependency were unchanged.
 
-The [Android emulator journey](platforms.md) remains unrun. The runner has no emulator or KVM device. No installation, signed measurement or baseline change.
+At this checkpoint the runner lacked an emulator and KVM. No app was installed and no signed measurement or baseline changed. See the later [release verification](#android-release-verification).
 
 ## Renderer-free host
 
@@ -79,7 +79,7 @@ All 533 Rust build steps and Gradle packaging succeeded. The APK SHA-256
 was `3e15f4833711259285ff8aa52b30d0d3e77df35cba749f1b715923f0badf9bb3`.
 Its manifest declared minimum API 24, target 34 and ARM64. The packaged
 library's ELF note declared API 24. The v2 debug signature and four-byte
-alignment checks passed. Android runtime remains unrun on this worker.
+alignment checks passed. This build was not run on Android.
 
 ## Android release verification
 
