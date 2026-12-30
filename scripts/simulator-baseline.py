@@ -20,7 +20,6 @@ bundle_hash = MEASURE["bundle_hash"]
 FIXTURE = "tests/fixtures/performance/v1.json"
 STANDARD = "17-large-light"
 PILOT = "GooseTests/testConnectSendReplayAndSwipe"
-FROZEN_REVISION = "89b9fff4ed351269f0476c2d61e453bb1cedbfe3"
 KEYBOARD = "MobileTests/testKeyboardAndFollow"
 CODE_CASES = {
     "IndependentBackendTests/testCodeWithoutGoose",
@@ -32,11 +31,10 @@ REPLAY = "CoreMeasurements/testReplayAndWarmOpen"
 CONTROLS = {(REPLAY, "load-delay"), ("CoreMeasurements/testStreamAndStop", "answer-delay")}
 
 
-def slots(revision):
+def slots():
     cells = [f"{model}-{size}-{theme}" for model in ("se", "17")
              for size in ("large", "axxxl") for theme in ("light", "dark")]
-    code_cells = cells if revision == FROZEN_REVISION else [STANDARD, "se-axxxl-dark"]
-    matrix = {case: code_cells for case in CODE_CASES}
+    matrix = {case: [STANDARD, "se-axxxl-dark"] for case in CODE_CASES}
     matrix[KEYBOARD] = cells
     functional = {(case, cell) for case in FIXTURES["functional_cases"]()
                   for cell in matrix.get(case, [STANDARD])}
@@ -53,7 +51,7 @@ def check_functional(bundle, record, udid):
 
 
 def functional(root, revision, app, udid, case, configuration, out):
-    if (case not in FIXTURES["functional_cases"]() or (case, configuration) not in slots(revision)
+    if (case not in FIXTURES["functional_cases"]() or (case, configuration) not in slots()
             or out.exists() or out.is_symlink()):
         raise ValueError("expected a functional matrix entry and fresh output")
     check_revision(root, revision)
@@ -108,7 +106,7 @@ def review(records, revision, app_hash, devices, fixture, read):
         raise ValueError("expected two distinct Simulators")
     identity = dict(source_sha=revision, app_hash=app_hash, bundle_id=MEASURE["BUNDLE_ID"],
                     fixture_digest=hashlib.sha256(fixture).hexdigest(), destination="iOS Simulator")
-    pending = slots(revision)
+    pending = slots()
     results = dict(functional=[], performance=[], controls=[])
     seen = set()
     windows = []

@@ -856,8 +856,8 @@ For style and layout changes run `MOBILE_LAYOUT_MODE=full node --test scripts/te
 The browser audit checks geometry at six viewports from 320×568 to 440×956
 and four root font sizes (16, 17, 23 and 53 pixels). It checks contrast at the
 reference size, clipping, tap targets, overlapping controls and the top scrim.
-Use the same pinned browser and fonts for a comparison. Review the exact
-findings alongside the [visual reference](refactor/visual-reference.md).
+Compare the same [gallery](style-gallery.html) with the same browser and fonts
+before and after a style change.
 
 Three diagnostics exercise behavior that a resting screenshot cannot show.
 
@@ -870,8 +870,8 @@ node docs/measure-pull-to-refresh.js
 The scroll diagnostic exercises the scripts shipped in the app. Check that
 Jump appears when the reader leaves the bottom and clears after a tap. Review
 both a growing draft and keyboard transitions. The composer diagnostic
-records existing font-sensitive clipping. Compare matching cases against
-the recorded reference. The pull-to-refresh check measures the gesture and
+reports font-sensitive clipping. Compare matching cases for changes in the
+label, size and position. The pull-to-refresh check measures the gesture and
 resting position.
 
 **Refresh the phone gallery from complete mock captures.** The debug app
@@ -892,17 +892,16 @@ the changed keys and check the rendered gallery before committing. Never
 hand-edit either file.
 
 The gallery captures a settled screen. The browser has different keyboard and
-safe-area geometry from an installed iPhone. Use the [Simulator milestones](refactor/device.md#phase-boundary-smoke-check)
-for installed checks. In a debug capture, allow WebKit to apply the safe-area
-insets after the first paint.
+safe-area geometry from an installed iPhone. Verify both on the Simulator
+at [milestones](../AGENTS.md). In a debug capture, allow WebKit to apply the
+safe-area insets after the first paint.
 
 ### The audit brings its own fonts
 
 The browser uses bundled stand-ins for system fonts. Keep the licensed files
 and their metric overrides together. Run `node docs/audit.js fonts` to check
 which faces actually loaded. The short and maximum-size layouts depend on
-those metrics. See the [font licenses](fonts/README.md) and the
-[pinned comparison](refactor/visual-reference.md#completed-pinned-comparisons).
+those metrics. See the [font licenses](fonts/README.md).
 
 The [earlier design measurements](https://github.com/PhillipChaffee/goose-phone-app/blob/89b9fff4ed351269f0476c2d61e453bb1cedbfe3/docs/design.md#how-to-check-your-work)
 record the original test conditions and findings.

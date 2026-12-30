@@ -43,12 +43,16 @@ The interrupted round’s tool call, decision and answer were absent.
 The 75 seconds describe the experiment’s wait. Server timeout remains unknown.
 
 The [permission-loss harness](../crates/goose-acp-client/examples/perm_loss.rs)
-contains the original observation modes. For refactor checks, use the loopback
+contains the original observation modes. For local checks, use the loopback
 Goose mock with `MOCK_DIE_ON_CLOSE=abort`. Its interrupted round reproduces the
 observed replay. Verify that a live decision reaches the intended request once,
 a dismissed loss notice grants nothing, and a late response on an old connection
 cannot affect its replacement.
-[Recorded permission and recovery checks](refactor/final-comparison.md#shared-app-behavior)
+
+The [permission-loss](../scripts/verify/permission-loss-experiment.sh) and
+[side-effect](../scripts/verify/side-effect-experiment.sh) experiments default
+to a private service and require separate approval. Both can incur provider
+charges. The second also writes files on the server.
 
 ## 3. What can be lost
 

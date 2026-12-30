@@ -17,7 +17,7 @@ SPEC = importlib.util.spec_from_file_location("measure_ios", SCRIPT)
 measure_ios = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(measure_ios)
 
-platform_cases = runpy.run_path(str(SCRIPT.with_name("check-baseline.py")))["platform_cases"]
+platform_cases = runpy.run_path(str(Path(__file__).with_name("ios_project.py")))["platform_cases"]
 DEVICE = "synthetic-phone"
 FUNCTIONAL = "GooseUITests"
 PERFORMANCE = "GoosePerformance"

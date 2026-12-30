@@ -249,8 +249,8 @@ using the built-in `GITHUB_TOKEN`.
 
 ## Status
 
-See the [verification log](docs/refactor/results.md) for tested revisions,
-platform coverage and outstanding device checks.
+The [mobile release checks](https://github.com/PhillipChaffee/goose-phone-app/pull/348)
+record the tested iOS and Android builds and remaining device checks.
 
 ## License
 

@@ -312,13 +312,14 @@ fn inventory(root: &Path) -> Result<BTreeSet<String>> {
 
 fn run() -> Result<ExitCode> {
     let args = env::args().skip(1).collect::<Vec<_>>();
-    if args.len() != 4 || args[0] != "--root" || args[2] != "--allow-file" {
-        return Err(
-            "usage: test-layout --root . --allow-file docs/refactor/mixed-files.txt".into(),
-        );
-    }
-    let mixed = inventory(&fs::canonicalize(&args[1])?)?;
-    let ledger = fs::read_to_string(&args[3])?;
+    let (root, ledger) = match args.as_slice() {
+        [flag, root] if flag == "--root" => (root, String::new()),
+        [flag, root, option, path] if flag == "--root" && option == "--allow-file" => {
+            (root, fs::read_to_string(path)?)
+        }
+        _ => return Err("usage: test-layout --root DIR [--allow-file FILE]".into()),
+    };
+    let mixed = inventory(&fs::canonicalize(root)?)?;
     let allowed = ledger.lines().map(String::from).collect::<BTreeSet<_>>();
     if !ledger.lines().eq(allowed.iter().map(String::as_str)) {
         return Err("allow-file must be sorted and unique".into());

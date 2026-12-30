@@ -29,7 +29,10 @@ dx build --ios                       # on a Mac with Xcode
 dx build --android                   # with Android SDK and NDK
 ```
 
-**Simulator schedule.** Run the [Goose and Code smoke checks](docs/refactor/device.md#phase-boundary-smoke-check) at milestones. Reserve the [full suite](docs/refactor/performance.md#simulator-reference) for baseline freeze and release. The reference uses Simulators. Physical iPhone measurements were waived.
+**Simulator schedule.** At milestones, run the two [independent backend tests](tests/ios/Cases/MobileTests.swift)
+`testGooseWithUnreachableCode` and `testCodeWithoutGoose` on a clean install
+with only the relevant mock running. Reserve the full Simulator suite for
+release checks. The photo check selects one image.
 
 **Testing on iOS Simulator.** Run the mock servers in separate terminals on
 the Mac. These debug seeds supply defaults on a fresh install. A saved URL or
@@ -86,7 +89,6 @@ Verify both phone builds before changing that marker.
 **Layout checks.** Run `node --test scripts/tests/mobile-actions.js` for routine
 changes. For layout changes and release candidates use
 `MOBILE_LAYOUT_MODE=full node --test scripts/tests/mobile-actions.js`.
-See the [approved matrices](docs/refactor/test-scope-review.md#browser-layout-commands).
 Run `node docs/audit.js both` and
 `node docs/measure-composer.js` after a style change. The audit covers six
 phone sizes, four text sizes and both themes. Check safe areas and keyboard

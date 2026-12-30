@@ -22,7 +22,7 @@ Goose and Code each remember a local account for each server. After reopening th
 
 The permission journal records when a reply is waiting to be written. It never stores the chosen answer. If the app closes mid-write, it can report an unknown outcome after restart. Sending the bytes to the socket does not prove Goose received them. After reconnecting, check the chat before taking another action. A notice cannot approve or retry the request.
 
-The file suffix is a random local identifier. Account keys contain no password, secret or credential hash. The app leaves earlier unassigned `lost_asks` and `code_cache` records intact and does not display them as another account’s data. When it cannot read an account file, the app warns that local recovery is unavailable and keeps the affected connection’s new data in memory. See the [connection and restart tests](refactor/results.md#account-identity).
+The file suffix is a random local identifier. Account keys contain no password, secret or credential hash. The app leaves earlier unassigned `lost_asks` and `code_cache` records intact and does not display them as another account’s data. When it cannot read an account file, the app warns that local recovery is unavailable and keeps the affected connection’s new data in memory. See the [account switching tests](../tests/behavior/accounts.rs).
 
 ## Android storage
 
@@ -30,9 +30,8 @@ On a fresh install, Goose keeps its settings and local chat records in
 `no_backup/goose-mobile` inside the app’s private storage. Android excludes
 that folder from automatic backups. If an older installation already has
 a data folder under its home directory, Goose keeps using that folder.
-The [emulator check](refactor/mobile-targets.md#android-webview-diagnosis)
-confirmed that Android created the folder. A separate WebView crash blocked
-verification of saved settings after restart.
+The emulator created the folder. A WebView crash blocked verification of
+saved settings after restart.
 
 ## Open questions
 

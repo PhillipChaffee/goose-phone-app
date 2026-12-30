@@ -6,7 +6,7 @@ Use this reference for code, files, UI copy, tests, issues and documentation in 
 
 **Before introducing a name**, search this document, the owning module and its callers. Reuse the established term when the meaning and scope match. Call existing APIs by their current names, even where the preferred spelling differs. Avoid creating a wrapper just to introduce a synonym.
 
-The examples guide new work. Existing [public interfaces and stored data](docs/refactor/decisions.md) retain their established spellings. The [keeper terminology](#the-keeper-and-its-notifications) belongs to a proposed architecture.
+The examples guide new work. Existing public interfaces and stored data retain their established spellings. The [keeper terminology](#the-keeper-and-its-notifications) belongs to a proposed architecture.
 
 ## Language
 
@@ -119,5 +119,5 @@ Name the result a caller actually gets. For example, `request_started` describes
 
 1. Follow the identifier across the app, clients, mocks, tests, scripts and docs. Check string-based consumers too. The [scroll measurement](docs/measure-scroll-bottom.js) even finds Rust functions by source text.
 2. Preserve public APIs, ACP methods, routes, JSON spelling, persisted data, environment keys, bundle IDs, gallery keys and CSS/DOM hooks. For example, ACP `sessionId` and OpenCode `sessionID` can both map to Rust `session_id`. An internal rename must still read existing `lost_asks`, `diff_seen` and `code_cache` data. Use explicit serialization names or a compatible migration when needed.
-3. Keep pure renames separate from behavior and UI changes. Preserve the [frozen test cases](docs/refactor/protected.json). A changed label needs separate review and an accessibility check.
+3. Keep pure renames separate from behavior and UI changes. Preserve the behavior covered by the [mobile tests](tests/behavior). A changed label needs separate review and an accessibility check.
 4. For a genuinely new concept, define it under [Language](#language) and distinguish it from similar terms. If two meanings are plausible, raise the ambiguity with the owner. Avoid creating a competing alias.

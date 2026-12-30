@@ -1,6 +1,5 @@
 import XCTest
 
-// Each method starts with a clean install and its own mocks (docs/refactor/device.md).
 final class MobileTests: XCTestCase {
     private let seed = "Seeded example chat"
 
