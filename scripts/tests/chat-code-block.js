@@ -4,17 +4,18 @@ const gallery = require('../../docs/gallery-states.json');
 const { launchBrowser, mountPhone } = require('./phone-fixture');
 
 async function mountReply(page) {
-  await page.evaluate(async html => {
+  return page.evaluateHandle(async html => {
     const capture = new DOMParser().parseFromString(html, 'text/html');
     const pre = capture.querySelector('.md pre code.language-bash').parentElement;
     document.querySelector('.bubble.assistant .md').replaceChildren(pre);
     pre.getBoundingClientRect();
     await document.fonts.ready;
+    return pre;
   }, gallery['chat']);
 }
 
-async function measure(page, extraLines = '') {
-  return page.locator('.md pre').evaluate((pre, extraLines) => {
+async function measure(reply, extraLines = '') {
+  return reply.evaluate((pre, extraLines) => {
     const code = pre.querySelector('code');
     if (extraLines) code.textContent += extraLines;
     pre.scrollLeft = 0;
@@ -44,15 +45,16 @@ test('long Bash lines scroll horizontally inside the reply while the transcript 
     for (const theme of ['light', 'dark']) {
       for (const [width, height, root] of [[320, 568, 23], [320, 568, 53], [360, 800, 53], [375, 667, 53], [440, 956, 16]]) {
         await mountPhone(page, state, { width, height, root, theme });
-        await mountReply(page);
+        const reply = await mountReply(page);
         const cell = [state, theme, width, root].join(' ');
         const expected = {
           axes: ['auto', 'hidden'], spill: false, startVisible: true,
           beyondViewport: root !== 16, moved: root !== 16, endVisible: true,
           clipped: false, lines: 1,
         };
-        assert.deepEqual(await measure(page), expected, cell);
-        assert.deepEqual(await measure(page, 'pwd\nls\n'), { ...expected, lines: 3 }, cell);
+        assert.deepEqual(await measure(reply), expected, cell);
+        assert.deepEqual(await measure(reply, 'pwd\nls\n'), { ...expected, lines: 3 }, cell);
+        await reply.dispose();
       }
     }
   }
