@@ -46,7 +46,7 @@ Read the [Simulator measurement procedure](2026-12-12-protected-baselines.md#tas
 
 ### Task 1: Compare the same cases on the finished build
 
-The [archived comparison](../../refactor/final-comparison.md) records the exact candidate, reference and per-case outcomes. Step 3 retains the release matrix and matching timing comparison.
+The [archived comparison](../../refactor/final-comparison.md) records the exact candidate, reference and per-case outcomes. Step 3 records the release matrix and the limits of the timing comparison.
 
 **Coverage** · LIVE-01 · LIVE-02 · LIVE-03 · PERF-01 · PERF-02 · PERF-03 · PERF-04 · PERF-05 · PERF-06
 
@@ -75,7 +75,9 @@ cargo test --locked --workspace
 
 Expected — All protected files and passing names match. Preserve FINAL_SHA before any audit edits. Repeat Android compatibility and advisory client workloads. Apply the Simulator milestone policy to the final candidate.
 
-- [ ] **Step 3: Compare the release Simulator build**
+- [x] **Step 3: Compare the release Simulator build**
+
+[Request 35](../../refactor/mac-verification-results.md#phase-10-c004dd9-35) passed all 36 first attempts on `c004dd9`. The [release record](../../refactor/performance.md#release-simulator-comparison) preserves both checksums and explains the different Simulator identities.
 
 Use the [milestone schedule](2026-12-12-goose-mobile-refactor.md#simulator-milestones). If Phase 10 precedes release, run only the ordinary smoke and defer the full comparison until release. At release repeat Phase 3 Task 7 on FINAL_SHA with matching fixture, tools, mock behavior, OS, configurations and profile. Verify both local summaries and their independent run IDs. Compare matching scenario and metric names, launch mode, units, observed values and correctness. Show incompatible conditions explicitly. No single-run performance classification. Preserve the final checksum. Keep private services and physical-only observations unrun without separate authorization.
 
@@ -148,7 +150,7 @@ git commit -m "audit post-refactor test effectiveness and gaps"
 
 ### Task 3: Run the first performance audit on the reduced app
 
-The [pre-release audit](../../refactor/performance-audit.md) records all six timing scenarios and the synthetic OS and memory controls. Comparison and attribution of a real change require matched release data.
+The [release audit](../../refactor/performance-audit.md) covers all six timing scenarios. No slowdown reproduced under comparable conditions. The comparator rejected all 90 pairs because the original two Simulator instances were unavailable. Steps 3 and 4 remain conditional on a reproducible symptom. Physical-only profiling is waived.
 
 **Coverage** · PERF-01 · PERF-02 · PERF-03 · PERF-04 · PERF-05 · PERF-06
 
@@ -185,13 +187,13 @@ Repeat suspect comparisons with interleaved baseline and final builds. Start wit
 
 Match monotonic events to Instruments Time Profiler, Hangs or Animation Hitches. Use Allocations for retained memory and Web Inspector for layout or scripting where available. Distinguish the app and WebContent processes. Use a matching-symbol profiling build and confirm on the uninstrumented phone. Reserve a Criterion microbenchmark for a demonstrated Rust bottleneck.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run `python3 scripts/compare-performance.py "$REFERENCE" "$FINAL"`
 
 Expected — The report identifies a reproducible interval and plausible cause or records that no reliable difference was detected. Do not infer a cause from combined latency.
 
-- [ ] **Step 6: Commit the reviewed change**
+- [x] **Step 6: Commit the reviewed change**
 
 ```bash
 git add -- docs/refactor/performance-audit.md docs/refactor/performance.md scripts/tests/test_compare_performance.py
@@ -200,7 +202,7 @@ git commit -m "rank measured iPhone performance after the refactor"
 
 ### Task 4: Run controlled optimization experiments
 
-The [experiment record](../../refactor/experiments.md) records the pre-release stopping decision. No reproducible post-refactor slowdown has been measured. Revisit only if the release comparison identifies one.
+The [experiment record](../../refactor/experiments.md) closes this task at its stopping rule. The release comparison supplied no reproducible bottleneck. Synthetic and Linux replay controls passed. The physical paired study below remains deferred and no optimization was attempted.
 
 **Coverage** · Performance · iteration
 

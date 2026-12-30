@@ -2,11 +2,29 @@
 
 ## Current status
 
-**The pre-release mobile refactor is signed off.** The final app and test candidate is `a154aaa1298e35273eaf8ad0be0601a2ae3490f0`. Request 31 passed the locked iOS SDK check and both independent chat tests on an iPhone 17 Simulator running iOS 26.5. Goose loaded the selected chat and completed one prompt with Code unavailable. With Goose unavailable, Code kept its two-line draft through keyboard dismissal and refocus, then sent one prompt and completed the reply. Both installs matched the built executable. Both methods passed on the first run, with zero skips. [Signed Mac report](mac-verification-results.md#phase-9-a154aaa-31)
+### Release verification
+
+**The startup fix passed.** iOS 27.2 had stopped the app before Settings appeared. The owner approved an iOS-specific repair. With the new window lifecycle, both debug and optimized builds launched, opened Recipes, returned to that screen after Home and navigated back to Settings in the same process. Android kept its existing window implementation. [Platform evidence](platforms.md#ios-272-release-check) · [Landed iOS change](https://github.com/PhillipChaffee/goose-phone-app/commit/3ff28a2cb6498b7dfa1af68e71d7766692f687be)
+
+**All 36 release trials passed** on `c004dd9` using two iOS 26.5 Simulators. Goose and Code worked independently. One photo and six tray files passed, as did the eight keyboard and follow combinations. The worker reported no retries or skips. Device identities changed since the reference, so the 90 timing pairs cannot establish a speed change. The [comparison](final-comparison.md), [signed report](mac-verification-results.md#phase-10-c004dd9-35) and [performance audit](performance-audit.md) preserve both builds and the limits of the evidence.
+
+**Release work remains.** The [52 mock captures](visual-reference.md#installed-release-captures) and the Code form rename are on a separate candidate. The [layout review](visual-reference.md#list-controls-at-large-text) found that a floating action could intercept every tap on a list icon at large text. A proposed correction also clears a previously expected overlap. The refreshed chat captures exposed an ambiguous browser check. Both test decisions require owner review. The installed trial predates the proposed layout. Accessibility XXXL still clips some secondary labels and filenames, particularly on SE. Repeated photo selection remains a separate known issue. The [Android record](mobile-targets.md) tracks that platform independently.
+
+### Host checks during release preparation
+
+The isolated candidate `6120710` includes the installed release source, the two generated gallery files and the list stylesheet proposal. It passed all 397 protected cases, the repository placement scan and its seven tests, formatting, strict Clippy and Rustdoc, and the all-target host check. All 1,533 Rust test identities matched the reconciled inventory. The [Linux client replay](performance.md#release-replay-check) passed two independent sets. The [dependency review](lint.md#release-dependency-comparison) found the same six advisory groups.
+
+On `b675fb7`, the first workspace run received all 40 chunks, with one 602 ms gap against an upper bound of 580 ms. During the protected run, a burst chunk arrived 1,427 ms after the first, outside its 1,200 ± 220 ms window. Both occurred during concurrent builds and browser checks. An exploratory direct run from the workspace root could not find the package-relative fixture. In the package directory, both original test binaries passed all nine cases on a reserved core. The subsequent complete workspace run on `6120710` passed all 1,533 cases, including both timing checks. No assertions, timings or thresholds changed.
+
+The first Python run used a shared Cargo output directory. The tests expected the two mock binaries under the checkout's own `target/debug`. They recorded five missing-file errors and eleven fixture failures. Placing the byte-identical mock executables there cleared all 377 checks.
+
+### Pre-release sign-off
+
+**The pre-release mobile refactor is signed off.** The pre-release app and test candidate was `a154aaa1298e35273eaf8ad0be0601a2ae3490f0`. Request 31 passed the locked iOS SDK check and both independent chat tests on an iPhone 17 Simulator running iOS 26.5. Goose loaded the selected chat and completed one prompt with Code unavailable. With Goose unavailable, Code kept its two-line draft through keyboard dismissal and refocus, then sent one prompt and completed the reply. Both installs matched the built executable. Both methods passed on the first run, with zero skips. [Signed Mac report](mac-verification-results.md#phase-9-a154aaa-31)
 
 All 1,533 Rust tests passed and matched the reconciled inventory. The candidate passed 377 Python tests, all 397 frozen Rust cases, seven test-placement checks, the repository placement scan, formatting, strict Clippy and Rustdoc, and the all-target host check. Android ARM64 compiled. All 116 browser tests passed. The gallery audit reported no new geometry or contrast findings within its checked configurations. Android and browser inputs matched the final candidate byte for byte.
 
-The [41-case comparison](final-comparison.md) separates host, installed, private and release evidence. The [test audit](test-audit.md) caught all three faults in disposable builds, then passed all 229 selected cases after restoration. The [performance audit](performance-audit.md) records six scenarios for matched release measurements. The [experiment record](experiments.md) retains the original reference and records the decision to await those measurements before choosing an optimization.
+The [41-case comparison](final-comparison.md) separates host, installed, private and release evidence. The [test audit](test-audit.md) caught all three faults in disposable builds, then passed all 229 selected cases after restoration. The [performance audit](performance-audit.md) and [experiment record](experiments.md) now include the release measurements and the decision to retain the reference.
 
 **Phase 9 · Naming, connections and gallery.** On `d4d8165`, the two remaining production state functions fell below the complexity limit. The checked source passed 1,532 workspace Rust tests and strict Clippy. All 397 protected cases passed on the integrated revision. Both gallery generator tests and all three layout-selector tests passed. The pinned pull-to-refresh and scroll diagnostics matched the previous output. The stylesheet ordering change preserved 52 stored states across 48 screen configurations. The same check covered four freshly mounted Goose and Code lists on the corrected row implementation. No computed property changed. Neither comparison covers platform-only rules or pseudo-elements. Historical source citations now resolve against their reviewed commits. The local link check passed for all tracked Markdown files.
 
@@ -14,7 +32,7 @@ The three diagnostic shell scripts now pass the pinned formatter and ShellCheck.
 
 The [dependency review](lint.md#phase-9-dependency-review) reduced the two lockfiles from 33 advisory findings to six. The updated dependency graph passed 1,532 Rust tests, 376 Python tests, all 397 protected Rust cases, the existing browser code-block check, strict Clippy and Rustdoc, and Android ARM64 compilation. The final candidate passed the [installed iOS checks](mac-verification-results.md#phase-9-a154aaa-31) with these versions.
 
-The owner approved the Phase 9 tests. The web-link test passed at both its old and new module paths with byte-identical assertions. The four new Code form test references now use the accessible form or its task prompt. The new replay check failed on the old comparator and passed on the new one, alongside all 39 existing comparator checks. The [naming review](naming-review.md) covers all 23 findings. Apply the [release form rename](https://github.com/PhillipChaffee/goose-phone-app/commit/d3359061a42a3f5535512976ce327f245d587e7a) to the release candidate and regenerate the gallery from the installed app before publishing its final CSS and recorded markup together.
+The owner approved the Phase 9 tests. The web-link test passed at both its old and new module paths with byte-identical assertions. The four new Code form test references now use the accessible form or its task prompt. The new replay check failed on the old comparator and passed on the new one, alongside all 39 existing comparator checks. The [naming review](naming-review.md) covers all 23 findings. The [release form rename](https://github.com/PhillipChaffee/goose-phone-app/commit/d3359061a42a3f5535512976ce327f245d587e7a) was applied on the installed release candidate. Keep the final stylesheet and recorded markup together.
 
 The owner kept current CI required and moved the [shared-rule cutover](lint.md#shared-ci-follow-up) to separate follow-up work. The advisory replay workflow is published on the refactor branch. Its scheduled execution and artifact download on the dedicated machine still need evidence.
 
@@ -43,7 +61,7 @@ SHA-256 is `a901e5d0861e30fb3932711b063bff5ca4b5d6b67acce44d4e894617cb5d3347`.
 reproduced all 84 Min-label clipping findings. The stored gallery passed its
 audit. Both chats kept the same composer geometry in 576 paired layouts.
 All 96 browser trials retained textarea focus and scroll position while
-reading earlier messages. The milestone covers keyboard-visible Send. The full installed keyboard matrix is due at release.
+reading earlier messages. The milestone covers keyboard-visible Send. The [release matrix](mac-verification-results.md#phase-10-c004dd9-35) later covered all eight keyboard and follow configurations.
 
 **Phase 8 · Shared transcript.** Both chats now use the [same renderer](../../src/views/transcript.rs).
 The new host case passed before and after the move. Markup from a mixed

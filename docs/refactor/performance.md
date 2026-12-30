@@ -25,6 +25,14 @@ while Send is dim. Events within one video frame have unresolved ordering.
 The report contains the launch mode, other timings, mock observations, build
 identities and visual findings. Physical-device measurements remain unrun.
 
+### Release Simulator comparison
+
+On 2026-12-29 the [signed release report](mac-verification-results.md#phase-10-c004dd9-35) recorded 36 first attempts on `c004dd971046a658debbf78ccb103a6f17ba76fb`. The release verifier accepted all 19 functional runs, 15 ordinary measurements and two controls. The summary SHA-256 was `66ea9775be442d87a19e586e9929b50da1e79165a52618dd472ef4dad61d5f04`. The worker rechecked the original checksum, then confirmed that neither set shared run identities, result bundles or callback identities with the other. Keep both original sets on the Mac.
+
+The photo produced one named thumbnail in 21.56 ms. The deliberate load delay moved readiness by +320.33 ms. The answer delay moved the first answer by +505.81 ms. All four initial replay recordings across the two builds showed the answer while Send was still dim. In the delayed recordings it appeared while the loading indicator was visible. Events within one frame remain unordered.
+
+The [reference](mac-verification-results.md#phase-3-89b9fff-24) and [release run](mac-verification-results.md#phase-10-c004dd9-35) used the same iOS 26.5 models, fixtures, mock binaries, toolchain and debug settings. The two original disposable Simulators were gone. Their replacements had different instance identities. The comparator marked all 78 ordinary pairs and all 12 control pairs incomparable. Each interval has one observation per build and thermal state was unrecorded. These results show what worked and how long it took in each run. They establish no speed change. See the [six scenarios](performance-audit.md) for individual observations.
+
 ### Functional matrix
 
 Follow the [installed setup and observers](device.md#simulator-trials). Run serially, pilot first. Install clean and start fresh mocks for each method. In place of the direct xcodebuild invocation use this command after installation. Set `TRIAL` to a unique short name.
@@ -90,6 +98,18 @@ Timing starts immediately before `session/load` and ends once both the reply
 and final expected update have arrived through the public client. Order,
 byte count, digest and request checks follow. Keep this profile separate
 from signed iOS display measurements. Never supply private sessions.
+
+### Release replay check
+
+On `c004dd9`, both optimized mocks and the release client ran together in a private Linux network namespace with only loopback. Two fresh sets of 66 records passed. Each history size had two warmups and 20 measured loads per set. There were no failures, timeouts, reused run IDs or reused invocation IDs.
+
+| Items | First median, ms | Second median, ms |
+| --- | --- | --- |
+| 50 | 47.31 | 51.56 |
+| 200 | 70.52 | 74.17 |
+| 600 | 108.89 | 103.64 |
+
+The comparator accepted the two independent runs. In control mode, comparing the second set to itself returned three zero deltas. It rejected the same overlapping samples outside control mode and two different samples in control mode. This checks the measurement path on one build, with a shared cloud CPU, unavailable power profile and placeholder runner digest. It cannot establish a change in phone display performance. The subsequent layout proposal changed only the shared stylesheet and gallery, leaving these client and mock sources unchanged.
 
 ### Check two independent bundles
 

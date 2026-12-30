@@ -1,18 +1,20 @@
-# Performance audit before release
+# Release performance audit
 
-The [frozen iOS 26.5 Simulator run](mac-verification-results.md#phase-3-89b9fff-24) identifies intervals to measure again at release. The phase-boundary smoke tests check that both chats work. They do not collect these intervals. Each number below is one observation from the reference build. The refactor’s effect on these timings remains unmeasured.
+The [reference](mac-verification-results.md#phase-3-89b9fff-24) and [release run](mac-verification-results.md#phase-10-c004dd9-35) used the same iOS 26.5 models, fixtures, mock binaries, toolchain and debug settings. The two original disposable Simulators were gone. Their replacements had different instance identities. The comparator marked all 78 ordinary pairs and all 12 control pairs incomparable. Each interval has one observation per build and thermal state was unrecorded. These results show what worked and how long it took in each run. They establish no speed change.
 
-| Case | Original observation | What to compare on the release build |
+Times below are milliseconds, rounded separately for each endpoint. The [signed measurements](mac-verification-results.md#phase-10-c004dd9-35) preserve the 90 raw interval pairs, launch conditions, independent receipts and video bounds.
+
+| Case | Frozen mobile build · `89b9fff` | Release build · `c004dd9` |
 | --- | --- | --- |
-| PERF-01 · Launch and connect | Settings appeared in 3,016 ms after relaunch. Connecting took 1,434 ms. | Match launch mode, mock and device. Exclude the first-install warm-up. |
-| PERF-02 · Replay | Goose readiness for 50, 200 and 600 items took 421, 544 and 935 ms. | Compare on-screen readiness at each size as well as returning to an already open chat. The Linux client replay stops earlier, when decoding finishes. |
-| PERF-03 · Streaming | Seeded first answer took 691 ms. The injected answer delay moved it by 455 ms. | Keep the model cadence fixed. Compare local echo, first answer, completed reply and Stop recovery separately. |
-| PERF-04 · Attachments | Each of six ordered tray selections completed in 21–69 ms. One full-size PNG reached the correct thumbnail and bytes. | Repeat the single-photo functional check and the ordered tray scenario. Preserve failed selections in the result. |
-| PERF-05 · Recovery | First observed retry came after 4.25 ms for an explicit close and 88.21 seconds for silent loss. | Compare the two failure modes independently. Check observer traffic before attributing a delay to the UI. |
-| PERF-06 · Code | Cold content and readiness appeared at 382 ms. The first answer took 787 ms and the completed reply 2,111 ms. | Check cached and cold paths, completed content and diff opening under the same fixture. |
+| PERF-01 · Launch and connect | Settings 3,016, connect 1,434, resume 1,157 | Settings 3,062, connect 1,430, resume 1,163 |
+| PERF-02 · Goose history | Ready at 50 / 200 / 600 items in 421 / 544 / 935 | Ready in 419 / 576 / 1,020. Retained reopen issued no extra load. |
+| PERF-03 · Streaming | Seeded echo 634, first answer 691, finish 1,444, Stop recovery 2,940 | Seeded echo 639, first answer 700, finish 1,449, Stop recovery 2,926 |
+| PERF-04 · Attachments | One thumbnail in 165.19, six files in 21.50–68.23 each | One thumbnail in 21.56, six files in 22.08–31.32 each |
+| PERF-05 · Recovery | First retry after close 4.25, after silent loss 88,208.83 | First retry after close 4.46, after silent loss 88,187.50 |
+| PERF-06 · Code | Cold ready 382, cached open 394, first answer 787, finish 2,111, diff 2,986 | Cold ready 383, cached open 384, first answer 755, finish 2,068, diff 3,096 |
 
-The Phase 9 release-mode client correctly decoded every 50-, 200- and 600-item history in two sets on the cloud host. Those checks establish client correctness. The dedicated runner and matched release Simulator comparison still need evidence. [Replay procedure](performance.md)
+Both builds reacted to the two injected delays and showed replay content before Send darkened. The silent-loss interval measures the wait for an observable retry in the mock scenario. It cannot locate a delay in the user interface. The [separate Linux replay](performance.md#release-replay-check) decoded all 132 histories in two sets. This is a client check on a shared machine. The dedicated runner remains unverified.
 
-A disposable exercise of the real comparison code excluded both launch and memory deltas when the OS differed. With matching conditions it reported a 20 ms faster launch alongside 1,000,000 additional bytes of sustained memory. Reusing the exact same rows gave zero deltas in control mode and raised an error in ordinary mode. These inputs were synthetic. They establish how to interpret the eventual release report.
+A disposable exercise of the real comparison code excluded both launch and memory deltas when the OS differed. With matching conditions it reported a 20 ms faster launch alongside 1,000,000 additional bytes of sustained memory. Reusing the exact same rows gave zero deltas in control mode and raised an error in ordinary mode. These inputs were synthetic. They check how the comparator handles mismatched conditions, independent costs and reused inputs.
 
-There is no measured post-refactor phone slowdown to rank. The earliest point to select an optimization is after the full Simulator comparison shows a reproducible user-visible delay. Physical-only measurements remain waived.
+**Decision.** No reproducible regression could be ranked or attributed. Keep the [original reference and experiment record](experiments.md). Further profiling needs a repeatable symptom under matched conditions. Physical-only observations remain waived.

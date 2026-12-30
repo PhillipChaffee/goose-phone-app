@@ -40,7 +40,7 @@
 
 ## Mobile-only scope and restart point
 
-On `refactor/mobile`, the [Phase 10 comparison](../../refactor/final-comparison.md) is published. The [signed request 31 report](../../refactor/mac-verification-results.md#phase-9-a154aaa-31) verifies the final app candidate `a154aaa` and closes pre-release sign-off. Phases 4–8 passed their installed milestones. The [Phase 8 report](../../refactor/mac-verification-results.md#phase-8-c22fff1-30) covers the corrected shared controls on `c22fff1`. The [protected reference](../../refactor/protected.json) pins the clean mobile-only build measured in [request 24](../../refactor/mac-verification-results.md#phase-3-89b9fff-24). The signed report covers 37 functional trials, 15 ordinary performance scenarios and two delay controls. Use the [current results](../../refactor/results.md#current-status) for outstanding platform gaps and the next milestone.
+On `refactor/mobile`, the [Phase 10 comparison](../../refactor/final-comparison.md) is published. The [signed request 31 report](../../refactor/mac-verification-results.md#phase-9-a154aaa-31) verifies the pre-release app candidate `a154aaa`. The [iOS 27.2 checks](../../refactor/platforms.md#ios-272-release-check) and [full release matrix](../../refactor/performance.md#release-simulator-comparison) passed on `c004dd9`. Phases 4–8 passed their installed milestones. The [Phase 8 report](../../refactor/mac-verification-results.md#phase-8-c22fff1-30) covers the corrected shared controls on `c22fff1`. The [protected reference](../../refactor/protected.json) pins the clean mobile-only build measured in [request 24](../../refactor/mac-verification-results.md#phase-3-89b9fff-24). The signed report covers 37 functional trials, 15 ordinary performance scenarios and two delay controls. Use the [current results](../../refactor/results.md#current-status) for outstanding platform gaps and the next milestone.
 
 The desktop app was removed in `41e18b3`. Review [the coverage and replacement ledger](../../refactor/desktop-removal.md#mobile-only-change) and [remaining phone checks](../../refactor/mobile-targets.md) before selecting a Simulator reference. Historical desktop observations describe the original checkout only. This decision supersedes desktop preservation in the review findings and earlier plans.
 
@@ -349,8 +349,9 @@ Run `xcrun simctl get_app_container "$UDID" com.goosemobile.app app`
 
 Expected — An empty dedicated simulator has no app. A desktop-only run changes nothing.
 
-- [ ] **Step 3: Prove iOS first**
+- [x] **Step 3: Prove iOS first**
   - [x] [Verify the installed Simulator shell on iOS 26.5](../../refactor/platforms.md#mac-verification-2026-12-13) with explicit bundle targeting. The same build failed to launch on 27.2.
+  - [x] The owner approved an iOS-specific fix. [Debug and optimized builds](../../refactor/mac-verification-results.md#phase-10-c004dd9-34) both launched on iOS 27.2 and returned to the same screen in the original process. The [full iOS 26.5 run](../../refactor/mac-verification-results.md#phase-10-c004dd9-35) passed all 36 trials.
   - Signed iPhone testing was waived by the owner.
 
 Run `dx serve --ios` on the dedicated simulator, then Step 1. Verify the mobile drawer and disconnected Settings. Record SDK and build versions without personal identifiers.
