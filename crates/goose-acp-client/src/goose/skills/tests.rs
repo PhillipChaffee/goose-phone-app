@@ -2,7 +2,6 @@ use super::*;
 use crate::assert_round_trip;
 use crate::error::Feature;
 
-/// A complete `sources/list` response, in the shape goose sends one.
 const FIXTURE: &str = include_str!("../../../tests/fixtures/skills.json");
 
 fn response() -> Value {
@@ -20,8 +19,6 @@ fn named(name_fragment: &str) -> SourceEntry {
         .unwrap_or_else(|| panic!("fixture has no entry matching {name_fragment}"))
 }
 
-// ---- wire shape ----
-
 #[test]
 fn every_entry_round_trips_with_nothing_left_over() {
     let raw = response();
@@ -36,18 +33,11 @@ fn every_entry_round_trips_with_nothing_left_over() {
     }
 }
 
-/// `extra` is the whole point of the flatten, and the fixture cannot prove
-/// it: every key in there is modelled, so an entry that round-trips proves
-/// only that nothing was *renamed*. A field goose grows tomorrow has to
-/// come back out the way it went in — otherwise this crate silently
-/// truncates a response it re-sends, and `extra.is_empty()` elsewhere
-/// stops meaning "we model everything" and starts meaning nothing at all.
 #[test]
 fn a_field_this_crate_does_not_model_survives_the_round_trip() {
     let mut raw = response();
     raw["sources"][0]["mtime"] = json!("2026-08-24T09:00:00Z");
     raw["sources"][0]["tags"] = json!(["review", "ci"]);
-    // Top-level too: `ListSourcesResponse` carries its own flatten.
     raw["nextCursor"] = json!("page-2");
 
     let parsed: ListSourcesResponse = assert_round_trip(&raw);
@@ -78,8 +68,6 @@ fn source_type_spellings_match_serde() {
     assert_eq!(SourceType::BuiltinSkill.wire(), "builtinSkill");
 }
 
-/// The one camelCase field on `SourceEntry`, and therefore the one a
-/// blanket casing rule would have silently dropped to `None`.
 #[test]
 fn supporting_files_survives_the_wire() {
     let deploy = named("deploy");
@@ -96,16 +84,6 @@ fn supporting_files_survives_the_wire() {
     assert!(deploy.extra.is_empty(), "supportingFiles landed in extra");
 }
 
-/// The shape a real goose actually sends for a bare skill.
-///
-/// `writable`, `supportingFiles` and `properties` all carry `default` and
-/// `skip_serializing_if` on the server (`goose-sdk-types`
-/// `custom_requests.rs`), so an entry with no files and no frontmatter
-/// metadata arrives with those three keys *absent*, not empty. The fixture
-/// spells them out because `assert_round_trip` compares both directions
-/// and this crate re-emits `None` as `null` — so absence is the one wire
-/// shape a round-trip test structurally cannot cover, and it is the common
-/// one.
 #[test]
 fn the_optional_keys_may_be_absent_entirely() {
     let bare = json!({
@@ -121,8 +99,6 @@ fn the_optional_keys_may_be_absent_entirely() {
     assert_eq!(entry.supporting_files, None);
     assert_eq!(entry.properties, None);
     assert_eq!(entry.supporting_file_count(), 0);
-    // Absent means read-only, which is the server's own default for the
-    // flag — not "unknown, so offer the control anyway".
     assert!(!entry.is_editable());
     assert!(entry.extra.is_empty());
 }
@@ -149,8 +125,6 @@ fn typed_fields_are_read_not_merely_accepted() {
     );
 }
 
-/// The audit stress-substitutes long text; the fixture has to give it
-/// something to bite on, so guard the lengths against a well-meaning tidy.
 #[test]
 fn the_fixture_carries_an_overlong_entry() {
     let long = entries()
@@ -169,8 +143,6 @@ fn the_fixture_carries_an_overlong_entry() {
     );
 }
 
-// ---- domain ----
-
 #[test]
 fn scope_label_is_english() {
     assert_eq!(named("goose-doc-guide").scope_label(), "Built in");
@@ -178,8 +150,6 @@ fn scope_label_is_english() {
     assert_eq!(named("deploy").scope_label(), "This project");
 }
 
-/// A built-in that goose *claims* is writable is still not editable —
-/// which is the live case: `builtin_skill_entry` leaves the flag at true.
 #[test]
 fn builtins_are_never_editable_however_they_are_flagged() {
     let mut builtin = named("goose-doc-guide");
@@ -194,8 +164,6 @@ fn is_editable_follows_the_writable_flag_for_filesystem_skills() {
     assert!(review.is_editable());
     review.writable = Some(false);
     assert!(!review.is_editable());
-    // Absent on a server predating the field: the schema's default is
-    // false, so treat it as read-only rather than offering a dead control.
     review.writable = None;
     assert!(!review.is_editable());
 }
@@ -208,8 +176,6 @@ fn supporting_file_count_counts() {
     absent.supporting_files = None;
     assert_eq!(absent.supporting_file_count(), 0);
 }
-
-// ---- request ----
 
 #[test]
 fn request_uses_goose_casing() {
@@ -230,8 +196,6 @@ fn request_uses_goose_casing() {
         })
     );
 }
-
-// ---- merge ----
 
 fn stub(name: &str, path: &str) -> SourceEntry {
     SourceEntry {
@@ -283,8 +247,6 @@ fn merge_sorts_case_insensitively_then_by_path() {
     assert!(partial.is_none());
 }
 
-/// The whole point of not `Promise.all`-ing: one half failing still shows
-/// the other half.
 #[test]
 fn one_half_failing_keeps_the_other() {
     let (entries, partial) = merge_skills(Ok(vec![stub("mine", "/m")]), Err(missing())).unwrap();

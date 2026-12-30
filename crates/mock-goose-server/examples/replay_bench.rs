@@ -66,7 +66,6 @@ impl Options {
         Ok(Self {
             controller: format!("http://{address}"),
             goose: ConnectConfig {
-                // The fixture controller owns the mock on this fixed port after reset.
                 base_url: "http://127.0.0.1:3285".to_owned(),
                 secret: "mock-secret".to_owned(),
                 fingerprint: None,
@@ -162,8 +161,6 @@ async fn post(
         .send()
         .await
         .map_err(|_| "controller-unreachable")?;
-    // Both controller replies are small records; cap even a chunked reply
-    // that omits Content-Length before handing its bytes to the JSON parser.
     let mut response = response
         .error_for_status()
         .map_err(|_| "controller-rejected")?;
@@ -299,7 +296,6 @@ async fn measure(opts: &Options, fixture: &Fixture<'_>) -> Diagnostic<Measuremen
     };
     let _ = tokio::try_join!(load, receive(&mut events, sid, &mut updates, total))?;
     let elapsed = start.elapsed();
-    // A subsequent reply on the same socket drains anything queued behind the expected updates.
     client
         .session_list(&query)
         .await

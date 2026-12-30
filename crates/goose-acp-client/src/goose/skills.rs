@@ -1,24 +1,3 @@
-//! Skills: `_goose/unstable/sources/list`, read-only.
-//!
-//! goose has no `skills/*` namespace. Skills are one kind of *source* —
-//! `crates/goose/src/skills/mod.rs` says so in its module doc, and points at
-//! `crate::sources` for the user-facing CRUD because that generalises across
-//! recipes, subrecipes, agents and projects too. So the method this file
-//! wraps is the generic one, narrowed by a `type` in the request.
-//!
-//! # Why only `list`
-//!
-//! `sources/create`, `/update`, `/delete`, `/export` and `/import` all exist
-//! on the wire and none of them is wrapped here. That is settled by the
-//! reference client, not by taste: goose Desktop's own "Add Skill" button
-//! ships `hidden` with `title="Coming soon"`
-//! (`ui/desktop/src/components/skills/SkillsView.tsx`), and a phone that
-//! authored skills would put a secondary client ahead of the primary one.
-//! Delete is cut for a second reason — [`SourceEntry::is_editable`] is false
-//! for every built-in and for anything the server marked read-only, which is
-//! a large share of a real list, so the control would be dead half the time
-//! it was on screen.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -26,7 +5,6 @@ use super::LIST_TIMEOUT;
 use crate::client::AcpClient;
 use crate::error::AcpError;
 
-/// The one method this feature uses. Both skill kinds come through it.
 const SOURCES_LIST: &str = "_goose/unstable/sources/list";
 
 /// The kinds of source goose discovers.
@@ -155,9 +133,6 @@ impl SourceEntry {
     pub const fn is_editable(&self) -> bool {
         match self.source_type {
             SourceType::BuiltinSkill => false,
-            // `writable` is absent on a server old enough to predate it, and
-            // the schema's default there is false — the cautious reading, and
-            // the one that matches "only offer controls that do something".
             _ => matches!(self.writable, Some(true)),
         }
     }
@@ -183,10 +158,6 @@ pub struct ListSourcesResponse {
     pub extra: Map<String, Value>,
 }
 
-/// Build the request body for one `sources/list` call.
-///
-/// Split out from the call so the casing — `projectDir`,
-/// `includeProjectSources` — is checkable without a socket.
 fn list_params(
     source_type: SourceType,
     project_dir: Option<&str>,
@@ -199,9 +170,6 @@ fn list_params(
     })
 }
 
-/// Order a merged list the way goose Desktop orders it: by name, ignoring
-/// case, and by path where two skills share a name — which they can, since a
-/// project skill and a global one are different entries.
 fn sort_entries(entries: &mut [SourceEntry]) {
     entries.sort_by_cached_key(|entry| (entry.name.to_lowercase(), entry.path.clone()));
 }
@@ -223,10 +191,6 @@ impl AcpClient {
         let raw = self
             .goose_request(SOURCES_LIST, params, LIST_TIMEOUT)
             .await?;
-        // A response this crate cannot parse is the server breaking the
-        // contract, not a feature being off — `Transport` says that without
-        // inventing an error variant for a case the round-trip tests exist to
-        // keep from happening.
         let parsed: ListSourcesResponse = serde_json::from_value(raw)
             .map_err(|e| AcpError::Transport(format!("{SOURCES_LIST} returned {e}")))?;
         Ok(parsed.sources)
@@ -271,9 +235,6 @@ impl AcpClient {
         project_dir: Option<&str>,
         include_project_sources: bool,
     ) -> Result<(Vec<SourceEntry>, Option<AcpError>), AcpError> {
-        // Sequential, not joined: the second call is what teaches
-        // `goose_request` the method is missing, and a server that is going
-        // to refuse both should be asked once.
         let filesystem = self
             .sources_list(SourceType::Skill, project_dir, include_project_sources)
             .await;
@@ -288,10 +249,6 @@ impl AcpClient {
     }
 }
 
-/// Fold the two list results into one, keeping whichever arrived.
-///
-/// A free function over plain data so the partial-failure rules are testable
-/// without a server: both ok, either one failing, and both failing.
 fn merge_skills(
     filesystem: Result<Vec<SourceEntry>, AcpError>,
     builtin: Result<Vec<SourceEntry>, AcpError>,
@@ -303,8 +260,6 @@ fn merge_skills(
         }
         (Ok(a), Err(e)) => (a, Some(e)),
         (Err(e), Ok(b)) => (b, Some(e)),
-        // Both gone. The filesystem call's error is the one to report: it is
-        // the one the user's skills are actually in.
         (Err(e), Err(_)) => return Err(e),
     };
     sort_entries(&mut entries);

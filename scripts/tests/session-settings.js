@@ -2,8 +2,6 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { launchBrowser, mountPhone, hitCount, showModelChoices } = require('./phone-fixture');
 
-// A choice can be taller than the sheet. Its first and last lines must both
-// be reachable by scrolling the sheet, including the distinguishing suffix.
 async function readable(label, scrollport, cell) {
   const name = await label.textContent();
   const result = await label.evaluate((el, selector) => {
@@ -45,7 +43,6 @@ for (const state of ['chat-sheet', 'code-chat-sheet']) {
         const cell = `${state} ${width} ${theme}`;
         await mountPhone(page, state, { width, height, root: 53, theme });
         const sheet = page.locator('.modal.sheet');
-        // The reference capture predates the SessionSettingsSheet marker.
         await sheet.evaluate(el => { el.dataset.sessionSettings = 'true'; });
         const chip = page.locator('.composer-chip.model');
         const model = await chip.locator('.chip-model').textContent();

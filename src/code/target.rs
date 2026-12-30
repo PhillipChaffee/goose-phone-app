@@ -1,5 +1,3 @@
-//! Typed Code chat and session targets, including permission decisions.
-
 use dioxus::prelude::{ReadableExt as _, WritableExt as _};
 use opencode_client::{CodeClient, CodeError};
 
@@ -67,7 +65,6 @@ impl CodeDecision {
     }
 }
 
-/// A list action belongs to the rendered ask even when another chat is open.
 pub(crate) fn permission_target(
     ctx: &AppCtx,
     chat: &str,
@@ -109,7 +106,6 @@ pub(crate) fn answer_code_permission(
         return;
     };
     let (_, original) = queue.write().remove(index);
-    // A partial stream event cannot be retried or suppress a later, routable ask.
     if key.session_id.trim().is_empty() || key.chat.trim().is_empty() || key.id.trim().is_empty() {
         show_toast(ctx, "Permission reply failed: missing request details");
         return;
@@ -140,8 +136,6 @@ pub(crate) fn answer_code_permission(
             }) => None,
             Err(error) => {
                 show_toast(&ctx, format!("Permission reply failed: {error}"));
-                // The aggregate skips live streams. Only the target container
-                // can confirm this ask, and a failed read proves no expiry.
                 match client.permissions(&key.chat).await {
                     Ok(pending) => pending
                         .into_iter()

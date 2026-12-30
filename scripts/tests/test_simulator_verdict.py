@@ -1,5 +1,3 @@
-"""Check synthetic xcresulttool summary and tests reports without Xcode."""
-
 import runpy
 import unittest
 from pathlib import Path
@@ -43,7 +41,7 @@ class SimulatorVerdict(unittest.TestCase):
 
         verify()
         with self.assertRaises(ValueError):
-            self.check()  # The focused wrapper must still reject extra methods.
+            self.check()
         for wrong in (self.method["nodeIdentifier"], "MobileTests/testKeyboardAndFollow()", None, []):
             with self.subTest(identifier=wrong), patch.dict(recovery, nodeIdentifier=wrong):
                 with self.assertRaises(ValueError):

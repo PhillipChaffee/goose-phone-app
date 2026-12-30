@@ -9,18 +9,6 @@ use crate::views::Confirm;
 use dioxus::prelude::*;
 use opencode_client::{Checks, PullRequest};
 
-/// The pull-request screen: what this chat's branch has on GitHub.
-///
-/// **Scoped to the branch, and it says so.** A repo has pull requests that
-/// have nothing to do with this conversation — someone else's, an earlier
-/// chat's, your own from last week — and a screen that listed them would make
-/// the count on the chip a number about the repo rather than about this work.
-/// The subtitle names the branch for the same reason.
-///
-/// Nothing here goes near the chat's container: the manager answers both
-/// routes from GitHub with its own credential, so this screen works on a chat
-/// that is fast asleep and does not wake it by being looked at.
-/// Which branch's pull requests these are.
 pub(super) fn pulls_subtitle(ctx: &AppCtx) -> String {
     let chat = ctx.code.chat.read();
     match (chat.repo.as_str(), chat.branch.as_str()) {
@@ -102,13 +90,6 @@ pub fn CodePullsView() -> Element {
     }
 }
 
-/// One pull request: what it is, where it stands, and the one thing that can
-/// be done to it from a phone.
-///
-/// The row itself opens GitHub, the way a session row opens its session
-/// (design rule 9) — everything a pull request is for beyond merging it lives
-/// there, and none of it belongs in a 402px column. Merge stops the click so
-/// the two do not fight.
 fn render_pull(
     ctx: &AppCtx,
     pull: &PullRequest,
@@ -153,12 +134,6 @@ fn render_pull(
                             span { class: "{checks_dot}" }
                             "{checks_word}"
                         }
-                        // The fourth reason merging is not offered, and the
-                        // only one the two chips above cannot say. A chip
-                        // rather than the paragraph this used to be: rule 11
-                        // says do not render a control that does nothing, not
-                        // that the reader must guess — and the row already has
-                        // a grammar for a one-word fact.
                         if let Some((dot, word)) = merge_block {
                             span { class: "chip",
                                 span { class: "{dot}" }
@@ -185,13 +160,6 @@ fn render_pull(
     }
 }
 
-/// What the merge confirm says out loud.
-///
-/// The base branch and the check status are both in it because they are the
-/// two facts that decide whether merging *now* is a good idea, and neither is
-/// on the button. Pending checks especially: the merge is offered while they
-/// run — they are checks that have not answered, not checks that said no —
-/// and this is where that gets said.
 pub(super) fn merge_confirm_body(pull: &PullRequest) -> String {
     let base = if pull.base.is_empty() {
         "the base branch"

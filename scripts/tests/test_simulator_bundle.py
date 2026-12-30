@@ -1,5 +1,3 @@
-"""Replay synthetic Xcode reports without a build, device or Simulator."""
-
 import hashlib
 import json
 import runpy

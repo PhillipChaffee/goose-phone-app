@@ -16,7 +16,6 @@ enum MockService: String {
     }
 }
 
-// Keep private origins out of configuration errors and shared schemes.
 enum MockRouteError: Error {
     case missing(MockService), invalid(MockService), reused(MockService)
 }
@@ -53,8 +52,6 @@ struct MockRoutes {
         return url
     }
 
-    // The operator supplies authenticated private HTTPS routes to isolated
-    // mocks. URL parsing cannot establish the network's access controls.
     private static func deviceOrigin(_ raw: String, service: MockService) throws -> URL {
         guard let parts = URLComponents(string: raw),
               parts.scheme == "https", let host = parts.host?.lowercased(),

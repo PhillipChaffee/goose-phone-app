@@ -10,12 +10,6 @@ use dioxus::prelude::*;
 use std::any::Any;
 use std::rc::Rc;
 
-// -----------------------------------------------------------------------
-// Fixtures. Seeds are `fn` pointers and cannot capture, so everything a
-// seed needs is a free function it can call.
-
-/// A file in the tray. An empty `thumb` is "no picture", which is the
-/// branch deciding whether a chip shows an icon or the photo itself.
 fn pending(name: &str, mime: &str, size: u64, thumb: &str) -> PendingAttachment {
     PendingAttachment {
         record: Attachment {
@@ -29,8 +23,6 @@ fn pending(name: &str, mime: &str, size: u64, thumb: &str) -> PendingAttachment 
     }
 }
 
-/// One photo and one document, in that order, in the goose composer's
-/// tray.
 fn two_files(ctx: &AppCtx) {
     let mut tray = ctx.chats.attachments;
     tray.set(vec![
@@ -43,27 +35,10 @@ fn goose_tray() -> Element {
     rsx! { AttachTray { target: AttachTarget::Goose, conversation: String::new() } }
 }
 
-/// An `ElementId` past the end is ignored rather than fatal
-/// (`Runtime::handle_event` does a `get`), so this only has to be larger
-/// than any screen here.
 const EVERY_ELEMENT: u32 = 60;
 
-/// Mount, click one element, and hand back the markup that produced.
-///
-/// WHICH ELEMENT IS TAPPED IS NOT GUESSED AT: Dioxus addresses an element
-/// by an `ElementId` assigned in creation order and nothing in the markup
-/// maps back to one, so every element is tapped in its own fresh mount and
-/// the assertion is on how many of them did the thing. The same shape
-/// `views::extensions`'s tap tests use, and for the same reason — "exactly
-/// one control removes this chip" cannot rot into pointing at the wrong
-/// button when one is added above it.
 fn tap(app: fn() -> Element, target: u32) -> String {
     let _ = crate::testkit::storage_dir();
-    // The listener an `onclick` installs takes a `PlatformEventData`, not
-    // a `MouseData`: the shell that owns the window is what turns one into
-    // the other, through a converter registered process-wide. There is no
-    // shell here, so this registers the serialized one dioxus-html ships
-    // for exactly that — a write of a global, but an idempotent one.
     set_event_converter(Box::new(SerializedHtmlEventConverter));
     let mut dom = VirtualDom::new(app);
     dom.rebuild_in_place();
@@ -78,24 +53,12 @@ fn tap(app: fn() -> Element, target: u32) -> String {
     dioxus_ssr::render(&dom)
 }
 
-/// The tray with two files in it, mounted so a tap can be delivered to it.
 fn tray_of_two() -> Element {
     let ctx = crate::state::use_app_ctx_provider();
     use_hook(|| two_files(&ctx));
     goose_tray()
 }
 
-// -----------------------------------------------------------------------
-// The button.
-
-/// The `+` carries no `onclick` — the sheet has to open inside the real
-/// touch event, so a capture-phase JavaScript listener finds this button by
-/// its class and reads its two data attributes to know who asked
-/// (`crate::attach::PICK_FILES`). Those three strings ARE the wiring: drop
-/// the class and the button stops opening anything at all, drop either
-/// attribute and a photo picked in the Code tab lands in the goose
-/// composer, or in whichever chat happens to be open when the read
-/// finishes seconds later.
 #[test]
 fn the_attach_button_carries_the_address_the_picker_reads_off_it() {
     let html = render(|| {
@@ -124,9 +87,6 @@ fn the_attach_button_carries_the_address_the_picker_reads_off_it() {
     );
 }
 
-/// The two composers address themselves differently, which is the whole
-/// point of the attribute — `AttachTarget::as_str` is what the JavaScript
-/// compares against.
 #[test]
 fn the_goose_composers_button_is_addressed_as_goose() {
     let html = render(|| {
@@ -140,15 +100,6 @@ fn the_goose_composers_button_is_addressed_as_goose() {
     );
 }
 
-// -----------------------------------------------------------------------
-// The tray.
-
-/// Nothing attached and nothing being read means NO ROW, not an empty one.
-///
-/// The tray sits above the field, so an always-rendered `.attach-tray`
-/// would push the composer up by its own height for the whole life of the
-/// screen — and the composer's position is the one thing on this screen a
-/// thumb learns.
 #[test]
 fn an_empty_tray_takes_no_room_above_the_composer() {
     let html = render(goose_tray);
@@ -160,10 +111,6 @@ fn an_empty_tray_takes_no_room_above_the_composer() {
     );
 }
 
-/// A chip has to say enough to check what is about to be sent: the name,
-/// what it weighs, and — for a photo — what it looks like. A picture is the
-/// only way to tell two files both called `image.jpg` apart, which is what
-/// every camera capture on iOS is called.
 #[test]
 fn a_photo_shows_its_picture_and_a_document_shows_an_icon() {
     let html = render_seeded(two_files, goose_tray);
@@ -200,9 +147,6 @@ fn a_photo_shows_its_picture_and_a_document_shows_an_icon() {
     );
 }
 
-/// A size of zero is "we do not know", not "an empty file" — a resource
-/// link names a file it does not carry. Printing `0 B` would be the phone
-/// asserting something the protocol never told it.
 #[test]
 fn a_file_of_unknown_size_says_nothing_rather_than_zero() {
     fn sizeless(ctx: &AppCtx) {
@@ -217,9 +161,6 @@ fn a_file_of_unknown_size_says_nothing_rather_than_zero() {
     );
 }
 
-/// The × takes ITS OWN chip off. The handler closes over an index into the
-/// tray, so an off-by-one — or a shared index — deletes the file the reader
-/// meant to keep and leaves the one they meant to drop in the message.
 #[test]
 fn each_chips_remove_control_takes_that_chip_and_no_other() {
     let after: Vec<String> = (1..=EVERY_ELEMENT)
@@ -248,9 +189,6 @@ fn each_chips_remove_control_takes_that_chip_and_no_other() {
     );
 }
 
-/// Reading takes seconds — several photos have to be decoded, downscaled
-/// and base64'd — so the composer says so. Without the row it simply sits
-/// there after the picker closes, which reads as a tap that missed.
 #[test]
 fn a_read_in_flight_is_announced_in_the_composer_that_started_it() {
     fn one(ctx: &AppCtx) {
@@ -283,10 +221,6 @@ fn a_read_in_flight_is_announced_in_the_composer_that_started_it() {
     );
 }
 
-/// A read started in another chat must NOT be announced here. It is going
-/// to land in that chat's tray (`crate::attach::conversation_key`), so
-/// saying "Reading a file…" over this composer is a promise it cannot
-/// keep — the row would sit there and then nothing would arrive.
 #[test]
 fn a_read_started_in_another_conversation_is_not_announced_here() {
     fn elsewhere(ctx: &AppCtx) {
@@ -303,8 +237,6 @@ fn a_read_started_in_another_conversation_is_not_announced_here() {
     );
 }
 
-/// The other composer's read is not this one's either. The Code tab keeps
-/// its own tray for the same reason it keeps its own draft.
 #[test]
 fn the_other_composers_read_is_not_announced_here() {
     fn code_side(ctx: &AppCtx) {
@@ -321,12 +253,6 @@ fn the_other_composers_read_is_not_announced_here() {
     );
 }
 
-// -----------------------------------------------------------------------
-// The message it ends up in.
-
-/// In the transcript an image is the picture and everything else is a named
-/// chip. The name is the point for a document: a file the agent read is a
-/// fact about the turn, and the name is what makes it checkable.
 #[test]
 fn a_sent_photo_is_shown_and_a_sent_document_is_named() {
     let html = render(|| {
@@ -370,9 +296,6 @@ fn a_sent_photo_is_shown_and_a_sent_document_is_named() {
     );
 }
 
-/// A replayed attachment can arrive with no size — goose's resource link
-/// names a file it does not carry — and an invented `0 B` under it would be
-/// the transcript stating something the server never said.
 #[test]
 fn a_replayed_file_with_no_known_size_is_named_and_nothing_more() {
     let html = render(|| {

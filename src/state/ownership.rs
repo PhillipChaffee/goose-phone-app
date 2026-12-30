@@ -1,6 +1,3 @@
-//! Live work belongs to one transport. Durable data belongs to an explicit
-//! local account, independent of credentials, connection IDs and server IDs.
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -130,8 +127,6 @@ impl Backend {
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct SavedScope(#[serde(with = "uuid::serde::simple")] Uuid);
 
-/// Display numbers are local to an endpoint. Rebuilding a lost account
-/// directory must never reconnect a new account to an orphaned file.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Profiles {
     endpoint: Endpoint,
@@ -139,8 +134,6 @@ struct Profiles {
     selected: SavedScope,
 }
 
-/// Each file keeps its original value schema. Neither endpoint text nor
-/// server-provided resource IDs enter the filesystem path.
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub(crate) struct StoredKey {
     pub(crate) scope: ServerScope,
@@ -157,12 +150,8 @@ impl StoredKey {
 pub(crate) struct Accounts {
     prefix: Option<String>,
     profiles: Vec<Profiles>,
-    // Deliberately process-local. Returning to a visited endpoint after
-    // leaving it requires a choice because we retain no previous secret.
     visited: HashSet<Endpoint>,
     transient: HashMap<Backend, Endpoint>,
-    // Retain a single signal per account across switches. In particular a
-    // switch back can race the asynchronous cache writer.
     caches: HashMap<StoredKey, Signal<CodeCache>>,
     journals: HashMap<StoredKey, Signal<Vec<AskRecord>>>,
 }
@@ -231,9 +220,6 @@ impl Accounts {
         Ok((key, next))
     }
 
-    // Refuse to replace an unreadable directory, or a newer version from
-    // another window. A torn write to the temporary file leaves the last
-    // completed selection intact.
     fn commit(&mut self, next: Vec<Profiles>) -> Result<(), ()> {
         let name = format!("{}accounts", self.prefix.as_ref().ok_or(())?);
         let current: Vec<Profiles> = read_or_empty(&name)?;
@@ -257,8 +243,6 @@ impl Accounts {
         let name = key.name();
         match backend {
             Backend::Goose => {
-                // Revalidate on every bind. Only the first open seeds the
-                // signal, so a valid disk snapshot never rolls back live work.
                 let loaded = read_or_empty::<Vec<AskRecord>>(&name)?;
                 self.commit(next)?;
                 let journal = self.journals.entry(key.clone()).or_insert_with(|| {
@@ -296,9 +280,6 @@ impl Accounts {
     }
 }
 
-// The writer can already be serializing a review mark when a reconnect
-// finds its destination unreadable. Serialize the read with only the final
-// rename, keeping compression and queued work off the render thread.
 static UNREADABLE_CACHES: LazyLock<Mutex<HashSet<String>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
 
@@ -316,8 +297,6 @@ fn read_cache(name: &String) -> Result<CodeCache, ()> {
     result
 }
 
-/// Stage the serialized value beside its destination. A rebind racing a
-/// cache write must see a complete snapshot, even if it is one mark behind.
 pub(crate) fn replace_file<T: Serialize + Send + Sync + Clone + 'static>(
     name: &str,
     value: &T,
@@ -345,7 +324,6 @@ pub(crate) fn replace_file<T: Serialize + Send + Sync + Clone + 'static>(
     Ok(())
 }
 
-/// Use the SDK's directory to distinguish missing from unreadable data.
 fn storage_path(key: &str) -> Option<PathBuf> {
     #[cfg(test)]
     let directory = Some(crate::testkit::storage_dir());
@@ -418,9 +396,6 @@ impl AppCtx {
         }
     }
 
-    // Only call after the attempt check and successful authentication. A
-    // failed replacement leaves settings describing the previous login, so
-    // the next attempt can still distinguish changed live credentials.
     pub(crate) fn bind_account(
         &self,
         backend: Backend,
@@ -439,13 +414,10 @@ impl AppCtx {
             accounts.profiles = next;
             return Ok(());
         }
-        // A retry must never fall through to another selected profile when
-        // the chosen one was unreadable. Keep this connection in memory.
         if choice == AccountChoice::Reconnect && accounts.transient.get(&backend) == Some(&endpoint)
         {
             return Ok(());
         }
-        // Storage signals and their subscriptions outlive Settings.
         let result = dioxus::dioxus_core::Runtime::current()
             .in_scope(ScopeId::ROOT, || accounts.open(self, backend, key, next));
         if result.is_ok() {
@@ -479,7 +451,6 @@ impl GooseSessionId {
     }
 }
 
-/// An overlapping refresh can supersede a reply even on the same socket.
 pub(crate) fn accepts_reply(
     active: &Owner,
     latest: RequestId,

@@ -1,5 +1,3 @@
-"""Synthetic XCTest attachments for replay and stream calibration."""
-
 import json
 import runpy
 import unittest

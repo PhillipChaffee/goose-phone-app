@@ -29,32 +29,6 @@ const ROW_MODEL: &str = "model";
 
 const ROW_EFFORT: &str = "effort";
 
-/// The code tab's rows: two of the three settings `OpenCode` takes on a turn,
-/// and the one number it only ever reports.
-///
-/// Model and thinking effort are both per-turn parameters of
-/// `session/:id/prompt_async` (`model` and `variant`), which the server then
-/// copies onto the session record — so "applies from your next message" is
-/// literally the mechanism, not a hedge. Context length is not a parameter of
-/// anything: it is catalogue metadata, and the one route that rewrites it
-/// (`PATCH /config`) restarts the chat's server, killing the event stream the
-/// app is reading. It is reported, not offered.
-///
-/// **And the note now says which of those two it is (#257).** Both sheets used
-/// to print "Fixed by the model. Nothing a message carries changes it.", which
-/// is true on each half and tells the reader only *that* the row is not a
-/// control; design rule 11 asks a fact row for the *why*. The whys differ —
-/// this half has a route and declines it for the reason in the paragraph
-/// above, `views/chat.rs` has none — so the pair leads identically and differs
-/// only in the clause that names the reason. `docs/design.md` requires the two
-/// sheets' notes to be in one voice: change one and you owe the other.
-///
-/// The goose sheet opens on a Provider row and this one does not, which is
-/// the one place the two orders differ. There is no provider to choose here:
-/// a model *is* `opencode/claude-sonnet-4-5`, provider and all, so picking
-/// one picks both, and a Provider row would either duplicate the Model row or
-/// offer a choice that decides nothing. Mode is missing from both, and for
-/// the same reason on each — it is a chip in the composer row now.
 pub(super) fn code_setting_rows(
     ctx: &AppCtx,
     models: &[ModelInfo],
@@ -77,10 +51,6 @@ pub(super) fn code_setting_rows(
     } else if models.is_empty() {
         Some(unknown())
     } else if current.is_none() {
-        // The chip says "Default" and this is where that gets explained. Only
-        // reachable once the catalogue is in hand and still nothing names a
-        // model: the chat was created without one, has never been prompted,
-        // and `GET /config` could not be read either.
         Some(
             "Running on the model this chat's container is configured with. \
              The app has not been told its name; picking one here names it \
@@ -99,8 +69,6 @@ pub(super) fn code_setting_rows(
         model_note,
     )];
 
-    // "Default" is a real value here, not a placeholder: OpenCode records the
-    // literal string `default` on a session whose turn asked for no variant.
     let efforts = selected.map(ModelInfo::efforts).unwrap_or_default();
     let chosen = effort.as_deref().unwrap_or_default();
     let effort_value = if chosen.is_empty() {
@@ -138,8 +106,6 @@ pub(super) fn code_setting_rows(
     });
     rows
 }
-/// Shared by the effort row and the context-length row so the two can never
-/// give different reasons for the same missing catalogue.
 pub(super) const fn unknown_model_note(
     models: &[ModelInfo],
     loading: bool,
@@ -158,31 +124,8 @@ pub(super) const fn unknown_model_note(
     }
 }
 
-/// The transcript's scroller, named so the pin and the scroll-to-bottom
-/// button address the same element.
 const SCROLL_ID: &str = "code-chat-scroll";
 
-/// Which of the action row's two chips there is anything behind — Diff, then
-/// Pull requests. `None` on either side means that half has not answered yet.
-///
-/// **A chip is a claim that there is something to look at**, and #284 is that
-/// claim made unconditionally: a session that had changed nothing and opened
-/// nothing still offered `Diff` and `Pull requests · 0`, two controls leading
-/// to two empty screens. So an answered-and-empty half loses its chip, and a
-/// chat where both are empty loses the row.
-///
-/// **BOTH ANSWERS OR NEITHER, and that is the anti-flicker rule.** Until every
-/// half has answered, the row is the row it has always been, so no chip can
-/// ever arrive after the screen — not as a matter of timing but by
-/// construction, since nothing is ever withheld while its answer is unknown.
-/// At 402x874 a chip landing late takes 46px off the top of the
-/// bottom-pinned transcript, while the composer stays put.
-///
-/// Settling the two halves independently would also cost the commonest empty
-/// chat TWO of those instead of one, since the answers land far apart: the
-/// pull requests come from the manager's own GitHub credential and need no
-/// container, while the diff waits on the wake and the history load behind
-/// `attach_chat`.
 pub(super) const fn action_chips(diff: Option<bool>, pulls: Option<bool>) -> (bool, bool) {
     match (diff, pulls) {
         (Some(diff), Some(pulls)) => (diff, pulls),
@@ -198,14 +141,6 @@ struct ReviewChips {
 }
 
 fn review_chips(ctx: &AppCtx) -> ReviewChips {
-    // Three states per half, and both the chip and its count are decided out
-    // of them: not asked yet, asked and empty, asked and not empty. `None`
-    // here is the first of those — `loaded` is what tells it from the second
-    // on each side (`DiffState::last_good`, `PullsState::loaded`).
-    //
-    // The count keeps the rule it always had: a number is only ever shown once
-    // an answer backs it, so a diff nobody has read says "Diff" and not
-    // "+0 −0".
     let (diff_answer, diff_totals) = {
         let d = ctx.code.diff.read();
         let has = (!d.files().is_empty()).then(|| d.totals());
@@ -240,10 +175,7 @@ pub fn CodeChatView() -> Element {
     });
 
     let running = chat.turn_in_progress;
-    // Cached transcript is read-only until the server is authoritative (A5).
     let can_send = !running && !chat.waking && !chat.loading;
-    // Which conversation the composer's picks belong to — see the goose
-    // composer for why it is passed down rather than read inside the pieces.
     let conversation = chat.chat_id.clone().unwrap_or_default();
 
     let models = (ctx.code.models)();
@@ -256,14 +188,8 @@ pub fn CodeChatView() -> Element {
     let mut chat_confirm_delete = use_signal(|| None::<u64>);
     let mut menu = use_signal(|| None::<u64>);
     let chip_label = code_chip_label(chat.model.as_deref(), &models);
-    // Resolves once and feeds the three readers — the label, the chip's icon
-    // and the picker's tick — so the chip, its mark and the checked row can
-    // never disagree about which agent the next turn runs as.
     let agent = resolve_agent(chat.agent.as_deref(), &agents).map(str::to_owned);
     let mode_label = code_mode_label(agent.as_deref());
-    // No catalogue lookup: a model switch clears the tier (`set_code_model`)
-    // and the server's own record arrives already filtered, so whatever is
-    // here is a tier the next turn will really ask for.
     let effort = chip_effort(chat.effort.as_deref());
     let ReviewChips {
         show_diff,
@@ -281,10 +207,6 @@ pub fn CodeChatView() -> Element {
                     screen.set(CodeScreen::ChatList);
                     crate::code::spawn_code(&ctx, async move {
                         refresh_code_chats(&ctx).await;
-                        // The rows and the asks are one statement about the
-                        // list. Refreshing half of it is how a chat that had
-                        // gone quiet came back showing a fresh timestamp and
-                        // no sign that it was blocked.
                         refresh_code_permissions(&ctx).await;
                     });
                 },
@@ -336,12 +258,6 @@ pub fn CodeChatView() -> Element {
 
         ScrollToBottom { scroller: SCROLL_ID }
 
-        // Above the composer, not inside it. Diff and PR are about the work
-        // the session has produced; the composer is about the next thing you
-        // say to it. Putting them in the chip row also put them in a fixed
-        // budget of horizontal space they had to share with the model name.
-        //
-            // The row has its own padding and margin even with no chips.
         if show_diff || show_pulls {
             div { class: "action-row",
                 if show_diff {
@@ -357,9 +273,6 @@ pub fn CodeChatView() -> Element {
                         }
                     }
                 }
-                // Never disabled, unlike the composer beside it: the manager
-                // answers this from GitHub, so it works while the container is
-                // still waking and while a turn is running.
                 if show_pulls {
                     button {
                         class: "action-chip",
@@ -398,9 +311,6 @@ pub fn CodeChatView() -> Element {
         }
 
         if sheet() {
-            // Built here rather than beside `chip_label`: this component
-            // re-renders on every keystroke and every streamed part, and the
-            // row list is n^2 in the catalogue with a String per model.
             SessionSettingsSheet {
                 backend: "code agent",
                 rows: code_setting_rows(&ctx, &models, models_loading),
@@ -421,9 +331,6 @@ pub fn CodeChatView() -> Element {
                 title: "Select mode",
                 backend: "code agent",
                 choices: agent_choices(&agents),
-                // The resolved agent, not the raw one, so the picker opens
-                // with a row already ticked rather than with nothing marked
-                // while the chip beside it names something.
                 current: agent,
                 empty: if agents_loading {
                     "Asking the chat server which agents it has…"
@@ -471,8 +378,6 @@ pub fn CodeChatView() -> Element {
     }
 }
 
-/// The feature owns its draft, chips, and the send that can claim the draft.
-/// Streamed updates reach these controls only when one of their props changes.
 #[component]
 fn CodeCompose(
     conversation: String,
@@ -511,13 +416,6 @@ fn CodeCompose(
                 }
                 Icon { name: "chevron-down" }
             }
-            // Always offered, unlike goose's: whether this server has
-            // any agents is not known until the list is asked for, and
-            // an empty answer is reported inside the picker rather
-            // than by the chip going missing. The tap is a loud retry
-            // — `refresh_code_agents` has already asked quietly on
-            // open, because the chip's own label is resolved out of
-            // that list.
             button {
                 class: "composer-chip action mode",
                 title: "Mode",

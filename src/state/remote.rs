@@ -1,13 +1,9 @@
-//! Request ownership and loading state shared by Goose feature lists.
-
 use dioxus::prelude::{ReadableExt as _, Signal, WritableExt as _};
 use goose_acp_client::AcpError;
 
 use super::ownership::{self, Owner, RequestId};
 use super::{show_toast, AppCtx};
 
-/// Unsupported is a capability verdict. A failed request remains retryable
-/// and leaves the last successful rows available to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ListStatus {
     Initial,
@@ -22,7 +18,6 @@ pub(crate) enum ListStatus {
 pub(crate) struct RemoteList<T> {
     pub(crate) items: Vec<T>,
     pub(crate) status: ListStatus,
-    /// A failure that must stay on screen after a toast would fade.
     pub(crate) inline_error: Option<String>,
     latest: RequestId,
 }
@@ -56,7 +51,6 @@ impl<T> RemoteList<T> {
         matches!(self.status, ListStatus::Unsupported)
     }
 
-    /// A quiet poll competes with user refreshes without arming a spinner.
     pub(crate) fn claim(&mut self, ctx: &AppCtx) -> ListRequest {
         self.latest = self.latest.next();
         ListRequest {
@@ -91,8 +85,6 @@ impl<T> RemoteList<T> {
         self.inline_error = None;
     }
 
-    /// Reconnecting can fail before any new list starts. Retire the old
-    /// spinner immediately while keeping the last readable rows.
     pub(super) const fn retire(&mut self) {
         self.latest = self.latest.next();
         self.status = match self.status {
@@ -102,7 +94,6 @@ impl<T> RemoteList<T> {
         };
     }
 
-    /// Closing and reopening the same job must retire its outstanding history.
     pub(crate) fn clear(&mut self) {
         self.latest = self.latest.next();
         self.items.clear();
@@ -110,8 +101,6 @@ impl<T> RemoteList<T> {
         self.inline_error = None;
     }
 
-    /// A failure over readable rows gets a toast. On an empty screen its
-    /// explanation must stay visible until the next attempt.
     pub(crate) fn fail(&mut self, error: &AcpError) -> Option<String> {
         if error.is_unsupported() {
             self.items.clear();
@@ -129,8 +118,6 @@ impl<T> RemoteList<T> {
     }
 }
 
-/// Claim synchronously, before spawning. The callback publishes warnings
-/// only after the same owner and request check that protects the rows.
 pub(crate) fn load_remote<T: 'static, R>(
     ctx: &AppCtx,
     mut slot: Signal<RemoteList<T>>,

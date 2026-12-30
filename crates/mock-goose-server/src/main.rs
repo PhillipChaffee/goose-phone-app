@@ -1,42 +1,5 @@
-//! Protocol-faithful mock of `goose serve` for exercising the app end-to-end
-//! without an AI provider. Speaks ACP JSON-RPC over WebSocket at /acp with
-//! the same auth surface as the real server (X-Secret-Key / ?token=, 401,
-//! and the 406 auth-success probe), streams scripted turns with thinking,
-//! markdown, tool calls and permission round-trips, and replays history on
-//! session/load.
-//!
-//!   cargo run -p mock-goose-server -- `port`          (default 3285, 0 = any)
-//!   `MOCK_WORKLOAD`=path     (isolated v1 measurement scenario)
-//!   `MOCK_LOAD_TIMINGS`=new path (successful workload load queue times)
-//!   `MOCK_PILOT_LOG`=path    (append synthetic session events as JSON lines)
-//!   `MOCK_SECRET`=...                                    (default mock-secret)
-//!   `MOCK_FIXTURES`=full|empty|broken                        (default full)
-//!   `MOCK_FAIL_SESSION_REFRESH_ONCE`=1 (full only, first refresh after paging)
-//!   `MOCK_NO_SCHEDULER`=1        (goose started without --enable-scheduler)
-//!   `MOCK_DROP_ALLOWLIST`=1     (a goose that drops `available_tools` too)
-//!   `MOCK_SILENT`=1                    (go dead after the handshake)
-//!   `MOCK_DIE_ON_CLOSE`=abort  (throw away a round whose client went away)
-//!
-//! That last one is the mock being able to be *wrong the way goose is wrong*.
-//! By default a turn parked on a permission ask waits forever, which is not
-//! what a real goose does: see `crate::state::DieOnClose` and
-//! `docs/permission-durability.md` section 0.
-//!
-//! Prompt keywords: "slow" = long stream (time to hit Stop);
-//! "notool" = skip the tool call / permission prompt; "diff" = add a file
-//! edit whose tool result carries both halves of its diff; "nokind" = add a
-//! tool call with no `kind` field, which is the only way to reach the card
-//! that draws a glyph instead of a word.
-//!
-//! This file is the transport and nothing else: the HTTP head parse that lets
-//! one listener serve both HTTP and WebSocket, auth, and the frame loop.
-//! [`state`] holds what the mock knows, [`rpc`] builds frames, [`turn`]
-//! scripts a prompt, and [`features`] answers requests.
+//! Local mock of `goose serve` for testing ACP without an AI provider.
 
-// This binary is a test double, not shipped code: it prints its listening
-// address on purpose, and an unwrap on a fixture here is a failing test rather
-// than a crash on someone's phone. The reasons those lints are denied
-// workspace-wide do not apply to it.
 #![expect(
     clippy::print_stdout,
     clippy::unwrap_used,
@@ -66,10 +29,6 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::rpc::response_frame;
 use crate::state::{seed, DieOnClose, Shared, State};
 use crate::turn::{run_turn, InFlight, Pending, TurnCancellations};
-
-// ---------------------------------------------------------------------------
-// A TcpStream with already-read bytes stitched back on the front, so we can
-// inspect the HTTP request head before handing the socket to tungstenite.
 
 struct Prefixed {
     prefix: Vec<u8>,
@@ -110,10 +69,6 @@ impl AsyncWrite for Prefixed {
     }
 }
 
-// ---------------------------------------------------------------------------
-
-/// The pilot compares request order across fresh observer and app sockets.
-/// Only IDs issued by this synthetic store may reach the file.
 static PILOT_LOG: std::sync::OnceLock<Mutex<std::fs::File>> = std::sync::OnceLock::new();
 
 struct LoadTimings {
@@ -181,10 +136,6 @@ async fn main() -> Result<(), String> {
     }
 
     let listener = TcpListener::bind(("127.0.0.1", port)).await.expect("bind");
-    // The bound address, not the requested one: port 0 asks the OS for a free
-    // port, which is how a test binds without picking a number that a test in
-    // the next file over also picked. That only works if the port comes back
-    // out, so this line is the harness's input, not decoration.
     let addr = listener.local_addr().expect("local_addr");
     let (fixtures, scheduler, die_on_close) = {
         let s = state.lock().unwrap();
@@ -204,27 +155,6 @@ async fn main() -> Result<(), String> {
         println!("{run}");
     }
 
-    // STOP WHEN STDIN CLOSES, and this is about coverage rather than about
-    // tidiness.
-    //
-    // The seven integration test binaries drive this server hard — every
-    // method in `features/`, every arm of `turn.rs` — and then drop a `Server`
-    // whose `Drop` calls `Child::kill`. That is SIGKILL, which a process
-    // cannot catch, so this one never reaches an atexit handler and never
-    // writes its `.profraw`. The consequence is that `cargo llvm-cov` reported
-    // `main.rs` and `turn.rs` at **0.00%** while both were being exercised on
-    // every run — an attribution artifact, not untested code, and one that
-    // would have made a 95% workspace bar a lie in either direction.
-    //
-    // A closed stdin rather than a signal: catching SIGTERM needs tokio's
-    // `signal` feature, which this crate does not carry, and stdin costs
-    // nothing. The harness pipes it and drops the handle; the read returns 0,
-    // the loop breaks, `main` returns, and LLVM writes the profile on the way
-    // out. A server run by hand from a terminal keeps stdin open and so runs
-    // forever, exactly as before.
-    //
-    // A blocking thread and not `tokio::io::stdin`, because that spawns a
-    // blocking task per read and this only ever needs one.
     let (stop, mut stopped) = tokio::sync::oneshot::channel::<()>();
     std::thread::spawn(move || {
         let mut sink = Vec::new();
@@ -250,7 +180,6 @@ async fn main() -> Result<(), String> {
 }
 
 async fn handle_conn(mut socket: TcpStream, state: Shared, secret: String) -> io::Result<()> {
-    // Read the request head.
     let mut head = Vec::with_capacity(1024);
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") && head.len() < 16384 {
@@ -321,8 +250,6 @@ fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, ou
         .filter(|_| method == "session/load")
         .map(|log| (log, log.origin.elapsed().as_nanos()));
     let response = features::dispatch(method, params, state, out);
-    // A successful load has placed all replay updates on this connection's queue.
-    // Neither boundary measures socket delivery or rendering.
     let trace = start.filter(|_| response.is_ok()).map(|(log, dispatch)| {
         (
             log,
@@ -353,8 +280,6 @@ fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, ou
         }
     };
     if delayed {
-        // Dispatch has enqueued the replay. Delay only the acknowledgement,
-        // keeping the socket responsive to unrelated requests and pings.
         let sender = out.downgrade();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -367,7 +292,6 @@ fn dispatch_request(method: &str, id: &Value, params: &Value, state: &Shared, ou
     }
 }
 
-/// Per-socket round and permission ownership.
 struct Connection {
     state: Shared,
     out: rpc::Out,
@@ -378,7 +302,6 @@ struct Connection {
 }
 
 impl Connection {
-    /// Returns true after dispatching an initialize request.
     fn dispatch_frame(&mut self, frame: &Value) -> bool {
         let method = frame.get("method").and_then(Value::as_str);
         let request_id = frame.get("id").cloned();
@@ -389,7 +312,6 @@ impl Connection {
         }
 
         match (method, request_id) {
-            // Response to one of OUR requests (permission prompt).
             (None, Some(request_id)) => {
                 let key = request_id.to_string();
                 let waiter = self.pending.lock().unwrap().remove(&key);
@@ -441,9 +363,6 @@ impl Connection {
 }
 
 async fn serve_ws(ws: Ws, state: Shared) {
-    // MOCK_SILENT=1 simulates a half-open connection: the socket stays open
-    // but the peer stops reading and answering (so tungstenite never
-    // auto-pongs). Used to verify the client's ping-timeout detection.
     let silent_after = std::env::var("MOCK_SILENT").is_ok_and(|v| v == "1");
 
     let (mut sink, mut stream) = ws.split();
@@ -481,9 +400,6 @@ async fn serve_ws(ws: Ws, state: Shared) {
         };
 
         if connection.dispatch_frame(&frame) && silent_after {
-            // Answer the handshake, then go dead while holding the
-            // socket open: stop polling the stream so no pongs are
-            // ever sent. A correct client notices via ping timeout.
             #[expect(
                 clippy::print_stderr,
                 reason = "test double: MOCK_SILENT is opt-in test scaffolding, and this \
@@ -498,9 +414,6 @@ async fn serve_ws(ws: Ws, state: Shared) {
         }
     }
 
-    // The socket is gone. What happens to a round that was still running is
-    // the whole question this mock had no answer to; `DieOnClose` is that
-    // answer, and `Park` — doing nothing here — is the old one.
     let mode = connection.state.lock().unwrap().die_on_close;
     if mode == DieOnClose::Abort {
         discard_rounds(connection.turns, &connection.in_flight, &connection.state).await;
@@ -516,11 +429,6 @@ fn report_disconnect_cleanup() {
     }
 }
 
-/// Kill every round this connection had running and keep what a real goose
-/// keeps: the prompt and the title, and nothing the round produced.
-///
-/// See `crate::state::DieOnClose` for why this is a switch rather than the
-/// only behaviour.
 async fn discard_rounds(
     turns: Vec<tokio::task::JoinHandle<()>>,
     in_flight: &InFlight,
@@ -528,9 +436,6 @@ async fn discard_rounds(
 ) {
     for turn in turns {
         turn.abort();
-        // Joined, not just aborted: an abort is a request, and draining
-        // `in_flight` before the task has reached its next await point would
-        // race the `remove` a turn does when it finishes cleanly.
         let _ = turn.await;
     }
     let abandoned: Vec<_> = in_flight.lock().unwrap().drain().collect();

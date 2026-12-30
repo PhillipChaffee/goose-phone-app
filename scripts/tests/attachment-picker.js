@@ -1,5 +1,3 @@
-// Exercise the shipped picker with File, Image and canvas in Chromium.
-// Run with the same Playwright installation as docs/audit.js.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
@@ -136,7 +134,6 @@ async function fixturePicker(t, inputs) {
     return file;
   });
   const page = await mountedPicker(t);
-  // Keep the source files available across picker requests.
   await page.evaluate(() => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -175,8 +172,6 @@ test('the v1 large image requires a decodable thumbnail', { timeout: 30000 }, as
   checkThumbnail(thumbnail);
 });
 
-// The first selection has the same picker metadata but different image bytes.
-// Compare the fault result with a clean conversion of the selected fixture.
 async function threePhotoPicks(page) {
   return page.evaluate(async () => {
     const large = document.querySelector('#fixtures').files[0];
@@ -472,7 +467,6 @@ test('the v1 near-limit tray retains every text file in order', { timeout: 30000
   const result = await page.evaluate(async () => {
     const inputs = document.querySelector('#fixtures').files;
     const { files, rejected } = await window.pick(inputs);
-    // The v1 text files are ASCII, so each character is exactly one input byte.
     const accepted = await Promise.all(files.map(async ({ name, mime, data, text }, index) => {
       const original = await inputs[index].text();
       const decoded = atob(data);
@@ -507,8 +501,6 @@ test('the picker downscales and retries while preserving valid files', { timeout
       await file('screen.png', 'image/png', 1280, 2560, 'blue'),
     ];
 
-    // A real 1280px JPEG rarely exceeds the cap. Force only the screenshot's
-    // first encoding over by one byte, leaving the retry and decoding real.
     const encode = HTMLCanvasElement.prototype.toDataURL;
     let forced = 0;
     HTMLCanvasElement.prototype.toDataURL = function (...args) {
@@ -528,7 +520,6 @@ test('the picker downscales and retries while preserving valid files', { timeout
       const context = document.createElement('canvas').getContext('2d');
       context.drawImage(image, 0, 0);
       const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-      // Quantize away JPEG rounding while checking for swapped or blank images.
       const color = [r, g, b].map(channel => Number(channel > 128)).join('');
       return [image.naturalWidth, image.naturalHeight, color];
     }

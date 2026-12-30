@@ -11,35 +11,6 @@ use super::{
 };
 use opencode_client::{Checks, Part, PendingAsk, PullRequest, PullState};
 
-/// THE CACHE REACHES THE DISK, which is the whole of #2's A11 and was
-/// false for as long as the feature existed.
-///
-/// `use_persistent` — what this signal was built on until #220 — resolves
-/// to an in-memory `HashMap` hung off the Dioxus root context on every
-/// target this app ships to, so the cache was rebuilt empty at each launch
-/// and "renders instantly from local cache, including offline" was a cold
-/// fetch every time. Everything else about the cache typechecked and
-/// passed, which is why this has to be a test about the FILE.
-///
-/// Mounting is what asserts it: `save_to_storage_on_change` compares the
-/// entry against `None` on its first pass, so any mount at all writes the
-/// key once — and a `SessionStorage`-backed signal writes no file ever.
-///
-/// A file only, and not its contents. It used to be a race — one directory
-/// for the whole binary, every other mounted test writing this same key —
-/// and #220's second half took that away: `testkit::StorageScope` names the
-/// namespace, so the file below is this test's alone. The assertion stays
-/// on the file because the value's half is a different question and
-/// [`the_cached_transcript_survives_the_backing_it_is_stored_through`] asks
-/// it under a key of its own.
-///
-/// THE DRAIN IS NOT A SLEEP. Since #310 the write happens on
-/// [`super::cache::CacheBacking`]'s own thread, so "the mount has settled" and
-/// "the file is there" are two events rather than one;
-/// [`super::drain_cache_writes`] waits for the second by waiting on the
-/// writer's own condition variable, and would return immediately if the
-/// mount had queued nothing. Which is to say: it makes this test wait for
-/// the write, and it cannot make a missing write look like one that landed.
 #[test]
 fn the_transcript_cache_reaches_the_disk() {
     use dioxus::prelude::*;
@@ -58,20 +29,6 @@ fn the_transcript_cache_reaches_the_disk() {
     );
 }
 
-/// And a cached transcript comes back out of that store whole.
-///
-/// Under a key of its own for the reason above, and asserting on the one
-/// thing the screen reads first: the items. `ChatItem` grew a field in
-/// #241 and `CachedChat` is what carries it across a restart, so a diff
-/// that survives the wire and the fold has one more boundary to cross.
-///
-/// Through [`super::cache::CacheBacking`] rather than through
-/// `crate::ask_journal::Backing`, since #310, because the test's name says
-/// "the backing it is stored through" and that is now the one the signal is
-/// declared with. The bytes and the file are the same either way — the
-/// deferred backing delegates — so what the switch adds is the boundary
-/// itself: a `set` that queued the value and dropped it, or a `get` that
-/// stopped delegating, fails here rather than nowhere.
 #[test]
 fn the_cached_transcript_survives_the_backing_it_is_stored_through() {
     use dioxus_sdk_storage::StorageBacking as _;
@@ -115,26 +72,6 @@ fn the_cached_transcript_survives_the_backing_it_is_stored_through() {
     );
 }
 
-/// THE WRITE LEAVES THE THREAD THAT ASKED FOR IT, AND THE LAST ONE WINS.
-///
-/// The two halves of #310's fix, asserted without a clock in either. It is
-/// the writer thread that is stopped rather than time that is waited on:
-/// the first job parked below does not return until this test says so, and
-/// while it is parked the queue cannot advance, so every claim underneath
-/// is a fact about ordering rather than a race that usually goes our way.
-///
-/// 1. Three `set`s land on one key while the writer is held. The file does
-///    not exist. Before #310 the first of them would have written it before
-///    `set` returned, which is precisely the cost this took off the render
-///    thread.
-/// 2. Three writes queued behind a held writer collapse to one. The counted
-///    jobs go in through `queue_cache_write` directly because the count is
-///    the assertion — from the file alone, three writes and one write leave
-///    the same bytes, and it is the two discarded serialisations of a
-///    2.4 MB cache that the coalescing is for.
-/// 3. When the writer is let go the value on disk is the LAST one, which is
-///    the whole ordering contract: nothing reads this file inside a session,
-///    so which write wins is the only question a deferred write raises.
 #[expect(
     clippy::significant_drop_tightening,
     reason = "the gate's whole job is to hold its lock across a wait and a notify; \
@@ -145,17 +82,12 @@ fn a_cache_write_leaves_the_caller_and_only_the_last_one_lands() {
     use dioxus_sdk_storage::StorageBacking as _;
     use std::sync::{Arc, Condvar, Mutex};
 
-    /// A job the writer thread enters and cannot leave until released.
     #[derive(Default)]
     struct Gate {
-        /// `(the writer is inside, it may leave)`.
         state: Mutex<(bool, bool)>,
         change: Condvar,
     }
     impl Gate {
-        /// Wait for `want` to become true of the state, and give up rather
-        /// than hang: a deadlock here must be a red test, not a red CI job
-        /// with no output.
         fn await_flag(&self, want: fn(&(bool, bool)) -> bool, what: &str) {
             let mut state = self
                 .state
@@ -259,8 +191,6 @@ fn pull(state: PullState, draft: bool, mergeable: Option<bool>, checks: Checks) 
     }
 }
 
-/// Draft is the more useful of the two facts about an open draft, and a
-/// state this client has not heard of must not read as anything reassuring.
 #[test]
 fn a_pulls_state_reads_as_the_thing_that_matters_about_it() {
     let open = pull(PullState::Open, false, Some(true), Checks::Passing);
@@ -276,9 +206,6 @@ fn a_pulls_state_reads_as_the_thing_that_matters_about_it() {
     assert_eq!(pull_state_label(&unknown), ("dot err", "state unknown"));
 }
 
-/// A row leads with the number, because that is the only identifier a
-/// working tree has outside this app — and it drops a state word this
-/// client has not heard of rather than printing "state unknown" in a list.
 #[test]
 fn a_row_names_the_pull_request_by_number_and_where_it_stands() {
     assert_eq!(
@@ -305,10 +232,6 @@ fn a_row_names_the_pull_request_by_number_and_where_it_stands() {
     );
 }
 
-/// The build a row draws, and the three it deliberately does not: a repo
-/// that runs no checks, a credential that cannot read them, and a branch
-/// that is already closed or merged. Each would be the same words on every
-/// row of a list that exists to say which row wants you.
 #[test]
 fn a_row_draws_a_build_only_where_there_is_one_to_act_on() {
     assert_eq!(
@@ -343,9 +266,6 @@ fn a_row_draws_a_build_only_where_there_is_one_to_act_on() {
     );
 }
 
-/// Three answers, not two: never asked, asked and none, asked and some.
-/// A chat the sweep has not reached must not read as a branch with no
-/// pull request, for `loaded`'s reason one level down.
 #[test]
 fn the_plane_index_tells_unasked_apart_from_answered_empty() {
     let mut state = PullsState::default();
@@ -371,12 +291,6 @@ fn the_plane_index_tells_unasked_apart_from_answered_empty() {
     );
 }
 
-/// A row reads its size off the pull request the sweep found, so all three
-/// of the sweep's limits show up as the same answer: nothing.
-///
-/// Unswept, no pull request, and a pull request the manager could not get
-/// a detail form for are three different reasons and one rendering. The
-/// fourth case is the one that has to survive them: a real `Some(0)`.
 #[test]
 fn a_rows_size_is_absent_for_every_reason_the_sweep_can_fail_it() {
     let mut state = PullsState::default();
@@ -388,22 +302,17 @@ fn a_rows_size_is_absent_for_every_reason_the_sweep_can_fail_it() {
         ..pull(PullState::Open, false, Some(true), Checks::Passing)
     };
 
-    // Not answered for: the sweep has not run, or the manager named this
-    // chat `unreachable` or `no_remote`.
     assert_eq!(
         state.plane_pull("unswept").and_then(PullRequest::diffstat),
         None
     );
 
-    // Answered for, and the branch has no pull request to measure — the
-    // case `ChatMeta::stat` now covers, off the branch itself.
     state.by_chat.insert("no-pull".to_owned(), Vec::new());
     assert_eq!(
         state.plane_pull("no-pull").and_then(PullRequest::diffstat),
         None
     );
 
-    // Swept, has a pull request, and the manager's detail call raised.
     state.by_chat.insert(
         "unmeasured".to_owned(),
         vec![pull(PullState::Open, false, None, Checks::Pending)],
@@ -432,10 +341,6 @@ fn a_rows_size_is_absent_for_every_reason_the_sweep_can_fail_it() {
     );
 }
 
-/// The whole of the floor. A sweep two seconds after a sweep must not
-/// happen — that is the ten-second poll asking six times a minute for an
-/// answer that cannot change that fast — and the first list to arrive must
-/// not wait out a floor for its builds.
 #[test]
 fn a_sweep_waits_out_its_floor_and_survives_a_clock_that_steps_back() {
     assert!(sweep_due(0, 0), "never swept is always due");
@@ -449,15 +354,6 @@ fn a_sweep_waits_out_its_floor_and_survives_a_clock_that_steps_back() {
     );
 }
 
-/// The rest of the sweep's decision, and **the size of a fleet is no
-/// longer part of it.**
-///
-/// There used to be a cap of 24, because the sweep was 96 GitHub calls at
-/// that size and a fleet of eighty would have turned a status dot into a
-/// rate-limit outage. It fell on the END of a newest-first list, so a
-/// fleet's 25th row and everything below it had never carried a build in
-/// the life of the feature. One aggregate route took the cost out and the
-/// cap with it; what is left is the floor and the empty fleet.
 #[test]
 fn a_sweep_asks_about_every_row_however_many_there_are() {
     assert!(
@@ -477,9 +373,6 @@ fn a_sweep_asks_about_every_row_however_many_there_are() {
     );
 }
 
-/// "No checks" and "we could not read the checks" are different facts, and
-/// the second one is the normal answer for a private repo — the manager's
-/// PAT carries Contents and Pull requests, not Checks.
 #[test]
 fn absent_checks_and_unreadable_checks_are_told_apart() {
     assert_eq!(checks_label(Checks::None), ("dot off", "no checks"));
@@ -491,10 +384,6 @@ fn absent_checks_and_unreadable_checks_are_told_apart() {
     assert_eq!(checks_label(Checks::Failing), ("dot err", "checks failing"));
 }
 
-/// The two merge-blocked states no other chip on the row can name — a
-/// conflict, and a mergeability GitHub has not worked out yet — each get
-/// one of their own. Without them an open pull request that cannot be
-/// merged reads exactly like one that can, minus the button.
 #[test]
 fn passing_checks_distinguish_pull_conflicts_from_pending_mergeability() {
     assert_eq!(
@@ -508,9 +397,6 @@ fn passing_checks_distinguish_pull_conflicts_from_pending_mergeability() {
     );
 }
 
-/// Silent wherever the row already answers the question: a Merge button is
-/// its own explanation, a merged or closed pull request raises no question,
-/// and draft and failing checks are already chips beside this one.
 #[test]
 fn a_row_that_already_says_why_says_it_once() {
     assert_eq!(
@@ -559,8 +445,6 @@ fn file_part(id: &str, message_id: &str, name: &str) -> Part {
     }
 }
 
-/// A text attachment as it comes back: declared `text/plain` whatever the
-/// picker called it, because that is the only mime the server inlines.
 fn text_file_part(id: &str, message_id: &str, name: &str) -> Part {
     Part {
         mime: Some("text/plain".to_owned()),
@@ -569,7 +453,6 @@ fn text_file_part(id: &str, message_id: &str, name: &str) -> Part {
     }
 }
 
-/// A part the server wrote on the reader's behalf.
 fn synthetic_part(id: &str, message_id: &str, text: &str) -> Part {
     Part {
         synthetic: true,
@@ -577,7 +460,6 @@ fn synthetic_part(id: &str, message_id: &str, text: &str) -> Part {
     }
 }
 
-/// The bubble a message with one text attachment is sent from.
 fn optimistic(text: &str, name: &str, mime: &str) -> ChatItem {
     ChatItem::User {
         text: text.to_owned(),
@@ -624,9 +506,6 @@ fn attachments_of(item: &ChatItem) -> &[crate::attach::Attachment] {
     }
 }
 
-/// A message the reader sent with a photo comes back as a text part and a
-/// file part. Both belong to the one bubble that is already on screen —
-/// the file part must not open a second turn under it.
 #[test]
 fn a_replayed_file_part_lands_on_the_message_it_belongs_to() {
     let mut items = Vec::new();
@@ -652,8 +531,6 @@ fn a_replayed_file_part_lands_on_the_message_it_belongs_to() {
     assert_eq!(index.get("p2"), Some(&0));
 }
 
-/// The optimistic bubble already shows what was just sent, and the server
-/// echoes the same attachment back under an id of its own.
 #[test]
 fn the_echo_of_an_attachment_is_not_a_second_copy_of_it() {
     let mut items = vec![ChatItem::User {
@@ -690,11 +567,6 @@ fn the_echo_of_an_attachment_is_not_a_second_copy_of_it() {
     );
 }
 
-/// Attaching a text file makes the server expand it: it persists a fake
-/// "Called the Read tool…" line and the entire decoded file as two more
-/// text parts on the reader's own message. Rendering those puts the whole
-/// attachment into the transcript — and into the cache on disk — as
-/// bubbles the reader never wrote.
 #[test]
 fn the_server_inlining_a_text_attachment_adds_no_bubbles() {
     let mut items = vec![optimistic("look at this", "notes.md", "text/markdown")];
@@ -722,10 +594,6 @@ fn the_server_inlining_a_text_attachment_adds_no_bubbles() {
     assert_eq!(attachments_of(&items[0]).len(), 1);
 }
 
-/// The same file goes out declared `text/plain` and comes back that way,
-/// while the record in the transcript keeps the type the picker reported.
-/// Deciding they are different files drew every `.md`, `.csv` and `.json`
-/// attachment twice.
 #[test]
 fn the_echo_of_a_text_attachment_is_not_a_second_chip() {
     let mut items = vec![optimistic("read this", "notes.md", "text/markdown")];
@@ -746,8 +614,6 @@ fn the_echo_of_a_text_attachment_is_not_a_second_chip() {
     assert_eq!(names, ["notes.md"]);
 }
 
-/// A file part on an assistant message belongs to whatever the agent was
-/// doing, not to a turn the reader never wrote.
 #[test]
 fn an_agents_own_file_part_makes_no_user_bubble() {
     let mut items = Vec::new();
@@ -764,8 +630,6 @@ fn an_agents_own_file_part_makes_no_user_bubble() {
     assert!(items.is_empty());
 }
 
-/// The prompt is shown the instant it is sent, and the server streams the
-/// same message back a moment later. Both have to end up as one bubble.
 #[test]
 fn server_echo_adopts_the_optimistic_prompt() {
     let mut items = vec![ChatItem::User {
@@ -797,9 +661,6 @@ fn server_echo_adopts_the_optimistic_prompt() {
     );
 }
 
-/// Sending the same text twice is two prompts, not one echoed twice: the
-/// second optimistic bubble is the one the second echo may adopt, and the
-/// first must be left alone.
 #[test]
 fn the_same_prompt_twice_stays_two_bubbles() {
     let mut items = Vec::new();
@@ -832,8 +693,6 @@ fn the_same_prompt_twice_stays_two_bubbles() {
     assert_eq!(part_index.get("prt_2"), Some(&1));
 }
 
-/// An assistant reply after the prompt is a new item, not an adoption —
-/// the guard keys on role, and must not swallow the answer.
 #[test]
 fn an_assistant_reply_is_still_its_own_item() {
     let mut items = vec![ChatItem::User {
@@ -860,8 +719,6 @@ fn an_assistant_reply_is_still_its_own_item() {
     assert_eq!(items.len(), 2);
     assert!(matches!(items[1], ChatItem::Assistant { .. }));
 }
-
-// ------------------------------------------------- the pending aggregate
 
 fn ask(chat: &str, id: &str) -> PendingAsk {
     PendingAsk {
@@ -890,8 +747,6 @@ fn ids(queue: &[(String, CodePermission)]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// The point of the whole aggregate: a chat you have never opened, whose
-/// container is up and parked on an ask, says so without being visited.
 #[test]
 fn an_ask_from_a_chat_you_have_not_opened_reaches_the_queue() {
     let mut queue = Vec::new();
@@ -905,8 +760,6 @@ fn an_ask_from_a_chat_you_have_not_opened_reaches_the_queue() {
     assert_eq!(ids(&queue), [("chat_a", "per_1")]);
 }
 
-/// An ask the server no longer reports has been answered somewhere else,
-/// or its turn died with it. Either way the card must not linger.
 #[test]
 fn an_ask_the_snapshot_drops_leaves_the_queue() {
     let mut queue = vec![("chat_a".to_owned(), ask("chat_a", "per_1").permission)];
@@ -915,8 +768,6 @@ fn an_ask_the_snapshot_drops_leaves_the_queue() {
     assert!(queue.is_empty());
 }
 
-/// One container that will not answer must not be able to speak for the
-/// others — nor be spoken for. Its ask stays; the rest reconcile.
 #[test]
 fn a_container_that_did_not_answer_keeps_its_ask() {
     let mut queue = vec![
@@ -933,9 +784,6 @@ fn a_container_that_did_not_answer_keeps_its_ask() {
     assert_eq!(ids(&queue), [("chat_b", "per_2")]);
 }
 
-/// A snapshot taken a moment before the reply landed still lists the ask.
-/// Merging that would put the panel back under the thumb that dismissed
-/// it, and the second tap would 404.
 #[test]
 fn an_ask_answered_here_is_not_re_added_by_a_stale_snapshot() {
     let mut queue = Vec::new();
@@ -956,9 +804,6 @@ fn an_ask_answered_here_is_not_re_added_by_a_stale_snapshot() {
     assert_eq!(answered.len(), 1, "and holds until the server agrees");
 }
 
-/// Once the server stops reporting it the tombstone has done its job.
-/// Keeping it would leak, and would swallow an id a rebuilt container
-/// happened to reuse.
 #[test]
 fn a_tombstone_clears_once_the_server_agrees() {
     let mut queue = Vec::new();
@@ -970,9 +815,6 @@ fn a_tombstone_clears_once_the_server_agrees() {
     assert!(answered.is_empty());
 }
 
-/// A chat with a live stream is that stream's. A snapshot older than an
-/// ask that has just streamed in would otherwise blink it out of the
-/// modal, and a snapshot older than a reply would double it up.
 #[test]
 fn the_chat_with_a_live_stream_is_left_to_it() {
     let mut queue = vec![("chat_a".to_owned(), ask("chat_a", "per_live").permission)];
@@ -990,11 +832,6 @@ fn the_chat_with_a_live_stream_is_left_to_it() {
     );
 }
 
-/// Exactly the streaming chat is exempt, and no other. The chat you last
-/// visited keeps its id in `code.chat` for the rest of the session, and
-/// excluding *that* left the chat most likely to be blocked as the one
-/// chat nothing was allowed to report: its stream can end for good, and
-/// the aggregate was still standing back for it.
 #[test]
 fn a_chat_with_no_stream_of_its_own_is_reported_by_the_aggregate() {
     let mut queue = Vec::new();
@@ -1008,8 +845,6 @@ fn a_chat_with_no_stream_of_its_own_is_reported_by_the_aggregate() {
     assert_eq!(ids(&queue), [("chat_a", "per_1")]);
 }
 
-/// Replying needs the chat in the path, so an entry without one is not an
-/// ask anybody can answer — showing it would be a dead button.
 #[test]
 fn an_entry_with_no_chat_is_ignored() {
     let mut queue = Vec::new();
@@ -1023,9 +858,6 @@ fn an_entry_with_no_chat_is_ignored() {
     assert!(queue.is_empty());
 }
 
-/// The aggregate runs every ten seconds against a queue the event stream
-/// is also writing to; a second sighting of the same ask is the normal
-/// case, not a second ask.
 #[test]
 fn a_repeated_snapshot_does_not_duplicate_a_card() {
     let mut queue = Vec::new();
@@ -1036,12 +868,6 @@ fn a_repeated_snapshot_does_not_duplicate_a_card() {
     assert_eq!(ids(&queue), [("chat_a", "per_1")]);
 }
 
-// ------------------------------------------------------ the poll's life
-
-/// The loop that carries the aggregate retires for a newer loop and for
-/// nothing else. It used to retire on `code.code_chat_generation`, which counts chat
-/// opens — so the first tap on a row stopped the only thing fetching the
-/// asks, and neither caller of `start_code_poll` can fire a second time.
 #[test]
 fn a_poll_loop_is_retired_only_by_a_newer_poll_loop() {
     assert_eq!(poll_tick(1, 1, Tab::Code, true), Tick::Fetch);
@@ -1058,8 +884,6 @@ fn a_poll_loop_is_retired_only_by_a_newer_poll_loop() {
     );
 }
 
-// ------------------------------------------------------ what a row says
-
 fn chat_meta(status: &str) -> ChatMeta {
     ChatMeta {
         id: "chat_a".to_owned(),
@@ -1074,10 +898,6 @@ fn chat_meta(status: &str) -> ChatMeta {
     }
 }
 
-/// A card cannot say "idle" on one line and "Approve or deny …" on the
-/// next. Nothing in the manager's index reports a live turn on a chat the
-/// app does not have open, so an ask is the only evidence there is that
-/// the container is parked rather than sitting about — and it is enough.
 #[test]
 fn a_chat_parked_on_an_ask_does_not_call_itself_idle() {
     assert_eq!(
@@ -1089,9 +909,6 @@ fn a_chat_parked_on_an_ask_does_not_call_itself_idle() {
         ("dot on", "idle".to_owned()),
         "and a chat with nothing pending still reports its container"
     );
-    // The two facts come from two fetches a tick apart, so the index can
-    // still say "stopped" for a container that has just raised an ask.
-    // The ask is the fresher of the two and the one that wants an answer.
     assert_eq!(
         status_label(&chat_meta("stopped"), false, true),
         ("dot wait", "waiting on you".to_owned())
@@ -1135,17 +952,6 @@ fn diff_refresh_interrupted_before_a_new_request_keeps_last_good_files() {
     );
 }
 
-/// The commonest empty chat there is — created, never prompted — and the
-/// one that decides whether #284's rule can ever fire.
-///
-/// `fetch_diff` returns early on a chat with no session and asks nobody
-/// anything, which is right: `OpenCode` keeps the working tree under a
-/// session, so there is nothing to diff and the app already knows it.
-/// What it must not do is leave that as an unanswered question — the Diff
-/// chip holds itself open while a half has not answered
-/// (`views::code::action_chips`), so a fetch that never starts would keep
-/// a chip on screen for the whole life of the chat pointing at a review of
-/// nothing.
 #[test]
 fn missing_session_marks_diff_loaded_and_empty() {
     use dioxus::prelude::*;

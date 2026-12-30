@@ -9,7 +9,6 @@ fn mobile_delete_action_uses_delete_label_trash_icon_and_danger_class() {
     assert_eq!(face.class(), "swipe-action danger");
 }
 
-/// Renaming a session uses the ordinary tray style.
 #[test]
 fn an_ordinary_tray_button_is_not_painted_as_a_danger() {
     let face = RowFace::plain("Rename", "pencil");
@@ -27,7 +26,6 @@ fn the_phone_row_action_is_exactly_what_shipped() {
     assert_eq!(rename.label, "Rename");
 }
 
-/// Check actual rendered tray buttons as well as the captured gallery.
 #[test]
 fn the_phone_row_action_still_matches_the_markup_that_shipped() {
     let gallery = shipped_markup();
@@ -69,8 +67,6 @@ fn shipped_markup() -> String {
     phone.join("\n")
 }
 
-/// The last open id can outlive the detail screen. A list must still
-/// render ordinary swipe rows with their actions visible as text.
 #[test]
 fn the_phone_has_no_selected_row() {
     let html = crate::testkit::render(|| {

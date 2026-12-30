@@ -2,19 +2,7 @@ use super::*;
 
 use std::cell::Cell;
 
-// The only way the table's row functions can be run at all.
-//
-// `go`, `at_root`, `screen` and `key` each take an `&AppCtx`, and
-// an `AppCtx` is a bundle of Dioxus signals that exists only inside a
-// mounted component. `crate::testkit::render_seeded` mounts one — but the
-// view it takes is a bare `fn() -> Element` with nothing to capture with,
-// so the question goes in through a thread-local and the answer comes back
-// as the markup the mount rendered. One `#[test]` is one thread, so there
-// is nothing here for two tests to collide over.
-/// Something to ask the live context, answered as one line of text.
 type Question = fn(&AppCtx) -> String;
-/// Something to build out of the live context and render, the way the
-/// shell renders a screen.
 type Scene = fn(&AppCtx) -> Element;
 
 thread_local! {
@@ -35,30 +23,16 @@ fn shown_view() -> Element {
     SHOWN.take().map_or_else(|| rsx! {}, |view| view(&ctx))
 }
 
-/// Run `question` against a live `AppCtx` and hand back what it answered.
-///
-/// Every caller asserts on an EXACT expected string rather than on a
-/// substring, and that is not fussiness: Dioxus swallows a panic thrown
-/// during render and renders nothing, so a mount that never reached the
-/// question answers `""`. Against an exact expectation that is a loud
-/// failure; against `contains` it would be a quiet pass over a test that
-/// ran no production code at all.
 fn ask(question: fn(&AppCtx) -> String) -> String {
     ASKED.set(Some(question));
     crate::testkit::render_seeded(|_| {}, asked_view)
 }
 
-/// Render whatever `view` builds out of a live `AppCtx`, and hand back the
-/// markup — the half of the harness that can run the table's `root` and
-/// `detail` screens rather than only ask about them.
 fn show(view: fn(&AppCtx) -> Element) -> String {
     SHOWN.set(Some(view));
     crate::testkit::render_seeded(|_| {}, shown_view)
 }
 
-/// One answer per row, in table order, joined into a single line — so a
-/// failure prints the whole table with the broken row named in it instead
-/// of `false != true`.
 fn per_destination(mut line: impl FnMut(&'static Destination) -> String) -> String {
     DESTINATIONS
         .iter()
@@ -67,10 +41,6 @@ fn per_destination(mut line: impl FnMut(&'static Destination) -> String) -> Stri
         .join(" | ")
 }
 
-/// Push whatever this destination stacks on top of its root.
-///
-/// Settings is deliberately absent: it has no stack: one screen, which is
-/// its own detail. The tests that call this say so in their expectations.
 fn push_detail(ctx: &AppCtx, id: &str) {
     let (mut screen, mut code) = (ctx.screen, ctx.code.screen);
     let (mut recipes, mut skills) = (ctx.recipes.screen, ctx.skills.screen);
@@ -86,9 +56,6 @@ fn push_detail(ctx: &AppCtx, id: &str) {
     }
 }
 
-/// Settings shares the Home `screen` signal with Chats but is a
-/// destination of its own, so the Chats stack has to disown it — or the
-/// drawer marks Chats as where you are while Settings is on screen.
 #[test]
 fn settings_is_not_a_screen_of_chats() {
     assert_eq!(chats_key(Screen::Settings), None);
@@ -96,9 +63,6 @@ fn settings_is_not_a_screen_of_chats() {
     assert_eq!(chats_key(Screen::Chat), Some("chat"));
 }
 
-/// Two screens under one dump key means the second overwrites the first
-/// in the gallery, and whatever it was showing sits outside everything
-/// `docs/audit.js` checks — which has happened, to a whole branch of it.
 #[test]
 fn every_screen_dumps_under_a_key_of_its_own() {
     let mut keys: Vec<&str> = [Screen::Settings, Screen::Sessions, Screen::Chat]
@@ -123,9 +87,6 @@ fn every_screen_dumps_under_a_key_of_its_own() {
     assert_eq!(keys.len(), count, "two screens share a dump key");
 }
 
-/// Two destinations sharing a dump key means two screens overwriting each
-/// other in the gallery — which is how a whole branch of new UI once came
-/// to sit outside everything `docs/audit.js` checks.
 #[test]
 fn destination_ids_are_unique() {
     let mut ids: Vec<&str> = DESTINATIONS.iter().map(|dest| dest.id).collect();
@@ -154,8 +115,6 @@ fn drawer_groups_keep_all_seven_destinations_in_order() {
     );
 }
 
-/// Every destination has to be reachable from the drawer: a row in a
-/// group the drawer does not paint is a screen with no way in.
 #[test]
 fn every_destination_sits_in_a_painted_group() {
     for dest in DESTINATIONS {
@@ -167,10 +126,6 @@ fn every_destination_sits_in_a_painted_group() {
     }
 }
 
-/// The drawer draws a rule and a header before a group that has one and
-/// nothing before the group that does not. Give `Work` a header and the
-/// top of the list gains a label above the first row; drop `Library`'s and
-/// Recipes, Skills and Scheduler run on from Chats with no break.
 #[test]
 fn only_the_groups_that_want_a_label_carry_one() {
     assert_eq!(
@@ -180,7 +135,6 @@ fn only_the_groups_that_want_a_label_carry_one() {
     );
 }
 
-/// Reset from a pushed screen so leaving the tab unchanged cannot pass.
 #[test]
 fn opening_a_destination_lands_on_its_own_root() {
     assert_eq!(
@@ -199,16 +153,12 @@ fn opening_a_destination_lands_on_its_own_root() {
     );
 }
 
-/// Chats and Settings share a screen signal. The other five tabs keep
-/// their own stacks even when the drawer takes the reader elsewhere.
 #[test]
 fn coming_back_through_the_drawer_lands_where_you_left() {
     assert_eq!(
         ask(|ctx| per_destination(|dest| {
             (dest.go)(ctx);
             push_detail(ctx, dest.id);
-            // Out of the destination entirely, and back in the way the
-            // drawer does it.
             (CHATS.go)(ctx);
             (dest.go)(ctx);
             format!("{}={}", dest.id, (dest.key)(ctx).unwrap_or("missing"))
@@ -219,13 +169,6 @@ fn coming_back_through_the_drawer_lands_where_you_left() {
     );
 }
 
-/// Exactly one row is highlighted at a time. Two would be the drawer
-/// claiming you are in two places; none would be a drawer with nothing lit
-/// while a screen of its own is up.
-///
-/// Shown to fail: drop `(ctx.tab)() == Tab::Home &&` from Chats' `at_root`
-/// and every count from `code` onward becomes 2, because the Home screen
-/// signal is still parked on `Sessions` underneath the tab you left it for.
 #[test]
 fn arriving_somewhere_leaves_everywhere_else() {
     assert_eq!(
@@ -240,18 +183,6 @@ fn arriving_somewhere_leaves_everywhere_else() {
     );
 }
 
-/// The second of the two rules this module exists to hold: a destination
-/// is "here" only when its stack is at its root. From a chat, Chats is
-/// somewhere to go BACK to — but it is still the destination whose stack
-/// is on screen, which is why `at_root` and `current` have to disagree
-/// here rather than being one function.
-///
-/// Shown to fail: drop the screen half of any row's `at_root` and that
-/// row answers `true` from two pushes deep, so the drawer says "here"
-/// about a screen you would need the back chevron to reach.
-///
-/// Settings is the row with no stack to push — one screen, which is its
-/// own detail — and its expectation says so out loud.
 #[test]
 fn a_pushed_screen_is_not_where_the_drawer_says_you_are() {
     assert_eq!(
@@ -268,15 +199,6 @@ fn a_pushed_screen_is_not_where_the_drawer_says_you_are() {
     );
 }
 
-/// THE GALLERY'S KEYS, walked over every screen the app has.
-///
-/// `docs/style-gallery.html` and `docs/audit.js` are keyed on these exact
-/// names, and a screen whose key changed silently drops out of every check
-/// they run — which has happened to a whole branch of new UI before. The
-/// answers are joined with `+`, so a state claimed by two destinations
-/// prints as `chats+settings` and a state claimed by none prints as an
-/// empty slot: one function per row answers both "is it mounted" and
-/// "what is it showing", and this is what says the answers do not overlap.
 #[test]
 fn every_screen_reports_the_key_the_gallery_captured_it_under() {
     assert_eq!(
@@ -346,8 +268,6 @@ fn every_screen_reports_the_key_the_gallery_captured_it_under() {
     );
 }
 
-/// The heading of the first `<h1 class="title...">` in `markup`, which is
-/// what every list screen in this app calls itself.
 fn heading(markup: &str) -> &str {
     markup
         .split_once("<h1 class=\"title")

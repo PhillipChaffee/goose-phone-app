@@ -1,5 +1,3 @@
-"""Exercise capture identity and completeness without Xcode or a connected phone."""
-
 import hashlib
 import importlib.util
 import json

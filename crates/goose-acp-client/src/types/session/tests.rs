@@ -28,8 +28,6 @@ fn parses_session_info() {
     );
 }
 
-/// The three strings goose accepts in `_meta.types`; anything else is an
-/// `invalid_params` error, so these have to match exactly.
 #[test]
 fn session_kinds_use_the_wire_spelling() {
     assert_eq!(SessionKind::User.as_wire(), "user");
@@ -38,7 +36,6 @@ fn session_kinds_use_the_wire_spelling() {
     for kind in SessionKind::ALL {
         assert_eq!(SessionKind::from_wire(kind.as_wire()), Some(kind));
     }
-    // goose has seven session types; four of them never list.
     assert_eq!(SessionKind::from_wire("sub_agent"), None);
 }
 
@@ -46,8 +43,6 @@ fn with_meta(meta: &Value) -> SessionInfo {
     serde_json::from_value(json!({"sessionId": "s1", "_meta": meta})).unwrap()
 }
 
-/// The badge each kind earns. A user chat gets none — it is every other
-/// row in the list — and so does a session whose type never arrived.
 #[test]
 fn kind_label_names_only_the_unusual_kinds() {
     let scheduled = with_meta(&json!({"sessionType": "scheduled"}));
@@ -62,8 +57,6 @@ fn kind_label_names_only_the_unusual_kinds() {
     assert_eq!(user.kind(), Some(SessionKind::User));
     assert_eq!(user.kind_label(), None);
 
-    // `_meta` without the field at all, and no `_meta` at all: an
-    // unlabelled row either way, never a panic and never a wrong badge.
     let untyped = with_meta(&json!({"messageCount": 3}));
     assert_eq!(untyped.kind(), None);
     assert_eq!(untyped.kind_label(), None);

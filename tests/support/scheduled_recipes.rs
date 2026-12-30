@@ -26,8 +26,6 @@ pub(crate) fn jobs(cron: &str, paused: bool) -> Value {
     ]})
 }
 
-// The ordinary list response represents the edited job. The test gates
-// the initial cadence, pause and final pull to supply distinct snapshots.
 fn scheduled_recipes(method: &str, params: &Value) -> serverkit::Reply {
     let result = match serverkit::short(method) {
         "recipes/list" => recipes(None),

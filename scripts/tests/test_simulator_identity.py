@@ -1,5 +1,3 @@
-"""Verify the installed Goose Mobile executable without an Xcode installation."""
-
 import hashlib
 import plistlib
 import runpy

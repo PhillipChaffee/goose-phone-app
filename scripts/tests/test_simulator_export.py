@@ -1,5 +1,3 @@
-"""Synthetic xcresulttool exports pending confirmation against native Xcode."""
-
 import json
 import runpy
 import tempfile

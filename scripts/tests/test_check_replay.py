@@ -1,5 +1,3 @@
-"""Check replay timing evidence with synthetic XCTest and controller records."""
-
 import json
 import runpy
 import tempfile

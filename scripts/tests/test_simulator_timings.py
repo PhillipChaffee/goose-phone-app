@@ -1,5 +1,3 @@
-"""Recover callback identity from chronological XCTest attachment names."""
-
 import json
 import runpy
 import unittest

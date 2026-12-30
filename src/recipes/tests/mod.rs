@@ -4,15 +4,10 @@ mod decisions;
 mod offline;
 mod wire;
 
-/// A list row as goose sends one. Written as JSON rather than as a struct
-/// literal so the test says what is on the wire, which is the thing the
-/// screens are reading.
 fn entry(recipe: &Value, schedule_cron: &Value) -> RecipeListEntry {
     entry_id("9f2c41ab6d3e0517", recipe, schedule_cron)
 }
 
-/// The same row with an id the caller chose, for the tests that need two
-/// rows and care which one a call reached.
 fn entry_id(id: &str, recipe: &Value, schedule_cron: &Value) -> RecipeListEntry {
     serde_json::from_value(json!({
         "id": id,

@@ -8,12 +8,6 @@
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://phillipchaffee.github.io/goose-phone-app/">
 
-<!-- Sharing. Slack and iMessage fall back to <title> + description, but
-     Discord, X, Mastodon and LinkedIn unfurl nothing without these, which
-     for a project whose argument is visual is the wrong first impression.
-     The card is images/og-card.png — drawn at 1200x630 in these same tokens
-     by scripts/make-og-card.js, because no screenshot in images/ is that
-     shape. Absolute URLs: a scraper does not resolve relative ones. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Goose Mobile">
 <meta property="og:title" content="Goose Mobile — your own AI agents, on your phone">
@@ -26,26 +20,9 @@
 <meta property="og:image:alt" content="Goose Mobile — your own AI agents, on your phone. A Rust client for a goose server and for containerised code agents, over your own Tailscale network. iOS and Android.">
 <meta name="twitter:card" content="summary_large_image">
 
-<!-- Inline, so the page stays one file and Pages is not asked for a
-     /favicon.ico it does not have. The glyph is the app's own message icon,
-     copied from the markup in docs/gallery-states.json. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233f434b'/%3E%3Cpath d='M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' transform='translate(12 12) scale(0.72) translate(-12 -12)'/%3E%3C/svg%3E">
 <style>
-/* This page is styled from the app's own design system — assets/shared.css.
- * The tokens below are copied from it, both themes, so the site and the app
- * agree; the rules they serve are written down in docs/design.md.
- *
- *   prose is serif, the interface is sans        (rule 1)
- *   chrome floats, content passes under it       (rules 2, 3)
- *   rounding is tiered and nothing is square     (rule 4)
- *   borders separate, shadows float              (rule 5)
- *   anything that fills is a tint, not a slab    (rule 7)
- *   controls are sized for thumbs                (rule 9)
- *
- * No build step, no framework, no external font, no script, no tracker.
- */
 
-/* ── tokens: light ──────────────────────────────────────────────────── */
 :root {
   color-scheme: light dark;
 
@@ -64,7 +41,6 @@
 
   --tool-surface: #f4f6f7;
 
-  /* Code slabs stay this dark in both themes, exactly as in the app. */
   --code-bg: #282c34;
   --code-fg: #e6e6e6;
   --code-muted: #a7b0b9;
@@ -87,7 +63,6 @@
   --edge: 16px;
 }
 
-/* ── tokens: dark ───────────────────────────────────────────────────── */
 @media (prefers-color-scheme: dark) {
   :root {
     --bg-primary: #22252a;
@@ -110,11 +85,8 @@
   }
 }
 
-/* ── base ───────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
 
-/* The chrome floats over the page, so an anchor jump has to stop below it —
-   otherwise the heading you asked for lands underneath the bar. */
 html { scroll-padding-top: 76px; }
 
 body, h1, h2, h3, p, ul, ol, li, figure, figcaption, dl, dd, pre { margin: 0; padding: 0; }
@@ -130,8 +102,6 @@ body {
   overflow-wrap: break-word;
 }
 
-/* Rule 1: the reading voice is the system serif; anything you operate stays
-   in the sans stack, and code stays monospace. */
 p, li, dd, blockquote { font-family: var(--font-serif); }
 h1, h2, h3 { font-family: var(--font-serif); font-weight: 600; line-height: 1.25; }
 h1 { font-size: clamp(2rem, 8vw, 3rem); letter-spacing: -0.01em; }
@@ -156,8 +126,6 @@ p code, li code, dd code, td code {
 }
 
 pre {
-  /* Soft-wrap rather than scroll sideways — the same default the app's diff
-     screen takes, and on a 402px page a scrolled line is a hidden one. */
   white-space: pre-wrap;
   overflow-wrap: break-word;
   overflow-x: auto;
@@ -172,8 +140,6 @@ pre {
   line-height: 1.55;
   -webkit-overflow-scrolling: touch;
 }
-/* A slab is already a code voice: the inline treatment must not follow it in,
-   or the comment inside a <pre> lands on a pale chip and measures 2:1. */
 pre code {
   padding: 0;
   background: none;
@@ -198,10 +164,6 @@ pre .c { color: var(--code-muted); }
 }
 .skip:focus { left: var(--edge); top: 8px; }
 
-/* ── floating chrome (rules 2 and 3) ────────────────────────────────── */
-/* No bar bolted to the top edge: an inset capsule with the page passing
-   underneath, and a scrim that fades out BELOW the capsule so nothing thins
-   the material where the text sits. */
 .chrome { position: sticky; top: 0; z-index: 20; padding: 8px 0; }
 .chrome::before {
   content: "";
@@ -230,8 +192,6 @@ pre .c { color: var(--code-muted); }
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-md);
 }
-/* Rule 9: a control is sized for a thumb — 44px, the HIG's number — and that
-   applies to a text link in the bar as much as to a round icon button. */
 .brand {
   display: inline-flex;
   align-items: center;
@@ -244,8 +204,6 @@ pre .c { color: var(--code-muted); }
 }
 .brand:hover { text-decoration: underline; text-underline-offset: 3px; }
 .bar nav ul { display: flex; align-items: center; gap: 2px; }
-/* Rule 11, applied to a nav: at phone width three destinations wrap the pill
-   onto two lines, so only the one that leaves the page survives. */
 .bar nav li.wide { display: none; }
 @media (min-width: 560px) { .bar nav li.wide { display: block; } }
 .bar nav a {
@@ -261,35 +219,16 @@ pre .c { color: var(--code-muted); }
 }
 .bar nav a:hover { background: var(--bg-secondary); }
 
-/* Where the blur is genuinely absent, ask for the preference rather than
-   permanently thickening the pane for everyone — same rule as the app. */
 @media (prefers-reduced-transparency: reduce) {
   .chrome::before, .bar { background: var(--bg-primary); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .chrome::before, .bar { background: var(--bg-primary); }
 }
-/* The tint has to be guarded on its own axis, not on the blur's. color-mix
-   is much newer than backdrop-filter — Safari shipped the blur in 9 and the
-   colour function in 16.2 — so iOS 15, iOS 16.0–16.1, Chrome 76–110 and
-   Firefox 103–112 all pass the query above and still cannot compute this
-   value. And it cannot be caught by declaring an opaque background first:
-   the value holds a var(), which makes it valid at parse time, so it wins
-   the cascade and only fails later, at computed-value time, where the
-   fallback is the property's initial value — transparent. That would leave
-   the capsule invisible with the blur still on, i.e. the wordmark sitting on
-   whatever is scrolling underneath it. So: ask about color-mix itself, in a
-   condition with no var() in it for the browser to choke on. */
 @supports not (background: color-mix(in srgb, #ffffff 78%, transparent)) {
   .chrome::before, .bar { background: var(--bg-primary); }
 }
 
-/* ── hero ───────────────────────────────────────────────────────────── */
-/* The horizontal value has to be restated. .wrap and .hero are both single
-   class selectors, so this shorthand wins on the one element carrying both,
-   and `24px 0 8px` would zero the gutter — putting the headline and the
-   primary button hard against the screen edge while the capsule above them
-   and every section below stayed inset at --edge. */
 .hero { padding: 24px var(--edge) 8px; }
 .eyebrow {
   display: inline-flex;
@@ -341,12 +280,10 @@ pre .c { color: var(--code-muted); }
 }
 .btn.secondary:hover { border-color: var(--border-secondary); text-decoration: none; }
 
-/* ── sections ───────────────────────────────────────────────────────── */
 section { padding: 34px 0; }
 section > .wrap > h2 { margin-bottom: 6px; }
 .section-note { max-width: 62ch; margin-bottom: 20px; color: var(--text-secondary); }
 
-/* Rule 5: in normal flow, a hairline and no shadow. */
 .card {
   padding: 18px;
   border: 1px solid var(--border-primary);
@@ -357,8 +294,6 @@ section > .wrap > h2 { margin-bottom: 6px; }
 .card p + p { margin-top: 10px; }
 .card .meta { margin-top: 12px; }
 
-/* A grid or flex item defaults to min-width:auto, so one <pre> of shell wider
-   than the phone drags its whole column past the viewport edge. */
 .grid > *, .features > div, .steps > li, .card { min-width: 0; }
 
 .grid { display: grid; gap: 12px; }
@@ -379,7 +314,6 @@ section > .wrap > h2 { margin-bottom: 6px; }
   color: var(--text-primary);
 }
 
-/* Feature list: a sans label, then the sentence that says what it is. */
 .features { display: grid; gap: 14px; }
 @media (min-width: 720px) { .features { grid-template-columns: 1fr 1fr; gap: 14px 28px; } }
 .features > div {
@@ -400,13 +334,10 @@ section > .wrap > h2 { margin-bottom: 6px; }
 .plain li { padding-left: 18px; text-indent: -18px; }
 .plain li::before { content: "— "; color: var(--text-secondary); }
 
-/* ── screenshots ────────────────────────────────────────────────────── */
 .shots {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
-  /* A phone screen is 1:2.2, so four of them at full column width become the
-     tallest thing on the page. Capped, they stay a strip. */
   max-width: 44rem;
   margin: 0;
 }
@@ -427,8 +358,6 @@ section > .wrap > h2 { margin-bottom: 6px; }
 }
 .shot-note { max-width: 62ch; margin-top: 16px; font-size: 0.9375rem; color: var(--text-secondary); }
 
-/* A target card: the command is the content, so it takes the inset radius and
-   sits one step off the card's own surface (rule 4). */
 .target > code {
   display: block;
   margin-top: 10px;
@@ -445,7 +374,6 @@ section > .wrap > h2 { margin-bottom: 6px; }
   color: var(--text-secondary);
 }
 
-/* ── steps ──────────────────────────────────────────────────────────── */
 .steps { display: grid; gap: 14px; counter-reset: step; }
 .steps > li { counter-increment: step; }
 .steps h3 { display: flex; align-items: baseline; gap: 10px; }
@@ -464,7 +392,6 @@ section > .wrap > h2 { margin-bottom: 6px; }
 }
 .steps p { margin: 8px 0 10px; }
 
-/* ── footer ─────────────────────────────────────────────────────────── */
 footer { padding: 28px 0 40px; border-top: 1px solid var(--border-primary); }
 footer p { font-size: 0.9375rem; color: var(--text-secondary); }
 footer p + p { margin-top: 8px; }
@@ -539,14 +466,6 @@ footer ul a { display: inline-flex; align-items: center; min-height: 44px; font-
           <figcaption>A code agent, mid-task</figcaption>
         </figure>
       </div>
-      <!-- The style gallery is linked to its file on GitHub rather than to
-           style-gallery.html here, and it is deliberate. Its frames load
-           ../assets/shared.css, which sits outside this folder — so when Pages
-           publishes /docs as the site root that stylesheet 404s and every
-           frame renders unstyled (measured, not assumed). If the site is ever
-           published from the repository root instead, point the three gallery
-           links (here, in "How it is kept honest", and in the footer) at
-           style-gallery.html and the live artefact works. -->
       <p class="shot-note">
         The running app, not mock-ups: all five are captures off an iPhone 17 Pro
         simulator, taken from the build these pages were written against. They are

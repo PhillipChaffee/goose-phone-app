@@ -1,12 +1,5 @@
 use super::*;
 
-// ---------------------------------------------------------- sending, and
-// what a turn leaves behind
-
-/// What the reader is told when a turn ends. An ordinary ending is silence
-/// — the transcript is the answer — and every other ending is a sentence,
-/// because a turn that stopped for a reason nobody named looks exactly like
-/// one that finished.
 #[test]
 fn how_a_turn_ended_is_reported_only_when_it_was_not_ordinary() {
     let mut app = App::mount();
@@ -14,10 +7,6 @@ fn how_a_turn_ended_is_reported_only_when_it_was_not_ordinary() {
     let _events = app.attach(&server);
     app.open_chat("s1", "Deploy");
 
-    // An empty composer sends nothing. goose answers `invalid_params` to a
-    // turn with no content in it, and the transport refuses it one step
-    // earlier, so a message drawn into the transcript here would sit there
-    // permanently over a turn that was never started.
     app.run(|ctx| {
         assert!(
             !send_prompt(ctx, String::new(), &[]),
@@ -61,11 +50,6 @@ fn how_a_turn_ended_is_reported_only_when_it_was_not_ordinary() {
     assert_eq!(server.count("session/prompt"), 5);
 }
 
-/// A send that died on the wire. The message did reach the transcript, so
-/// it stays — it may well have arrived, and a bubble the reader can see and
-/// re-send beats a photo that is simply gone — and the files go back into
-/// the tray they were picked into, which is the only place they can come
-/// back to.
 #[test]
 fn a_send_that_died_on_the_wire_puts_the_photos_back_in_the_composer() {
     fn broken(method: &str, params: &Value) -> Reply {
@@ -118,10 +102,6 @@ fn a_send_that_died_on_the_wire_puts_the_photos_back_in_the_composer() {
     assert_eq!(server.count("session/prompt"), 1);
 }
 
-/// The turn is over and the socket is still there, so every ask this
-/// session left open is answered "cancelled" — on the wire, not merely off
-/// the screen — and the journal stops reporting them, because they got a
-/// reply. Another chat's ask is another turn's, and is left alone.
 #[test]
 fn a_turn_that_ended_cleanly_answers_the_asks_it_left_behind() {
     let mut app = App::mount();
@@ -182,11 +162,6 @@ fn a_turn_that_ended_cleanly_answers_the_asks_it_left_behind() {
     );
 }
 
-/// The other side of that fork. `respond_permission` over a dead transport
-/// pushes a command into a channel whose receiver is gone: it looks like an
-/// answer and is not one. So the queue is dropped instead — this session's
-/// only — and the verdict is deliberately left to the pump, which is the
-/// one place that can tell a dropped tailnet from a press of Disconnect.
 #[test]
 fn a_turn_that_lost_its_socket_drops_its_asks_without_pretending_to_answer() {
     fn dies(method: &str, params: &Value) -> Reply {
@@ -237,10 +212,6 @@ fn a_turn_that_lost_its_socket_drops_its_asks_without_pretending_to_answer() {
     assert_eq!(server.count("session/prompt"), 1);
 }
 
-/// Stop answers the open asks BEFORE it cancels. The frames travel in
-/// order, so the parked run unparks and then observes the cancel; the other
-/// way round the cancel lands on a run that is still waiting to be told
-/// what to do, and the turn never ends at all.
 #[test]
 fn stopping_a_turn_answers_the_open_asks_before_it_cancels() {
     let mut app = App::mount();
@@ -282,10 +253,6 @@ fn stopping_a_turn_answers_the_open_asks_before_it_cancels() {
     });
 }
 
-/// Allow and Deny have to reach goose, not just the screen. The modal
-/// coming down is the whole of the feedback, so an answer that never left
-/// the phone looks exactly like one that worked — and the agent stays
-/// parked forever.
 #[test]
 fn answering_an_ask_reaches_goose_and_not_just_the_screen() {
     let mut app = App::mount();
@@ -315,11 +282,6 @@ fn answering_an_ask_reaches_goose_and_not_just_the_screen() {
     );
 }
 
-/// The mode and model chips. The agent applies the change and answers with
-/// the full option set, so what comes back is what the picker shows — but
-/// an answer with nothing in it is goose saying nothing, not goose saying
-/// "no options", and emptying the sheet on it would leave a control with no
-/// values mid-conversation.
 #[test]
 fn switching_a_session_option_takes_the_answer_the_agent_gives_back() {
     fn picky(method: &str, params: &Value) -> Reply {
@@ -382,9 +344,6 @@ fn switching_a_session_option_takes_the_answer_the_agent_gives_back() {
         );
     });
 
-    // The sheet can be reached with no chat open — the option set outlives
-    // the conversation it arrived with — and there is then no session for
-    // the agent to apply anything to.
     let before = server.count("session/set_config_option");
     app.run(|ctx| {
         ctx.chats.chat.clone().set(ChatState::default());

@@ -37,7 +37,6 @@ function phoneTest(name, state, mount, check) {
 }
 
 async function permission(page) {
-  // Only the cross-screen focus case needs to place the captured dialog over a recipe.
   await page.evaluate(html => {
     const capture = new DOMParser().parseFromString(html, 'text/html');
     const app = document.querySelector('.app');
@@ -87,8 +86,6 @@ phoneTest('Goose permission heading and decisions fit the sheet', 'chat-confirm'
 }, checkSheet);
 phoneTest('Code repository heading and choices fit the sheet', 'code-new-picker', repositories, checkSheet);
 
-// A parameterized recipe cannot run on the phone. Exercise the same detail
-// layout without the action or the space reserved for it.
 async function withoutRun(page) {
   await page.evaluate(() => {
     document.querySelector('.fab').remove();
@@ -164,8 +161,6 @@ test('a long recipe error scrolls while Schedule remains available with or witho
   }
 });
 
-// The Rust mount checks the status and focus attributes and the actual timer.
-// In Chromium, require the same element to be reachable via sequential focus.
 async function readErrorWithKeyboard(page) {
   const toast = page.locator('.toast');
   assert.ok(await toast.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollTop === 0));
@@ -194,8 +189,6 @@ test('a recipe without Run leaves Back and the full failure message reachable', 
   await readErrorWithKeyboard(page);
 });
 
-// A status in the DOM can still be missing from the platform accessibility
-// tree. Inspect the exposed node, its live property and the actual message.
 async function assertAnnouncement(page, message) {
   const session = await page.context().newCDPSession(page);
   const { nodes } = await session.send('Accessibility.getFullAXTree');
@@ -230,7 +223,6 @@ test('a permission sheet keeps keyboard focus off the recipe notice underneath',
     el.addEventListener('focusout', () => { el.dataset.blurred = 'true'; }, { once: true });
   });
   await permission(page);
-  // The production dismissal timer depends on focusout when a modal arrives mid-read.
   await page.locator('.toast[data-blurred="true"]').waitFor({ state: 'attached', timeout: 5000 });
   assert.ok(await toast.evaluate(el => document.activeElement !== el), 'opening a sheet releases focus');
 });
@@ -247,8 +239,6 @@ test('Tab from the last drawer item skips a notice behind the drawer', async t =
   assert.ok(await page.locator('.toast').evaluate(el => document.activeElement !== el));
 });
 
-// Both uncertain creation outcomes keep the draft on the new session form.
-// The list replaces Refresh sessions only after the manager responds.
 for (const [stage, message, controls] of [
   ['refresh', 'Creation uncertain. Refresh the session list before trying again.',
     ['main[aria-label="New code session"] textarea', '.composer .btn']],
@@ -271,7 +261,6 @@ for (const [stage, message, controls] of [
           document.body.classList.add('away-from-bottom');
           return;
         }
-        // DOM captures omit the current textarea value.
         document.querySelector('main[aria-label="New code session"] textarea').value = 'Rotate the certificate';
         if (stage === 'refresh') {
           document.querySelector('.send').disabled = true;

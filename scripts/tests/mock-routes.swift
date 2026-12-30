@@ -1,6 +1,5 @@
 import Foundation
 
-// Standalone controls. No request leaves the process.
 @main
 struct MockRouteTests {
     static func main() throws {

@@ -1,5 +1,3 @@
-"""Synthetic recovery timings and workload receipts from XCTest."""
-
 import json
 import runpy
 import unittest

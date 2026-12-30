@@ -1,21 +1,3 @@
-//! Keeping the app aligned with the *visual* viewport.
-//!
-//! When a field is focused, iOS does not shrink the layout viewport — it
-//! offsets the visual one. Measured on iOS 26 with the keyboard accessory bar
-//! open: `documentElement.clientHeight` stays 874, `visualViewport.height`
-//! becomes 806, and `visualViewport.offsetTop` becomes 68. Everything
-//! positioned against the layout viewport — which is all of this app's
-//! floating chrome — therefore rides 68px up and the header leaves the screen.
-//!
-//! `interactive-widget=resizes-content` is the standards answer and is set in
-//! the viewport meta, but iOS 26 `WKWebView` ignored it in testing; pinning
-//! html/body did not help either, because nothing is scrolling in the first
-//! place. So the offset is mirrored into two custom properties and the shell
-//! follows it.
-//!
-//! Deliberately not a `transform`: that would make `.app` a backdrop root and
-//! kill `backdrop-filter` on every piece of chrome inside it.
-
 use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 
@@ -28,11 +10,6 @@ const SYNC: &str = r"
   const sync = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      // The bottom inset exists to clear the home indicator. Once the
-      // keyboard is over it, reserving it again just parks the composer 42px
-      // above the keyboard on a strip of nothing. A shorter visual viewport
-      // than layout viewport is the keyboard; '' drops the override and lets
-      // env(safe-area-inset-bottom) come back.
       const height = vv.height;
       const covered = height < root.clientHeight - 1;
       const el = window.__transcript;
@@ -50,38 +27,16 @@ const SYNC: &str = r"
 })();
 ";
 
-/// Mirror the visual viewport into `--vv-top` and `--vv-height`.
 pub(crate) fn use_visual_viewport() {
     use_effect(move || {
         document::eval(SYNC);
     });
 }
 
-/// A tap on an open row closes its tray instead of opening the session.
-///
-/// That is what Mail and Messages do, and the alternative is worse than it
-/// sounds: with a tray revealed, most of what your thumb can reach is still
-/// the card, so the gesture that ought to dismiss the tray was navigating
-/// away instead.
-///
-/// What it must not swallow is a button. The rule is about the *card* — the
-/// part of the row whose only job is to open the session — and a control
-/// inside the row is not that. Delete has always been exempt; so is answering
-/// a permission ask, which otherwise looked broken on any row you happened to
-/// have swiped.
-///
-/// Done as one capture-phase listener rather than by tracking scroll offset
-/// in Rust. The row is a scroll-snap scroller, so "open" is just a non-zero
-/// `scrollLeft` — no state to keep, and nothing to keep in sync. It also
-/// costs nothing per frame: the native renderer sends every listened-to event
-/// through a synchronous XHR, so an `onscroll` handler would put a blocking
-/// round-trip on each frame of a drag.
 const CLOSE_OPEN_ROW: &str = r"
 document.addEventListener('click', (e) => {
   const row = e.target.closest && e.target.closest('.session-item');
   if (!row || row.scrollLeft <= 4) return;
-  // Not a tap on a control in the row — Delete, Approve and Deny all have to
-  // keep working while the row is open.
   if (e.target.closest('.session-actions, .session-ask button')) return;
   e.stopPropagation();
   e.preventDefault();
@@ -89,51 +44,16 @@ document.addEventListener('click', (e) => {
 }, true);
 ";
 
-/// Install the tap-to-close behaviour for swiped-open rows.
 pub(crate) fn use_close_open_row() {
     use_effect(move || {
         document::eval(CLOSE_OPEN_ROW);
     });
 }
 
-/// Whether the reader is still at the bottom of the open transcript.
-///
-/// Two things follow from the answer: whether new content pins the transcript
-/// to its bottom, and whether the scroll-to-bottom button is on screen. Both
-/// are the same question, so they are one piece of state rather than two that
-/// can disagree.
-///
-/// It is answered in JS for the reason written above `CLOSE_OPEN_ROW`: an
-/// `onscroll` handler in Rust would put a blocking round trip on every frame
-/// of every scroll. Rust owns the button and its tap; this owns whether the
-/// button is there to be tapped.
-///
-/// Three pieces of script share two globals. `window.__transcript` names the
-/// scroller the answer is about and is claimed by [`pin_transcript`] when a
-/// chat screen mounts, so this listener matches nothing until a transcript
-/// exists and a second transcript replaces the first rather than both being
-/// watched. `window.__atBottom` is the answer: written here as the reader
-/// scrolls, and overridden by the other two only where the reader's position
-/// is not in question — a transcript too short to scroll, one that has just
-/// replaced another, or a tap on the button. It is deliberately read as
-/// `!== false`, because before this listener has run there is nothing to have
-/// scrolled away from and the pin must not wait on it.
-///
-/// Scrolling is not the only thing that moves the bottom of a transcript
-/// away from the reader, which is why there is a `ResizeObserver` here as
-/// well as a scroll listener. The scroller losing *height* at a fixed
-/// `scrollTop` has exactly the same effect and fires no scroll event at all:
-/// the keyboard shrinks `.app` to `--vv-height` — 68px for the accessory bar
-/// alone, far more once the keys are up — and a draft growing to several
-/// lines takes the same room out of the transcript from the other end.
 const TRANSCRIPT_BOTTOM: &str = r"
 (() => {
   if (window.__tbWired) return;
   window.__tbWired = true;
-  // Slack, so the button cannot flicker. Content appended to a transcript
-  // that was already at its bottom leaves it a few pixels short until the
-  // next frame pins it again, and an exact test would flash the button on
-  // for that frame of every streamed part.
   const NEAR = 48;
   const pinned = new WeakMap();
   window.__tbPinned = (el) => window.__atBottom && pinned.get(el)?.top === el.scrollTop;
@@ -162,14 +82,6 @@ const TRANSCRIPT_BOTTOM: &str = r"
     pinned.delete(e.target);
     settle(e.target);
   }, { capture: true, passive: true });
-  // A shorter transcript, same scrollTop. Being at the bottom is a place
-  // rather than an offset, so a reader who was there is taken there again —
-  // that is what every native chat does when the keyboard covers the last
-  // message, and it beats the other reading of the same event, which is to
-  // tell them they have left a place they never moved from. A reader who was
-  // somewhere else is left where they are and only the answer is recomputed,
-  // since the distance to the bottom has just changed under them in whichever
-  // direction the box moved.
   const observer = new ResizeObserver(() => {
     const el = window.__transcript;
     if (!el) return;
@@ -186,9 +98,6 @@ const TRANSCRIPT_BOTTOM: &str = r"
       }
     });
   });
-  // Replacing the final answer can briefly leave no scroll range. Repair
-  // a lost pin at typing removal before the queued scroll disables follow.
-  // Reader input can precede its scroll event in the same frame.
   const readerInput = (event) => {
     const el = window.__transcript;
     const last = pinned.get(el);
@@ -216,29 +125,16 @@ const TRANSCRIPT_BOTTOM: &str = r"
     completion.disconnect();
     if (el.id === 'chat-scroll') completion.observe(el, { childList: true });
   };
-  // The pin claims the transcript from an effect, and whether that effect
-  // has already run by the time this one does is not something to depend on.
   if (window.__transcript) window.__tbWatch(window.__transcript);
 })();
 ";
 
-/// Wire the transcript-bottom listener. Once, for the whole app.
 pub(crate) fn use_transcript_bottom() {
     use_effect(move || {
         document::eval(TRANSCRIPT_BOTTOM);
     });
 }
 
-/// Keep `id`'s transcript pinned to its bottom as it grows — unless the reader
-/// has scrolled up, in which case leave them where they put themselves.
-///
-/// It used to pin unconditionally, which meant a streaming turn dragged you
-/// back to the bottom on every part and reading back during a turn was
-/// impossible.
-///
-/// Everything happens inside the frame callback, the element lookup included:
-/// the eval is dispatched from an effect and can reach the webview before it
-/// has applied the mutations that render the transcript.
 pub(crate) fn pin_transcript(id: &str) {
     document::eval(&pin_script(id));
 }
@@ -250,18 +146,7 @@ fn pin_script(id: &str) -> String {
            if (!el) return; \
            const fresh = window.__transcript !== el; \
            window.__transcript = el; \
-           /* Watched for height as well as listened to for scrolling: a \
-              transcript that loses height under a reader who was at its \
-              bottom fires no scroll event, and the answer would go stale \
-              with the button hidden. */ \
            if (window.__tbWatch) window.__tbWatch(el); \
-           /* A transcript with nothing to scroll is at its bottom by \
-              definition, and a transcript that has just replaced another has \
-              not been read back from. Either way the answer is stale, and \
-              nothing else will correct it: the listener only hears about \
-              scrolling, and a screen with none never scrolls. That is the \
-              state 'New chat' leaves behind when it empties the transcript \
-              under a reader who had scrolled up. */ \
            if (fresh || el.scrollHeight - el.clientHeight < 8) {{ \
              window.__atBottom = true; \
              document.body.classList.remove('away-from-bottom'); \
@@ -272,21 +157,11 @@ fn pin_script(id: &str) -> String {
     )
 }
 
-/// Take `id`'s transcript back to its bottom, whatever the reader did — the
-/// scroll-to-bottom button's tap.
-///
-/// A jump rather than a smooth scroll, for the same reason the pin above is
-/// one: a transcript is thousands of pixels tall, an animation over that is a
-/// blur, and it would fire a scroll event per frame — each of which would put
-/// the button back on screen until the animation caught up with it.
 pub(crate) fn scroll_to_bottom(id: &str) {
     document::eval(&jump_script(id));
 }
 
 fn jump_script(id: &str) -> String {
-    // An IIFE, not a bare statement: a top-level `const` is a global lexical
-    // binding that outlives the script, so the second tap would throw
-    // "Identifier has already been declared" and do nothing at all.
     format!(
         "(() => {{ \
            const el = document.getElementById('{id}'); \
@@ -298,33 +173,14 @@ fn jump_script(id: &str) -> String {
     )
 }
 
-/// Pull a list down to refresh it.
-///
-/// The gesture lives here rather than on the elements for the reason given
-/// above `CLOSE_OPEN_ROW`: a Rust `ontouchmove` costs a blocking round trip
-/// per frame of every drag. JS owns the whole gesture and Rust is told once,
-/// when it has actually been completed.
-///
-/// Two things this has to avoid fighting:
-///
-/// The rows swipe. A `.session-item` is a horizontal scroll-snap scroller
-/// inside the vertical one, so a drag that starts on a row is ambiguous until
-/// it has moved far enough to have a direction. The gesture is abandoned
-/// unless the movement is decisively vertical.
-///
-/// And the spinner does not move the content. Translating the list would
-/// double up with iOS's own elastic overscroll and leave the rows somewhere
-/// the swipe handler does not expect them; instead the indicator animates down
-/// from behind the chrome on its own, which also works for a list too short to
-/// rubber-band at all.
 const PULL_TO_REFRESH: &str = r#"
 (() => {
   if (window.__ptrWired) return;
   window.__ptrWired = true;
 
-  const THRESHOLD = 64;   // how far to pull before it arms
-  const MAX = 96;         // how far the indicator can travel
-  const SLOP = 8;         // movement before a direction is credited
+  const THRESHOLD = 64;
+  const MAX = 96;
+  const SLOP = 8;
 
   let el = null, startY = 0, startX = 0, pull = 0, armed = false, decided = false;
 
@@ -350,8 +206,6 @@ const PULL_TO_REFRESH: &str = r#"
   document.addEventListener('touchstart', (e) => {
     if (spinner.classList.contains('run') || e.touches.length !== 1) return;
     const scroller = e.target.closest && e.target.closest('.scroll');
-    // Only a list refreshes. A transcript is pinned to its bottom and a
-    // settings form has nothing to fetch.
     if (!scroller || !scroller.dataset.refresh) return;
     if (scroller.scrollTop > 0) return;
     el = scroller;
@@ -365,12 +219,9 @@ const PULL_TO_REFRESH: &str = r#"
     const dx = e.touches[0].clientX - startX;
     if (!decided) {
       if (Math.abs(dy) < SLOP && Math.abs(dx) < SLOP) return;
-      // Sideways, or upwards: that is a swipe or a scroll, not a pull.
       if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) { el = null; return; }
       decided = true;
     }
-    // Resisted, so it slows as it goes — the pull should feel like it is
-    // costing something rather than tracking the finger one to one.
     pull = Math.min(MAX, dy * 0.5);
     armed = pull >= THRESHOLD;
     spinner.classList.toggle('armed', armed);
@@ -385,9 +236,6 @@ const PULL_TO_REFRESH: &str = r#"
     spinner.classList.add('run');
     place(THRESHOLD, true);
     dioxus.send(scroller.dataset.refresh);
-    // The app clears data-refreshing when the fetch settles. The timeout is
-    // the backstop for a fetch that never does, so the spinner cannot be left
-    // turning forever over a list that has given up.
     const started = Date.now();
     const watch = setInterval(() => {
       const busy = scroller.isConnected && scroller.dataset.refreshing === 'true';
@@ -403,12 +251,6 @@ const PULL_TO_REFRESH: &str = r#"
 })();
 "#;
 
-/// Wire the composer's attach button to iOS's file sheet.
-///
-/// Installed once at the app root rather than per composer, for the reason
-/// given above `CLOSE_OPEN_ROW`: the gesture has to be owned by JavaScript.
-/// The script itself, and why the reading and resizing happen there too, is
-/// in `crate::attach`.
 pub(crate) fn use_file_picker() {
     let ctx = crate::state::use_app_ctx();
     use_effect(move || {
@@ -421,10 +263,6 @@ pub(crate) fn use_file_picker() {
     });
 }
 
-/// Wire pull-to-refresh, dispatching on whichever list was pulled.
-///
-/// The scroller names its own refresh in `data-refresh`, so a list that has
-/// nothing to fetch simply does not set it and the gesture never starts.
 pub(crate) fn use_pull_to_refresh() {
     let ctx = crate::state::use_app_ctx();
     use_effect(move || {
@@ -437,9 +275,6 @@ pub(crate) fn use_pull_to_refresh() {
     });
 }
 
-/// Re-fetch the list a scroller's `data-refresh` names.
-///
-/// Scrollers without a refresh action omit the attribute. Unknown names are ignored.
 pub(crate) fn refresh_named(ctx: &crate::state::AppCtx, which: &str) {
     let ctx = *ctx;
     match which {
@@ -451,34 +286,16 @@ pub(crate) fn refresh_named(ctx: &crate::state::AppCtx, which: &str) {
         "code" => {
             crate::code::spawn_code(&ctx, async move {
                 crate::code::refresh_code_chats(&ctx).await;
-                // The asks are part of what this list says, so a pull
-                // refreshes them too rather than leaving the cards up to ten
-                // seconds behind the rows.
                 crate::code::refresh_code_permissions(&ctx).await;
             });
         }
         "diff" => crate::code::review::refresh_code_diff(&ctx),
         "pulls" => crate::code::review::refresh_pulls(&ctx),
-        // The extensions list has no refresh button on purpose
-        // (`views/extensions.rs` says why), so this arm is the only way back
-        // to the server that a reader has. `refresh` drives both the list and
-        // the warnings through `load_remote`, so `loading` toggles and the
-        // spinner clears itself.
         "extensions" => {
             spawn_forever(async move { crate::extensions::refresh(&ctx).await });
         }
         "skills" => crate::skills::refresh(&ctx),
-        // ---- one arm per feature that owns a list ----
-        //
-        // A feature's scroller sets `data-refresh` to its own name and claims
-        // that name here. The gesture and the lists it serves were written on
-        // different branches: the name is the whole contract between them, and
-        // an unclaimed one is a pull that spins and fetches nothing.
         "recipes" => crate::recipes::refresh(&ctx),
-        // The Scheduler has two scrollers and one name: pulling on a job's
-        // detail refreshes that job's runs *and* the list behind it, because
-        // the dot on the row it came from is the same fact as the buttons on
-        // the screen it is on.
         "scheduler" => crate::scheduler::pull_refresh(&ctx),
         _ => {}
     }

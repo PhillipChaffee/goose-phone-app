@@ -1,5 +1,3 @@
-// Compare the same captures under two cascades. Usage from the repository root:
-// node scripts/compare-phone-styles.js c6c56d5 [path/to/phone-gallery.json]
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,8 +7,6 @@ const { AT_REST_CSS, FONT_CSS, LAUNCH, STYLESHEETS } = require('../docs/audit');
 const root = path.resolve(__dirname, '..');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
 
-// The reference audit links shared.css first and the feature files in
-// filename order. Keep its input list independent of the checkout.
 function referenceStyles(revision) {
   const features = git('ls-tree', '--name-only', revision, 'assets/features/')
     .split('\n').filter(file => file.endsWith('.css')).sort();
@@ -77,8 +73,6 @@ async function main(reference, gallery = path.join(root, 'docs/gallery-states.js
     const page = await browser.newPage({ viewport: { width: 804, height: 874 } });
     await page.route('**/*', route => route.abort());
     await page.setContent('<!doctype html><body style="margin:0"></body>');
-    // Both frames use identical pinned fonts and disabled animations. The
-    // sandbox allows DOM inspection but prevents captured scripts running.
     await page.evaluate(({ cascades, fonts, rest }) => Promise.all(cascades.map(sheets => {
       const frame = document.createElement('iframe');
       frame.width = 402;

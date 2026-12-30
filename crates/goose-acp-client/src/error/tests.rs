@@ -13,7 +13,6 @@ fn classifies_every_goose_namespace() {
             "_goose/unstable/schedules/running-job/kill",
             Feature::Scheduler,
         ),
-        // Scheduler-gated despite the recipe prefix.
         ("_goose/unstable/recipes/schedule", Feature::Scheduler),
         ("_goose/unstable/extensions/available", Feature::Extensions),
         (
@@ -26,10 +25,8 @@ fn classifies_every_goose_namespace() {
         ),
         ("_goose/unstable/session/rename", Feature::SessionHistory),
         ("_goose/unstable/session/export", Feature::SessionHistory),
-        // Custom, but none of the five areas.
         ("_goose/unstable/providers/list", Feature::Other),
         ("_goose/unstable/tools/list", Feature::Other),
-        // Base ACP.
         ("session/prompt", Feature::Other),
         ("session/list", Feature::Other),
         ("", Feature::Other),
@@ -73,8 +70,6 @@ fn unsupported_reads_the_reason_when_there_is_one() {
     );
 }
 
-/// goose puts the sentence in `data` and leaves `message` as the canned
-/// JSON-RPC text, so `data` wins whenever it is a non-blank string.
 #[test]
 fn rpc_prefers_a_string_data_over_the_message() {
     let with_data = |data: Value| AcpError::Rpc {
@@ -87,7 +82,6 @@ fn rpc_prefers_a_string_data_over_the_message() {
         with_data(json!("cwd must be an absolute path")).to_string(),
         "cwd must be an absolute path"
     );
-    // Absent, blank, and non-string all fall back to `message`.
     assert_eq!(
         AcpError::Rpc {
             code: -32603,

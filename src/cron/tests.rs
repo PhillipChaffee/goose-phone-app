@@ -1,8 +1,5 @@
 use super::*;
 
-/// The property the sheet rests on: anything it can build, it can read
-/// back as the same choices. Only the fields a given repeat actually uses
-/// are varied — `build` writes no others, so `parse` cannot invent them.
 #[test]
 fn every_schedule_the_sheet_can_build_parses_back_to_itself() {
     let base = Schedule::default();
@@ -58,8 +55,6 @@ fn every_schedule_the_sheet_can_build_parses_back_to_itself() {
     }
 }
 
-/// goose stores whatever the client that created the job wrote, and its
-/// own CLI writes the 5-field form — so the sheet has to open on one.
 #[test]
 fn a_five_field_cron_reads_as_the_same_schedule_as_its_six_field_form() {
     let five = parse("30 8 * * 1-5");
@@ -73,36 +68,28 @@ fn a_five_field_cron_reads_as_the_same_schedule_as_its_six_field_form() {
         })
     );
     assert_eq!(five, parse("0 30 8 * * 1-5"));
-    // What goes back is the 6-field form; the schedule is unchanged, and
-    // it is only written when the user picks something.
     assert_eq!(build(five.unwrap_or_default()), "0 30 8 * * 1-5");
 }
 
-/// The case the fact row exists for. Every one of these is a cron
-/// somebody could reasonably have written from a CLI, and rewriting any
-/// of them into the nearest thing this sheet can say would lose what they
-/// asked for.
 #[test]
 fn a_cron_this_grammar_cannot_hold_is_refused_rather_than_approximated() {
     for cron in [
-        "*/15 * * * *",           // every quarter hour
-        "0 9-17 * * 1-5",         // a range of hours
-        "0 0 9 * * 1,3,5",        // a list of days
-        "0 0 9 1 1 *",            // one month of the year
-        "0 0 9 1 * 1",            // day of month AND day of week
-        "0 37 9 * * *",           // a minute the picker cannot express
-        "30 0 9 * * *",           // a seconds field that is not zero
-        "0 0 9 * * MON",          // named days, which croner takes and this does not
-        "@daily",                 // a macro
-        "",                       // nothing at all
-        "0 0 9 * *  extra * * *", // too many fields
+        "*/15 * * * *",
+        "0 9-17 * * 1-5",
+        "0 0 9 * * 1,3,5",
+        "0 0 9 1 1 *",
+        "0 0 9 1 * 1",
+        "0 37 9 * * *",
+        "30 0 9 * * *",
+        "0 0 9 * * MON",
+        "@daily",
+        "",
+        "0 0 9 * *  extra * * *",
     ] {
         assert_eq!(parse(cron), None, "{cron} should not have parsed");
     }
 }
 
-/// Rule 8, mechanically: whatever comes back from the server, what the
-/// screen gets is a sentence.
 #[test]
 fn a_schedule_is_described_in_words_and_never_as_its_cron() {
     let cases = [
@@ -124,9 +111,6 @@ fn a_schedule_is_described_in_words_and_never_as_its_cron() {
     }
 }
 
-/// An un-representable cron still owes the list row a sentence: the row
-/// says the recipe is scheduled, and the detail screen is where the raw
-/// expression is shown as evidence.
 #[test]
 fn an_unreadable_cron_is_still_words_on_a_row() {
     assert_eq!(summary("*/15 * * * *"), "Runs on a schedule");

@@ -2,12 +2,10 @@ use super::*;
 use crate::serverkit::{ok, rpc_error, Harness, Reply, Server};
 use std::time::Duration;
 
-/// The method name with goose's recipe namespace taken off.
 fn short(method: &str) -> &str {
     method.trim_start_matches("_goose/unstable/recipes/")
 }
 
-/// One `recipes/list` row as goose puts it on the wire.
 fn wire_entry(id: &str, title: &str, cron: &Value) -> Value {
     json!({
         "id": id,
@@ -19,7 +17,6 @@ fn wire_entry(id: &str, title: &str, cron: &Value) -> Value {
     })
 }
 
-/// The ids in the list, in order.
 fn ids(ctx: &AppCtx) -> Vec<String> {
     ctx.recipes
         .list
@@ -30,8 +27,6 @@ fn ids(ctx: &AppCtx) -> Vec<String> {
         .collect()
 }
 
-/// Every method this server was asked for, in order, without the
-/// namespace and without the handshake.
 fn asked(server: &Server) -> Vec<String> {
     server
         .log()
@@ -41,15 +36,6 @@ fn asked(server: &Server) -> Vec<String> {
         .collect()
 }
 
-/// A fetch that reaches goose replaces the list with what goose holds,
-/// stops the spinner, and brings each row's schedule with it.
-///
-/// The offline half of this is already checked; this is the half where
-/// something comes back. Losing the settle would leave the pull gesture
-/// spinning over an empty screen forever — the same symptom as the offline
-/// bug, from the opposite cause — and losing the mapping would put rows on
-/// screen with no schedule line on the one that is on a timer, which is
-/// the app failing to mention that something runs unattended.
 #[test]
 fn a_list_that_arrives_replaces_the_screen_and_stops_the_spinner() {
     fn two_recipes(method: &str, _params: &Value) -> Reply {
@@ -88,12 +74,6 @@ fn a_list_that_arrives_replaces_the_screen_and_stops_the_spinner() {
     assert_eq!(asked(&server), ["list"]);
 }
 
-/// The verdict goose gives is the verdict the Run button wears.
-///
-/// Three answers, three states, and the mapping between them is silent
-/// either way it breaks: read `true` as clean and a recipe goose flagged
-/// runs on one tap; read an error as `Warned` and every server without the
-/// method puts a confirm in front of every recipe it has.
 #[test]
 fn goose_s_own_verdict_is_what_decides_how_hard_run_is_to_press() {
     fn scan_by_title(method: &str, params: &Value) -> Reply {
@@ -131,14 +111,6 @@ fn goose_s_own_verdict_is_what_decides_how_hard_run_is_to_press() {
     );
 }
 
-/// A verdict that arrives after the reader has opened something else must
-/// be dropped, not shown.
-///
-/// One RPC per open and no cancellation, so two opens in quick succession
-/// leave two scans in flight for one slot. Without the identity check the
-/// slower one wins simply by being slower — and the screen then puts a
-/// confirm in front of a recipe goose called clean, or takes one away from
-/// a recipe goose flagged. The reader has no way to tell either happened.
 #[test]
 fn a_verdict_for_a_recipe_the_reader_has_left_never_lands_on_the_open_one() {
     fn verdict(method: &str, params: &Value) -> Reply {
@@ -176,13 +148,6 @@ fn a_verdict_for_a_recipe_the_reader_has_left_never_lands_on_the_open_one() {
     });
 }
 
-/// The row goes when goose says the file is gone, and stays when it says
-/// anything else.
-///
-/// Dropping the row locally is only safe because it is on the `Ok` arm.
-/// The list is refetched on every return to it, so a row removed over a
-/// refusal comes straight back — which reads as the app having undone the
-/// delete rather than as the delete never having happened.
 #[test]
 fn a_delete_goose_took_drops_the_row_and_one_it_refused_says_why() {
     fn only_r2_exists(method: &str, params: &Value) -> Reply {
@@ -235,13 +200,6 @@ fn a_delete_goose_took_drops_the_row_and_one_it_refused_says_why() {
     assert_eq!(server.log()[1].1, json!({ "id": "r2" }));
 }
 
-/// A schedule goose accepted is written into both copies of the recipe and
-/// said out loud in words.
-///
-/// The toast is the sheet's only answer — nothing else on screen changes
-/// at the moment of saving — and it is the cron as a sentence rather than
-/// the cron, because the reader picked "every weekday at 8:30" and never
-/// typed `30 8 * * 1-5`.
 #[test]
 fn a_schedule_goose_accepted_is_shown_on_the_row_and_said_in_words() {
     fn takes_anything(method: &str, _params: &Value) -> Reply {
@@ -279,8 +237,6 @@ fn a_schedule_goose_accepted_is_shown_on_the_row_and_said_in_words() {
         );
     });
 
-    // Off is the same call with a null cron, and it gets its own sentence
-    // rather than a summary of nothing.
     h.act(|ctx| set_schedule(ctx, "r1", None));
     h.with(|ctx| {
         assert_eq!(row_meta(&ctx.recipes.list.peek().items[0]).schedule, None);
@@ -295,14 +251,6 @@ fn a_schedule_goose_accepted_is_shown_on_the_row_and_said_in_words() {
     );
 }
 
-/// "Not enabled" is a fact about the server and is remembered; anything
-/// else is one call that failed and is not.
-///
-/// The difference is what the Schedule row does next time. Rule 11 does
-/// not let the app go on offering a control it has been told does nothing,
-/// and nothing in this file ever sets the flag back — so latching on an
-/// ordinary refusal would delete the row for the rest of the session over
-/// a cron that simply would not parse.
 #[test]
 fn only_a_server_without_a_scheduler_takes_the_schedule_row_away() {
     fn refuses(method: &str, params: &Value) -> Reply {
@@ -310,8 +258,6 @@ fn only_a_server_without_a_scheduler_takes_the_schedule_row_away() {
             if params["id"] == json!("no-scheduler") {
                 return (
                     Duration::ZERO,
-                    // goose's own shape when `--enable-scheduler` is off:
-                    // method-not-found with the reason in `data`.
                     Err(json!({
                         "code": -32601,
                         "message": "Method not found",

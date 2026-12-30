@@ -1,5 +1,3 @@
-//! Android supplies an Activity and app-private storage, but no Unix home directory.
-
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
@@ -25,8 +23,6 @@ fn storage_error() -> Element {
     }
 }
 
-/// The SDK and atomic cache writes must use the same directory, including
-/// when Android recreates the Activity in an existing process.
 pub(super) fn storage_dir() -> Option<&'static Path> {
     static DIRECTORY: OnceLock<Option<PathBuf>> = OnceLock::new();
     DIRECTORY
@@ -41,7 +37,6 @@ pub(super) fn storage_dir() -> Option<&'static Path> {
 
 fn data_directory() -> Option<PathBuf> {
     let name = env!("CARGO_PKG_NAME");
-    // Preserve data on installations that supplied a home directory.
     if let Some(dirs) = directories::BaseDirs::new() {
         let previous = dirs.data_local_dir().join(name);
         if previous.is_absolute() && previous.try_exists().ok()? {
@@ -49,8 +44,6 @@ fn data_directory() -> Option<PathBuf> {
         }
     }
 
-    // Wry registers its Activity before Rust main, even before the WebView
-    // exists. Ask its UI thread for storage excluded from Android backups.
     let (sender, receiver) = mpsc::sync_channel(1);
     dispatch(move |env, activity, _| {
         let path: JniResult<String> = env.with_local_frame(4, |env| {
@@ -65,7 +58,6 @@ fn data_directory() -> Option<PathBuf> {
             Ok(value.into())
         });
         if path.is_err() {
-            // A pending Java exception would also prevent showing the error.
             let _ = env.exception_clear();
         }
         let _ = sender.send(path.ok());

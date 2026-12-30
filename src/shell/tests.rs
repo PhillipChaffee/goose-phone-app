@@ -41,11 +41,6 @@ fn a_destination_row_wears_the_shells_own_reading_of_here() {
     );
 }
 
-/// Pressing a destination does the two things a drawer press is for, and
-/// the second one is easy to lose: the phone's drawer is an overlay over
-/// the screen it navigates, so a press that moved the tab and left the
-/// overlay up would leave the reader looking at the drawer they just used,
-/// with the screen they asked for hidden behind it.
 #[test]
 fn pressing_a_destination_goes_there_and_takes_the_drawer_with_it() {
     let _alone = alone();
@@ -138,12 +133,8 @@ fn the_phone_drawer_gains_no_attribute() {
     }
 }
 
-/// Dioxus CLI discovery reads a marker feature even on iOS. Using
-/// that feature as a platform switch would also affect phone builds.
 #[test]
 fn no_cfg_reads_the_dx_marker_feature() {
-    // Spelled in halves so this file is not its own first hit; comment
-    // lines are dropped below so the prose above is free to say it plainly.
     let quote = '"';
     let needles = [
         format!("feature = {quote}desktop{quote}"),
@@ -190,21 +181,6 @@ fn no_cfg_reads_the_dx_marker_feature() {
     );
 }
 
-/// The two manifest lines that only `dx` reads, held in place by the one
-/// gate that can see them. Neither has a compiler behind it: every cargo
-/// gate in CI passes with both deleted, and the damage only shows up in
-/// `dx check` — which CI does not run and a contributor meets as a broken
-/// dev loop.
-///
-/// Both failures were reproduced rather than reasoned about. Delete the
-/// featureless `dioxus` entry and `dx check` says "Could not autodetect
-/// mobile platform. Use --ios or --android instead.", because
-/// `dioxus-cli-0.7.10/src/build/renderer.rs:17` does
-/// `dependencies.iter().find(|dep| dep.name == "dioxus")` with no target
-/// filter and lands on the `mobile` table instead. Delete `[features]` and
-/// it says "Could not automatically detect target triple". The first cost
-/// an earlier pass a round; the second is the one that reads as dead
-/// weight, since it enables nothing.
 #[test]
 fn the_manifest_lines_that_only_dx_reads_are_still_there() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");

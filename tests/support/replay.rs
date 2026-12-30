@@ -43,8 +43,6 @@ impl Journey {
             .is_err());
     }
 
-    // Drive only the socket actor until both the update batch and the
-    // following load result have arrived. The mounted pump still has work.
     #[expect(
         clippy::expect_used,
         reason = "the round trip must reach the same socket"

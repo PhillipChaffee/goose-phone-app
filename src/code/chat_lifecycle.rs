@@ -1,5 +1,3 @@
-//! Open and manage Code chats and the turns sent to their captured targets.
-
 use std::collections::{HashMap, HashSet};
 
 use dioxus::prelude::{ReadableExt as _, WritableExt as _};
@@ -15,8 +13,6 @@ use crate::attach::{self, AttachTarget, PendingAttachment};
 use crate::state::ownership::{is_current, Owner, RequestId};
 use crate::state::{show_toast, AppCtx, ChatItem};
 
-/// Open a chat: cached transcript instantly (read-only, "waking…" when the
-/// container is down), then wake + reconcile from the server, then live SSE.
 pub(crate) fn open_code_chat(ctx: &AppCtx, meta: ChatMeta) {
     let key = select_chat(ctx, meta);
     let ctx = *ctx;
@@ -30,19 +26,11 @@ fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
     let new_epoch = *epoch.peek() + 1;
     epoch.set(new_epoch);
 
-    // A draft belongs to the chat it was typed in. It survives the review
-    // screen (that is the point of hoisting it out of the view) but must not
-    // follow you into a different conversation — and neither must a photo
-    // picked for it.
     if ctx.code.chat.peek().chat_id.as_deref() != Some(meta.id.as_str()) {
         ctx.code.draft.clone().set(String::new());
         ctx.code.attachments.clone().set(Vec::new());
     }
 
-    // Agents can come from the repository (`.opencode/agent/`), so the list
-    // is per chat in a way the model catalogue is not. Dropping it here — and
-    // with it the note of which container answered — is what makes the next
-    // `ensure_code_agents` ask this chat's server.
     ctx.code.agents.clone().set(Vec::new());
     ctx.code.agents_from.clone().set(String::new());
 
@@ -53,8 +41,6 @@ fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
         .as_ref()
         .and_then(|cache| cache.peek().chats.get(&meta.id).cloned());
     let waking = !meta.is_container_running();
-    // The review starts empty (the diff is fetched on demand) but not
-    // forgetful: the marks come back off the cache.
     ctx.code.diff.clone().set(DiffState {
         view: cached
             .as_ref()
@@ -97,16 +83,6 @@ fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
         model_or_effort_selected_by_user: false,
     });
     screen.set(CodeScreen::ChatDetail);
-    // Asked for now rather than from `attach_chat`, which is where the diff's
-    // counts are fetched. The diff needs the container awake and a session to
-    // exist; this route is the manager talking to GitHub with its own
-    // credential and touches neither, so waiting for the wake would be paying
-    // a cost the request does not have. The chip carries its number while the
-    // container is still booting.
-    // The screen's half is this chat's and goes; the plane's half is every
-    // row's and stays. Clearing `by_chat` here would blank the build state on
-    // the whole list on every open and then not refill it for five minutes,
-    // which is the sweep floor working against the thing it protects.
     let (by_chat, swept) = {
         let p = ctx.code.pulls.peek();
         (p.by_chat.clone(), p.swept)
@@ -120,8 +96,6 @@ fn select_chat(ctx: &AppCtx, meta: ChatMeta) -> StreamKey {
     StreamKey::begin(ctx, CodeChatId(meta.id))
 }
 
-// A reconnect reports the last submitted turn. The model sheet and the
-// mode sheet can each have an independent, more recent local selection.
 pub(super) fn apply_session_choices(
     chat: &mut CodeChatState,
     session: &opencode_client::SessionMeta,
@@ -141,8 +115,6 @@ pub(super) fn apply_session_choices(
     }
 }
 
-/// Wake (implicit in any request), fetch authoritative history, catch up on
-/// pending permissions, and attach the SSE stream. Also the reconnect path.
 pub(super) async fn attach_chat(ctx: &AppCtx, key: StreamKey) {
     if !key.current(ctx) {
         return;
@@ -152,16 +124,11 @@ pub(super) async fn attach_chat(ctx: &AppCtx, key: StreamKey) {
     };
     let mut chat = ctx.code.chat;
 
-    // Resolve the chat's session: prefer the cached one when the server
-    // still knows it, else the first existing, else none yet (created on
-    // the first prompt).
     let attempt = chat.peek().session_attempt;
     let sessions = client.sessions(&key.chat.0).await;
     if !key.current(ctx) {
         return;
     }
-    // An opening prompt can resolve a session while this lookup is pending.
-    // A stale snapshot must still allow permission catch-up and streaming.
     if chat.peek().session_attempt == attempt {
         let list = match sessions {
             Ok(list) => list,
@@ -187,8 +154,6 @@ pub(super) async fn attach_chat(ctx: &AppCtx, key: StreamKey) {
         chat.write().session_id.clone_from(&session_id);
         chat.write().waking = false;
 
-        // Authoritative history replaces whatever the cache showed (A5/A11:
-        // reconcile with no duplicates — full replace by construction).
         if let Some(sid) = &session_id {
             if !load_history(ctx, &client, &key, sid).await {
                 return;
@@ -207,21 +172,10 @@ fn follow_chat(ctx: &AppCtx, client: &CodeClient, key: StreamKey) {
     if !key.current(ctx) {
         return;
     }
-    // The Diff chip states what is there before you tap it, which means the
-    // diff has to be fetched by opening the chat rather than by opening the
-    // review screen. Free in practice: the container is already awake by this
-    // point, which is what the request would otherwise have paid for.
-    //
-    // The other two ride the same argument, and all three are fire-and-forget
-    // spawns, so none of them delays the transcript, the SSE attach, or each
-    // other. A chip that names the mode and the model has to be told what they
-    // are, and here is where asking is cheapest.
     fetch_diff(ctx, false);
     refresh_code_agents(ctx);
     resolve_default_model(ctx);
 
-    // Start buffering events before a short opening turn can finish while
-    // the permission read is pending.
     let events = client.events(&key.chat.0);
     let client = client.clone();
     let ctx = *ctx;
@@ -233,31 +187,14 @@ fn follow_chat(ctx: &AppCtx, client: &CodeClient, key: StreamKey) {
     });
 }
 
-/// Everything the new-session composer collected.
-///
-/// A struct rather than five positional arguments because four of them are
-/// `Option<String>`-shaped, and a call site with three `None`s in a row is a
-/// bug waiting to be written.
 pub(crate) struct NewCodeChatSpec {
     pub repo: String,
     pub task: String,
-    /// `provider/model`. `None` means the manager's own default, which is the
-    /// one case the model pill allows it.
     pub model: Option<String>,
-    /// The agent the first turn runs as — what the composer calls the mode.
     pub agent: Option<String>,
-    /// What the session's branch is cut from. `None` is the repo's default.
     pub base_branch: Option<String>,
 }
 
-/// Create a new code chat and open it, sending the task as its first prompt.
-///
-/// `files` is passed in rather than read off a tray: the new-session screen has
-/// a tray of its own ([`super::Ctx::new_attachments`]), and these
-/// have to be lifted out of it before the create, because by the time the
-/// prompt goes out the screen has been replaced by the chat it made. The tray
-/// is emptied here rather than by the composer, so a create that fails leaves
-/// the photos where the reader can still see them.
 pub(crate) fn new_code_chat(
     ctx: &AppCtx,
     attempt: RequestId,
@@ -272,7 +209,6 @@ pub(crate) fn new_code_chat(
         show_toast(ctx, error.to_string());
         return;
     }
-    // A queued tap can arrive even after a manager refresh enables retry.
     {
         let mut requests = ctx.code.requests;
         let mut state = requests.write();
@@ -298,11 +234,7 @@ pub(crate) fn new_code_chat(
                 refresh_code_chats(&ctx).await;
                 ctx.code.requests.clone().write().creation = Creation::Ready;
                 let key = select_chat(&ctx, meta);
-                // They are this chat's now, and the screen that held them is
-                // gone. Left behind they would be in the tray of the *next*
-                // new session, whatever repo that one is pointed at.
                 ctx.code.new_attachments.clone().set(Vec::new());
-                // Reconnect must preserve choices made on the creation form.
                 {
                     let mut chat = ctx.code.chat;
                     let mut c = chat.write();
@@ -315,11 +247,6 @@ pub(crate) fn new_code_chat(
                         c.model_or_effort_selected_by_user = true;
                     }
                 }
-                // A first turn always carries text, because the task is also
-                // the session's title — `can_start` is what makes that true,
-                // and an attachment alone cannot start a session for the same
-                // reason. So there is no files-only case to guard for here,
-                // unlike in the chat composer where a photo is a message.
                 if spec.task.trim().is_empty() {
                     attach_chat(&ctx, key).await;
                 } else {
@@ -338,8 +265,6 @@ pub(crate) fn new_code_chat(
                 show_toast(&ctx, format!("Create failed: {}", e.message()));
             }
             Ok(_) | Err(_) => {
-                // Titles are not unique. Never choose a prompt target from
-                // a guessed match or issue a second create automatically.
                 ctx.code.requests.clone().write().creation = Creation::AwaitingList;
                 refresh_code_chats(&ctx).await;
             }
@@ -360,7 +285,6 @@ impl WorkspaceDisposition {
     }
 }
 
-/// Both confirmation dialogs warn that unpushed work goes with the chat.
 pub(crate) fn delete_code_chat_and_workspace(ctx: &AppCtx, chat_id: String) {
     let Some(client) = ctx.code.client.peek().clone() else {
         return;
@@ -456,8 +380,6 @@ struct Turn {
     known_messages: Option<HashSet<String>>,
 }
 
-/// Local acceptance lets the composer clear its own draft. A refusal restores
-/// the submitted input alongside edits made while the request was pending.
 pub(crate) fn send_code_prompt(ctx: &AppCtx, text: String, files: &[PendingAttachment]) -> bool {
     let Some(client) = ctx.code.client.peek().clone() else {
         show_toast(ctx, "Code server not connected — check Settings");
@@ -569,8 +491,6 @@ impl Turn {
                 .sessions(&self.chat.0)
                 .await
                 .map_err(|e| format!("Session lookup failed: {e}"))?;
-            // A failed lookup leaves the cached transcript visible. A later
-            // list can change order without changing the user's destination.
             if let Some(preferred) = &self.session {
                 if sessions.iter().any(|session| session.id == preferred.0) {
                     return Ok(preferred.clone());
@@ -611,8 +531,6 @@ impl Turn {
         }
     }
 
-    // Opening another chat only changes the visible screen. The prompt still
-    // belongs to the target captured by this turn.
     async fn bind_session(
         &mut self,
         ctx: &AppCtx,
@@ -790,8 +708,6 @@ impl CodeChatState {
     }
 }
 
-// If even the verification read failed, keep the original input out of the
-// composer until a successful history load can check it.
 pub(super) fn check_delivery(ctx: &AppCtx, messages: &[MessageWithParts]) {
     let c = ctx.code.chat.peek();
     let (Some(chat), Some(session)) = (c.chat_id.clone(), c.session_id.clone()) else {
@@ -819,8 +735,6 @@ pub(super) fn check_delivery(ctx: &AppCtx, messages: &[MessageWithParts]) {
     }
 }
 
-// OpenCode may add synthetic text for an inline file. Its original file part
-// must still agree byte for byte, including the data URL.
 fn received(
     message: &MessageWithParts,
     session: &OpenCodeSessionId,

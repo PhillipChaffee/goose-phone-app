@@ -45,7 +45,6 @@ def activity_seconds(export, invocation):
 def target_delay(folder, expected, *, source_sha=None):
     if folder.is_symlink() or not folder.is_dir():
         raise ValueError("expected the original controller directory")
-    # Trial 13 retained the XCTest receipt but predates separate controller receipts.
     if source_sha == TRIAL_13 and not any(folder.glob("reset-*.json")):
         logs = list(folder.glob("load-*.jsonl"))
         attempt = logs[0].stem.removeprefix("load-") if len(logs) == 1 else ""
@@ -55,7 +54,6 @@ def target_delay(folder, expected, *, source_sha=None):
         receipts = RUNNER["read_resets"](folder)
         if json.dumps(receipts, sort_keys=True) != json.dumps([expected], sort_keys=True):
             raise ValueError("expected one matching delayed replay reset")
-        # A failed startup can leave logs without a reset. Pair by attempt, never by mtime.
         attempt = next(folder.glob("reset-*.json")).stem.removeprefix("reset-")
 
     def records(kind):
@@ -89,7 +87,6 @@ def target_delay(folder, expected, *, source_sha=None):
         if (any(type(t) is not int for t in times)
                 or not previous <= times[0] <= times[1] <= times[2] <= times[3]):
             raise ValueError("missing or unordered replay timestamps")
-        # Use the same scheduling tolerance as the mock workload test.
         if times[2] - times[1] < 490_000_000:
             raise ValueError("load did not exhibit the delayed acknowledgement")
         previous = times[3]
@@ -97,7 +94,6 @@ def target_delay(folder, expected, *, source_sha=None):
 
 
 def replay_bound(capture, fixture, folder, activities, uncertainty_ns=None):
-    """Use independently elapsed durations. The two clocks have unrelated origins."""
     measured = capture["measurement"]
     if (capture["case"] != REPLAY or capture["requested_scenario"] != "load-delay"
             or measured["scenario"] != "load-delay"):
@@ -112,7 +108,6 @@ def replay_bound(capture, fixture, folder, activities, uncertainty_ns=None):
     answers = [r for r in measured["intervals"] if r["metric"] == "server-load.answer"]
     if len(answers) != 1 or answers[0]["unit"] != "s":
         raise ValueError("expected one initial answer in seconds")
-    # Round up so fractional nanoseconds cannot turn a tie into a pass.
     observation = ceil((count + Fraction(str(answers[0]["value"]))) * 1_000_000_000)
     earlier = uncertainty_ns is not None and observation + uncertainty_ns < delay
     return dict(observation_ns=observation, pre_send_ns=delay, uncertainty_ns=uncertainty_ns,

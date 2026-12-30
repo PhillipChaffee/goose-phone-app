@@ -1,8 +1,5 @@
 use super::is_web_url;
 
-/// A URL from the wire is not trusted to be a web address.
-/// `javascript:` through `window.open` opens nothing — it runs, inside the
-/// web view the app is living in.
 #[test]
 fn only_web_addresses_are_handed_out() {
     assert!(is_web_url("https://github.com/me/notes/pull/12"));

@@ -37,8 +37,6 @@ final class Phone {
         XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: timeout))
     }
 
-    // At large text sizes the keyboard can reposition Settings, and denying
-    // a request collapses its card. Re-read the target after each short drag.
     private func reveal(_ element: XCUIElement) {
         wait(element)
         let viewport = main.frame.intersection(app.frame)
@@ -63,7 +61,6 @@ final class Phone {
 
     private func enter(_ value: String, in input: XCUIElement) {
         input.tap()
-        // WebKit can redraw a controlled field between queued keystrokes.
         for character in value {
             input.typeText(String(character))
         }
@@ -165,8 +162,6 @@ final class Phone {
     }
 
     private var transcriptLabels: XCUIElementQuery {
-        // WKWebView exposes the main landmark without the DOM id. Require
-        // the chat composer and exactly one main before counting messages.
         wait(field("Message goose…"))
         let mains = web.otherElements.matching(NSPredicate(format: "label == 'main'"))
         XCTAssertEqual(mains.count, 1)
@@ -209,10 +204,7 @@ final class Phone {
     private var nextSearch = "9"
 
     func refreshChats() -> String {
-        // Clearing a completed empty search calls refresh_sessions(false).
-        // Load more vanishes while filtered and returns with page one.
         let search = field("Search messages")
-        // Single keystrokes cannot produce intermediate debounced queries.
         let token = nextSearch
         nextSearch = token == "9" ? "7" : "9"
         let empty = text("No chats match “\(token)”.")
@@ -249,8 +241,6 @@ final class Phone {
     }
 
     func confirmDelete() {
-        // WebKit still reports the tray behind the sheet as hittable.
-        // Cancel and the confirmation are siblings outside the list landmark.
         let actions = web.otherElements["Dioxus app"].children(matching: .button)
         XCTAssertTrue(actions["Cancel"].isHittable)
         tapDelete(in: actions)
@@ -265,8 +255,6 @@ extension Phone {
     private var stop: XCUIElement { button("Stop") }
     private var fileName: String { "mobile-fixture.txt" }
 
-    // The pilot's transcript query deliberately requires the Goose composer.
-    // Scope both composers here without weakening that guard.
     var draft: XCUIElement {
         web.descendants(matching: .any).matching(NSPredicate(
             format: "placeholderValue IN %@", ["Message goose…", "Message the code agent…"]
@@ -370,7 +358,6 @@ extension Phone {
     }
 
     func navigate(_ destination: String) {
-        // TopBar and the Code list each expose a single unnamed menu button.
         wait(banner)
         let menu = banner.buttons.matching(NSPredicate(format: "label == ''")).element
         reachable(menu)
@@ -403,7 +390,6 @@ extension Phone {
         XCTAssertGreaterThan(top, 0)
         XCTAssertLessThanOrEqual(control.frame.maxY, top)
         XCTAssertLessThan(draft.frame.midY, top)
-        // WKWebView exposes nested web views. Record the outer viewport only.
         let webFrame = app.webViews.firstMatch.frame
         XCTContext.runActivity(named: "Screen and keyboard bounds in points") { activity in
             let bounds = """
@@ -417,8 +403,6 @@ extension Phone {
     }
 
     func editMultiline(_ value: String, action: String) {
-        // A Return key submits the form. Paste inserts a real newline into
-        // the focused WebKit textarea without firing a submit key event.
         UIPasteboard.general.string = value
         draft.tap()
         wait(keyboard)
@@ -453,13 +437,9 @@ extension Phone {
         }
     }
 
-    // Reading a live WKWebView label's activation point while the paragraph
-    // is being replaced can abort XCTest. Measure all lines in one snapshot
-    // and reserve hit tests for the controls the reader actually taps.
     private func transcriptSnapshot(ending: String? = nil) -> Transcript? {
         guard let snapshot = try? main.snapshot(), let header = try? banner.snapshot() else { return nil }
         var viewport = snapshot.frame.intersection(app.frame)
-        // In the compact keyboard layout the banner sits beside main.
         if viewport.intersects(header.frame) {
             viewport = viewport.intersection(CGRect(
                 x: viewport.minX, y: header.frame.maxY, width: viewport.width, height: viewport.height
@@ -485,9 +465,6 @@ extension Phone {
         return Transcript(viewport: viewport, frames: frames)
     }
 
-    // Empty frames with infinite origins can survive a single layout pass.
-    // Compare only the requested lines so another append cannot prevent a
-    // stable read of the same paragraph while follow is suspended.
     private func settledTranscript(
         _ description: String, ending: String? = nil, selecting: (Transcript) -> [Int]?
     ) -> Transcript? {
@@ -518,8 +495,6 @@ extension Phone {
     }
 
     func checkCompletedStream(ending: String, phase: String) {
-        // Continuous text may occupy one accessibility frame taller than
-        // main. Its bottom edge must still be in view without tapping Jump.
         XCTContext.runActivity(named: "Completed stream \(phase)") { _ in
             guard let current = settledTranscript(phase, ending: ending, selecting: { sample in
                 guard let frame = sample.frames[40],
@@ -535,7 +510,6 @@ extension Phone {
     }
 
     private func checkLatestLine() {
-        // A new label can precede the animation frame that pins its bottom.
         guard let current = settledTranscript("latest line inside the transcript", selecting: { sample in
             guard let frame = sample.frames[sample.latest],
                   sample.viewport.insetBy(dx: 0, dy: -1).contains(frame) else { return nil }
@@ -547,9 +521,6 @@ extension Phone {
     private func dragIntoHistory(endingAbove keyboardTop: CGFloat? = nil) {
         guard let sample = settledTranscript("drag area", selecting: { _ in [] }) else { return }
         let viewport = sample.viewport.insetBy(dx: 10, dy: 10)
-        // With the banner beside the transcript, its top edge meets the
-        // status bar. Start the keyboard-up pan well inside the scroll area.
-        // During streaming keep the short drag that leaves an anchor in view.
         let x = keyboardTop == nil ? viewport.minX + 0.75 * viewport.width : viewport.midX
         let y = keyboardTop == nil ? viewport.minY : viewport.minY + viewport.height / 3
         let distance = keyboardTop.map { $0 - 10 - y } ?? min(130, viewport.height)
@@ -563,7 +534,6 @@ extension Phone {
         ))
         let end = start.withOffset(CGVector(dx: 0, dy: distance))
         if keyboardTop != nil {
-            // Reserve a full 44 pt touch target around the resolved origin.
             XCTAssertTrue(sample.viewport.insetBy(dx: 22, dy: 22).contains(start.screenPoint),
                           "Pan at \(start.screenPoint) too close to edge of \(sample.viewport)")
         }
@@ -601,7 +571,6 @@ extension Phone {
 
     private func jumpToLatest() {
         jump.tap()
-        // WebKit may drop the transparent control from its accessibility tree.
         if jump.exists && jump.isHittable {
             XCTAssertTrue(jump.wait(for: \.isHittable, toEqual: false, timeout: 3) || !jump.exists)
         }
@@ -612,8 +581,6 @@ extension Phone {
         wait(done)
         guard let before = settledTranscript("stopped paragraph", selecting: { [$0.latest] }),
               let start = before.frames[before.latest] else { return }
-        // Two short pans on the SE can leave only a 35 pt gap. Measure the
-        // paragraph relative to the top because Jump reserves space below it.
         let initialY = start.minY - before.viewport.minY
         var movement: CGFloat = 0
         for _ in 0..<2 {
@@ -662,7 +629,6 @@ extension Phone {
         waitForTurnEnd()
         wait(line(1))
         XCTAssertFalse(line(40).exists, "Stop missed the end of the stream")
-        // Exercise Jump with the keyboard up outside the timed stream.
         if !keyboard.exists { draft.tap() }
         wait(keyboard)
         readBackWithKeyboard()
@@ -687,7 +653,6 @@ extension Phone {
     func returnToCodeList() {
         let composer = field("Message the code agent…")
         wait(composer)
-        // The Code chat's unnamed Back button precedes New session and Overflow.
         let back = banner.buttons.firstMatch
         reachable(back)
         back.tap()
@@ -722,8 +687,6 @@ extension Phone {
         let start = clock.systemUptime
         send.tap()
         repeat {
-            // The answer grows in place. Keep ties when one snapshot first
-            // exposes multiple milestones, including the entire answer.
             if let sample = chatSnapshot(placeholder: "Message the code agent…") {
                 let elapsed = clock.systemUptime - start
                 let echoes = sample.labels.filter { $0 == prompt }.count
@@ -748,8 +711,6 @@ extension Phone {
         throw CodeMeasurementError.streamTimeout
     }
 
-    // WKWebView can expose several nested web views. Assign each Review
-    // heading to its closest web view so wrappers cannot duplicate a match.
     private func reviewWebViews(in snapshot: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
         var reviews: [XCUIElementSnapshot] = []
         func visit(_ element: XCUIElementSnapshot, owner: XCUIElementSnapshot?, inTitle: Bool) {
@@ -768,8 +729,6 @@ extension Phone {
 
     func measureCodeDiff() throws -> TimeInterval {
         let expected = (1...100).map { String(format: "fixture-%03d.txt", $0) }
-        // The summary contains the path, status, counts and Viewed control.
-        // A row has separate sign and code spans. WebKit can group these.
         let diffSummary = #"^(fixture-[0-9]{3}\.txt)(?:[,\s]*added)?(?:[,\s]*\+20[,\s]*−0)?(?:[,\s]*Viewed)?$"#
         let diffBoundary = #"^(?:\+ *)?(File 100 line (?:1|20))$"#
         let summary = try NSRegularExpression(pattern: diffSummary)
@@ -811,7 +770,6 @@ extension Phone {
                         if names.count == 1 || names.count == 100 {
                             samples.append("\(element.elementType) \(label)")
                         }
-                        // A named summary and its child path represent one file.
                         continue
                     }
                     if label.contains("files ·") || label.contains("files reviewed")
@@ -819,7 +777,6 @@ extension Phone {
                         if samples.count < 30 {
                             samples.append("\(element.elementType) \(label.prefix(100))")
                         }
-                        // An unrecognized filename must not disappear from the count.
                         if label.hasPrefix("fixture-") && element.children.isEmpty {
                             names.append(String(label.prefix(100)))
                         }
@@ -848,7 +805,6 @@ extension Phone {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.025))
         } while clock.systemUptime - start < timeout
         if let error = lastSnapshotError {
-            // XCTest descriptions can include the entire accessibility hierarchy.
             let snapshotReason = #"(?i)\b(timed out|timeout|no matches found|ambiguous match|multiple matches found|multiple matching elements|stale element|invalid element|not running|connection interrupted|connection invalidated|not hittable)\b"#
             let message = error.localizedFailureReason ?? error.localizedDescription
             let reason = message.range(of: snapshotReason, options: .regularExpression)
@@ -906,8 +862,6 @@ extension Phone {
 
     private func openFilesPicker() -> XCUIElement? {
         button("Attach an image or a file").tap()
-        // The native menu and offscreen HTML input share a label. Live
-        // indices can disappear between counting matches and reading frames.
         let deadline = Date().addingTimeInterval(timeout)
         var visible: [CGVector] = []
         repeat {
@@ -982,8 +936,6 @@ extension Phone {
         XCTAssertEqual(remove.count, 0)
         let target = thumbnail ? images.firstMatch : remove.firstMatch
         let cancel = try XCTUnwrap(openFilesPicker())
-        // Files repeats the cell label on child elements in grid and list
-        // views. Count rows only, allowing hidden extensions and metadata.
         let stem = (name as NSString).deletingPathExtension
         let matches = app.cells.matching(NSPredicate(
             format: "label IN %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
@@ -994,8 +946,6 @@ extension Phone {
         reachable(matches.element)
         matches.element.tap()
 
-        // Files can replace Cancel with Open or dismiss immediately. A
-        // fixed wait for confirmation would swallow the thumbnail interval.
         let clock = ProcessInfo.processInfo
         let open = app.buttons["Open"]
         let deadline = clock.systemUptime + timeout
@@ -1055,9 +1005,6 @@ extension Phone {
                     withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(rowExists(title))
         XCTAssertFalse(button("Cancel").exists)
-        // WebKit reports Rename hittable even when the row clips it.
-        // The full-width search field and rows share a trailing edge.
-        // The tray starts just inside the row's one-point border.
         let edge = field("Search messages").frame.maxX - 1
         XCTAssertGreaterThan(edge, 0)
         let titleY = row.frame.midY
@@ -1096,8 +1043,6 @@ extension Phone {
             XCTAssertTrue(more.wait(for: \.isEnabled, toEqual: true, timeout: timeout))
             more.tap()
             wait(pageTwo)
-            // Pull requires scrollTop == 0. A partially exposed search
-            // field can already be hittable while the list is still scrolled.
             for _ in 0..<8 {
                 if search.isHittable && search.frame.minY >= top { break }
                 main.swipeDown()
@@ -1106,7 +1051,6 @@ extension Phone {
             XCTAssertEqual(search.frame.minY, top, accuracy: 1)
         }
         paginate()
-        // The drawer trial injects a single page-one failure after pagination.
         pull()
         let failure = web.staticTexts.matching(NSPredicate(
             format: "label BEGINSWITH 'Failed to list sessions:' AND label CONTAINS 'database is locked'"
@@ -1114,15 +1058,11 @@ extension Phone {
         wait(failure)
         XCTAssertTrue(pageTwo.exists)
         XCTAssertTrue(more.isEnabled)
-        // A running spinner suppresses the next pull. A second reload after
-        // success checks that the success path releases the same gate.
         for attempt in 1...2 {
             pull()
             XCTAssertTrue(pageTwo.waitForNonExistence(timeout: 5))
             XCTAssertTrue(rowExists("Seeded example chat"))
             if attempt == 1 {
-                // The fixed error toast can cover Load more even after
-                // the list has returned to page one on a small phone.
                 XCTAssertTrue(failure.waitForNonExistence(timeout: timeout))
                 paginate()
             }

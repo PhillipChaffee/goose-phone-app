@@ -1,6 +1,3 @@
-//! Base ACP: the methods every agent must implement, and the session config
-//! options goose builds on top of them.
-
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde_json::{json, Value};
@@ -109,9 +106,6 @@ fn set_config_option(params: &Value, state: &Shared, out: &Out) -> Result<Value,
             "mode" => s.config.mode = value.to_string(),
             "model" => {
                 s.config.model = value.to_string();
-                // Effort is a property of the model: switching to one
-                // that cannot reason drops the session back to `off`,
-                // exactly as goose's response builder does.
                 if !is_reasoning_model(value) {
                     s.config.thinking_effort = "off".to_string();
                 }
@@ -122,8 +116,6 @@ fn set_config_option(params: &Value, state: &Shared, out: &Out) -> Result<Value,
         s.config.clone()
     };
     let opts = config_options(&config);
-    // The real agent pushes this after every change so a second
-    // client watching the same session stays in step.
     session_update(
         out,
         sid,
@@ -132,13 +124,6 @@ fn set_config_option(params: &Value, state: &Shared, out: &Out) -> Result<Value,
     Ok(json!({"configOptions": opts}))
 }
 
-/// Give a session the title a person typed.
-///
-/// goose renames through its session store, so the two things that happen are
-/// the ones a store does: the name changes and `updated_at` moves to now. The
-/// list *order* does not follow, because it sorts on the last message rather
-/// than on `updated_at` — a renamed session stays exactly where it was, and
-/// the app has to be able to see that here.
 fn rename_session(params: &Value, state: &Shared) -> Result<Value, (i64, String)> {
     let sid = params
         .get("sessionId")
@@ -160,8 +145,6 @@ fn rename_session(params: &Value, state: &Shared) -> Result<Value, (i64, String)
     };
     match renamed {
         Some(()) => Ok(json!({})),
-        // The real rename is a bare UPDATE with no existence check in front
-        // of it, so an id nobody has surfaces as the store's own failure.
         None => Err((
             -32603,
             format!("failed to rename session: no session {sid}"),
@@ -169,8 +152,6 @@ fn rename_session(params: &Value, state: &Shared) -> Result<Value, (i64, String)
     }
 }
 
-/// The fields `session/list` reports, copied out under the lock so the JSON
-/// is built without holding it.
 struct Listed {
     id: String,
     cwd: String,
@@ -184,22 +165,10 @@ struct Listed {
     sort_at: String,
 }
 
-/// Whether the model takes an extended-thinking effort at all.
-///
-/// The distinction is the point: goose offers the five effort tiers only for
-/// a reasoning model and collapses to a lone `off` otherwise, which is what
-/// makes the app's fact-row path reachable without a real provider.
 fn is_reasoning_model(model: &str) -> bool {
     model != "qwen3-coder-480b"
 }
 
-/// The `configOptions` array a real agent returns, in the shape ACP schema
-/// 1.5 defines: a flattened kind tagged by `type`, an optional `description`,
-/// and select options keyed on `value`.
-///
-/// All four options goose builds, in its order — `session/set_config_option`
-/// routes exactly these ids, so a fifth here would be a control the real
-/// agent rejects.
 fn config_options(config: &SessionConfig) -> Value {
     let efforts: Value = if is_reasoning_model(&config.model) {
         json!([
@@ -257,15 +226,6 @@ fn config_options(config: &SessionConfig) -> Value {
     ])
 }
 
-/// The models this agent offers, once.
-///
-/// Read by BOTH the session's `model` option and `providers/list`, because on
-/// a real goose they are one list: `session/new` builds its `model` choices
-/// out of the catalogue of the provider named by `GOOSE_PROVIDER`. Measured
-/// against `goose 1.46.0`, the 168 choices on a loaded session's `model`
-/// option were that provider's 168 catalogue entries, in the same order with
-/// the same names — so a fake that answered the two questions differently
-/// would let a client ship that only worked against itself.
 fn model_choices() -> Value {
     json!([
         {"value": "claude-opus-5", "name": "Claude Opus 5"},
@@ -275,17 +235,6 @@ fn model_choices() -> Value {
     ])
 }
 
-/// One global config value, by key.
-///
-/// The two keys that matter are `GOOSE_MODEL` and `GOOSE_PROVIDER`: they are
-/// how a client learns what a session it has not created yet would run on,
-/// which is the only thing the chat home composer can ask before there is a
-/// conversation (#280). Everything else answers `{"value": null}` rather than
-/// an error, which is what the real server does for a key it has no value for
-/// — including one that does not exist.
-///
-/// It never answers a secret, and it cannot: the mock has no secret store, and
-/// the client's own `GlobalKey` has two variants and no way to name a third.
 fn config_read(params: &Value, state: &Shared) -> Value {
     let key = params
         .get("key")
@@ -300,17 +249,6 @@ fn config_read(params: &Value, state: &Shared) -> Value {
     json!({"value": value})
 }
 
-/// Every provider the agent knows about, with its catalogue.
-///
-/// Three entries, and the third is unconfigured on purpose: fourteen of the
-/// seventy-six on the server this shape was taken from answered `configured:
-/// true`, so a fake in which every provider is configured would never exercise
-/// the half of a client that has to tell them apart.
-///
-/// The unmodelled keys are here for the same reason they are on the wire —
-/// `configKeys` carries the NAMES of a provider's settings and a `secret` flag
-/// beside each, never a value, and the client's round-trip check can only see
-/// a field the fixture carries.
 fn providers_list(state: &Shared) -> Value {
     let config = state.lock().unwrap().config.clone();
     let entry = |id: &str, name: &str, configured: bool, models: Value| {
@@ -334,9 +272,6 @@ fn providers_list(state: &Shared) -> Value {
             "supportsRefresh": false,
         })
     };
-    // The catalogue is the session option's, so whichever way a client asks it
-    // gets one answer — see `model_choices`. `value`/`name` there is the
-    // select-option spelling; a provider's catalogue keys on `id`/`name`.
     let catalogue: Value = model_choices()
         .as_array()
         .unwrap_or(&Vec::new())
@@ -350,10 +285,6 @@ fn providers_list(state: &Shared) -> Value {
     ]})
 }
 
-/// The kinds asked for in `_meta.types`. Absent, null or empty means all of
-/// them; anything outside the three is `invalid_params`, which is goose's
-/// behaviour and not a nicety — a filter it silently ignored would list
-/// sessions the caller asked it not to.
 fn requested_kinds(meta: Option<&Value>) -> Result<Vec<Kind>, (i64, String)> {
     let Some(value) = meta.and_then(|meta| meta.get("types")) else {
         return Ok(Kind::ALL.to_vec());
@@ -383,18 +314,11 @@ fn requested_kinds(meta: Option<&Value>) -> Result<Vec<Kind>, (i64, String)> {
         .collect()
 }
 
-/// `_meta.query`, trimmed and lower-cased; a blank one is no search at all.
 fn requested_keyword(meta: Option<&Value>) -> Option<String> {
     let keyword = meta?.get("query")?.as_str()?.trim();
     (!keyword.is_empty()).then(|| keyword.to_lowercase())
 }
 
-/// Whether a session's *messages* contain any of the search words.
-///
-/// goose splits the query on whitespace and ORs the words, and looks only at
-/// the text parts of user-visible messages — the title is not searched at
-/// all. Worth copying exactly: a mock that matched titles would make a
-/// title-shaped search box look right and then find nothing against goose.
 fn matches_keyword(conversation: &[Value], keyword: &str) -> bool {
     let terms: Vec<&str> = keyword.split_whitespace().collect();
     conversation
@@ -406,12 +330,6 @@ fn matches_keyword(conversation: &[Value], keyword: &str) -> bool {
         })
 }
 
-/// Whether the caller asked for a last-message snippet on every row.
-///
-/// goose leaves it off unless `_meta.goose.includeLastMessageSnippet` says
-/// otherwise — it is an extra join — and a mock that handed the snippet out
-/// unasked would let a client that forgot to ask look correct right up until
-/// the rows go quiet against a real server.
 fn wants_snippet(meta: Option<&Value>) -> Result<bool, (i64, String)> {
     let Some(goose) = meta.and_then(|meta| meta.get("goose")) else {
         return Ok(false);
@@ -432,16 +350,6 @@ fn wants_snippet(meta: Option<&Value>) -> Result<bool, (i64, String)> {
     }
 }
 
-/// The mock's stand-in for goose's `session_list_filter_hash`.
-///
-/// goose SHA-256s the effective filter set, embeds the digest in every cursor
-/// it hands out, and refuses a cursor whose digest does not match the filters
-/// it arrives beside. Which digest is not the part a client can get wrong —
-/// carrying a cursor across a filter change is — so this uses the standard
-/// library's hasher and spends the fidelity where it counts: same coupling,
-/// same error, same message. A cursor never outlives the process that minted
-/// it, which is exactly as long as `DefaultHasher` promises to agree with
-/// itself.
 fn filter_hash(kinds: &[Kind], keyword: Option<&str>) -> String {
     let mut names: Vec<&str> = kinds.iter().copied().map(Kind::as_wire).collect();
     names.sort_unstable();
@@ -450,12 +358,8 @@ fn filter_hash(kinds: &[Kind], keyword: Option<&str>) -> String {
     format!("{:016x}", hasher.finish())
 }
 
-/// goose pages 50 at a time. Three is enough to put two more pages behind the
-/// seeded sessions, which is the only reason the mock pages at all.
 const SESSION_PAGE_SIZE: usize = 3;
 
-/// The `session/list` payload: sessions that have messages, filtered by kind
-/// and keyword, most recently spoken in first, one page at a time.
 fn list_sessions(params: &Value, state: &Shared) -> Result<Value, (i64, String)> {
     let meta = params.get("_meta");
     let kinds = requested_kinds(meta)?;
@@ -519,15 +423,8 @@ fn list_sessions(params: &Value, state: &Shared) -> Result<Value, (i64, String)>
             })
             .collect()
     };
-    // goose's `ORDER BY sort_timestamp DESC, s.id DESC`, where the sort
-    // timestamp is the last message rather than `updated_at`. The id breaks
-    // the tie, and it has to: two sessions written in the same second would
-    // otherwise be ordered differently on either side of a page boundary, and
-    // the cursor would skip one.
     listed.sort_by(|a, b| (&b.sort_at, &b.id).cmp(&(&a.sort_at, &a.id)));
 
-    // The cursor names the last session of the previous page, so the next one
-    // starts after it.
     if let Some(after) = after {
         let start = listed
             .iter()

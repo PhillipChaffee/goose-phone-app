@@ -10,14 +10,6 @@ use crate::state::{AppCtx, ConnState, Screen, Settings};
 use crate::testkit::render_seeded;
 use crate::views::sessions::pressing::{every_element, taps_that, Mounted};
 
-// ---------------------------------------------------------------- seeds
-
-/// Six values that cannot be mistaken for one another, so a field bound to
-/// the wrong signal shows up as a value in the wrong place rather than as
-/// nothing at all.
-///
-/// The fingerprint must parse so the unavailable server cases reach
-/// the socket. Plain HTTP fixtures clear it explicitly.
 fn saved() -> Settings {
     Settings {
         server_url: "https://goose-box.tailnet.ts.net".to_owned(),
@@ -43,7 +35,6 @@ fn connected(ctx: &AppCtx) {
     });
 }
 
-/// Connected, wanting to be, with a turn running somewhere.
 fn connected_with_a_turn_running(ctx: &AppCtx) {
     connected(ctx);
     let (mut want, mut running) = (ctx.want_connected, ctx.chats.running_sessions);
@@ -57,9 +48,6 @@ fn connected_and_wanted(ctx: &AppCtx) {
     want.set(true);
 }
 
-/// Wanting a connection and not having one: what the app is between a
-/// failed attempt and the next. There is nothing to disconnect from here,
-/// and the screen must not offer to.
 fn wanted_but_not_connected(ctx: &AppCtx) {
     let mut want = ctx.want_connected;
     want.set(true);
@@ -81,10 +69,6 @@ fn settings_view() -> Element {
     rsx! { super::SettingsView {} }
 }
 
-/// A goose that answers the one call this screen makes after connecting.
-///
-/// The `Result` belongs to the harness's `Script` signature rather than to
-/// this goose, which has nothing to refuse.
 #[expect(
     clippy::unnecessary_wraps,
     reason = "the signature belongs to the harness's `Script`, not to this \
@@ -99,15 +83,11 @@ fn a_goose_with_one_chat(method: &str, _params: &Value) -> Result<Value, Value> 
     }
 }
 
-/// A port nothing is listening on, so a connection attempt is refused
-/// rather than left hanging on a name that has to be resolved first.
 const NOWHERE: &str = "https://127.0.0.1:1";
 
 fn head(html: &str) -> &str {
     &html[..html.len().min(600)]
 }
-
-// --------------------------------------------------------- the buttons
 
 fn press_test(screen: &mut Mounted) {
     screen.press("Test connection");
@@ -117,16 +97,6 @@ fn press_connect(screen: &mut Mounted) {
     screen.press("Save & Connect");
 }
 
-// ------------------------------------------------------- what it shows
-
-/// Everything saved is in the field it was saved from.
-///
-/// Six drafts are initialised from one struct in six lines that differ by a
-/// word, and two of them crossed would put the secret in the fingerprint
-/// box — where it is not a password field, and where saving would send it
-/// to `parse_fingerprint` instead of to the server. So this asserts on the
-/// ORDER as well: the values have to appear down the page in the order the
-/// form asks for them.
 #[test]
 fn every_saved_setting_comes_back_into_its_own_field() {
     let html = render_seeded(a_saved_server, settings_view);
@@ -153,9 +123,6 @@ fn every_saved_setting_comes_back_into_its_own_field() {
     }
 }
 
-/// A disconnected screen offers to connect and claims nothing else. The
-/// Disconnect button and the "Connected to" line are both answers about a
-/// connection that does not exist.
 #[test]
 fn a_disconnected_screen_offers_to_connect_and_claims_nothing() {
     let html = render_seeded(a_saved_server, settings_view);
@@ -178,9 +145,6 @@ fn a_disconnected_screen_offers_to_connect_and_claims_nothing() {
     );
 }
 
-/// The bar shows the connection as a bare dot, so this screen is the one
-/// place the thing on the other end is named — and the way off it lives
-/// here too.
 #[test]
 fn a_connected_screen_names_the_agent_and_offers_the_way_off() {
     let html = render_seeded(connected, settings_view);
@@ -199,9 +163,6 @@ fn a_connected_screen_names_the_agent_and_offers_the_way_off() {
     );
 }
 
-/// A connection in flight has to say so on the button and refuse a second
-/// press. Both buttons: a Test connection fired mid-handshake would put a
-/// second socket on the same server and report about the wrong one.
 #[test]
 fn a_connection_in_flight_disables_both_buttons() {
     let html = render_seeded(connecting, settings_view);
@@ -217,10 +178,6 @@ fn a_connection_in_flight_disables_both_buttons() {
     );
 }
 
-/// A failed connection prints what the server or the transport actually
-/// said. The alternative — a generic "could not connect" — is the one
-/// screen in the app that can tell you the secret was rejected rather than
-/// that the machine is asleep.
 #[test]
 fn a_failed_connection_puts_the_servers_own_words_on_screen() {
     let html = render_seeded(refused, settings_view);
@@ -253,16 +210,6 @@ fn the_screen_is_named_once() {
     );
 }
 
-// ------------------------------------------------------------- typing
-
-/// What is typed is what is saved, trimmed, into the field it was typed
-/// into.
-///
-/// Six `oninput` closures and one `save` that reads six drafts: a pair
-/// crossed anywhere along that path silently sends the code-server password
-/// as the goose secret. The trimming is not cosmetic either — a URL or a
-/// secret with a pasted trailing newline fails the handshake with an error
-/// about the value, not about the space.
 #[test]
 fn what_is_typed_is_what_is_saved_and_it_is_saved_trimmed() {
     let mut screen = Mounted::mount(a_saved_server, settings_view);
@@ -284,10 +231,6 @@ fn what_is_typed_is_what_is_saved_and_it_is_saved_trimmed() {
     press_connect(&mut screen);
     screen.settle();
 
-    // Field by field rather than one comparison of the whole struct:
-    // `Settings` holds two secrets and deliberately does not derive
-    // `Debug`, so there is nothing to print a mismatch with — and naming
-    // the field is what makes a crossed pair say which pair.
     let stored = screen.with(|ctx| ctx.settings.peek().clone());
     for (field, got, want) in [
         (
@@ -317,9 +260,6 @@ fn what_is_typed_is_what_is_saved_and_it_is_saved_trimmed() {
     }
 }
 
-/// A connection that cannot be made leaves the reader on the screen that
-/// can fix it, with the reason on it. Moving to the chats list on a failure
-/// would show an empty list and no way to tell why.
 #[test]
 fn a_connection_that_fails_stays_on_the_screen_that_can_fix_it() {
     let mut screen = Mounted::mount(a_saved_server, settings_view);
@@ -331,9 +271,6 @@ fn a_connection_that_fails_stays_on_the_screen_that_can_fix_it() {
         let ConnState::Failed(reason) = &*ctx.conn.peek() else {
             panic!("a refused connection did not end as a failure");
         };
-        // Named, because a fixture with an unparseable fingerprint in it
-        // would fail here BEFORE a socket was opened — and this whole test
-        // would pass having proved nothing about a connection at all.
         assert!(
             !reason.contains("fingerprint"),
             "the connection was refused by the app's own validation rather \
@@ -352,14 +289,6 @@ fn a_connection_that_fails_stays_on_the_screen_that_can_fix_it() {
     );
 }
 
-/// Save & Connect connects to what was JUST TYPED, not to what was saved
-/// before it — the drafts are local signals and `save` runs first for
-/// exactly this reason — and it ends on the chats list with the list
-/// fetched.
-///
-/// The last part is the one a reader would notice: without the
-/// `refresh_sessions` after the screen change, connecting lands on an empty
-/// Chats screen that only a pull-to-refresh fills in.
 #[test]
 fn save_and_connect_uses_what_was_typed_and_ends_on_the_chats_list() {
     let mut screen = Mounted::mount(a_saved_server, settings_view);
@@ -389,14 +318,6 @@ fn save_and_connect_uses_what_was_typed_and_ends_on_the_chats_list() {
     );
 }
 
-// ------------------------------------------------------ testing the URL
-
-/// Test connection is the button that separates "the box is asleep" from
-/// "the secret is wrong", and it can only do that by asking. 406 on
-/// `GET /acp` is goose's documented auth-success signal, and the secret in
-/// the field has to be the one that goes with the request — a test that
-/// passed without it would report a server as reachable using nobody's
-/// credentials.
 #[test]
 fn a_reachable_server_that_takes_the_secret_is_reported_as_both() {
     let mut screen = Mounted::mount(a_saved_server, settings_view);
@@ -421,9 +342,6 @@ fn a_reachable_server_that_takes_the_secret_is_reported_as_both() {
     );
 }
 
-/// The failure this button exists to tell apart from the other one. A
-/// rejected secret is a server that is up, and saying "unreachable" about
-/// it sends the reader to check the tailnet instead of the key.
 #[test]
 fn a_rejected_secret_is_not_reported_as_an_unreachable_server() {
     let mut screen = Mounted::mount(a_saved_server, settings_view);
@@ -447,9 +365,6 @@ fn a_rejected_secret_is_not_reported_as_an_unreachable_server() {
     );
 }
 
-/// And the third answer: nothing there at all. It carries the transport's
-/// own words, because "unreachable" on its own does not distinguish a
-/// misspelled host from a machine that is asleep.
 #[test]
 fn a_server_that_is_not_there_is_reported_with_what_went_wrong() {
     let mut screen = Mounted::mount(a_saved_server, settings_view);
@@ -472,10 +387,6 @@ fn a_server_that_is_not_there_is_reported_with_what_went_wrong() {
     );
 }
 
-/// While the probe is out the button says so and refuses a second press.
-/// Both matter on a phone: the round trip is seconds long over a tailnet,
-/// and a button that looks idle gets pressed again — which is a second
-/// probe whose answer arrives after the first and overwrites it.
 #[test]
 fn the_test_button_says_it_is_working_and_will_not_be_pressed_twice() {
     let mut screen = Mounted::mount(a_saved_server, settings_view);
@@ -508,13 +419,6 @@ fn the_test_button_says_it_is_working_and_will_not_be_pressed_twice() {
     );
 }
 
-// -------------------------------------------------- reconnect, and off
-
-/// Reconnecting closes the live client, and a Close frame under a running
-/// turn destroys that turn's round on the server — prompt and title
-/// survive, the answer does not, and nothing the app does afterwards can
-/// get it back (`docs/permission-durability.md` section 0). So it asks
-/// first, and asking means NOT connecting yet.
 #[test]
 fn a_running_turn_is_asked_about_before_the_reconnect_throws_it_away() {
     let mut screen = Mounted::mount(connected_with_a_turn_running, settings_view);
@@ -556,8 +460,6 @@ fn a_running_turn_is_asked_about_before_the_reconnect_throws_it_away() {
     });
 }
 
-/// The other half: the question can be declined, and declining changes
-/// nothing at all.
 #[test]
 fn declining_the_reconnect_leaves_the_connection_alone() {
     let mut screen = Mounted::mount(connected_with_a_turn_running, settings_view);
@@ -586,9 +488,6 @@ fn declining_the_reconnect_leaves_the_connection_alone() {
     });
 }
 
-/// With nothing running there is nothing to lose, so the same button goes
-/// straight through. The confirm is for the case that has a cost; a
-/// confirm on every reconnect is a confirm nobody reads.
 #[test]
 fn a_reconnect_with_nothing_running_asks_nothing() {
     let mut screen = Mounted::mount(connected_and_wanted, settings_view);
@@ -608,14 +507,6 @@ fn a_reconnect_with_nothing_running_asks_nothing() {
     });
 }
 
-/// Exactly one control gives up the connection, and it is not one of the
-/// two that make one.
-///
-/// `want_connected` is the flag the app's own reconnect logic reads, so a
-/// Disconnect that closed the socket without clearing it would be undone
-/// by the next reconnect attempt — the button would look like it had done
-/// nothing. Counted rather than named because every word and class on it is
-/// a literal.
 #[test]
 fn exactly_one_control_gives_up_the_connection() {
     fn gave_up(ctx: &AppCtx) -> bool {
@@ -635,9 +526,6 @@ fn exactly_one_control_gives_up_the_connection() {
     );
 }
 
-// ------------------------------------------- the HTTP server `probe` uses
-
-/// What each request asked for, and what it carried as its secret.
 type Requests = Arc<Mutex<Vec<(String, Option<String>)>>>;
 
 struct HttpProbe {
@@ -646,7 +534,6 @@ struct HttpProbe {
 }
 
 impl HttpProbe {
-    /// The `X-Secret-Key` the probe sent with its request for `path`.
     fn secret_for(&self, path: &str) -> Option<String> {
         self.requests
             .lock()
@@ -657,15 +544,6 @@ impl HttpProbe {
     }
 }
 
-/// A server that answers `GET /status` with 200 and `GET /acp` with
-/// `acp_status`, after `delay`.
-///
-/// On the harness's own runtime, which is the same current-thread runtime
-/// the probe it is answering will run on. That works because the wait is a
-/// `tokio::time::sleep` and not a sleeping thread: the harness drives that
-/// runtime in 10 ms slices between renders, and a blocking sleep in here
-/// would stop the client's half from being polled at all — a deadlock
-/// dressed up as a timeout.
 fn serve_probe(screen: &Mounted, acp_status: u16, delay: Duration) -> HttpProbe {
     let rt = screen.runtime();
     let listener = rt.block_on(async { TcpListener::bind("127.0.0.1:0").await.unwrap() });
@@ -694,10 +572,6 @@ fn serve_probe(screen: &Mounted, acp_status: u16, delay: Duration) -> HttpProbe 
                 let status = if path == "/status" { 200 } else { acp_status };
                 log.lock().unwrap().push((path, secret));
                 tokio::time::sleep(delay).await;
-                // The reason phrase is not read by anything here, and
-                // `connection: close` is: `probe` makes two requests, and
-                // a kept-alive socket would have the second one waiting on
-                // a task that has already answered and gone.
                 let reply = format!(
                     "HTTP/1.1 {status} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
                 );

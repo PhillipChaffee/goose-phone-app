@@ -1,6 +1,5 @@
 use super::{compound_classes, selectors, split_top, subject_of, BTreeSet};
 
-/// Nested selectors, combinators and pseudo-classes must not change the subject.
 #[test]
 fn only_the_subject_of_a_selector_is_a_decision_about_it() {
     let classes = |selector: &str| {
@@ -54,13 +53,6 @@ fn only_the_subject_of_a_selector_is_a_decision_about_it() {
          classes, and a comma is a list of subjects"
     );
 
-    // THE THREE FALLTHROUGHS, EXERCISED — because the sheets do not exercise
-    // them and an unexercised arm is an arm nobody has read. Each is what the
-    // scan does when its input runs out mid-construct, and each answer has to
-    // be "stop, keeping what you had" rather than "loop" or "panic": these run
-    // over 20 Rust files and 16 stylesheets that six lanes are editing at once,
-    // and a scan that hangs or panics on a half-written selector is a scan
-    // somebody deletes.
     assert_eq!(
         classes(".a > "),
         ["a"],
@@ -83,14 +75,6 @@ fn only_the_subject_of_a_selector_is_a_decision_about_it() {
     );
 }
 
-/// The selector walk reads at-rules the way the cascade does, and a `{` inside
-/// a string does not end a rule.
-///
-/// `assets/shared.css` has no `content: "{"` today. It has 4 `@keyframes`, 5
-/// `@media` and 2 `@supports` blocks, and a walk that treated an at-rule's
-/// condition as a selector would put `(min-width:` into the decided set, while
-/// one that skipped the block whole would lose every responsive override
-/// `65-responsive.css` exists to hold.
 #[test]
 fn the_selector_walk_reads_nested_rules_and_ignores_strings() {
     let css = "@media (min-width: 900px) { .pane { gap: 1rem } }\n\
@@ -117,15 +101,6 @@ fn the_selector_walk_reads_nested_rules_and_ignores_strings() {
     );
 }
 
-/// The sheet this module reads is the sheet the binary embeds.
-///
-/// [`crate::css::SHARED`] names `assets/shared.css` alone, which
-/// [`crate::css::STYLES`] does not — it is that sheet plus the five in
-/// `assets/features/`. Two `include_str!` of one path cannot disagree about
-/// its CONTENT, but they can disagree about whether the const still describes
-/// the app: `STYLES` is what ships, and if `shared.css` ever stopped being its
-/// first part, every number this module reports would be about a sheet nobody
-/// links.
 #[test]
 fn the_shared_sheet_is_the_front_of_the_sheet_that_ships() {
     assert!(

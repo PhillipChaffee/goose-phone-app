@@ -1,5 +1,3 @@
-//! Dispatch incoming JSON-RPC replies, agent requests and notifications.
-
 use std::collections::HashMap;
 
 use futures_util::SinkExt as _;
@@ -23,17 +21,13 @@ pub(super) async fn handle_incoming<S>(
     let id = value.get("id").cloned();
 
     match (method, id) {
-        // Response to one of our requests.
         (None, Some(id)) => complete_request(&value, &id, pending),
-        // Request from the agent — must be answered.
         (Some(method), Some(id)) => answer_agent_request(method, id, &value, event_tx, sink).await,
-        // Notification from the agent.
         (Some(method), None) => forward_notification(method, &value, event_tx).await,
         (None, None) => {}
     }
 }
 
-/// Resolve the caller waiting on this JSON-RPC id, if it is still waiting.
 fn complete_request(
     value: &Value,
     id: &Value,
@@ -69,9 +63,6 @@ fn session_id_of(params: &Value) -> String {
         .to_string()
 }
 
-/// Answer an agent-initiated request. Permission prompts go to the UI; we
-/// advertise no fs/terminal/elicitation capabilities, so anything else is out
-/// of contract and is refused politely.
 async fn answer_agent_request<S>(
     method: &str,
     id: Value,
@@ -105,8 +96,6 @@ async fn answer_agent_request<S>(
     let _ = sink.send(Message::Text(frame.to_string().into())).await;
 }
 
-/// Turn an agent notification into an [`AcpEvent`]. Unknown methods are
-/// ignored, as JSON-RPC requires.
 async fn forward_notification(method: &str, value: &Value, event_tx: &EventTx) {
     let params = value.get("params").cloned().unwrap_or(Value::Null);
     match method {

@@ -1,24 +1,7 @@
-//! What the mock does when a prompt arrives.
-//!
-//! `mock-goose-server/src/turn.rs`'s job on the other wire, and its reason: a
-//! fake that only LISTS is worth much less than one that can stream a reply,
-//! because half the app's behaviour — the growing transcript, the tool that
-//! finishes, the permission that blocks, the Stop button — only exists while a
-//! turn is in flight.
-//!
-//! Prompt keywords select the mock response.
-//!
-//! - `slow` streams long enough to press Stop.
-//! - `ask` waits for a permission decision.
-//! - `fail` returns a tool error.
-//! - `notool` replies with text only.
-
 use serde_json::Value;
 
 use crate::state::{now, now_ms, Ask, Message, Part, State, Step};
 
-/// One beat, in milliseconds. Slow enough to watch, fast enough that a test
-/// driving this does not spend its budget waiting.
 const BEAT: u64 = 260;
 
 pub(crate) fn script(prompt: &str) -> Vec<Step> {
@@ -29,8 +12,6 @@ pub(crate) fn script(prompt: &str) -> Vec<Step> {
         role: "assistant".to_owned(),
     }];
 
-    // A reasoning part first, because the transcript folds those into a
-    // collapsed "Thought for …" and nothing else in the fixtures exercises it.
     steps.push(Step::Beat(BEAT));
     steps.push(Step::Part {
         message: msg.clone(),
@@ -74,7 +55,6 @@ pub(crate) fn script(prompt: &str) -> Vec<Step> {
         });
     }
 
-    // The reply, a sentence at a time, so the transcript visibly grows.
     let sentences: &[&str] = if p.contains("slow") {
         &[
             "Working through it.",
@@ -108,9 +88,6 @@ pub(crate) fn script(prompt: &str) -> Vec<Step> {
             title: "Run the test suite".to_owned(),
             command: "cargo test --workspace".to_owned(),
         }));
-        // Nothing after the ask: answering it is what pushes the rest, in
-        // `routes::chat_server`. A turn parked on a question waits, which is
-        // what the real one does.
         return steps;
     }
 
@@ -137,17 +114,6 @@ pub(crate) fn start(state: &mut State, chat_id: &str, body: &Value) {
     let steps = script(&text);
     state.pending.insert(chat_id.to_owned(), steps);
     if let Some(c) = state.chat_mut(chat_id) {
-        // THE TURN IS THE WRITE. `OpenCode` has no "set this session's
-        // model" call: whatever `prompt_async` names is copied onto the
-        // session record, which is why both sheets say the pick applies
-        // from the next message and mean it literally. Ignoring these
-        // two left `GET /session` reporting the fixture's model for
-        // ever, so a pick the app had already sent came back as a
-        // disagreement the next time it reconciled.
-        //
-        // A turn that names neither leaves both alone rather than
-        // clearing them — an unnamed model means "keep using this
-        // chat's", not "forget it".
         if let Some(m) = asked {
             c.model = Some(m);
         }
@@ -180,9 +146,6 @@ pub(crate) fn answer(state: &mut State, chat_id: String, answered: &str, body: &
     if let Some(c) = state.chat_mut(&chat_id) {
         c.asks.retain(|a| a.id != answered);
         c.last_active = now();
-        // An approved ask lets the parked turn finish; a rejection
-        // ends it. Both are what the real thing does, and the app has
-        // different transcripts for them.
         let n = c.session.messages.len() + 1;
         let said = if once == "reject" {
             "Stopped — I will leave the branch unpushed."
@@ -204,7 +167,6 @@ pub(crate) fn answer(state: &mut State, chat_id: String, answered: &str, body: &
     state.pending.entry(chat_id).or_default().push(Step::Idle);
 }
 
-/// The text of a prompt, out of whichever shape the client sent.
 fn prompt_text(body: &Value) -> String {
     body.get("parts")
         .and_then(Value::as_array)
@@ -224,11 +186,6 @@ fn prompt_text(body: &Value) -> String {
         .unwrap_or_default()
 }
 
-/// The model a prompt asked for, as `provider/id`.
-///
-/// The body carries it as `{"providerID": ..., "modelID": ...}` — note
-/// `modelID` on the way in against `id` on the way back out in
-/// `wire::session`, which is `OpenCode`'s own asymmetry and not a typo here.
 fn prompt_model(body: &Value) -> Option<String> {
     let m = body.get("model")?;
     let provider = m.get("providerID").and_then(Value::as_str)?;

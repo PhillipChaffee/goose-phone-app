@@ -26,8 +26,6 @@ fn choice(value: &str, name: &str, description: Option<&str>) -> ConfigChoice {
     }
 }
 
-// ------------------------------------------------------- mounted views
-
 fn chat() -> fn() -> Element {
     || rsx! { super::ChatView {} }
 }
@@ -90,8 +88,6 @@ pub(super) fn permission_ask(session_id: &str, title: Option<&str>) -> Permissio
             title: title.map(str::to_owned),
             ..ToolCallUpdate::default()
         },
-        // Deliberately in the order a real ACP server sent them, with the
-        // broadest grant first.
         options: vec![
             permission_choice("0", "allow_always"),
             permission_choice("1", "allow_once"),

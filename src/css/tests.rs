@@ -1,11 +1,5 @@
 use super::without_comments;
 
-/// The body of the first `{ … }` that follows `opens`, comments already
-/// gone, as a list of `(property, value)` in source order.
-///
-/// Innermost only, and that is what makes it safe on a sheet that nests:
-/// the needles below all name a selector whose block holds declarations and
-/// no nested rule, so stopping at the first `}` cannot truncate one.
 fn declarations(css: &str, opens: &str) -> Vec<(String, String)> {
     let after = css.split_once(opens).map(|(_, rest)| rest);
     assert!(
@@ -20,12 +14,6 @@ fn declarations(css: &str, opens: &str) -> Vec<(String, String)> {
     body.split(';').filter_map(split_declaration).collect()
 }
 
-/// `prop: value` split in two, or `None` for anything that is not a
-/// declaration — a selector fragment, a media condition, trailing space.
-///
-/// The property test is deliberately narrow: a CSS property is ASCII
-/// letters, digits, `-` and `_` and nothing else, so a stray `@media
-/// (max-width: 900px)` or a `url(data:…)` cannot be mistaken for one.
 fn split_declaration(decl: &str) -> Option<(String, String)> {
     let (prop, value) = decl.split_once(':')?;
     let prop = prop.trim();
@@ -39,19 +27,6 @@ fn split_declaration(decl: &str) -> Option<(String, String)> {
     Some((prop.to_owned(), value.split_whitespace().collect()))
 }
 
-/// THE PARSER'S ONE GUARD, EXERCISED — because the sheet does not exercise
-/// it, and a scan that quietly stops recognising things is a scan that
-/// quietly stops finding them.
-///
-/// The two tests below walk thirteen files looking for a repeated property,
-/// and everything they currently meet is a real declaration, so the reject
-/// arm never runs against the shipped sheet. It exists for what those files
-/// are one rule away from holding: `@media (max-width: 900px)` has a colon
-/// and is not a declaration, and neither is the `url(data:…)` fragment a
-/// data URI leaves behind when a value carrying its own `;` is split on it.
-/// Read as a declaration, either would put a nonsense property name into
-/// the seen list and could report a duplicate that is not there — a false
-/// failure in a test whose whole job is to be believed.
 #[test]
 fn only_a_real_declaration_is_read_as_one() {
     assert_eq!(

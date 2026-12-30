@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Generate docs/style-gallery.html from the DOM the running app emits.
-
-The gallery used to be a hand-written copy of the views' markup, and it
-drifted far enough that a review pass examined states the app no longer
-produced. This reads the real thing instead: build a debug binary (which
-includes src/domdump.rs), drive the app to each state you want, and every
-screen change prints its `.app` subtree to the console.
-
-    xcrun simctl launch --console-pty booted com.goosemobile.app > /tmp/applog.txt
-    ...drive the app...
-    scripts/capture-gallery.py /tmp/applog.txt [more-phone-logs...]
-    scripts/capture-gallery.py --render
-
-A capture replaces the gallery. Pass all phone logs together. Use --merge to
-retain previous keys or --only code- for a complete refresh of that prefix.
-Use --render to regenerate HTML from an already verified capture without
-rewriting the evidence in the JSON store.
-"""
 
 from __future__ import annotations
 
@@ -30,9 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 GALLERY = ROOT / "docs" / "style-gallery.html"
 STORE = ROOT / "docs" / "gallery-states.json"
 
-# key -> the label the gallery shows. Keys come from `Destination::key` in
-# src/nav.rs — the same table the app navigates by, so a screen that is not in
-# it is a screen the gallery never sees.
 LABELS = {
     "chats": "Chats",
     "chat": "Chat transcript",
@@ -55,8 +34,6 @@ LABELS = {
 def embedded_stylesheets() -> list[str]:
     source = ROOT / "src" / "css.rs"
     if not source.is_file():
-        # A standalone copy of the generator can render a gallery from just
-        # the supplied assets. There is no Rust cascade in that distribution.
         features = sorted((ROOT / "assets/features").glob("*.css"))
         return ["../assets/shared.css", *(f"../assets/features/{p.name}" for p in features)]
     block = re.search(r"^pub\(crate\) const STYLES: &str = concat!\(([\s\S]*?)^\);", source.read_text(), re.M)
@@ -94,9 +71,6 @@ PAGE = """<!doctype html>
 <meta charset="utf-8">
 <title>goose mobile — style gallery</title>
 <style>
-  /* Gallery chrome only. Nothing here reaches inside a frame: each state is
-     an <iframe srcdoc>, so no font, colour or inherited property crosses the
-     boundary and what you see is the app's own stylesheet doing all of it. */
   body {{
     margin: 0;
     padding: 24px;
@@ -146,13 +120,6 @@ CELL = """  <div class="cell" style="width: {w}px">
 
 
 def parse_args(argv: list[str]) -> tuple[list[str], bool, str | None] | None:
-    """`(log paths, --merge, --only prefix)`, or `None` after printing why not.
-
-    Hand-rolled rather than `argparse` because the positional half is "every
-    remaining argument is a log" and the flag half is two flags; what argparse
-    would add here is a dependency on its opinion about `--only=` versus
-    `--only `, both of which the loop below takes.
-    """
     args: list[str] = []
     merge = False
     only: str | None = None
@@ -171,10 +138,6 @@ def parse_args(argv: list[str]) -> tuple[list[str], bool, str | None] | None:
         else:
             args.append(arg)
 
-    # Both at once is a contradiction rather than a combination: --merge keeps
-    # every key it did not capture and --only exists to DROP the ones inside
-    # its scope. Answering "which wins" would give the freshness guarantee a
-    # spelling under which it quietly does not hold.
     if merge and only is not None:
         print(
             "--merge and --only contradict each other: --merge keeps every key "
@@ -182,9 +145,6 @@ def parse_args(argv: list[str]) -> tuple[list[str], bool, str | None] | None:
             file=sys.stderr,
         )
         return None
-    # An empty prefix matches every key, so `--only ''` is a plain run wearing a
-    # flag that says a scope was declared. Rejected rather than accepted as a
-    # no-op, because the report it prints would claim a scope it does not have.
     if only == "":
         print(
             "--only needs a non-empty prefix; an empty one matches every key, "

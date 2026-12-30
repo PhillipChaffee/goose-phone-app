@@ -15,7 +15,6 @@ from xml.etree import ElementTree
 
 
 def verify(files: list[str], passed: list[str], expected: list[str]) -> None:
-    """Each target needs a nonempty expectation and exactly the reviewed multiplicities."""
     if files:
         raise ValueError(f"changed protected paths {files!r}")
     if not expected or any(not name.strip() for name in expected):
@@ -27,7 +26,6 @@ def verify(files: list[str], passed: list[str], expected: list[str]) -> None:
 
 
 def changed_paths(root: Path, base: str, paths: list[str]) -> list[str]:
-    """Return repository-relative changed names, rejecting an unverifiable comparison."""
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base):
         raise ValueError(f"expected a full base commit ID, got {base!r}")
     if not paths:
@@ -56,7 +54,6 @@ def changed_paths(root: Path, base: str, paths: list[str]) -> list[str]:
     if missing:
         raise ValueError(f"protected paths absent from {base}: {sorted(missing)!r}")
 
-    # A staged or unstaged restoration can conceal a change in another layer.
     diff = ("diff", "--no-renames", "--name-only")
     changed = names(*diff, base, "HEAD")
     changed.update(names(*diff, "--cached", base))
@@ -66,7 +63,6 @@ def changed_paths(root: Path, base: str, paths: list[str]) -> list[str]:
 
 
 def rust_cases(rows):
-    """Exclude private unit tests while retaining full identities across Cargo targets."""
     groups = defaultdict(list)
     app = ("goose-mobile", "bin", "goose-mobile")
     for package, kind, target, name in rows:
@@ -93,8 +89,6 @@ def check_rust_cases(expected, rows, run):
 
 
 def swift_cases(directory):
-    # Only inventory the project's ordinary XCTest declarations. Native
-    # discovery and actual bundle verdicts are required separately.
     cases = []
     for source in sorted(directory.rglob("*.swift")):
         text = source.read_text(encoding="utf-8")
@@ -193,8 +187,6 @@ def check_reference(root, manifest):
     git_bytes(root, "merge-base", "--is-ancestor", base, report)
     git_bytes(root, "merge-base", "--is-ancestor", report, "HEAD")
     evidence = git_bytes(root, "show", f"{report}:{REPORT}")
-    # The log is cumulative. An older trial can include a valid-looking
-    # checksum even when it failed before producing a usable summary.
     parent = report + "^"
     previous = (git_bytes(root, "show", f"{parent}:{REPORT}")
                 if git_bytes(root, "ls-tree", parent, "--", REPORT) else b"")
@@ -217,8 +209,6 @@ def read_manifest(root, trusted_revision=None):
     path = root / MANIFEST
     if not path.is_file() or path.is_symlink():
         raise ValueError("Baseline uncalibrated. A reviewed Simulator manifest is required.")
-    # On the first pull request the base branch has no manifest yet. Pin
-    # the introduction in this history as well as any existing trusted copy.
     if git_bytes(root, "rev-parse", "--is-shallow-repository").strip() != b"false":
         raise ValueError("fetch full history to verify the baseline manifest")
     additions = git_bytes(root, "log", "--reverse", "--format=%H", "--diff-filter=A",
@@ -266,7 +256,6 @@ def verify_baseline(root, trusted_revision=None):
 
 
 def inventory(root, run_rust, manifest=None):
-    """Print a review candidate only. Never infer a measured SHA or signed proof."""
     scripts = root / "scripts"
     measure = runpy.run_path(str(scripts / "measure-ios.py"))
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()

@@ -22,8 +22,6 @@ impl ActiveScene {
         let active = self.clone();
         Config::new().with_on_window(move |_, dom| {
             *active.0.borrow_mut() = Rc::downgrade(&dom.runtime());
-            // Tao can request scene destruction when its last window drops.
-            // Keep that window until the replacement has joined the scene.
             drop(previous.take());
         })
     }
@@ -45,8 +43,6 @@ pub(super) fn launch() {
                 event: WindowEvent::Destroyed,
                 ..
             } => {
-                // Dioxus removes the webview after this callback, even if
-                // UIKit disconnected the scene before the first render.
                 if let Some(window) = scene.window().filter(|w| w.id() == *window_id) {
                     scene.0.take();
                     disconnected = Some(window);
@@ -59,8 +55,6 @@ pub(super) fn launch() {
                 }
             }
             Event::LoopDestroyed => {
-                // Tao 0.37 posts a focus event when the final window drops,
-                // but rejects events after termination. UIKit is exiting.
                 if let Some(last) = disconnected.take() {
                     std::mem::forget(last.window.clone());
                 }

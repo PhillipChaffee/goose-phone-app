@@ -1,4 +1,3 @@
-//! Compare production files containing inline tests with the migration ledger.
 use std::{
     collections::BTreeSet,
     env, fs,
@@ -14,8 +13,6 @@ use syn::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-// Evaluate only the test flag. Platform and feature branches must stay visible
-// even when the checker runs on a different host.
 fn possible(meta: &Meta, test: bool, want: bool) -> bool {
     if meta.path().is_ident("test") {
         return test == want;
@@ -97,8 +94,6 @@ fn has_doctest(docs: &str) -> bool {
     })
 }
 
-// Ordinary children of foo.rs live under foo/, while #[path] is relative
-// to the containing file. Inline modules shift both lookup directories.
 struct Module {
     file: PathBuf,
     children: PathBuf,
@@ -120,13 +115,10 @@ impl<'ast> Visit<'ast> for Scan {
     }
 
     fn visit_ident(&mut self, _: &'ast syn::Ident) {
-        // Also separate associated items, variants and named fields.
         self.finish_docs();
     }
 
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
-        // Literal doc comments live here. include_str! documentation is
-        // already maintained in a dedicated file.
         if attr.path().is_ident("doc") {
             if let Meta::NameValue(value) = &attr.meta {
                 if let syn::Expr::Lit(syn::ExprLit {
@@ -173,8 +165,6 @@ impl Scan {
         }
     }
 
-    // Visit all possible overrides, even if another attribute rules out
-    // the default path. Nested cfg_attr predicates combine by conjunction.
     fn use_default_path(&mut self, item: &syn::ItemMod, meta: &Meta) -> bool {
         if meta.path().is_ident("path") {
             self.explicit_path(item, meta);

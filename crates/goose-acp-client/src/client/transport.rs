@@ -1,5 +1,3 @@
-//! WebSocket setup, command writes, keepalives and connection teardown.
-
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -51,14 +49,8 @@ pub(super) fn describe_ws_error(e: &tokio_tungstenite::tungstenite::Error) -> St
 
 type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
-/// How many pings may go unanswered before the connection counts as dead. A
-/// phone that moves between networks — or a NAT/VPN gateway that drops an idle
-/// mapping — leaves a half-open socket: sends still "succeed" into a dead
-/// connection. Any inbound frame proves liveness; silence across two ping
-/// intervals means the connection is gone.
 const MAX_MISSED_PONGS: u32 = 2;
 
-/// Whether the actor keeps looping, or stops with the reason it ended.
 pub(super) enum Step {
     Continue,
     Stop(DisconnectCause, String),
@@ -74,9 +66,8 @@ pub(super) async fn actor(
     let mut next_id: u64 = 1;
     let mut keepalive = tokio::time::interval(Duration::from_secs(30));
     keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    keepalive.reset(); // don't ping immediately
+    keepalive.reset();
 
-    // Pings we have sent with nothing heard back since.
     let mut unanswered_pings: u32 = 0;
 
     let (cause, reason) = loop {
@@ -85,8 +76,6 @@ pub(super) async fn actor(
                 handle_command(cmd, &mut sink, &mut pending, &mut next_id).await
             }
             msg = stream.next() => {
-                // Anything received — data, pong, even a ping — proves the
-                // peer is still there.
                 unanswered_pings = 0;
                 handle_frame(msg, &mut pending, &event_tx, &mut sink).await
             }
@@ -109,7 +98,6 @@ pub(super) async fn actor(
         }
     };
 
-    // Release queued write receipts before a full event channel can block teardown.
     drop(cmd_rx);
     for (_, reply) in pending.drain() {
         let _ = reply.send(Err(AcpError::Closed));
@@ -119,7 +107,6 @@ pub(super) async fn actor(
         .await;
 }
 
-/// Write one JSON-RPC frame; a failed send means the socket is already gone.
 async fn send_frame<S>(sink: &mut S, frame: &Value) -> Step
 where
     S: futures_util::Sink<Message> + Unpin,
@@ -135,8 +122,6 @@ where
     }
 }
 
-/// Handle one queued command. `None` means every [`super::AcpClient`] handle was
-/// dropped, which closes the connection just like [`super::AcpClient::close`].
 pub(super) async fn handle_command<S>(
     cmd: Option<Cmd>,
     sink: &mut S,
@@ -147,10 +132,6 @@ where
     S: futures_util::Sink<Message> + Unpin,
 {
     match cmd {
-        // The only local stop there is. `None` means the last [`super::AcpClient`]
-        // handle was dropped, which is app teardown and just as deliberate.
-        // Everything else that ends this loop is the transport, and telling
-        // the two apart is the whole reason [`DisconnectCause`] exists.
         None | Some(Cmd::Close) => {
             let _ = sink.send(Message::Close(None)).await;
             Step::Stop(DisconnectCause::Local, "closed by client".to_string())
@@ -220,7 +201,6 @@ where
     }
 }
 
-/// Handle one frame off the socket. `None` is a clean end of stream.
 pub(super) async fn handle_frame<S>(
     msg: Option<Result<Message, tokio_tungstenite::tungstenite::Error>>,
     pending: &mut HashMap<u64, oneshot::Sender<Result<Value, AcpError>>>,
@@ -250,8 +230,6 @@ where
             let _ = sink.send(Message::Pong(payload)).await;
             Step::Continue
         }
-        // A Close frame FROM the server is still the transport ending under
-        // us, however politely: nothing on this side asked for it.
         Some(Ok(Message::Close(frame))) => Step::Stop(
             DisconnectCause::Transport,
             frame.map_or_else(

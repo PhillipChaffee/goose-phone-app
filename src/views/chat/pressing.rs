@@ -15,27 +15,10 @@ use super::tests::{lost, mode_option, model_option, permission_ask};
 use crate::serverkit::{ok, rpc_error, serve, Reply, Script, Server};
 use crate::state::{AppCtx, ChatItem, ChatState, Screen};
 
-/// The two process-wide things a press needs, set up exactly once, and
-/// the runtime handed back because that is the half a press has to enter.
-///
-/// Both were per-mount first, and both had to stop being: `cargo test`
-/// runs these on every core at once, and an event converter reinstalled
-/// under a reader — or a `tokio` runtime built and dropped around every
-/// press — wedged the whole binary for minutes while every one of these
-/// tests still passed when run on its own. Order- and
-/// parallelism-dependent failure is the worst property a merge gate can
-/// have.
-///
-/// The runtime is entered and never driven. `show_toast` arms a
-/// `tokio::time::sleep` to take the toast away again and polling that
-/// without a reactor panics; registered-and-never-fired is the right
-/// answer for a test that renders one frame and reads it.
 fn install_once() -> &'static tokio::runtime::Runtime {
     static TIMERS: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
     TIMERS.get_or_init(|| {
         dioxus::html::set_event_converter(Box::new(SerializedHtmlEventConverter));
-        // `enable_all` rather than `enable_time`: the timer is what a
-        // toast needs, and the IO driver is what [`wire`]'s socket needs.
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -43,7 +26,6 @@ fn install_once() -> &'static tokio::runtime::Runtime {
     })
 }
 
-/// A mounted view with a way in.
 pub(crate) struct Pressable {
     dom: VirtualDom,
 }
@@ -54,8 +36,6 @@ struct Mount {
     view: fn() -> Element,
 }
 
-/// Never memoise: a harness renders once and is dropped, and comparing
-/// `fn` pointers is meaningless (see `crate::testkit`).
 impl PartialEq for Mount {
     fn eq(&self, _other: &Self) -> bool {
         false
@@ -74,9 +54,6 @@ fn Harness(props: Mount) -> Element {
 
 impl Pressable {
     pub(crate) fn mount(seed: fn(&AppCtx), view: fn() -> Element) -> Self {
-        // The same one owner as `crate::testkit`: `set_directory` writes a
-        // process-wide `OnceLock` and unwraps, so the second caller in a
-        // test binary panics.
         let _ = crate::testkit::storage_dir();
         let _ = install_once();
         let mut dom = VirtualDom::new_with_props(Harness, Mount { seed, view });
@@ -84,26 +61,10 @@ impl Pressable {
         Self { dom }
     }
 
-    /// What the screen says right now.
     pub(crate) fn markup(&self) -> String {
         dioxus_ssr::render(&self.dom)
     }
 
-    /// Let the tasks a press started run, and re-read the screen.
-    ///
-    /// Most handlers in this app finish inside the dispatch: they write a
-    /// signal and return. The exception is anything that waits — the
-    /// debounce in `views::chrome::SearchField` sleeps 250 ms before it
-    /// calls anything at all — and for those the press alone proves
-    /// nothing, because the observable half has not happened yet.
-    ///
-    /// Wall-clock rather than `tokio::time::pause`, deliberately: the
-    /// timer lives on a task Dioxus owns and polls from its own executor,
-    /// so nothing here is in a position to hand tokio the idle it needs
-    /// before it will auto-advance. The budget is 20 slices of 25 ms
-    /// against a 250 ms debounce, and a slice with work in it returns at
-    /// once — so a settled screen costs nothing and an unsettled one
-    /// cannot hang the suite.
     pub(crate) fn settle(&mut self) {
         let dom = &mut self.dom;
         install_once().block_on(async {
@@ -129,13 +90,10 @@ impl Pressable {
         }
     }
 
-    /// Tap the control whose opening tag contains `needle`.
     pub(crate) fn press(&mut self, needle: &str) {
         self.dispatch("click", needle, Box::new(SerializedMouseData::default()));
     }
 
-    /// Type into the field whose opening tag contains `needle`,
-    /// exactly as a `WebView` reports it: the field's whole new value.
     pub(crate) fn type_into(&mut self, needle: &str, value: &str) {
         self.dispatch(
             "input",
@@ -144,12 +102,6 @@ impl Pressable {
         );
     }
 
-    /// Press a key in the field whose opening tag contains `needle`.
-    ///
-    /// The logical key and the physical one are both given because a
-    /// browser sends both; this app reads only the logical one, and a
-    /// harness that quietly reported every keystroke as physically Enter
-    /// would be lying to the next handler that looks at `code`.
     fn key(&mut self, needle: &str, key: &Key, code: Code, modifiers: Modifiers) {
         self.dispatch(
             "keydown",
@@ -166,8 +118,6 @@ impl Pressable {
     }
 }
 
-/// The chat, plus the two pieces of state a press changes that the chat
-/// itself never puts on screen.
 fn chat_and_state() -> Element {
     let ctx = crate::state::use_app_ctx();
     let toast = (ctx.toast)().unwrap_or_default();
@@ -183,23 +133,6 @@ fn chat() -> fn() -> Element {
     || rsx! { super::ChatView {} }
 }
 
-/// These tests run one at a time, and the lock is not decoration.
-///
-/// Rendering after an event is the only thing in this file that runs the
-/// `VirtualDom`'s task queue, and the ask journal's `use_synced_storage`
-/// puts two tasks on that queue talking to a watch channel that
-/// `dioxus-sdk-storage` keys by storage key in a `static` — process-wide,
-/// so every mount in the binary is on the same one. Two mounts rendering
-/// at once feed each other through it and never settle: measured at 7
-/// wedged runs in 40 of this module, each one a single thread spinning
-/// inside `watch::Receiver::changed`, and 0 in 40 with
-/// `--test-threads=1`. Every one of these tests passes when run alone,
-/// which is precisely what makes that shape of failure worth locking out
-/// rather than living with.
-///
-/// `PoisonError::into_inner` because a test that fails while holding this
-/// has already reported the thing it exists to report, and taking the
-/// rest of the module down behind it would only hide which one broke.
 pub(crate) fn alone() -> std::sync::MutexGuard<'static, ()> {
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
     ONE_AT_A_TIME
@@ -207,8 +140,6 @@ pub(crate) fn alone() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// A conversation that exists, so the composer and the transcript are on
-/// their live arms rather than their empty ones.
 fn open_chat(ctx: &AppCtx) {
     let mut chat = ctx.chats.chat;
     chat.set(ChatState {
@@ -218,32 +149,11 @@ fn open_chat(ctx: &AppCtx) {
     });
 }
 
-// ---------------------------------------------------- with a real socket
-//
-// Three of this screen's presses do nothing observable without one. Send
-// returns before it clears the composer unless `send_prompt` got as far as
-// a client, and Delete's whole outcome — the chat leaving, the row going
-// from the list, the sentence when goose refuses — is on the far side of
-// an `await` on one. `AcpClient` has no constructor but `connect`, so the
-// answer is the same as `src/scheduler.rs`'s: a scripted JSON-RPC server
-// on a loopback port over plain `ws://`.
-//
-// The client is parked in a `thread_local` rather than handed to the
-// seed, because a seed is a plain `fn` pointer — `Mount` is `Copy` and has
-// to be — and a `fn` cannot carry one.
-
 thread_local! {
-    /// The live client a seed installs, and the event stream that keeps it
-    /// alive: the client's actor gives up the socket the moment the
-    /// receiver is dropped.
     static WIRED: RefCell<Option<(AcpClient, tokio::sync::mpsc::Receiver<AcpEvent>)>> =
         const { RefCell::new(None) };
 }
 
-/// Stand a goose up that answers `script`, and connect to it.
-///
-/// The returned [`Server`] is the log of what the screen actually asked
-/// for; holding it also keeps the listener's port claimed.
 fn wire(script: Script) -> Server {
     let runtime = install_once();
     let server = serve(runtime, script);
@@ -272,8 +182,6 @@ fn open_chat_on_a_live_socket(ctx: &AppCtx) {
     install_wired_client(ctx);
 }
 
-/// The same, with the chat also present in the list it was opened from —
-/// which is the copy a delete has to remove.
 fn a_listed_chat_on_a_live_socket(ctx: &AppCtx) {
     ctx.screen.clone().set(Screen::Chat);
     open_chat_on_a_live_socket(ctx);
@@ -296,7 +204,6 @@ fn a_listed_chat_on_a_live_socket(ctx: &AppCtx) {
     ]);
 }
 
-/// The chat, plus the two things a delete changes that it never draws.
 fn chat_and_sessions() -> Element {
     let ctx = crate::state::use_app_ctx();
     let toast = (ctx.toast)().unwrap_or_default();
@@ -313,20 +220,10 @@ fn chat_and_sessions() -> Element {
     }
 }
 
-/// A goose that takes whatever it is sent.
 fn agreeable(_method: &str, _params: &Value) -> Reply {
     ok(json!({}))
 }
 
-/// The composer is cleared only once the message is on its way — and this
-/// is the "on its way" half, which nothing could reach before there was a
-/// socket to be on the way over.
-///
-/// Three things happen together or the screen lies about what it did: the
-/// text leaves the box, the message joins the transcript, and the turn
-/// starts. Drop the clear and the next Enter sends the message twice; drop
-/// the push and the reader watches an agent answer something that is not
-/// on screen anywhere.
 #[test]
 fn a_send_that_leaves_the_phone_clears_the_composer_and_posts_the_message() {
     let _alone = alone();
@@ -371,13 +268,6 @@ fn a_send_that_leaves_the_phone_clears_the_composer_and_posts_the_message() {
     );
 }
 
-/// The delete goose agreed to: the chat leaves, and its row leaves with
-/// it.
-///
-/// The row is dropped locally rather than by re-listing, so it has to be
-/// dropped on the `Ok` arm and nowhere else. Leave it and the list you
-/// land on still offers the conversation that has just been unlinked —
-/// one tap from a `session/load` that cannot answer.
 #[test]
 fn a_delete_goose_took_leaves_the_chat_and_takes_its_row_with_it() {
     let _alone = alone();
@@ -414,12 +304,6 @@ fn a_delete_goose_took_leaves_the_chat_and_takes_its_row_with_it() {
     );
 }
 
-/// The delete goose refused: nothing moves, and the reason is said.
-///
-/// This is the arm that must not be optimistic. Walking back to the list
-/// and dropping the row on a refusal reports a deletion that did not
-/// happen — and the chat is still there, so the next list brings it
-/// straight back.
 #[test]
 fn a_delete_goose_refused_keeps_the_chat_and_says_why() {
     fn refuses(method: &str, params: &Value) -> Reply {
@@ -454,10 +338,6 @@ fn a_delete_goose_refused_keeps_the_chat_and_says_why() {
     );
 }
 
-/// The chip summarises the sheet, and the sheet is where the summary can
-/// be changed. If the press stopped opening it, the model, the provider
-/// and the session's own name would all become unreachable from the
-/// composer — there is no other way in.
 #[test]
 fn the_composers_chip_opens_the_sheet_it_summarises() {
     let _alone = alone();
@@ -501,10 +381,6 @@ fn the_composers_chip_opens_the_sheet_it_summarises() {
     );
 }
 
-/// Mode is the setting you change mid-conversation, so it is the one with
-/// a chip of its own — and it is filtered out of the settings sheet
-/// precisely because this picker is where it lives. A press that stopped
-/// opening it would strand the setting with no way to reach it at all.
 #[test]
 fn the_mode_chip_opens_a_picker_of_the_agents_own_modes() {
     let _alone = alone();
@@ -533,9 +409,6 @@ fn the_mode_chip_opens_a_picker_of_the_agents_own_modes() {
     );
 }
 
-/// Delete lives behind the overflow because it is the one irreversible
-/// thing on this screen. It is also the only item there, so a press that
-/// stopped opening the menu would take deleting a chat out of the app.
 #[test]
 fn the_overflow_is_the_only_way_to_delete_a_chat() {
     let _alone = alone();
@@ -558,9 +431,6 @@ fn the_overflow_is_the_only_way_to_delete_a_chat() {
     );
 }
 
-/// The composer is cleared only once the message is on its way. A send
-/// that never starts — no connection — has to leave the typed text where
-/// it was, or a dropped tailnet silently eats what you wrote.
 #[test]
 fn a_send_that_never_starts_keeps_what_you_typed() {
     let _alone = alone();
@@ -585,9 +455,6 @@ fn a_send_that_never_starts_keeps_what_you_typed() {
     );
 }
 
-/// An empty composer is not a message, and the guard is what stops Send
-/// from posting a blank turn into the transcript. Asserted through the
-/// toast: reaching `send_prompt` at all would report the connection.
 #[test]
 fn an_empty_composer_sends_nothing_at_all() {
     let _alone = alone();
@@ -601,10 +468,6 @@ fn an_empty_composer_sends_nothing_at_all() {
     );
 }
 
-/// Enter sends and Shift+Enter does not, which is the difference between
-/// a paragraph break and a message posted mid-sentence. Both arms are
-/// checked in one test because the bug is always that one of them started
-/// behaving like the other.
 #[test]
 fn enter_sends_and_shift_enter_writes_a_new_line() {
     let _alone = alone();
@@ -658,10 +521,6 @@ fn enter_sends_and_shift_enter_writes_a_new_line() {
     );
 }
 
-/// The draft is on the context rather than in the component because it
-/// has to outlive the screen — a recipe and a scheduled run both fill it
-/// in from elsewhere. This is the write half of that: what is typed goes
-/// somewhere that survives leaving the chat.
 #[test]
 fn what_is_typed_goes_into_the_draft_the_screen_does_not_own() {
     let _alone = alone();
@@ -677,9 +536,6 @@ fn what_is_typed_goes_into_the_draft_the_screen_does_not_own() {
     );
 }
 
-/// The modal renders the FRONT of the queue, so answering has to reveal
-/// the next ask rather than closing the dialog on the ones behind it —
-/// each of which is a turn blocked on an answer.
 #[test]
 fn answering_the_front_of_the_queue_reveals_the_ask_behind_it() {
     let _alone = alone();
@@ -709,10 +565,6 @@ fn answering_the_front_of_the_queue_reveals_the_ask_behind_it() {
     );
 }
 
-/// Dismissing is the only thing the reader can do about a lost ask, and
-/// it has to stick: the card is derived from the journal on every render,
-/// so an acknowledgement that did not reach the journal would put the
-/// same card straight back on screen.
 #[test]
 fn dismissing_a_lost_ask_takes_the_card_away_for_good() {
     let _alone = alone();
@@ -735,9 +587,6 @@ fn dismissing_a_lost_ask_takes_the_card_away_for_good() {
     );
 }
 
-/// The back arrow is the only way off this screen on a phone, and it also
-/// kicks off the refresh that puts the chat you were just in at the top
-/// of the list you land on.
 #[test]
 fn the_back_arrow_leaves_the_chat_for_the_chats_list() {
     let _alone = alone();
@@ -755,9 +604,6 @@ fn the_back_arrow_leaves_the_chat_for_the_chats_list() {
     );
 }
 
-/// A new chat needs somewhere on the server to run, and the app cannot
-/// guess it. Saying so is the whole of the failure: without it the button
-/// does nothing and looks broken.
 #[test]
 fn a_new_chat_with_nowhere_to_run_says_what_is_missing() {
     let _alone = alone();
@@ -774,9 +620,6 @@ fn a_new_chat_with_nowhere_to_run_says_what_is_missing() {
     );
 }
 
-/// A folded run is only worth folding if it opens, and what it opens is
-/// the cards themselves — this is the one place the transcript hides
-/// something the reader may need.
 #[test]
 fn a_folded_run_keeps_the_cards_it_folded() {
     let _alone = alone();
@@ -820,10 +663,6 @@ fn a_folded_run_keeps_the_cards_it_folded() {
     );
 }
 
-/// Renaming swaps one sheet for another rather than nesting them: the
-/// rename field is a screen's worth of keyboard, and the settings sheet
-/// underneath it would be a backdrop nobody can reach. It is also the only
-/// route to renaming a chat from inside the chat.
 #[test]
 fn the_settings_sheet_hands_a_rename_over_rather_than_stacking_on_top_of_it() {
     let _alone = alone();
@@ -862,10 +701,6 @@ fn the_settings_sheet_hands_a_rename_over_rather_than_stacking_on_top_of_it() {
     );
 }
 
-/// It saves on the button and never on a keystroke — the app's standing
-/// rule for anything that writes to the server. What has to be true after
-/// the press is that the sheet is gone: one that stayed open would read as
-/// a save that did not take.
 #[test]
 fn renaming_saves_on_the_button_and_puts_the_sheet_away() {
     let _alone = alone();
@@ -897,9 +732,6 @@ fn renaming_saves_on_the_button_and_puts_the_sheet_away() {
     );
 }
 
-/// A settings row drills into the values it can take, and picking one
-/// comes straight back to the list. A picker that stayed open would hide
-/// the change it just made behind itself.
 #[test]
 fn a_settings_row_drills_into_its_values_and_comes_back() {
     let _alone = alone();
@@ -923,7 +755,6 @@ fn a_settings_row_drills_into_its_values_and_comes_back() {
          says nothing about where you are: {drilled}"
     );
 
-    // The one that is not already selected.
     screen.press("class=\"choice\"");
     let back = screen.markup();
     assert!(
@@ -937,9 +768,6 @@ fn a_settings_row_drills_into_its_values_and_comes_back() {
     );
 }
 
-/// The mode picker is a one-shot: pick and it applies and closes. Mode is
-/// the setting you change mid-conversation, so leaving the picker up
-/// after a choice puts a sheet between the reader and the reply.
 #[test]
 fn choosing_a_mode_applies_it_and_puts_the_picker_away() {
     let _alone = alone();
@@ -962,10 +790,6 @@ fn choosing_a_mode_applies_it_and_puts_the_picker_away() {
     );
 }
 
-/// Every sheet in this view closes on a tap beside it. That is the only
-/// dismissal an overlay with no visible close button has, and each one
-/// wires its own handler — so they are checked one by one rather than
-/// assumed from the first.
 #[test]
 fn a_tap_beside_a_sheet_closes_it() {
     let _alone = alone();
@@ -1011,9 +835,6 @@ fn a_tap_beside_a_sheet_closes_it() {
     );
 }
 
-/// `session/delete` is not a soft delete and there is no undo, so the menu
-/// item asks before it acts — and it has to say what goes. Cancel is the
-/// half that must work: a confirmation you cannot back out of is not one.
 #[test]
 fn deleting_a_chat_asks_first_and_the_question_can_be_answered_either_way() {
     let _alone = alone();
@@ -1055,11 +876,6 @@ fn deleting_a_chat_asks_first_and_the_question_can_be_answered_either_way() {
     );
 }
 
-/// Stop is a message to the agent, not a change of mind here. With no
-/// socket to send the cancel on there is nothing to report, and the turn
-/// is still running as far as anyone knows — so the screen must go on
-/// saying so. Clearing `running` on the press instead would be the app
-/// telling the reader something it has no way to know.
 #[test]
 fn stop_does_not_pretend_to_have_stopped_a_turn_it_could_not_reach() {
     let _alone = alone();
@@ -1089,11 +905,6 @@ fn stop_does_not_pretend_to_have_stopped_a_turn_it_could_not_reach() {
     );
 }
 
-/// The overflow is on the bar of every chat, including one that has never
-/// been opened and so has no session to delete. Confirming there has
-/// nothing to send, and the one thing it must not do is act as though it
-/// had: leaving for the chats list would report a deletion that never
-/// happened.
 #[test]
 fn deleting_a_chat_that_was_never_opened_deletes_nothing() {
     let _alone = alone();

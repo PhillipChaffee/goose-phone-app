@@ -1,7 +1,6 @@
 use super::*;
 use crate::assert_round_trip;
 
-/// A complete `schedules/list` response, in the shape goose sends one.
 const FIXTURE: &str = include_str!("../../../tests/fixtures/scheduler.json");
 
 const RUNNING: &str = "nightly-dependency-audit";
@@ -23,8 +22,6 @@ fn job(id: &str) -> ScheduledJob {
         .unwrap_or_else(|| panic!("fixture has no job {id}"))
 }
 
-// ---- wire shape ----
-
 #[test]
 fn every_job_round_trips_with_nothing_left_over() {
     let raw = response();
@@ -39,17 +36,11 @@ fn every_job_round_trips_with_nothing_left_over() {
     }
 }
 
-/// `extra` is the whole point of the flatten, and a fixture whose every
-/// key is modelled cannot prove it: a job that round-trips proves only
-/// that nothing was *renamed*. A field goose grows tomorrow has to come
-/// back out the way it went in, or `extra.is_empty()` elsewhere stops
-/// meaning "we model everything".
 #[test]
 fn a_field_this_crate_does_not_model_survives_the_round_trip() {
     let mut raw = response();
     raw["jobs"][0]["retryPolicy"] = json!({"maxRetries": 2});
     raw["jobs"][0]["nextRun"] = json!("2026-08-26T02:30:00+00:00");
-    // Top-level too: `ListSchedulesResponse` carries its own flatten.
     raw["nextCursor"] = json!("page-2");
 
     let parsed: ListSchedulesResponse = assert_round_trip(&raw);
@@ -65,14 +56,6 @@ fn a_field_this_crate_does_not_model_survives_the_round_trip() {
     );
 }
 
-/// The shape a real goose sends for a job that has never run.
-///
-/// `lastRun`, `currentSessionId` and `jobStartTime` all carry
-/// `skip_serializing_if = "Option::is_none"` on the server, so they arrive
-/// *absent* rather than as `null`. The fixture spells them out because
-/// `assert_round_trip` compares both directions and this crate re-emits
-/// `None` as `null` — so absence is the one wire shape a round-trip test
-/// structurally cannot cover, and it is the common one.
 #[test]
 fn the_optional_keys_may_be_absent_entirely() {
     let bare = json!({
@@ -108,9 +91,6 @@ fn typed_fields_are_read_not_merely_accepted() {
     assert!(paused.last_run.is_some());
 }
 
-/// The audit's stress pass substitutes the longest text it finds; the
-/// fixture has to give it something to bite on, so guard the length
-/// against a well-meaning tidy.
 #[test]
 fn the_fixture_carries_an_overlong_id_and_an_unreadable_cron() {
     let longest = jobs()
@@ -123,9 +103,6 @@ fn the_fixture_carries_an_overlong_id_and_an_unreadable_cron() {
         "longest fixture id is only {} chars",
         longest.len()
     );
-    // A cron `src/cron.rs` cannot hold, so the app's "Runs on a schedule"
-    // fallback and its read-only cadence row are both reachable from the
-    // mock without editing a fixture.
     assert_eq!(job(UNREADABLE_CRON).cron, "*/15 9-17 * * 1-5");
 }
 
@@ -148,9 +125,6 @@ fn a_schedule_session_listing_parses_into_the_type_chats_renders() {
             }
         }]
     });
-    // Not `assert_round_trip`: see the note on `ListScheduleSessionsResponse`
-    // — `SessionInfo` is base ACP and deserialize-only, so `extra` plus
-    // typed values is the whole check available here.
     let parsed: ListScheduleSessionsResponse = serde_json::from_value(raw).unwrap();
     assert!(parsed.extra.is_empty(), "{:?}", parsed.extra);
     let first = &parsed.sessions[0];
@@ -180,8 +154,6 @@ fn run_status_spellings_match_the_schema() {
     assert!(reply.extra.is_empty());
 }
 
-/// A cancelled run never got a session, and goose omits the key rather
-/// than sending `null`.
 #[test]
 fn a_cancelled_run_carries_no_session() {
     let reply: RunNowResponse = serde_json::from_value(json!({"status": "cancelled"})).unwrap();
@@ -208,10 +180,6 @@ fn a_kill_reply_is_a_sentence_and_nothing_else() {
     assert!(parsed.extra.is_empty());
 }
 
-// ---- domain ----
-
-/// goose pauses the schedule, not the process, so both flags can be true
-/// at once. What is happening now wins.
 #[test]
 fn state_puts_a_live_run_ahead_of_a_pause() {
     let mut job = job(RUNNING);
@@ -224,9 +192,6 @@ fn state_puts_a_live_run_ahead_of_a_pause() {
     assert_eq!(job.state(), ScheduleState::Scheduled);
 }
 
-/// Three states, three dots, three words — a state that shared a dot with
-/// another would be a row that cannot be read at a glance, which is the
-/// only thing the dot is for.
 #[test]
 fn every_state_has_a_dot_and_a_word_of_its_own() {
     let states = [
@@ -242,16 +207,9 @@ fn every_state_has_a_dot_and_a_word_of_its_own() {
     words.sort_unstable();
     words.dedup();
     assert_eq!(words.len(), 3);
-    // The busy dot pulses, and a run in flight is the one thing on this
-    // screen that is moving.
     assert_eq!(ScheduleState::Running.dot(), "busy");
 }
 
-// ---- requests ----
-
-/// Every wire key this feature sends, in one place. `tests/contract.rs`
-/// checks the same literals against goose's own declaration of each
-/// method; this checks that the builders produce them.
 #[test]
 fn requests_use_goose_casing() {
     assert_eq!(list_params(), json!({}));
@@ -266,8 +224,6 @@ fn requests_use_goose_casing() {
     );
 }
 
-/// The asymmetry a reader will not believe: seven methods say
-/// `scheduleId` and this one says `jobId`, for the same value.
 #[test]
 fn kill_is_the_one_method_that_says_job_id() {
     assert_eq!(kill_params("nightly"), json!({"jobId": "nightly"}));
@@ -280,9 +236,6 @@ fn pause_and_unpause_are_two_methods() {
     assert_eq!(pause_method(false), "_goose/unstable/schedules/unpause");
 }
 
-/// A run-now that hangs must not be reported as a failed run, so the
-/// ceiling is far past any agent turn and the caller treats reaching it
-/// as "we stopped listening".
 #[test]
 fn the_run_now_ceiling_is_not_a_deadline_anybody_reaches() {
     assert!(RUN_TIMEOUT >= Duration::from_hours(1));

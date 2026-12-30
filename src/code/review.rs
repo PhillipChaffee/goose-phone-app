@@ -1,5 +1,3 @@
-//! Changed files, reviewed fingerprints and pull requests for Code chats.
-
 use std::collections::{HashMap, HashSet};
 
 use dioxus::prelude::{ReadableExt as _, WritableExt as _};
@@ -10,19 +8,10 @@ use super::{now_secs, spawn_code, spawn_read, target, CodeScreen, Read};
 use crate::diff::{DiffLine, Gap};
 use crate::state::{show_toast, AppCtx};
 
-/// The review screen's state for the open chat.
-///
-/// A signal of its own rather than a field on `CodeChatState`, because the
-/// chat screen re-renders on every keystroke in the composer and reads its
-/// state by cloning it. A whole-file patch parsed into lines is by far the
-/// largest thing this tab holds, and the transcript has no use for it.
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct DiffState {
-    /// An empty success answers the Diff chip's question. No answer yet
-    /// must leave the chip available, including after a failed first read.
     pub last_good: Option<Vec<DiffFile>>,
     pub status: DiffStatus,
-    /// Per-file review state, keyed by path.
     pub view: HashMap<String, FileView>,
 }
 
@@ -36,12 +25,9 @@ pub(crate) enum DiffStatus {
     Failed(String),
 }
 
-/// One file, parsed once at fetch time rather than on every render — the
-/// patch carries the whole file, so this is the expensive part.
 #[derive(Clone, PartialEq)]
 pub(crate) struct DiffFile {
     pub info: FileDiff,
-    /// Fingerprint of `info.patch`; what "reviewed" is pinned to.
     pub fingerprint: u64,
     pub lines: Vec<DiffLine>,
     pub gaps: Vec<Gap>,
@@ -61,16 +47,9 @@ impl From<FileDiff> for DiffFile {
 
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct FileView {
-    /// Card expanded. `None` means "follow `reviewed_fingerprint`" — marking a file read
-    /// folds it away, which is what stops a long diff making you scroll past
-    /// work you have finished with, while an explicit value keeps the two
-    /// decoupled so a read file can be reopened without unmarking it.
     pub open: Option<bool>,
-    /// The patch fingerprint that was marked reviewed, if any.
     pub reviewed_fingerprint: Option<u64>,
-    /// Gap `start` -> lines revealed out of it.
     pub expanded: HashMap<usize, usize>,
-    /// A deleted file's removed lines have been asked for.
     pub show_removed: bool,
 }
 
@@ -109,7 +88,6 @@ impl DiffState {
         self.files().iter().filter(|f| self.is_reviewed(f)).count()
     }
 
-    /// (added, removed) across every file in the diff.
     pub(crate) fn totals(&self) -> (u32, u32) {
         self.files().iter().fold((0, 0), |(a, d), f| {
             (
@@ -119,7 +97,6 @@ impl DiffState {
         })
     }
 
-    /// path -> the fingerprint marked reviewed, for persistence.
     pub(super) fn marks(&self) -> HashMap<String, u64> {
         self.view
             .iter()
@@ -128,12 +105,6 @@ impl DiffState {
     }
 }
 
-/// Rebuild per-file review state from marks alone.
-///
-/// Everything in `FileView` except `reviewed_fingerprint` is positional — an expanded gap is
-/// an index into the patch that was parsed — so a fresh payload has to start
-/// from the marks and nothing else. `reviewed_fingerprint` survives because it carries the
-/// fingerprint it was taken against and can check itself.
 pub(super) fn marks_to_view(marks: &HashMap<String, u64>) -> HashMap<String, FileView> {
     marks
         .iter()
@@ -149,42 +120,14 @@ pub(super) fn marks_to_view(marks: &HashMap<String, u64>) -> HashMap<String, Fil
         .collect()
 }
 
-/// The pull-request screen's state for the open chat, plus the plane-wide
-/// index every row in the list reads (issue #84).
-///
-/// A signal of its own, for the same reason `DiffState` is one: the chat
-/// screen re-renders on every keystroke and reads its state by cloning it,
-/// and this list belongs to a different plane entirely — the manager's
-/// GitHub calls, not the chat's container.
-///
-/// Two halves with two lifetimes, and they must not be cleared together:
-/// `pulls`/`loading`/`loaded`/`error`/`merging` belong to whichever chat is
-/// open and are dropped when a different one is, while `by_chat` and `swept`
-/// belong to the plane and survive every open. `open_code_chat` says so where
-/// it does the reset.
 #[derive(Clone, PartialEq, Eq, Default)]
 pub(crate) struct PullsState {
-    /// Only the pull requests off this chat's branch; see `CodeClient::pulls`.
     pub pulls: Vec<PullRequest>,
     pub loading: bool,
-    /// An answer has landed for this chat. What tells "none" apart from "not
-    /// asked yet" — without it the chip would print a count it cannot back,
-    /// and `0` is a claim like any other.
     pub loaded: bool,
     pub error: Option<String>,
-    /// The number whose merge is in flight.
     pub merging: Option<u64>,
-    /// chat id -> that chat's pull requests, for every chat the manager has
-    /// answered for. A chat that is absent has not been answered for — the
-    /// sweep has not run, or the manager named it `unreachable` or
-    /// `no_remote`; a chat mapped to an empty list has been asked about and
-    /// has none. The two must stay distinguishable for the same reason
-    /// `loaded` exists, which is why [`refresh_plane_pulls`] MERGES the
-    /// manager's map into this one rather than replacing it.
     pub by_chat: HashMap<String, Vec<PullRequest>>,
-    /// Unix seconds at which the last sweep started — see
-    /// [`SWEEP_FLOOR_SECS`], which is no longer a rate limit and says what it
-    /// is instead.
     pub swept: u64,
 }
 
@@ -204,44 +147,11 @@ impl PullsState {
         true
     }
 
-    /// The pull request a row should speak for, or `None` when the sweep has
-    /// not reached this chat or the chat's branch has none.
-    ///
-    /// The newest, which is the manager's first: `chat_pulls` asks GitHub with
-    /// `sort=created&direction=desc`. A branch with two pull requests is a
-    /// branch someone reopened, and the row is about what is happening now.
-    ///
-    /// **This is where a row's BUILD comes from, and it is no longer where its
-    /// size comes from.** `state`, `draft`, `checks` and `mergeable` are facts
-    /// about a pull request and have nowhere else to live. A tree's size now
-    /// arrives on the tree itself, as `ChatMeta::stat` — one container-free
-    /// compare per tree on the manager's sweep — so a branch with no pull
-    /// request has a size and this is not the thing to ask for it.
-    ///
-    /// Two limits are left, and both belong to [`refresh_plane_pulls`]:
-    ///
-    /// 1. **A tree the manager could not answer for has no pull request
-    ///    here.** Not "none": nothing. The sweep may not have run yet, or the
-    ///    manager named the chat `unreachable` (GitHub would not say) or
-    ///    `no_remote` (there is nothing to ask). All three arrive as an absent
-    ///    key, and an absent key is not an empty list.
-    /// 2. **A pull request can be up to one manager sweep plus
-    ///    [`SWEEP_FLOOR_SECS`] old.** The manager answers this out of a cache
-    ///    its own thread rebuilds on ITS interval, so most of that staleness is
-    ///    now upstream and no floor here can take it back.
-    ///
-    /// Both are properties to design around rather than around: the row draws
-    /// nothing for what it was not sent.
     pub(crate) fn plane_pull(&self, chat_id: &str) -> Option<&PullRequest> {
         self.by_chat.get(chat_id)?.first()
     }
 }
 
-/// Open the review screen and fetch the session's cumulative diff into it.
-///
-/// Navigates first and fetches after: the request wakes a stopped container
-/// and can take the better part of a minute, and a chip that does nothing
-/// visible for that long reads as broken.
 pub(crate) fn open_code_diff(ctx: &AppCtx) {
     let request_started = fetch_diff(ctx, true);
     if request_started {
@@ -249,13 +159,10 @@ pub(crate) fn open_code_diff(ctx: &AppCtx) {
     }
 }
 
-/// A pull on the review screen needs feedback even if it cannot start.
 pub(crate) fn refresh_code_diff(ctx: &AppCtx) {
     fetch_diff(ctx, true);
 }
 
-/// Reserve the request before spawning. Two refreshes in the same render
-/// must commit in user order even if their tasks first run in reverse.
 pub(super) fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
     let request = {
         let mut requests = ctx.code.requests;
@@ -264,7 +171,6 @@ pub(super) fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
         state.diff_request
     };
     let Some(target) = target::CodeTarget::current(ctx) else {
-        // Until the list arrives, a missing ID says nothing about the tree.
         let message = if ctx.code.chat.peek().session_list_empty {
             ctx.code.diff.clone().write().apply_files(Vec::new());
             "No changes yet — the chat has no session"
@@ -306,7 +212,6 @@ pub(super) fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
         }
         let mut diff = ctx.code.diff;
         if !target.matches_chat(&ctx) {
-            // The session can change while its replacement history is loading.
             diff.write().interrupt_refresh();
             return;
         }
@@ -319,8 +224,6 @@ pub(super) fn fetch_diff(ctx: &AppCtx, show_start_errors: bool) -> bool {
     true
 }
 
-/// Fold or unfold one file's card. Independent of whether it is marked
-/// reviewed, and independent of every other file.
 pub(crate) fn toggle_diff_file(ctx: &AppCtx, path: &str) {
     let mut diff = ctx.code.diff;
     let open = {
@@ -334,8 +237,6 @@ pub(crate) fn toggle_diff_file(ctx: &AppCtx, path: &str) {
     diff.write().view.entry(path.to_owned()).or_default().open = Some(!open);
 }
 
-/// Mark a file reviewed, or clear the mark. Marking also folds the card,
-/// which is the point: a finished file stops occupying the scroll.
 pub(crate) fn toggle_diff_reviewed(ctx: &AppCtx, path: &str, fingerprint: u64) {
     let mut diff = ctx.code.diff;
     {
@@ -370,7 +271,6 @@ pub(crate) fn mark_all_diff_reviewed(ctx: &AppCtx) {
     write_cache(ctx);
 }
 
-/// Give back part of a collapsed band of unchanged lines.
 pub(crate) fn expand_diff_gap(ctx: &AppCtx, path: &str, key: usize, hidden: usize) {
     let mut diff = ctx.code.diff;
     let mut d = diff.write();
@@ -379,8 +279,6 @@ pub(crate) fn expand_diff_gap(ctx: &AppCtx, path: &str, key: usize, hidden: usiz
     *revealed = crate::diff::expand_to(*revealed, hidden);
 }
 
-/// Show the body of a deleted file, which is otherwise a count rather than
-/// several hundred red rows nobody reads line by line.
 pub(crate) fn reveal_removed_lines(ctx: &AppCtx, path: &str) {
     let mut diff = ctx.code.diff;
     diff.write()
@@ -390,23 +288,12 @@ pub(crate) fn reveal_removed_lines(ctx: &AppCtx, path: &str) {
         .show_removed = true;
 }
 
-// ---------------------------------------------------------- pull requests
-
-/// Open the pull-request screen and refresh it.
 pub(crate) fn open_code_pulls(ctx: &AppCtx) {
     ctx.code.screen.clone().set(CodeScreen::Pulls);
     refresh_pulls(ctx);
 }
 
-/// Ask the manager what this chat's branch has open on GitHub.
-///
-/// Costs the chat nothing: `/api/chats/<id>/pulls` is answered by the manager
-/// from its own GitHub credential and never proxied to the container, so this
-/// neither wakes a sleeping chat nor keeps a waking one busy. That is what
-/// makes it safe to call on every chat open.
 pub(crate) fn refresh_pulls(ctx: &AppCtx) {
-    // A merge reconciles its own row. A concurrent list could overwrite
-    // the manager's answer with the state from before the write.
     if ctx.code.pulls.peek().merging.is_some() {
         return;
     }
@@ -415,9 +302,6 @@ pub(crate) fn refresh_pulls(ctx: &AppCtx) {
     };
     let mut pulls = ctx.code.pulls;
     let Some(client) = ctx.code.client.peek().clone() else {
-        // Written into the screen's state rather than toasted: nothing is
-        // visible yet on a chat open, and by the time the reader gets here the
-        // toast would be long gone.
         pulls.write().error = Some("Code server not connected — check Settings".to_owned());
         return;
     };
@@ -429,8 +313,6 @@ pub(crate) fn refresh_pulls(ctx: &AppCtx) {
     let ctx = *ctx;
     spawn_read(&ctx, Read::Pulls, async move {
         let result = client.pulls(&chat_id).await;
-        // Another chat may have been opened while GitHub was answering; its
-        // branch has its own pull requests and these are not them.
         if ctx.code.chat.peek().chat_id.as_deref() != Some(chat_id.as_str()) {
             return;
         }
@@ -439,10 +321,6 @@ pub(crate) fn refresh_pulls(ctx: &AppCtx) {
         p.loading = false;
         match result {
             Ok(list) => {
-                // The plane's copy too, so the row this chat came from is
-                // never staler than the screen opened from it — and so a
-                // merge answered here shows on the list without waiting out
-                // the sweep floor.
                 p.by_chat.insert(chat_id, list.clone());
                 p.pulls = list;
                 p.loaded = true;
@@ -453,86 +331,16 @@ pub(crate) fn refresh_pulls(ctx: &AppCtx) {
     });
 }
 
-/// How long a plane-wide sweep's answer stands before another is allowed.
-///
-/// **It used to be GitHub's rate limit and it is not one any more.** The sweep
-/// was 96 GitHub calls at 24 chats, so 300s was sized against a 5,000/hour PAT
-/// budget; it is now one request to `/api/pulls`, which the manager answers
-/// from its own cache for the cost of a dict read and **no GitHub call at any
-/// rate**. Sizing this against a budget it can no longer spend would be sizing
-/// it against a cost that does not exist.
-///
-/// What it is sized against instead is staleness, and there the arithmetic
-/// changed sign. The manager rebuilds that cache on ITS own interval
-/// (`GITHUB_INTERVAL`, 300s), so the age of a number on screen is that
-/// interval **plus** this floor, and the two are unaligned — a 300s floor here
-/// would make the worst case ten minutes for a build the old code put on the
-/// rows in five. So this drops to a minute: worst case 360s, of which the app
-/// contributes 60 — a sixth — and the aggregate still rides one poll tick in
-/// six rather than all of them.
-///
-/// Not zero, which is the other thing it still buys. The tick is ten seconds
-/// and the answer provably cannot change that fast, so riding the poll would be
-/// 360 requests an hour where 60 buy the same screen: 300 of them returning
-/// bytes the app already has, over a phone radio, to a service reached across a
-/// tailnet.
 pub(super) const SWEEP_FLOOR_SECS: u64 = 60;
 
-/// Whether a sweep is allowed to start, given when the last one did.
-///
-/// A function of its own for [`super::poll_tick`]'s reason: this is the whole of the
-/// floor, and it is worth being able to say in a test that a sweep two seconds
-/// after a sweep does not happen while one two minutes after one does.
-/// `swept == 0` is "never swept", which is always due — the first list to
-/// arrive should carry its build states, not wait out a floor for them.
-///
-/// `saturating_sub` is not decoration: `now_secs` reads the wall clock, and a
-/// clock that steps backwards (a phone crossing a time-zone-less NTP
-/// correction, a laptop waking) would otherwise wrap the subtraction and make
-/// every sweep due forever.
 pub(super) const fn sweep_due(swept: u64, now: u64) -> bool {
     swept == 0 || now.saturating_sub(swept) >= SWEEP_FLOOR_SECS
 }
 
-/// The whole of the sweep's decision, out where a test can reach it. What is
-/// left inside [`refresh_plane_pulls`] is the request, which needs a socket.
-///
-/// A COUNT rather than the list, because the sweep no longer picks rows out of
-/// it: one request answers for every chat there is, which is what took the cap
-/// out. The count still decides, for one case — see below.
 pub(super) const fn sweep_wanted(chats: usize, swept: u64, now: u64) -> bool {
-    // An empty fleet would claim `swept` for nothing and put the first real
-    // list a floor behind the connection that produced it.
     chats > 0 && sweep_due(swept, now)
 }
 
-/// Fill in every row's build state: **one** `GET /api/pulls`, floored to one
-/// sweep per [`SWEEP_FLOOR_SECS`].
-///
-/// **Why this is a manager route and the diff is not.** These are GitHub calls
-/// the manager makes with its own credential (`github_pass`, personal-ai-setup
-/// `scripts/vps/code-agent-manager.py`), never proxied to a container, so a
-/// sweep wakes nothing and keeps nothing awake. The per-session diff is the
-/// opposite — `/chat/<id>/…` goes through the transparent proxy — which is why
-/// a board's sizes cannot be filled from it and arrive on `ChatMeta::stat`
-/// instead.
-///
-/// **What one route replaced.** The sweep used to be `/api/chats/<id>/pulls`
-/// once per chat, and the manager spends `1 + 3P` GitHub calls answering each
-/// one: a list call, then per pull request a detail call (the list form carries
-/// no `mergeable`) and two in `summarise_checks`. At 24 chats with one pull
-/// each that was 96 calls a sweep, 1,152 an hour, 23% of a fine-grained PAT's
-/// 5,000 — which is what forced both a five-minute floor and a 24-chat cap, and
-/// **the cap meant a fleet's 25th row and everything below it had never carried
-/// a build at all.** The manager now makes those calls on its own thread and
-/// serves the answer from a cache, so this is one request that spends none of
-/// that budget, the cap is gone with the reason for it, and the floor is left
-/// doing a different and much smaller job.
-///
-/// **A chat missing from the map keeps what it had.** That is the merge below,
-/// and it is the same rule the fan-out kept by only writing on success: the
-/// manager omits a chat it could not answer for rather than sending it an empty
-/// list, an empty list means "nothing is open", and the two must not collapse.
 pub(crate) fn refresh_plane_pulls(ctx: &AppCtx) {
     let mut pulls = ctx.code.pulls;
     let Some(client) = ctx.code.client.peek().clone() else {
@@ -544,26 +352,16 @@ pub(crate) fn refresh_plane_pulls(ctx: &AppCtx) {
         if !sweep_wanted(ctx.code.chats.peek().len(), p.swept, now) {
             return;
         }
-        // `swept` is claimed here rather than when the sweep finishes, so the
-        // poll tick that lands while a slow sweep is still in flight does not
-        // start a second one behind it.
         p.swept = now;
     }
     let ctx = *ctx;
     spawn_read(&ctx, Read::AllPulls, async move {
         let Ok(by_chat) = client.all_pulls().await else {
-            // A failed sweep writes nothing, so every row keeps the build it
-            // had. A board that blanked itself on one flaky request would be
-            // saying that every branch on it has no pull request.
             return;
         };
         if ctx.code.client.peek().is_none() {
             return;
         }
-        // A deleted chat's answer would otherwise sit in the map for the life
-        // of the process, and its id can be reused. Applied to the merged map
-        // so that a chat the manager has and this app has not listed yet does
-        // not accumulate either.
         let live: HashSet<String> = ctx.code.chats.peek().iter().map(|c| c.id.clone()).collect();
         let mut slot = ctx.code.pulls;
         let mut p = slot.write();
@@ -572,7 +370,6 @@ pub(crate) fn refresh_plane_pulls(ctx: &AppCtx) {
     });
 }
 
-/// Pending checks leave the final decision to branch protection.
 pub(crate) const fn can_offer_merge(pull: &PullRequest) -> bool {
     pull.is_mergeable()
 }
@@ -605,7 +402,6 @@ fn update_merged_row(
     }
 }
 
-/// Merge one of this chat's pull requests. Confirmed before it gets here.
 pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
     let Some(chat_id) = ctx.code.chat.peek().chat_id.clone() else {
         return;
@@ -632,13 +428,10 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
             .ok()
             .and_then(|outcome| outcome.pull.clone());
         if !confirmed {
-            // A slow read must not hide a refusal or imply a second write.
             ctx.code.pulls.clone().write().error = Some(match &result {
                 Err(error @ opencode_client::CodeError::Status { .. }) => error.message(),
                 _ => format!("Merge #{number} unconfirmed"),
             });
-            // The manager lists the branch as a whole. Only this pull is
-            // evidence for this operation. Never retry the POST.
             fresh = client.pulls(&chat_id).await.ok().and_then(|rows| {
                 let mut matches = rows.into_iter().filter(|row| row.number == number);
                 let row = matches.next()?;
@@ -657,8 +450,6 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
         let mut pulls = ctx.code.pulls;
         let mut state = pulls.write();
         state.merging = None;
-        // A plane sweep may have supplied newer information about other
-        // pulls while the write was outstanding.
         update_merged_row(&mut state.pulls, number, fresh.as_ref(), confirmed);
         if let Some(rows) = state.by_chat.get_mut(&chat_id) {
             update_merged_row(rows, number, fresh.as_ref(), confirmed);
@@ -671,47 +462,26 @@ pub(crate) fn merge_pull(ctx: &AppCtx, number: u64) {
     });
 }
 
-/// Dot class and word for where a pull request stands, the way
-/// `status_label` does it for a chat's container.
 pub(crate) const fn pull_state_label(pull: &PullRequest) -> (&'static str, &'static str) {
     match pull.state {
         PullState::Merged => ("dot on", "merged"),
         PullState::Closed => ("dot off", "closed"),
-        // Draft is a flag on an open pull request, and it is the more useful
-        // of the two facts: "open" is what every pull request is until it is
-        // not, "draft" is why nothing can be done with this one yet.
         PullState::Open if pull.draft => ("dot off", "draft"),
         PullState::Open => ("dot on", "open"),
         PullState::Unknown => ("dot err", "state unknown"),
     }
 }
 
-/// Dot class and words for the head commit's checks.
 pub(crate) const fn checks_label(checks: Checks) -> (&'static str, &'static str) {
     match checks {
         Checks::Passing => ("dot on", "checks passing"),
         Checks::Failing => ("dot err", "checks failing"),
         Checks::Pending => ("dot busy", "checks running"),
         Checks::None => ("dot off", "no checks"),
-        // Not a parse failure: the manager's PAT carries Contents and Pull
-        // requests, and reading check runs needs a scope of its own.
         Checks::Unknown => ("dot off", "checks unknown"),
     }
 }
 
-/// Dot class and word for a mergeability the row is not otherwise saying.
-///
-/// The state and checks chips beside this one name three of the four reasons
-/// merging is not offered: closed, merged, draft, failing. The fourth is
-/// `mergeable` itself, and it is invisible — an open pull request with passing
-/// checks that GitHub says conflicts renders exactly like one it says can
-/// merge, minus the button. So this chip is that fact and only that fact.
-///
-/// `None` where the answer is already on the row: where merging *is* offered,
-/// where the pull request is not open, and where one of the other two chips is
-/// already carrying the reason. Draft outranks the rest for the reason it
-/// always did — marking it ready is the first move whatever else is wrong —
-/// and only one reason is ever shown.
 pub(crate) const fn mergeability_label(pull: &PullRequest) -> Option<(&'static str, &'static str)> {
     if !matches!(pull.state, PullState::Open)
         || pull.draft
@@ -722,25 +492,10 @@ pub(crate) const fn mergeability_label(pull: &PullRequest) -> Option<(&'static s
     match pull.mergeable {
         Some(true) => None,
         Some(false) => Some(("dot err", "conflicts")),
-        // Not a refusal: GitHub computes mergeability asynchronously and has
-        // not answered yet. Pulling the list again is what re-asks.
         None => Some(("dot busy", "mergeability pending")),
     }
 }
 
-/// What a LIST ROW says about the newest pull request off its branch.
-///
-/// The number is the useful half — it is the thing you type into a browser,
-/// and it is the only identifier a working tree has outside this app — so it
-/// leads. The state follows as a word, from [`pull_state_label`], which is the
-/// same vocabulary the pull-request screen uses; two screens with two words
-/// for `draft` would be two facts to a reader.
-///
-/// [`PullState::Unknown`] drops the word rather than printing "state unknown"
-/// on a row: the number is still true, and a row is not where a reader can do
-/// anything about a state string this client has not heard of. The pull
-/// request screen still says it, with a red dot, where the reader is looking
-/// at that one pull request.
 pub(crate) fn row_pull_word(pull: &PullRequest) -> String {
     if matches!(pull.state, PullState::Unknown) {
         return format!("#{}", pull.number);
@@ -749,28 +504,6 @@ pub(crate) fn row_pull_word(pull: &PullRequest) -> String {
     format!("#{} {word}", pull.number)
 }
 
-/// Dot and word for the build behind a row, or `None` when there is no build
-/// this row can usefully report (issue #84).
-///
-/// `None` in three cases, and each is a decision rather than a gap:
-///
-/// - [`Checks::None`] — nothing runs checks on this repo. Every row on that
-///   repo would carry the same words forever.
-/// - [`Checks::Unknown`] — the manager's PAT cannot read check runs
-///   (`summarise_checks` says so in its own doc). Fifteen rows reading "checks
-///   unknown" is a credential problem announced fifteen times, and the pull
-///   request screen already draws that distinction with a chip of its own,
-///   one tap away, where a reader is looking at the one branch they care
-///   about.
-/// - the pull request is not open. A closed branch's red build is not
-///   something anybody is going to fix, and `merged` / `closed` from
-///   [`row_pull_word`] is already the whole story of that row.
-///
-/// Rejected: showing the chip unconditionally, on the argument that the wire
-/// said it so the app should say it. It is the argument the app usually
-/// takes, and it loses here because this row exists to answer "which of these
-/// wants me" — a chip that is present on every row answers nothing, and the
-/// fact is one tap away rather than absent.
 pub(crate) const fn row_checks_label(pull: &PullRequest) -> Option<(&'static str, &'static str)> {
     if !matches!(pull.state, PullState::Open) {
         return None;

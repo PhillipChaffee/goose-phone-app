@@ -1,11 +1,5 @@
 use super::*;
 
-// ------------------------------------------------------ the job's detail
-
-/// The one dead end this app has already shipped once. The poll replaces
-/// the list under this screen, so a job deleted from another client
-/// disappears while its detail is up — and the back chevron has to
-/// survive it.
 #[test]
 fn a_job_that_vanished_still_leaves_the_way_back() {
     let html = render_seeded(
@@ -31,10 +25,6 @@ fn a_job_that_vanished_still_leaves_the_way_back() {
     );
 }
 
-/// What the detail is made of: the recipe behind the job, when it last
-/// ran, its cadence as a control, and the two buttons a scheduled job
-/// earns. Each is a separate decision, and a screen missing any one of
-/// them still renders.
 #[test]
 fn a_scheduled_jobs_detail_names_its_recipe_its_age_and_its_cadence() {
     let html = render_seeded(
@@ -72,9 +62,6 @@ fn a_scheduled_jobs_detail_names_its_recipe_its_age_and_its_cadence() {
     );
 }
 
-/// A pause is something somebody chose, so it gets a banner rather than
-/// an error box (design rule 7) — and it has to say what a pause does and
-/// does not do, because the cadence is still there.
 #[test]
 fn a_paused_job_explains_the_pause_and_offers_the_way_out() {
     let html = render_seeded(
@@ -102,9 +89,6 @@ fn a_paused_job_explains_the_pause_and_offers_the_way_out() {
     );
 }
 
-/// While a run is in flight, watching it is the thing to do — and it needs
-/// a whole `SessionInfo`, which only the history has. The Kill button and
-/// the Started fact belong to the same moment.
 #[test]
 fn a_running_job_offers_the_transcript_the_kill_and_how_long_it_has_been() {
     let html = render_seeded(
@@ -136,10 +120,6 @@ fn a_running_job_offers_the_transcript_the_kill_and_how_long_it_has_been() {
     );
 }
 
-/// "Watch it run" opens a transcript, and `session/load` needs the
-/// session's `cwd`. A job whose current session is not in the history —
-/// or is there without a working directory — has no answer, and a button
-/// that opens the wrong directory is worse than no button.
 #[test]
 fn watch_is_not_offered_without_a_session_it_could_actually_open() {
     let html = render_seeded(
@@ -167,10 +147,6 @@ fn watch_is_not_offered_without_a_session_it_could_actually_open() {
     );
 }
 
-/// A cadence this app's grammar cannot hold is evidence, not state: it is
-/// the only way to recognise the schedule on the machine that can edit it.
-/// So it renders as a fact that says where to change it, and not as a
-/// control that would rewrite it.
 #[test]
 fn a_cron_this_app_cannot_express_is_shown_as_itself_and_not_as_a_control() {
     let html = render_seeded(

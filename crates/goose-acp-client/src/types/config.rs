@@ -1,5 +1,3 @@
-//! Per-session configuration options (`configOptions`).
-
 use serde::Deserialize;
 use serde_json::Value;
 

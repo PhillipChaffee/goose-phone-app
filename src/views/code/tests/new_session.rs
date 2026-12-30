@@ -1,11 +1,5 @@
 use super::*;
 
-// ------------------------------------------------ the new-session screen
-
-/// The field's placeholder is a SENTENCE naming the repo and the branch, so
-/// both have to be settled before anything is tapped — otherwise the screen
-/// cannot describe itself until you have opened two sheets, which is the
-/// form this composer replaced.
 #[test]
 fn the_new_screen_settles_a_repo_and_a_branch_before_anything_is_tapped() {
     let html = render_seeded(
@@ -47,11 +41,6 @@ fn the_new_screen_settles_a_repo_and_a_branch_before_anything_is_tapped() {
     );
 }
 
-/// The pill and the picker it opens are built from ONE resolution, so on a
-/// server whose list has no `build` the pill must name an agent that list
-/// really has — not the default it would fall back to if the list were
-/// empty, which is how the chip came to say `Build` over a picker with no
-/// Build row in it.
 #[test]
 fn the_new_screens_mode_pill_names_an_agent_the_server_really_has() {
     let html = render_seeded(
@@ -75,12 +64,6 @@ fn the_new_screens_mode_pill_names_an_agent_the_server_really_has() {
     );
 }
 
-// ----------------------------------------------- the new-session sheets
-
-/// One screen's worth of new-session state, built where a renderer can hold
-/// it. `NewCodeChatView`'s own five signals are local to it and no seed can
-/// reach them, so the sheets are mounted from here instead — this is the
-/// same struct the composer hands `new_session_sheet`.
 fn new_sheet(pill: Option<NewPill>, repo: &str) -> NewSheet {
     let repo = repo.to_owned();
     NewSheet {
@@ -187,16 +170,11 @@ fn closed_sheet_probe() -> Element {
     )
 }
 
-/// With no pill tapped there is no sheet. A backdrop rendered over the
-/// composer with nothing in it would swallow every tap on the screen.
 #[test]
 fn no_pill_open_means_no_sheet_at_all() {
     assert_eq!(render(closed_sheet_probe), "");
 }
 
-/// The repo sheet counts what it is offering in its own title, says whose
-/// list it is, and puts the owner under each name — the app's grammar is
-/// name-then-explanation, and the owner is what tells two forks apart.
 #[test]
 fn the_repo_sheet_counts_the_allowlist_and_states_each_owner() {
     let html = render_seeded(seed_repos, repo_sheet_probe);
@@ -220,9 +198,6 @@ fn the_repo_sheet_counts_the_allowlist_and_states_each_owner() {
     );
 }
 
-/// The manager stops reading at 500 branches, and a filter over a list that
-/// has been cut short would answer "Nothing matches" about a branch that
-/// exists. Said above the rows so it is read before the filter is believed.
 #[test]
 fn a_truncated_branch_list_says_it_is_truncated() {
     let html = render_seeded(
@@ -255,9 +230,6 @@ fn a_truncated_branch_list_says_it_is_truncated() {
     );
 }
 
-/// "Asking GitHub" and "this manager cannot answer" want opposite responses
-/// — wait, or accept the repo's default — so the empty branch sheet has to
-/// know which one it is in.
 #[test]
 fn an_empty_branch_sheet_tells_a_wait_from_a_dead_end() {
     let inflight = render_seeded(
@@ -296,10 +268,6 @@ fn an_empty_branch_sheet_tells_a_wait_from_a_dead_end() {
     );
 }
 
-/// The model sheet offers nothing while the catalogue is in flight, and
-/// says so. The escape hatch — the manager's own default — is deliberately
-/// withheld then: the fetch starts on the tap that opens this sheet, so
-/// offering it would make it the fastest row on screen every single time.
 #[test]
 fn a_model_sheet_in_flight_offers_nothing_and_says_why() {
     let html = render_seeded(
@@ -320,10 +288,6 @@ fn a_model_sheet_in_flight_offers_nothing_and_says_why() {
     );
 }
 
-/// A catalogue every model of which this repo may not see is a dead end,
-/// and the sheet says the two ways out. The manager's own default is NOT
-/// offered here — it would be one of these same models with the rule not
-/// applied to it.
 #[test]
 fn a_catalogue_a_private_repo_may_not_see_names_the_way_out() {
     let html = render_seeded(
@@ -347,8 +311,6 @@ fn a_catalogue_a_private_repo_may_not_see_names_the_way_out() {
     );
 }
 
-/// When only SOME models are withheld the sheet lists the rest and says
-/// what went, in the same sentence the settings sheet uses.
 #[test]
 fn a_part_withheld_catalogue_lists_the_rest_and_says_what_went() {
     let html = render_seeded(
@@ -377,10 +339,6 @@ fn a_part_withheld_catalogue_lists_the_rest_and_says_what_went() {
     );
 }
 
-/// `GET /agent` is a route on a chat's own server, and a repo with no chat
-/// on it has none to ask — so the app borrows another repo's list. A
-/// repository can define agents of its own, which makes a borrowed list a
-/// good guess rather than an answer, and the sheet says whose it is.
 #[test]
 fn a_borrowed_agent_list_says_whose_it_is() {
     let borrowed = render_seeded(
@@ -430,9 +388,6 @@ fn a_borrowed_agent_list_says_whose_it_is() {
     );
 }
 
-/// An empty agent list is not an error, and the two ways it can be empty
-/// want different words: one is a wait, the other is a server that has no
-/// agent to run a session on, in which case the session still starts.
 #[test]
 fn an_empty_mode_sheet_tells_a_wait_from_a_server_with_none() {
     let inflight = render_seeded(

@@ -1,5 +1,3 @@
-"""Exercise baseline comparisons without a reviewed app revision or signed samples."""
-
 import hashlib
 import importlib.util
 import json

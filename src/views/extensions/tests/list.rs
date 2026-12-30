@@ -1,12 +1,5 @@
 use super::*;
 
-// -----------------------------------------------------------------------
-// The list.
-
-/// A goose without the extensions plane must not be offered a way to add
-/// one. The empty state, the FAB and the retry-shaped copy all belong to a
-/// server that has this feature; showing them on one that does not is an
-/// invitation to press a button whose call the server has never heard of.
 #[test]
 fn a_server_without_the_feature_is_told_apart_from_one_with_nothing_in_it() {
     fn seed(ctx: &AppCtx) {
@@ -32,9 +25,6 @@ fn a_server_without_the_feature_is_told_apart_from_one_with_nothing_in_it() {
     );
 }
 
-/// Disconnected, the list is empty for a reason that has nothing to do with
-/// the server's config — so it says where to fix it, and the add button is
-/// dead rather than merely disappointing.
 #[test]
 fn disconnected_says_where_to_connect_and_cannot_open_the_add_sheet() {
     let html = render(list_view);
@@ -56,8 +46,6 @@ fn disconnected_says_where_to_connect_and_cannot_open_the_add_sheet() {
     );
 }
 
-/// The connected-and-genuinely-empty arm, which is the only one entitled to
-/// that sentence.
 #[test]
 fn connected_empty_extension_list_shows_empty_message_and_allows_add() {
     let html = render_seeded(connect, list_view);
@@ -77,9 +65,6 @@ fn connected_empty_extension_list_shows_empty_message_and_allows_add() {
     );
 }
 
-/// A fetch in flight must not be reported as an answer. "No extensions
-/// configured yet" during the first load is a lie the user acts on — it is
-/// the moment they would tap Add and create a duplicate.
 #[test]
 fn a_list_still_loading_does_not_claim_the_server_is_empty() {
     fn seed(ctx: &AppCtx) {
@@ -101,9 +86,6 @@ fn a_list_still_loading_does_not_claim_the_server_is_empty() {
     );
 }
 
-/// goose drops an extension it could not parse and carries on, so the
-/// extension is simply absent from the list. The banner is the only place a
-/// phone user could ever learn that something is missing.
 #[test]
 fn a_config_goose_could_not_load_is_named_on_screen() {
     fn seed(ctx: &AppCtx) {
@@ -122,9 +104,6 @@ fn a_config_goose_could_not_load_is_named_on_screen() {
     );
 }
 
-/// A failure over a list you can still read is normally a toast — but an
-/// allowlist that did not stick is not news to miss because you were
-/// looking at the keyboard, so it stays on screen.
 #[test]
 fn a_failure_worth_keeping_stays_on_the_list() {
     fn seed(ctx: &AppCtx) {
@@ -141,9 +120,6 @@ fn a_failure_worth_keeping_stays_on_the_list() {
     );
 }
 
-/// The row is the screen. It carries the state as a dot AND a word, the
-/// kind in words rather than in goose's enum, the allowlist, and goose's
-/// own description underneath.
 #[test]
 fn a_row_carries_the_state_the_kind_and_what_it_may_call() {
     fn seed(ctx: &AppCtx) {
@@ -179,9 +155,6 @@ fn a_row_carries_the_state_the_kind_and_what_it_may_call() {
     );
 }
 
-/// An empty allowlist means EVERY tool the MCP server publishes is
-/// callable. It gets the danger class and it says so in words — a blank
-/// where the tools go would read as "none", which is the opposite.
 #[test]
 fn an_extension_with_no_allowlist_is_flagged_rather_than_left_blank() {
     fn seed(ctx: &AppCtx) {
@@ -202,9 +175,6 @@ fn an_extension_with_no_allowlist_is_flagged_rather_than_left_blank() {
     );
 }
 
-/// A toggle in flight is the most recent true thing about the row, and it
-/// belongs to ONE row: the tray was opened on a single extension, and
-/// colouring the rest busy would report a change nobody asked for.
 #[test]
 fn only_the_row_whose_toggle_is_in_flight_goes_busy() {
     fn seed(ctx: &AppCtx) {
@@ -240,9 +210,6 @@ fn only_the_row_whose_toggle_is_in_flight_goes_busy() {
     );
 }
 
-/// The toast that reported the failure fades. The dot does not — otherwise
-/// a failed enable ends with a row that looks exactly like one nobody ever
-/// touched.
 #[test]
 fn a_failed_toggle_leaves_the_row_saying_so_after_the_toast_is_gone() {
     fn seed(ctx: &AppCtx) {
@@ -267,9 +234,6 @@ fn a_failed_toggle_leaves_the_row_saying_so_after_the_toast_is_gone() {
     );
 }
 
-/// `set-enabled` addresses an extension by its config key. An extension the
-/// server stored without one has nothing the call could name, so it gets no
-/// control at all rather than a button that always fails.
 #[test]
 fn an_extension_with_no_config_key_is_offered_no_control() {
     fn with_key(ctx: &AppCtx) {
@@ -296,8 +260,6 @@ fn an_extension_with_no_config_key_is_offered_no_control() {
     );
 }
 
-/// Disabled reads Enable, not Disable. One inverted boolean here offers the
-/// user the action they have already taken.
 #[test]
 fn a_disabled_extension_offers_the_opposite_word() {
     fn seed(ctx: &AppCtx) {
@@ -324,8 +286,6 @@ fn returning_to_extensions_leaves_no_selected_row() {
         show(ctx, vec![entry(mail())]);
         let mut tab = ctx.tab;
         tab.set(Tab::Extensions);
-        // The name outlives the screen that set it, which is the whole
-        // reason the mark cannot be read off it alone.
         let mut showing = ctx.extensions.open;
         showing.set(Some("mail-imap".to_owned()));
     }

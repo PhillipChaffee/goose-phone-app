@@ -19,7 +19,6 @@ MANIFEST = ROOT / "tests/fixtures/performance/v1.json"
 
 
 def check_listener(test, listener):
-    # A connection accepted by this socket proves the original owner survived.
     listener.settimeout(1)
     with socket.create_connection(listener.getsockname(), timeout=1) as client:
         peer, address = listener.accept()
@@ -188,7 +187,6 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 await controller.stop()
             self.assertTrue(first.exists())
-            # Launch warm-ups may leave both the request and load logs empty.
             self.assertEqual(json.loads((folder / "reset-1.json").read_bytes()), warmup)
             self.assertEqual(json.loads((folder / "reset-2.json").read_bytes()), retained)
             self.assertEqual((folder / "requests-1.jsonl").read_bytes(), event)
@@ -442,8 +440,6 @@ class WorkloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(reader.read(1), 1), b"")
 
     async def test_silent_hides_refused_upstream_until_restore(self):
-        # A bound port without a listener need not refuse promptly. Only the
-        # upstream dial fails here, so the proxy still delivers real TCP EOF.
         refused = asyncio.Event()
         connect = asyncio.open_connection
         self.fixture.goose = 0

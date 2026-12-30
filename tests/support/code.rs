@@ -1,5 +1,3 @@
-//! The JSON routes use the same manager contract as opencode-client/tests/routes.rs.
-//! A connection owns just one request, so a held reply can't block a later one.
 use crate::serverkit::{CodeResponse, Server};
 use serde_json::{json, Value};
 use tokio::{
@@ -69,8 +67,6 @@ async fn handle(
         if input.read_line(&mut header).await? == 0 || header == "\r\n" {
             break;
         }
-        // Synthetic Basic auth for the two accounts and one refused login.
-        // The log retains neither the Authorization header nor the account password.
         if let Some((key, value)) = header.split_once(':') {
             extra_credential |= key.eq_ignore_ascii_case("x-secret-key");
             if key.eq_ignore_ascii_case("authorization") {
@@ -114,8 +110,6 @@ async fn handle(
     };
     let response = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
     socket.write_all(response.as_bytes()).await?;
-    // Each request has its own connection. A late-reply assertion waits for
-    // the client to close its side, so a queued reply alone cannot pass it.
     if completed.receiver_count() > 0 {
         socket.shutdown().await?;
         assert_eq!(socket.read(&mut [0]).await?, 0);
@@ -212,7 +206,6 @@ impl super::Journey {
 }
 
 impl super::Journey {
-    // New-chat tasks can send while the mounted composer's Send is disabled.
     pub(crate) fn send_initial_code_prompt(&self, text: &str) {
         self.screen.with(|ctx| {
             assert!(crate::code::send_code_prompt(ctx, text.to_owned(), &[]));

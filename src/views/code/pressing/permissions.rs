@@ -1,11 +1,5 @@
 use super::*;
 
-// ------------------------------------------------ the permission modal
-
-/// All three answers, each on its own mount, because each is a different
-/// word on the wire and the buttons are otherwise identical markup.
-/// Answering the front of a queue of two leaves the second one up, which
-/// is what says the modal answered ONE ask rather than emptied the queue.
 #[test]
 fn the_modal_answers_one_ask_at_a_time_whichever_button_is_pressed() {
     let _alone = alone();

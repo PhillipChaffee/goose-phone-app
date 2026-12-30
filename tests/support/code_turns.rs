@@ -4,8 +4,6 @@ use dioxus::prelude::*;
 use std::time::Duration;
 
 impl Journey {
-    // Exercise the same selection handlers even for references a catalogue
-    // wouldn't normally offer. Other notes starts with no model override.
     pub(crate) fn choose_code_options(&mut self, model: Option<&str>) {
         self.screen.with(|ctx| {
             if let Some(model) = model {
@@ -17,8 +15,6 @@ impl Journey {
         self.screen.settle_for(1);
     }
 
-    // The normal tap helper renders immediately, which can poll the spawned
-    // send before the user has a chance to switch chats.
     #[expect(clippy::expect_used, reason = "the manager fixture lists both chats")]
     pub(crate) fn send_then_switch_before_dispatch(&mut self) {
         let send = press::hold_click(self.screen.dom(), "Send");

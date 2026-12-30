@@ -1,19 +1,8 @@
-//! Client for the brain's code-agent plane (personal-ai-setup issue #17,
-//! this repo issue #2): the session manager's API plus the per-chat `OpenCode`
-//! servers it fronts, all behind one TLS + Basic-auth gateway on the tailnet.
+//! Client for the code-agent manager and its per-chat `OpenCode` servers.
 //!
-//! Two layers, one base URL:
-//! - manager: `/api/...` — chat lifecycle + the metadata index
-//! - per chat: `/chat/<id>/...` — that chat's own `opencode serve` HTTP
-//!   API (sessions, messages, prompts,
-//!   permissions, diff) + SSE at `/event`
-//!
-//! The gateway wakes a stopped chat on any request to it, so this client
-//! never needs explicit wake logic beyond tolerating slow first responses.
-//!
-//! UI-framework agnostic: reqwest (rustls) + tokio, same stack as
-//! `goose-acp-client`. The gateway's certificate is a real Let's Encrypt
-//! cert on the tailnet name, so standard verification applies — no pinning.
+//! Both use one gateway URL and HTTP Basic authentication. Manager requests
+//! use `/api/...`. Requests to `/chat/<id>/...` wake a stopped chat, including
+//! requests to its `/event` stream. HTTPS uses standard certificate validation.
 
 mod chat;
 mod events;
@@ -99,7 +88,6 @@ fn decode<T: serde::de::DeserializeOwned>(value: Value, kind: &str) -> Result<T,
     serde_json::from_value(value).map_err(|e| CodeError::Other(format!("bad {kind} payload: {e}")))
 }
 
-// Serde also accepts positional arrays for structs, which the gateway never sends.
 fn decode_target<T: serde::de::DeserializeOwned>(value: Value, kind: &str) -> Result<T, CodeError> {
     if value["id"].as_str().is_none_or(|id| id.trim().is_empty()) {
         return Err(CodeError::Other(format!("bad {kind} payload: missing ID")));
@@ -133,8 +121,6 @@ pub struct CodeClient {
     password: String,
 }
 
-/// Hand-written so the gateway password never reaches a log line; the
-/// derived form would print it verbatim.
 impl std::fmt::Debug for CodeClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CodeClient")
@@ -159,8 +145,6 @@ impl CodeClient {
         }
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
-            // Generous default: any request may transparently wake a stopped
-            // chat (container start + server boot ≈ up to 90s gateway-side).
             .timeout(Duration::from_secs(150))
             .build()?;
         Ok(Self {

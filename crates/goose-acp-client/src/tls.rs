@@ -1,13 +1,3 @@
-//! TLS setup shared by the HTTP probe and WebSocket connection.
-//!
-//! Two modes:
-//! - Normal `WebPKI` validation (Mozilla roots) — works out of the box with
-//!   `tailscale serve` (Let's Encrypt certs on the tailnet) or any real cert.
-//! - SHA-256 certificate fingerprint pinning — for `goose serve --tls`
-//!   self-signed certificates. goose prints `GOOSED_CERT_FINGERPRINT=AA:BB:…`
-//!   on startup; pinning that exact certificate replaces chain validation,
-//!   which is the same scheme the goose Desktop app uses.
-
 use std::sync::Arc;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -53,9 +43,6 @@ pub fn format_fingerprint(fp: &[u8; 32]) -> String {
         .join(":")
 }
 
-/// Certificate verifier that accepts exactly one certificate: the one whose
-/// DER SHA-256 matches the pinned fingerprint. Hostname and chain checks are
-/// intentionally skipped — the pin is the trust decision.
 #[derive(Debug)]
 struct FingerprintVerifier {
     fingerprint: [u8; 32],
@@ -123,8 +110,6 @@ pub fn ensure_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-/// Build the tungstenite TLS connector: pinned when a fingerprint is given,
-/// `WebPKI` (Mozilla roots) otherwise.
 pub(crate) fn build_connector(fingerprint: Option<[u8; 32]>) -> Connector {
     Connector::Rustls(Arc::new(client_config(fingerprint)))
 }

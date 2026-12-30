@@ -4,20 +4,6 @@ use super::*;
 
 use rustls_pki_types::PrivatePkcs8KeyDer;
 
-/// A self-signed P-256 certificate and its key, standing in for the one
-/// `goose serve --tls` mints on the box. Regenerate with:
-///
-/// ```text
-/// openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
-///   -keyout k.pem -out c.pem -days 36500 -nodes -subj /CN=goose.test \
-///   -addext subjectAltName=DNS:goose.test \
-///   -addext basicConstraints=critical,CA:FALSE -set_serial 1
-/// openssl x509 -in c.pem -outform DER -out pinned-cert.der
-/// openssl pkey -in k.pem -outform DER -out pinned-key.der
-/// ```
-///
-/// It expires in 2126 so that the unpinned run below fails for the one
-/// reason under test (nobody signed it) rather than for having gone stale.
 const CERT: &[u8] = include_bytes!("../../tests/fixtures/pinned-cert.der");
 const KEY: &[u8] = include_bytes!("../../tests/fixtures/pinned-key.der");
 
@@ -25,7 +11,6 @@ fn cert() -> CertificateDer<'static> {
     CertificateDer::from(CERT.to_vec())
 }
 
-/// What goose would print as `GOOSED_CERT_FINGERPRINT` for [`CERT`].
 fn pin() -> [u8; 32] {
     Sha256::digest(CERT).into()
 }
@@ -38,8 +23,6 @@ fn server_config(version: &'static rustls::SupportedProtocolVersion) -> rustls::
         .unwrap()
 }
 
-/// Drain everything one side wants to say and feed it to the other,
-/// surfacing the receiver's verdict on it.
 fn pipe(from: &mut rustls::Connection, to: &mut rustls::Connection) -> Result<(), rustls::Error> {
     let mut wire = Vec::new();
     while from.wants_write() {
@@ -53,12 +36,6 @@ fn pipe(from: &mut rustls::Connection, to: &mut rustls::Connection) -> Result<()
     Ok(())
 }
 
-/// Run a real TLS handshake in memory between the connector under test and
-/// a server presenting [`CERT`]. No socket: `write_tls`/`read_tls` is the
-/// same code path a connected client takes, minus the plumbing.
-///
-/// Returns the negotiated protocol version, which is how a test proves
-/// which of the two signature-verification hooks ran.
 fn handshake(
     connector: &Connector,
     version: &'static rustls::SupportedProtocolVersion,
@@ -105,10 +82,6 @@ fn parses_bare_hex_and_rejects_garbage() {
     assert!(parse_fingerprint("abcd").is_err());
 }
 
-/// The pin is over the certificate's exact DER bytes, and the rejection
-/// message carries the fingerprint that *did* turn up — that string is the
-/// only way a user staring at "connection failed" can compare what the
-/// server presented against the `GOOSED_CERT_FINGERPRINT` goose printed.
 #[test]
 fn the_verifier_pins_the_exact_der_and_names_what_it_saw() {
     ensure_crypto_provider();
@@ -141,10 +114,6 @@ fn the_verifier_pins_the_exact_der_and_names_what_it_saw() {
     );
 }
 
-/// A handshake signature as rustls hands one over, kept so a test can
-/// re-verify it against a transcript the server never signed.
-/// `DigitallySignedStruct` has no public constructor, so borrowing one
-/// from a real handshake is the only way to get one at all.
 #[derive(Debug)]
 struct Signed {
     message: Vec<u8>,
@@ -214,8 +183,6 @@ fn verifier() -> FingerprintVerifier {
     }
 }
 
-/// Complete a pinned handshake at `version` and hand back the signature
-/// the server actually produced over that transcript.
 fn signature_from_a_real_handshake(version: &'static rustls::SupportedProtocolVersion) -> Signed {
     let spy = Arc::new(Spy {
         inner: verifier(),
@@ -237,12 +204,6 @@ fn signature_from_a_real_handshake(version: &'static rustls::SupportedProtocolVe
     seen.pop().unwrap()
 }
 
-/// The pin replaces chain validation, not signature checking. Both hooks
-/// must pass the signature the server really made and refuse the same
-/// signature over any other transcript — returning
-/// `HandshakeSignatureValid::assertion()` from either one would let anyone
-/// holding a copy of the pinned certificate, which is a public document,
-/// impersonate the server without ever having its key.
 #[test]
 fn a_pin_does_not_excuse_a_bad_handshake_signature() {
     assert!(
@@ -276,11 +237,6 @@ fn a_pin_does_not_excuse_a_bad_handshake_signature() {
     }
 }
 
-/// The whole point of the pinned connector, end to end: a real handshake
-/// against a server holding the self-signed key succeeds under TLS 1.3 and
-/// TLS 1.2 — so the signature hooks pass real signatures as well as
-/// refusing forged ones — and the same certificate under the wrong pin is
-/// refused by name.
 #[test]
 fn a_pinned_connector_completes_a_real_handshake_and_a_wrong_pin_does_not() {
     let pinned = build_connector(Some(pin()));
@@ -304,10 +260,6 @@ fn a_pinned_connector_completes_a_real_handshake_and_a_wrong_pin_does_not() {
     );
 }
 
-/// With no fingerprint the connector is ordinary `WebPKI`, which is what
-/// makes `tailscale serve` work out of the box — and what must keep a
-/// self-signed certificate out. If this ever passes, pinning has silently
-/// become optional.
 #[test]
 fn an_unpinned_connector_still_demands_a_real_chain() {
     let err = handshake(&build_connector(None), &rustls::version::TLS13).unwrap_err();

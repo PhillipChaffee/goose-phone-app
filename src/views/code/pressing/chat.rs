@@ -14,18 +14,11 @@ fn seed_running_chat(ctx: &AppCtx) {
     chat.write().turn_in_progress = true;
 }
 
-/// The chat screen before a chat has been opened on it: the manager's
-/// record has not landed, so there is no id to act on.
 fn seed_unopened_chat(ctx: &AppCtx) {
     stub_client(ctx);
     ctx.code.screen.clone().set(CodeScreen::ChatDetail);
 }
 
-// -------------------------------------------------------- the chat screen
-
-/// The composer's round trip: what is typed reaches the draft, sending
-/// puts it in the transcript, and the field is emptied so the next message
-/// does not start with the last one.
 #[test]
 fn sending_moves_the_draft_into_the_transcript_and_empties_the_field() {
     let _alone = alone();
@@ -51,9 +44,6 @@ fn sending_moves_the_draft_into_the_transcript_and_empties_the_field() {
     );
 }
 
-/// Return sends and Shift-Return writes a line, which is the difference
-/// between a composer and a form field. Getting it backwards sends half a
-/// paragraph to an agent.
 #[test]
 fn return_sends_and_shift_return_does_not() {
     let _alone = alone();
@@ -77,8 +67,6 @@ fn return_sends_and_shift_return_does_not() {
     );
 }
 
-/// Send with nothing to send does nothing at all — no empty bubble in the
-/// transcript, no request, no toast.
 #[test]
 fn an_empty_composer_sends_nothing() {
     let _alone = alone();
@@ -94,9 +82,6 @@ fn an_empty_composer_sends_nothing() {
     );
 }
 
-/// A send that never left keeps what you typed. The request is answered
-/// long after the handler returns, so the draft is cleared on the way
-/// out — and only when there was a way out.
 #[test]
 fn disconnected_code_send_reports_connection_error_and_keeps_draft() {
     let _alone = alone();
@@ -116,9 +101,6 @@ fn disconnected_code_send_reports_connection_error_and_keeps_draft() {
     );
 }
 
-/// Going back re-reads the list. The rows and the asks are one statement
-/// about it — refreshing half is how a chat that had gone quiet came back
-/// showing a fresh timestamp and no sign that it was blocked.
 #[test]
 fn the_back_arrow_leaves_for_the_list_and_re_reads_it() {
     let _alone = alone();
@@ -140,7 +122,6 @@ fn the_back_arrow_leaves_for_the_list_and_re_reads_it() {
     );
 }
 
-/// The chat's own way to start another one.
 #[test]
 fn the_chat_offers_the_draft_screen_too() {
     let _alone = alone();
@@ -154,9 +135,6 @@ fn the_chat_offers_the_draft_screen_too() {
     );
 }
 
-/// The overflow is the only way to delete the chat you are in, and it
-/// asks before it does. Answering yes leaves for the list, because the
-/// screen you were on is about to stop existing.
 #[test]
 fn the_overflow_is_the_only_way_to_delete_the_open_chat() {
     let _alone = alone();
@@ -193,7 +171,6 @@ fn the_overflow_is_the_only_way_to_delete_the_open_chat() {
     );
 }
 
-/// A tap beside the overflow menu closes it without picking anything.
 #[test]
 fn a_tap_beside_the_overflow_menu_closes_it() {
     let _alone = alone();
@@ -212,7 +189,6 @@ fn a_tap_beside_the_overflow_menu_closes_it() {
     );
 }
 
-/// A confirm the reader backs out of leaves the chat where it was.
 #[test]
 fn cancelling_the_chats_delete_leaves_the_chat_open() {
     let _alone = alone();
@@ -232,10 +208,6 @@ fn cancelling_the_chats_delete_leaves_the_chat_open() {
     );
 }
 
-/// A chat with no id yet cannot be deleted, and the screen must not walk
-/// away as though it had been. The guard is a `let ... else` that runs
-/// BEFORE the navigation, and swapping those two lines would leave the
-/// reader on the list with the chat still there.
 #[test]
 fn deleting_a_chat_that_was_never_opened_deletes_nothing() {
     let _alone = alone();
@@ -255,9 +227,6 @@ fn deleting_a_chat_that_was_never_opened_deletes_nothing() {
     );
 }
 
-/// The review chip navigates first and fetches after — waking a container
-/// can take the better part of a minute, and a chip that does nothing
-/// visible for that long reads as broken.
 #[test]
 fn the_review_chip_opens_the_review_screen() {
     let _alone = alone();
@@ -271,9 +240,6 @@ fn the_review_chip_opens_the_review_screen() {
     );
 }
 
-/// A chat whose container has never been prompted has no session, so
-/// there is no working tree to read. That is said out loud rather than
-/// opening an empty review.
 #[test]
 fn the_review_chip_says_when_there_is_nothing_to_review_yet() {
     let _alone = alone();
@@ -292,10 +258,6 @@ fn the_review_chip_says_when_there_is_nothing_to_review_yet() {
     );
 }
 
-/// The pull-request chip opens the screen AND asks GitHub. The manager
-/// answers that from its own credential, so it works on a chat that is
-/// fast asleep — which is exactly why the request is worth making on the
-/// tap rather than waiting for a wake.
 #[test]
 fn the_pull_request_chip_opens_the_screen_and_asks_github() {
     let _alone = alone();
@@ -321,9 +283,6 @@ fn the_pull_request_chip_opens_the_screen_and_asks_github() {
     );
 }
 
-/// The settings chip opens the sheet it summarises, and a pick in it
-/// reaches the chip. The chip is the only place the model is visible from
-/// the composer, so the two disagreeing is the whole failure.
 #[test]
 fn the_settings_chip_opens_the_sheet_and_a_pick_comes_back_to_it() {
     let _alone = alone();
@@ -375,8 +334,6 @@ fn the_settings_chip_opens_the_sheet_and_a_pick_comes_back_to_it() {
     );
 }
 
-/// The mode chip is the one setting you change mid-conversation, and the
-/// picker is the only way to.
 #[test]
 fn the_mode_chip_opens_its_picker_and_a_pick_renames_it() {
     let _alone = alone();
@@ -405,9 +362,6 @@ fn the_mode_chip_opens_its_picker_and_a_pick_renames_it() {
     );
 }
 
-/// A tap beside the mode picker closes it and changes nothing. This sheet
-/// has no Cancel row either, so the backdrop is the only way to look at
-/// the list and decide against it.
 #[test]
 fn a_tap_beside_the_mode_picker_leaves_the_agent_alone() {
     let _alone = alone();
@@ -426,10 +380,6 @@ fn a_tap_beside_the_mode_picker_leaves_the_agent_alone() {
     );
 }
 
-/// Stop does not pretend. `running` is cleared by the server's answer, so
-/// an abort that never left has to leave the turn where it was and say
-/// why — otherwise the transcript stops streaming on screen while the
-/// agent carries on.
 #[test]
 fn stop_reports_a_failure_rather_than_pretending_the_turn_ended() {
     let _alone = alone();

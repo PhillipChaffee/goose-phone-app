@@ -1,24 +1,5 @@
-//! Smoke test against a live code-agent plane — either the real brain or the
-//! containerless test stack from personal-ai-setup:
-//!
-//! ```bash
-//! # terminal 1 (in personal-ai-setup):
-//! scripts/verify/test-code-agent-manager.sh --serve
-//! # terminal 2 (here):
-//! CODE_BASE_URL=http://127.0.0.1:4399 CODE_PASSWORD=<printed> \
-//!   cargo run -p opencode-client --example code_smoke
-//! ```
-//!
-//! Drives the full client path the app uses: health → repos → create chat →
-//! create session → SSE attach → prompt (a push+PR task) → answer the
-//! blocking `git push` permission ask → collect streamed deltas → wait for
-//! idle → verify the PR URL in the transcript → diff → delete. Exits
-//! non-zero on any failure.
+//! Smoke test for a running code-agent manager and its `OpenCode` servers.
 
-// Test/example code: a fixture that does not arrive is a failing check, and
-// stdout is how an example reports what it verified. Both are denied for
-// shipped code. `expect` rather than `allow`: if a use goes away, so should
-// its exception.
 #![expect(
     clippy::expect_used,
     clippy::panic,
@@ -52,15 +33,12 @@ impl Score {
     }
 }
 
-/// What one streamed turn produced.
 struct Turn {
     saw_permission: bool,
     deltas: String,
     idle: bool,
 }
 
-/// Consume the stream: answer the push ask when it arrives, accumulate
-/// deltas, stop at idle.
 async fn run_turn(
     client: &CodeClient,
     chat_id: &str,
@@ -115,7 +93,6 @@ fn score_turn(s: &mut Score, turn: &Turn) {
     );
 }
 
-/// What the turn left behind: the PR URL in the transcript, then the diff.
 async fn score_aftermath(s: &mut Score, client: &CodeClient, chat_id: &str, session_id: &str) {
     let msgs = client
         .messages(chat_id, session_id)
@@ -133,9 +110,6 @@ async fn score_aftermath(s: &mut Score, client: &CodeClient, chat_id: &str, sess
     );
 
     let diff = client.diff(chat_id, session_id).await;
-    // Field names, not just "it is an array": the review screen keys every
-    // file by its path and re-hunks its patch, so an entry that decodes to an
-    // empty path or an empty patch is a payload change worth failing on.
     s.check(
         "diff endpoint names its files",
         diff.as_ref()
@@ -184,8 +158,6 @@ async fn main() {
         .first()
         .map_or_else(|| "testrepo".into(), |r| r.name.clone());
 
-    // No base branch: the smoke run is about the lifecycle, and cutting from
-    // the repo's default HEAD is what every chat did before the picker.
     let chat = match client
         .create_chat(&repo, "smoke: push and PR", None, None)
         .await

@@ -136,8 +136,6 @@ impl Journey {
         self.round_trip();
     }
 
-    // A request on the same socket puts a bound on negative assertions.
-    // This pumps both the network actor and any runnable mounted handlers.
     #[expect(
         clippy::expect_used,
         reason = "a failed round trip invalidates stale reply assertions"

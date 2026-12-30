@@ -1,23 +1,3 @@
-//! Extensions: the `_goose/unstable/{config,session}/extensions/*` methods and
-//! the wire types behind them.
-//!
-//! An "extension" is goose's word for an MCP server it has been told about.
-//! Two properties shape everything in this file, and both of them are about
-//! failing closed.
-//!
-//! **The tool allowlist is one word away from being a no-op.** See the casing
-//! note above [`GooseExtension`]: `available_tools` is `snake_case` while its
-//! neighbours are camelCase, goose sets no `deny_unknown_fields`, and an
-//! allowlist that does not arrive means *every* tool the MCP server publishes
-//! is callable. So [`AcpClient::add_extension_verified`] does not believe an
-//! `add` that returned OK.
-//!
-//! **A credential goes one way only.** Secrets are written with
-//! [`AcpClient::store_secret`] and never read back — there is deliberately no
-//! `config/read` wrapper in this crate, because `config/read` on a secret
-//! returns a clear prefix. Verification is a handshake instead:
-//! [`AcpClient::verify_extension_starts`].
-
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -28,40 +8,7 @@ use super::{LIST_TIMEOUT, MUTATE_TIMEOUT};
 use crate::client::AcpClient;
 use crate::error::AcpError;
 
-/// Timeout for bringing an extension up inside a live session.
-///
-/// Generous, and deliberately not [`MUTATE_TIMEOUT`]: the config-plane calls
-/// touch a file and return, while this one launches an MCP server. A first
-/// launch may fetch the server package (`uvx`, `npx`) over the network, which
-/// a 30 s budget does not survive on a cold cache.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(120);
-
-// ---------------------------------------------------------------------------
-// Wire types.
-//
-// One spelling in here is load bearing, and getting it wrong is a security
-// bug rather than a style slip.
-//
-// goose's own `GooseExtension` carries `#[serde(tag = "type", rename_all =
-// "snake_case")]`. On an enum, serde's `rename_all` renames VARIANTS; the
-// fields inside struct variants need `rename_all_fields`, which goose does
-// not use. So every field keeps its Rust spelling unless it is renamed one at
-// a time — and exactly one of them is, `env_keys` -> `envKeys`.
-//
-// The result is a wire format that mixes cases: `available_tools` and
-// `display_name` are snake_case while `envKeys` (and, from 1.47, `clientId` /
-// `clientSecretKey`) are camelCase. goose sets no `deny_unknown_fields`, so a
-// camelCase `availableTools` is accepted, ignored and silently dropped — and
-// a dropped allowlist deserializes as `None`, which goose turns into `vec![]`,
-// which means *every tool is allowed*.
-//
-// Verified against goose 1.46.0 by adding two extensions over ACP, one with
-// each spelling, and reading `config.yaml` back: the camelCase one had no
-// `available_tools` key at all; the snake_case one persisted. A read-only mail
-// connector written with the natural camelCase spelling would ship with its
-// send tool live. `serializes_the_exact_wire_spellings` below asserts the
-// literal JSON keys, and `AcpClient::add_extension_verified` refuses to
-// believe an add worked until the server hands the allowlist back.
 
 /// An HTTP header sent to a remote MCP server (ACP `HttpHeader`).
 ///
@@ -127,7 +74,6 @@ pub enum HttpTransport {
 /// A remote MCP server reached over streamable HTTP.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HttpMcpServer {
-    /// Always `http`. Private so the only way to build one is [`Self::new`].
     #[serde(rename = "type")]
     kind: HttpTransport,
     /// Name of the server, which is also the name goose reports for the extension that wraps
@@ -171,16 +117,6 @@ pub struct StdioMcpServer {
     /// Arguments passed to that command, in order — for example a package
     /// specifier, then `stdio`.
     pub args: Vec<String>,
-    /// ACP requires this key on a stdio server, and this client always sends
-    /// it empty — which is why it is private with no setter.
-    ///
-    /// Inline `env` values *do* cross the ACP frame in plaintext, and goose
-    /// promotes them into its secret store on arrival, so populating it would
-    /// put a credential on the wire for no benefit. Worse, the session-level
-    /// `session/extensions/add` rejects the whole request when it sees one
-    /// ("extension env values must be passed via envKeys referencing stored
-    /// secrets"). Credentials travel as `envKeys` — names of secrets already
-    /// stored server-side — and nothing else.
     env: Vec<EnvVariable>,
     /// Serde catch-all: fields goose sends that this type does not model land here and
     /// survive a write-back — the fixture's `_meta` is the example in practice.
@@ -407,9 +343,6 @@ impl GooseExtension {
             server: Box::new(server),
             env_keys,
             description: Some(description.into()),
-            // 300s matches the connector manifests: `uvx`/`npx` may fetch the
-            // server package on first launch, which the default timeout does
-            // not survive on a cold cache.
             timeout: Some(300),
             socket: None,
             bundled: None,
@@ -561,21 +494,12 @@ pub struct ConfigExtensions {
     pub extra: Map<String, Value>,
 }
 
-/// Reply to `_goose/unstable/extensions/available`. Private: callers get the
-/// vector, not the envelope.
-///
-/// The one DTO in this module with no `extra` catch-all. It is never sent
-/// back and never round-trip tested, so a flattened map here would be a field
-/// nothing ever reads — a dead-code warning standing in for a guarantee it
-/// cannot give. The `GooseExtension`s inside it carry their own.
 #[derive(Debug, Deserialize)]
 struct AvailableExtensions {
     #[serde(default)]
     extensions: Vec<GooseExtension>,
 }
 
-/// `a, b, c`, or `(none)` for an empty list, for an error message a human
-/// reads on a phone.
 fn fmt_list(items: &[&str]) -> String {
     if items.is_empty() {
         "(none)".to_string()
@@ -583,21 +507,6 @@ fn fmt_list(items: &[&str]) -> String {
         items.join(", ")
     }
 }
-
-// ---------------------------------------------------------------------------
-// The methods.
-//
-// All of these are `_goose/unstable/*` methods, present at goose 1.46.0 — no
-// protocol version bump is needed for any of them.
-//
-// A note on transport, because goose's HTTP ACP mode has a trap that does NOT
-// apply here: over `POST /acp` the server *assigns* a connection id in the
-// `acp-connection-id` response header on `initialize`, every later request has
-// to echo it back, and the replies arrive on a separate SSE channel. This
-// client speaks ACP over a WebSocket instead — one socket is the connection,
-// the actor correlates by JSON-RPC id, and there is no header to carry. These
-// methods are therefore plain requests like every other, with nothing extra to
-// thread through.
 
 impl AcpClient {
     /// Extensions goose knows how to offer but that are not necessarily
@@ -725,8 +634,6 @@ impl AcpClient {
             )));
         }
 
-        // Disabled, always. See the note above: an unrestricted extension
-        // must never be live, not even for the length of the read-back.
         self.config_extension_add(extension, false).await?;
 
         let listed = self.config_extensions_list().await?;

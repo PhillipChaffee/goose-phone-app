@@ -40,8 +40,6 @@ impl Journey {
         assert!(self.screen.pump_until(done).is_ok());
     }
 
-    // The button disables itself while dialing. Automatic reconnect and a
-    // manual replacement can still overlap, so drive the same entry point.
     pub(crate) fn start_dial(&self, key: &str) -> oneshot::Receiver<bool> {
         let (send, done) = oneshot::channel();
         self.screen.with(|ctx| {
@@ -82,7 +80,6 @@ impl Journey {
         self.screen.settle_for(1);
     }
 
-    // Markdown is injected as HTML and absent from the text-node driver.
     pub(crate) fn history_visible(&self, text: &str) -> bool {
         self.screen.html().contains(&format!("<p>{text}</p>"))
     }

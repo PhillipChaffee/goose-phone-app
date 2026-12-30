@@ -1,11 +1,5 @@
 use super::*;
 
-// ---------------------------------------------------------- the run-now
-
-/// The dot and the toast happen *before* the await, because the request
-/// does not answer until the run is over — a whole agent turn. And a
-/// second tap while the first is out must start nothing: `run-now` is not
-/// idempotent on the server, so it would be a second run.
 #[test]
 fn run_now_lights_the_dot_at_once_and_a_second_tap_starts_nothing() {
     let (mut h, server) = Harness::connected(happy);
@@ -44,10 +38,6 @@ fn run_now_lights_the_dot_at_once_and_a_second_tap_starts_nothing() {
     });
 }
 
-/// A cancellation is the one `run-now` outcome worth a sentence: it is the
-/// only one where the thing that was asked for did not happen. A clean
-/// finish says nothing, because the toast would land minutes later, quite
-/// possibly on another screen, to repeat what the new history row says.
 #[test]
 fn only_a_cancelled_run_is_reported_when_it_ends() {
     fn cancels(method: &str, params: &Value) -> Reply {
@@ -61,7 +51,6 @@ fn only_a_cancelled_run_is_reported_when_it_ends() {
     h.settle();
     assert_eq!(h.toast().as_deref(), Some("That run was cancelled"));
 
-    // A completed one leaves the "Started" toast as the last word.
     let (mut clean, _server) = Harness::connected(happy);
     clean.with(|ctx| run_now(ctx, "nightly"));
     clean.settle();
@@ -73,10 +62,6 @@ fn only_a_cancelled_run_is_reported_when_it_ends() {
     );
 }
 
-/// A dead socket says nothing, and that silence is deliberate: this client
-/// stopped listening and the job did not stop running, so "Run failed"
-/// would be a false statement about a run that is going fine. The
-/// connection badge already reports the part that did fail.
 #[test]
 fn a_socket_that_dies_under_a_run_is_not_reported_as_a_failed_run() {
     fn hangs_up(method: &str, params: &Value) -> Reply {
@@ -101,9 +86,6 @@ fn a_socket_that_dies_under_a_run_is_not_reported_as_a_failed_run() {
     });
 }
 
-/// The failure that *is* the run's: goose refused it. That one gets a
-/// sentence, because nothing else on the screen will ever show a run that
-/// never started.
 #[test]
 fn a_run_goose_refused_is_reported() {
     fn refuses_run(method: &str, params: &Value) -> Reply {

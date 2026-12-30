@@ -1,8 +1,6 @@
 use super::*;
 use crate::cron::Schedule;
 
-// ------------------------------------------------------------ the sheet
-
 fn weekly_sheet() -> Element {
     rsx! {
         CronSheet {
@@ -31,10 +29,6 @@ fn unscheduled_sheet() -> Element {
     }
 }
 
-/// The sheet's whole claim is that nobody has to imagine the cron their
-/// taps add up to: every row reads as words and the Result row says the
-/// sentence. A row that printed its wire value — `5`, `18`, `30` — would
-/// be the backend value design rule 8 keeps off the screen.
 #[test]
 fn the_sheet_reads_as_words_and_says_what_they_add_up_to() {
     let html = render(weekly_sheet);
@@ -56,10 +50,6 @@ fn the_sheet_reads_as_words_and_says_what_they_add_up_to() {
     );
 }
 
-/// Off is a value of the Repeat row rather than a switch of its own, and
-/// with it chosen the sheet asks nothing else — a Day and an Hour that
-/// could not affect the result are not rendered disabled, they are not
-/// rendered (rule 11).
 #[test]
 fn a_recipe_on_no_timer_is_asked_one_question_and_no_more() {
     let html = render(unscheduled_sheet);
@@ -80,9 +70,6 @@ fn a_recipe_on_no_timer_is_asked_one_question_and_no_more() {
     );
 }
 
-/// A backdrop that is not pressable makes the sheet modal in the worst
-/// sense, and Save has to be the primary of the pair — Cancel taking the
-/// filled button would make the default action the one that does nothing.
 #[test]
 fn the_sheet_can_be_left_by_both_of_its_exits() {
     let html = render(weekly_sheet);
@@ -100,9 +87,6 @@ fn the_sheet_can_be_left_by_both_of_its_exits() {
     );
 }
 
-/// Stated only where it is true: cron skips a month with no such day
-/// rather than clamping to its last one, so a schedule set for the 31st
-/// quietly misses February and six other months.
 #[test]
 fn a_day_most_months_do_not_have_is_flagged_on_the_row_that_picks_it() {
     let html = render(late_monthly_sheet);
@@ -134,15 +118,9 @@ fn late_monthly_sheet() -> Element {
     }
 }
 
-// ------------------------------------------------- what a press produces
-
 thread_local! {
-    /// Every cron the sheet has handed back. A thread-local because a
-    /// mounted view is a plain `fn` pointer and can capture nothing, and
-    /// `cargo test` gives each test a thread of its own.
     static SAVED: std::cell::RefCell<Vec<Option<String>>> =
         const { std::cell::RefCell::new(Vec::new()) };
-    /// How many times the sheet has asked to be closed.
     static CLOSED: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -181,10 +159,6 @@ fn job_sheet() -> Element {
     }
 }
 
-/// The second level of the sheet's grammar, which nothing else in this
-/// file can reach: the row's values, with the one in force ticked. A list
-/// that ticked nothing would leave the reader unable to tell what the
-/// schedule currently is from the screen that changes it.
 #[test]
 fn drilling_into_a_row_shows_its_values_with_the_one_in_force_ticked() {
     let mut screen = Mounted::mount(|_| {}, unscheduled_sheet);
@@ -225,10 +199,6 @@ fn drilling_into_a_row_shows_its_values_with_the_one_in_force_ticked() {
     );
 }
 
-/// Which rows exist follows from the repeat, and the only way to see that
-/// is to change it: an hourly schedule has no hour to pick, a monthly one
-/// has a date. The Result row is the live sentence, so it has to move with
-/// the choice rather than with the save.
 #[test]
 fn choosing_a_repeat_changes_which_questions_the_sheet_asks() {
     let mut screen = Mounted::mount(|_| {}, unscheduled_sheet);
@@ -252,9 +222,6 @@ fn choosing_a_repeat_changes_which_questions_the_sheet_asks() {
     );
 }
 
-/// Five taps to say "weekly, Monday, 9:30" is ONE schedule, not five round
-/// trips — so the sheet keeps a draft and calls back exactly once, with
-/// the cron the whole conversation adds up to.
 #[test]
 fn the_sheet_saves_once_with_the_cron_the_choices_add_up_to() {
     SAVED.with_borrow_mut(Vec::clear);
@@ -282,9 +249,6 @@ fn the_sheet_saves_once_with_the_cron_the_choices_add_up_to() {
     );
 }
 
-/// A tap outside the sheet is the exit everything else in this app has,
-/// and it is the one that must not write: dismissing a sheet is not
-/// agreeing to what was half-chosen in it.
 #[test]
 fn a_tap_outside_the_sheet_leaves_it_without_saving() {
     SAVED.with_borrow_mut(Vec::clear);
@@ -304,9 +268,6 @@ fn a_tap_outside_the_sheet_leaves_it_without_saving() {
     );
 }
 
-/// Backing out of a value list is not choosing from it. The row it came
-/// from has to be exactly as it was, or a look at the choices costs you
-/// the one already made.
 #[test]
 fn backing_out_of_a_value_list_changes_nothing() {
     let mut screen = Mounted::mount(|_| {}, unscheduled_sheet);
@@ -325,10 +286,6 @@ fn backing_out_of_a_value_list_changes_nothing() {
     );
 }
 
-/// `schedules/update` takes a required cron and there is no null to send,
-/// so "Never" on a job's sheet would be a control with no method behind it
-/// (rule 11). Taking a job off its timer is Delete, which is a different
-/// question with a confirm of its own.
 #[test]
 fn a_jobs_cadence_sheet_does_not_offer_a_cadence_it_cannot_send() {
     let mut screen = Mounted::mount(|_| {}, job_sheet);

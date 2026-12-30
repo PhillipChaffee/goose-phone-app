@@ -9,8 +9,6 @@ use crate::state::{show_toast, use_app_ctx, AppCtx, ConnState, Screen, Settings,
 use crate::views::chrome::TopBar;
 use crate::views::Confirm;
 
-// The same choice can be made twice while the first connection is pending.
-// Tag it with the revision that selected it, independent of later field edits.
 type Selection = Option<(RequestId, AccountChoice)>;
 
 fn account_choice(selection: Selection) -> AccountChoice {
@@ -41,12 +39,10 @@ fn connection_update(
     code: Selection,
 ) -> ConnectionUpdate {
     let active = ctx.settings.peek();
-    // Resubmitting saved fields supersedes an in-flight manager change.
     let update_code = code.is_some()
         || matches!(*ctx.code.conn.peek(), ConnState::Connecting)
         || candidate.code_server_url != active.code_server_url
         || candidate.code_password != active.code_password;
-    // An explicit submission can retry a refused manager connection.
     let retry_code = !candidate.code_server_url.is_empty()
         && (candidate.server_url.is_empty() || crate::code::needs_code_settings(ctx));
     if goose.is_none()
@@ -128,8 +124,6 @@ fn test_connection(ctx: &AppCtx, settings: &Settings, probe: Signal<Option<Task>
     probe.clone().set(Some(task));
 }
 
-/// A selection belongs to this form until its connection succeeds. Each
-/// service has an independent choice, even when both use the same host.
 #[component]
 fn AccountPicker(
     service: &'static str,
@@ -197,7 +191,6 @@ pub fn SettingsView() -> Element {
     let ctx = use_app_ctx();
     let saved = (ctx.settings)();
 
-    // Local drafts so typing doesn't hammer persistent storage.
     let server_url = use_signal(|| saved.server_url.clone());
     let secret_key = use_signal(|| saved.secret_key.clone());
     let fingerprint = use_signal(|| saved.fingerprint.clone());
@@ -212,8 +205,6 @@ pub fn SettingsView() -> Element {
         revision.clone().set(next);
         next
     };
-    // A probe belongs to the form that launched it. Editing even one field
-    // retires the result, including when the original text is typed again.
     let probe = use_signal(|| None::<Task>);
     let testing = probe.read().is_some();
     let cancel_probe = move || {
@@ -233,9 +224,6 @@ pub fn SettingsView() -> Element {
                               value: String,
                               mut choice: Signal<Selection>,
                               mut credential: Signal<String>| {
-        // A credential must not follow a URL edit to another server. The
-        // optional pin comes after the key in first-time pairing, but changing
-        // it also invalidates an explicit local account choice.
         if field.peek().trim() != value.trim() && (field != fingerprint || choice.peek().is_some())
         {
             choice.set(None);
@@ -264,8 +252,6 @@ pub fn SettingsView() -> Element {
         cancel_probe();
         let candidate = draft();
         let submitted = advance();
-        // The connection outlives Settings. Navigation belongs to this
-        // mounted form and expires on edit, resubmission or departure.
         let current_form = move || {
             revision
                 .try_peek()
@@ -276,12 +262,6 @@ pub fn SettingsView() -> Element {
         submit_connection(&ctx, candidate, goose_account, code_account, current_form);
     };
 
-    // Reconnecting closes the live client first (`establish_with_settings`), which
-    // sends a real Close frame — and a Close frame under a running turn
-    // destroys that turn's round on the server, prompt and title surviving
-    // and nothing else (docs/permission-durability.md section 0). The app
-    // cannot undo that afterwards, so it asks first. Only when there is
-    // something to lose: with nothing running this button is unchanged.
     let mut confirm_reconnect = use_signal(|| false);
     let running = !ctx.chats.running_sessions.read().is_empty();
     let on_connect = move |_| {
@@ -298,11 +278,6 @@ pub fn SettingsView() -> Element {
     let on_test = move |_| test_connection(&ctx, &draft(), probe);
 
     rsx! {
-        // No `on_back`: Settings is a drawer destination, not a pushed
-        // screen, so TopBar gives it the hamburger. The back chevron it
-        // replaces rendered only when connected, which left a disconnected
-        // user with no way off this screen once the tab bar went away — the
-        // component is where that stops being a per-screen decision.
         TopBar { title: "Settings" }
         main { class: "scroll settings",
             section { class: "card",
@@ -458,8 +433,6 @@ pub fn SettingsView() -> Element {
             }
 
             section { class: "about",
-                // The bar shows connection state as a bare dot, so the thing
-                // it is connected to gets named here instead.
                 if let ConnState::Connected { agent } = &conn {
                     p { class: "about-conn",
                         span { class: "dot on" }
@@ -489,26 +462,6 @@ pub fn SettingsView() -> Element {
     }
 }
 
-/// The form, filled in and pressed.
-///
-/// This screen is six fields and four buttons, and until this existed it was
-/// measured at 13.70%: `crate::testkit` renders it, and a rendered form is a
-/// form nobody has typed into. Everything below the markup — what a keystroke
-/// saves, what Save & Connect connects to, what Test connection reports, and
-/// the question a reconnect asks while a turn is running — is a closure, and
-/// they were 63 of this file's 73 lines.
-///
-/// It presses on `views::sessions::pressing`, which is the same harness the
-/// chats list uses, for a reason that is about this screen in particular: what
-/// Save & Connect *does* is leave for the chats list with a live connection
-/// behind it, so the two screens share one story and should share the socket
-/// that tells it.
-///
-/// The one thing that is this screen's own is the second server. `probe` is
-/// plain HTTP and not the WebSocket — `GET /status` proves the server is up,
-/// `GET /acp` returning 406 proves the secret was accepted — so Test
-/// connection needs an HTTP listener, and it is the only way to reach the
-/// three sentences that button can say.
 #[cfg(test)]
 #[expect(
     clippy::unwrap_used,

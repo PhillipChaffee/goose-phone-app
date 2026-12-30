@@ -1,10 +1,5 @@
 use super::*;
 
-// ---------------------------------------------- the new-session screen
-
-/// Four pills, four sheets, and nothing else on the screen opens any of
-/// them. The tap beside a sheet is the only way back out — this screen has
-/// no Cancel row — so a lost `onclose` would trap the reader in a picker.
 #[test]
 fn each_pill_opens_its_own_sheet_and_a_tap_beside_it_closes_it() {
     let _alone = alone();
@@ -41,10 +36,6 @@ fn each_pill_opens_its_own_sheet_and_a_tap_beside_it_closes_it() {
     }
 }
 
-/// Choosing a repo moves the branch with it. The sentence in the
-/// placeholder is the screen's own statement of what it is about to do, so
-/// a base branch read from the old repo surviving the move would make it
-/// name a branch the new repo may not even have.
 #[test]
 fn choosing_a_repo_rewrites_the_sentence_and_drops_the_branch_with_it() {
     let _alone = alone();
@@ -73,9 +64,6 @@ fn choosing_a_repo_rewrites_the_sentence_and_drops_the_branch_with_it() {
     );
 }
 
-/// The branch is the other half of that sentence, and picking one has to
-/// reach it — otherwise the screen goes on promising the repo's default
-/// while the session is cut from something else.
 #[test]
 fn choosing_a_branch_names_it_in_the_sentence() {
     let _alone = alone();
@@ -94,10 +82,6 @@ fn choosing_a_branch_names_it_in_the_sentence() {
     );
 }
 
-/// A model is chosen, never defaulted into: it decides what the work
-/// costs, how good it is and — through privacy hard rule 1 — who gets to
-/// see the code. The send button stays shut until one is picked, and the
-/// task text alone does not open it.
 #[test]
 fn a_session_cannot_be_started_until_a_model_is_picked() {
     let _alone = alone();
@@ -144,8 +128,6 @@ fn a_session_cannot_be_started_until_a_model_is_picked() {
     );
 }
 
-/// The mode pill is the agent the first turn runs as, and the picker is
-/// the only thing that can change it.
 #[test]
 fn choosing_a_mode_renames_the_pill() {
     let _alone = alone();
@@ -166,9 +148,6 @@ fn choosing_a_mode_renames_the_pill() {
     );
 }
 
-/// Discard means discard, and the photos picked beside the draft go with
-/// it. They live in a tray of their own — leaving them behind would put
-/// them in the NEXT new session, on whatever repo that one is pointed at.
 #[test]
 fn discarding_a_draft_takes_the_photos_with_it() {
     let _alone = alone();

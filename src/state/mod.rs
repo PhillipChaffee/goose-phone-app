@@ -1,10 +1,3 @@
-//! Shared application state, connection ownership and persisted settings.
-//!
-//! Every task that must outlive the screen that started it (the event pump,
-//! reconnects, RPC calls that navigate, toast timers) is spawned with
-//! `spawn_forever` onto the root scope — a plain `spawn` belongs to the
-//! current component and is cancelled when that screen unmounts.
-
 pub(crate) mod connection;
 pub(crate) mod ownership;
 mod remote;
@@ -33,12 +26,6 @@ pub(crate) enum Screen {
     Chat,
 }
 
-/// Which destination's stack is on screen. Each tab keeps its own navigation
-/// state (`AppCtx::screen` for Home, `code.screen` for Code), so
-/// switching tabs never resets where you were.
-///
-/// The routing that reads this is `src/nav.rs`; a feature adds a variant here
-/// and a row there, and nothing else in the shell changes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tab {
     Home,
@@ -47,71 +34,21 @@ pub(crate) enum Tab {
     Skills,
     Scheduler,
     Extensions,
-    // Session history (PR 7) gets no variant: it is the Chats list growing
-    // kinds, rename and search, not a destination of its own.
 }
 
-/// Fields missing from older saved settings use the current defaults. Saved
-/// endpoints, fingerprint and working directory take precedence over build
-/// defaults, including when a saved field was deliberately cleared.
-///
-/// The serializer omits both credentials. Missing credentials use the debug
-/// seeds in a development build and empty defaults in release builds.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Settings {
     pub server_url: String,
-    /// NEVER PERSISTED. See the type's own note: the file may not hold a
-    /// credential, and `serde(default)` refills this from `dev_seed!` on load
-    /// so a development build does not pay for that with a retype per launch.
     #[serde(skip_serializing)]
     pub secret_key: String,
     pub fingerprint: String,
     pub working_dir: String,
-    /// Code-agent gateway on the brain, e.g. `https://brain.tailnet.ts.net:4300`.
     pub code_server_url: String,
-    /// `OPENCODE_SERVER_PASSWORD`. Never persisted, for `secret_key`'s reason.
     #[serde(skip_serializing)]
     pub code_password: String,
 }
 
-/// A compile-time seed for a development build.
-///
-/// Installing over the app wipes its container, so every rebuild otherwise
-/// means retyping four fields before anything can be tested against a local
-/// server. Setting these when you build fills them in instead:
-///
-/// ```sh
-/// GOOSE_DEV_SERVER_URL=http://127.0.0.1:3285 \
-/// GOOSE_DEV_SECRET_KEY=mock-secret \
-/// GOOSE_DEV_CODE_URL=http://127.0.0.1:4399 \
-/// GOOSE_DEV_CODE_PASSWORD=mock-code-secret \
-///   dx build --ios
-/// ```
-///
-/// For a self-signed Goose server, add `GOOSE_DEV_FINGERPRINT`:
-/// a `goose serve` holding its own TLS is self-signed, and without the pin the
-/// client falls back to chain verification and refuses the certificate.
-///
-/// # A SEED IS ONLY THE DEFAULT, AND A SAVED FILE OUTRANKS IT
-///
-/// The saved server addresses, fingerprint and working directory override
-/// the corresponding seeds. Check Settings after switching between mock
-/// and live servers (#279). Credentials are excluded from the saved file,
-/// so debug builds take their defaults from the seeds on every launch.
-///
-/// `option_env!` is read by the COMPILER, not at run time. Cargo does track it
-/// — rustc records env dependencies in its dep-info, so changing a seed does
-/// rebuild this crate, and no `build.rs` is needed to make that happen
-/// (measured, because the opposite is an easy thing to assume). What it cannot
-/// do is reach a `dx serve` that was started without the variables set: the
-/// value is baked from the environment of the process that BUILDS, so an
-/// already-running server keeps handing out whatever it was launched with.
-/// Every field arriving empty means the build ran without the seeds, not that
-/// the app ignored them.
-///
-/// A release build expands to an empty string no matter what was set, so a
-/// development endpoint cannot ride along into one.
 macro_rules! dev_seed {
     ($name:literal) => {{
         #[cfg(debug_assertions)]
@@ -130,12 +67,6 @@ impl Default for Settings {
         Self {
             server_url: dev_seed!("GOOSE_DEV_SERVER_URL"),
             secret_key: dev_seed!("GOOSE_DEV_SECRET_KEY"),
-            // Seeded like the rest, and it has to be: a `goose serve` that
-            // holds its own TLS presents a SELF-SIGNED certificate, so an empty
-            // fingerprint is not "no pinning, carry on" — `parse_fingerprint`
-            // returns `Ok(None)`, the client falls back to ordinary chain
-            // verification, and the connection fails. Every other field could
-            // be seeded and the run would still not reach a real brain.
             fingerprint: dev_seed!("GOOSE_DEV_FINGERPRINT"),
             working_dir: dev_seed!("GOOSE_DEV_WORKING_DIR"),
             code_server_url: dev_seed!("GOOSE_DEV_CODE_URL"),
@@ -158,20 +89,10 @@ impl ConnState {
     }
 }
 
-/// One rendered transcript item. Serde derives exist for the Code tab's
-/// on-device transcript cache (issue #2, A11) — goose chats are never cached.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ChatItem {
     User {
         text: String,
-        /// Files sent with this message. A field rather than an item of its
-        /// own, so an attachment cannot shift the indices `marks` and
-        /// `CodeChatState::part_index` hold into `items` — and because one
-        /// message with three photos is one turn, not four.
-        ///
-        /// `serde(default)` is load-bearing the same way it is on `Settings`:
-        /// a transcript cached by an older build has no such field, and a
-        /// parse failure would take the whole cache down with it.
         #[serde(default)]
         attachments: Vec<crate::attach::Attachment>,
     },
@@ -189,28 +110,6 @@ pub(crate) enum ChatItem {
         kind: String,
         status: String,
         output: String,
-        /// The same result, still structured — ACP's `content` array as
-        /// [`ToolCallContent`], which is where a file edit keeps its path and
-        /// BOTH halves of its text.
-        ///
-        /// ALONGSIDE `output`, not instead of it. `output` is
-        /// `content_text()`, byte for byte what it has always been, and the
-        /// `<pre>` under every other kind of tool result still renders it; it
-        /// is also not derivable from this field, because
-        /// the [transcript fold](crate::chats::transcript::apply_update) falls back
-        /// to `raw_output` when the content array is empty. Two views of one result, and the flat one is the
-        /// one that must not move.
-        ///
-        /// A diff is dropped TWICE on the way to a transcript when this is
-        /// missing: `content_text` flattens `{"type":"diff"}` to
-        /// `"[diff: path]"` plus the new text — #191 fixed that half in the
-        /// client — and then this item flattened it again. The deletions are
-        /// the half a reader opens a diff for, and nothing downstream could
-        /// recover them by parsing prose the server never promised.
-        ///
-        /// `serde(default)` for the reason it is on `User::attachments`: a
-        /// transcript cached by an older build carries no such field, and a
-        /// parse failure would take the whole cache down rather than one item.
         #[serde(default)]
         contents: Vec<ToolCallContent>,
     },
@@ -239,34 +138,16 @@ pub(crate) struct ChatState {
     pub cwd: String,
     pub title: String,
     pub items: Vec<ChatItem>,
-    /// Where a long pause happened: `(index of the item after the pause,
-    /// unix seconds)`. Kept beside `items` rather than as an item of its own
-    /// because `CodeChatState::part_index` holds indices into that vector and
-    /// inserting into it would silently misroute streamed part updates.
     pub marks: Vec<(usize, i64)>,
-    /// When the last item was appended, for deciding the above.
     pub last_at: i64,
     pub running: bool,
-    /// None means no replay attempted. A new draft can send immediately
-    /// but its first reopen still asks Goose for history.
     pub replay: Option<ReplayStatus>,
-    /// Local bubbles have no ACP message ID. Their indices remain stable
-    /// until the entire transcript is replaced by a session/load.
     pub deliveries: Vec<(usize, Delivery)>,
-    /// What the transcript knew about its attachments before a replay
-    /// cleared it, waiting for the replay to bring them back so it can hand
-    /// each one its name and its picture again. See
-    /// `crate::attach::sent_attachments` for why goose needs this and the
-    /// Code tab does not.
     pub attach_replay: Vec<crate::attach::Attachment>,
 }
 
-/// Context-window usage: (tokens used, context limit).
 pub(crate) type Usage = (u64, u64);
 
-/// Feature actions survive navigation, but each resumption after an await
-/// must still belong to the connection that accepted the action. In
-/// particular, an old edit must never start a follow-up fetch on a new client.
 pub(crate) fn spawn_goose(ctx: &AppCtx, task: impl std::future::Future<Output = ()> + 'static) {
     let ctx = *ctx;
     let owner = ctx.goose_owner.peek().clone();
@@ -292,34 +173,12 @@ pub(crate) struct AppCtx {
     pub conn: Signal<ConnState>,
     pub client: Signal<Option<AcpClient>>,
     pub want_connected: Signal<bool>,
-    /// Asks whose answer never reached goose, and what became of the round
-    /// they belonged to.
-    ///
-    /// Written when an ask ARRIVES, not when it is lost. See
-    /// [`crate::ask_journal`] for why that is the whole design, and
-    /// `docs/permission-durability.md` section 0 for the measurement it is
-    /// built against: the round is destroyed on the server, nothing here
-    /// recovers it, and this exists so the loss is stated rather than silent.
-    ///
-    /// The one signal in this struct backed by a real file. Its own storage
-    /// key, never merged into `settings`: the backing rewrites a key's whole
-    /// file with no fsync and no atomic rename, so the blast radius of a torn
-    /// write has to be the journal.
     pub permission_journal: Signal<Vec<crate::ask_journal::AskRecord>>,
     pub toast: Signal<Option<String>>,
     pub toast_timer: Signal<ToastTimer>,
-    /// The picks the browser is still reading. Held so the tray can say so:
-    /// resizing three photos takes seconds, and a composer that just sits
-    /// there is indistinguishable from one that lost the pick.
-    ///
-    /// A list, and each entry naming its own pick and conversation, because
-    /// two reads can overlap and either can outlive the chat it was started
-    /// in — see `crate::attach::Pick`.
     pub attach_reading: Signal<Vec<crate::attach::Pick>>,
 
     pub tab: Signal<Tab>,
-    /// The navigation drawer. It replaced a bottom tab bar, which cost 100px
-    /// of every screen to show two destinations.
     pub drawer_open: Signal<bool>,
     pub chats: crate::chats::Ctx,
     pub code: crate::code::Ctx,
@@ -330,23 +189,6 @@ pub(crate) struct AppCtx {
 }
 
 pub(crate) fn use_app_ctx_provider() -> AppCtx {
-    // On native targets SessionStorage is in memory. Settings need
-    // LocalStorage to survive a relaunch, with secrets excluded by serde.
-    // The journal and Code cache have their own durability requirements.
-    // THE NAMESPACE IS BAKED INTO THE KEY, HERE, AND NOWHERE ELSE. `key` is the
-    // identity function in a shipping build — the app writes a file called
-    // `settings` exactly as it always would have — and under `cfg(test)` it
-    // carries a per-mount namespace, so a test binary writes one set of files
-    // per mount and no test can be handed another's state.
-    //
-    // Read ONCE, in a `use_hook`, so it is fixed for the life of this mount.
-    // That is the reason it is here and not in the storage backing: a wrapper
-    // backing would read the namespace at WRITE time, and
-    // `save_to_storage_on_change` writes from a task Dioxus polls long after
-    // this function has returned — so the namespace would have to be kept alive
-    // by whatever is holding the dom, and every one of the ten test harnesses
-    // in this repository would have to know that. This is the one place all ten
-    // of them pass through.
     #[cfg(test)]
     let prefix: String = use_hook(crate::testkit::mount_prefix);
     #[cfg(not(test))]
@@ -362,7 +204,6 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
     let permission_journal =
         use_signal(|| crate::ask_journal::unassigned(&key("lost_asks"), now_secs()));
     let ctx = AppCtx {
-        // Always start on Settings; connecting is an explicit user action.
         screen: use_signal(|| Screen::Settings),
         settings,
         goose_owner: use_signal(Owner::fresh),
@@ -383,10 +224,6 @@ pub(crate) fn use_app_ctx_provider() -> AppCtx {
         code: crate::code::use_ctx(),
 
         extensions: crate::extensions::use_ctx(),
-        // One line per feature, each calling its own module's hook. There was
-        // no placeholder here to replace — the struct above has them and this
-        // literal does not — so a sibling branch adding its own field lands
-        // in this same hunk and resolves by keeping both lines.
         skills: crate::skills::use_ctx(),
         recipes: crate::recipes::use_ctx(),
         scheduler: crate::scheduler::use_ctx(),
@@ -399,8 +236,6 @@ pub(crate) fn use_app_ctx() -> AppCtx {
     use_context()
 }
 
-/// Each app owns one timer. A replacement updates the same status element,
-/// so it retains keyboard focus even when its message changes.
 #[derive(Clone, Copy, Default)]
 pub(crate) enum ToastTimer {
     #[default]
@@ -446,8 +281,6 @@ impl AppCtx {
             .map_or(self.permission_journal, |(_, journal)| *journal)
     }
 
-    // The app can be killed before the next render. Write synchronously,
-    // including for changes that remove or acknowledge an open request.
     pub(crate) fn update_journal(
         &self,
         edit: impl FnOnce(&mut Vec<crate::ask_journal::AskRecord>),
@@ -457,8 +290,6 @@ impl AppCtx {
         edit(&mut journal.write());
         if let Some((key, _)) = self.active_journal.peek().as_ref() {
             let key = key.name();
-            // Disconnect can close an open request before the next bind
-            // checks its file. Only a journal mutation needs this check.
             if *journal.peek() != before
                 && ownership::read_or_empty::<Vec<crate::ask_journal::AskRecord>>(&key).is_ok()
             {
@@ -480,24 +311,14 @@ impl Settings {
     }
 }
 
-/// A pause long enough that the reader wants to know when things resumed.
-/// Ten minutes: shorter and an ordinary think-time would litter the
-/// transcript with rules.
 const GAP_SECS: i64 = 600;
 
-/// Unix seconds now.
 pub(crate) fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs().cast_signed())
 }
 
-/// Record a time mark before the item about to be appended at `items_len`,
-/// if enough time has passed since the last one.
-///
-/// Only live appends are stamped. History arrives from the server in one
-/// burst with no per-message times, so a replayed transcript carries no
-/// marks — which is honest: we do not know when those turns happened.
 pub(crate) fn mark_gap(items_len: usize, marks: &mut Vec<(usize, i64)>, last_at: &mut i64) {
     let now = now_secs();
     if *last_at != 0 && now - *last_at >= GAP_SECS {
@@ -506,9 +327,6 @@ pub(crate) fn mark_gap(items_len: usize, marks: &mut Vec<(usize, i64)>, last_at:
     *last_at = now;
 }
 
-/// Days since the Unix epoch for a civil date, by Howard Hinnant's
-/// `days_from_civil`. Written out rather than pulling in a date crate: this
-/// and `relative_time` below are the only date arithmetic the app does.
 const fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -519,9 +337,6 @@ const fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Convert an RFC 3339 timestamp to its containing Unix second.
-/// A bare date means UTC midnight. The four-character signed year used in
-/// old fixtures is also supported.
 pub(crate) fn rfc3339_to_epoch(ts: &str) -> Option<i64> {
     let (date, time) = ts.split_at_checked(10)?;
     let (year, month_day) = date.split_at_checked(4)?;
@@ -570,7 +385,6 @@ fn timestamp_time_to_utc(time: &str) -> Option<i64> {
     let (time_secs, tail) = timestamp_hours_minutes(time.strip_prefix(['T', 't'])?)?;
     let (seconds, zone) = tail.strip_prefix(':')?.split_at_checked(2)?;
     let seconds = timestamp_digits(seconds)?;
-    // A leap second has no distinct Unix second.
     if seconds >= 60 {
         return None;
     }
@@ -606,9 +420,6 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// Age of a floating-point Unix timestamp, as the `OpenCode` API reports it.
-/// The fractional part is sub-second and the value is far inside i64, so the
-/// saturating cast cannot lose anything that matters here.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "sub-second precision is irrelevant to a row badge, and the               value is many orders of magnitude inside i64"
@@ -617,9 +428,6 @@ pub(crate) fn relative_time_secs(epoch: f64) -> String {
     relative_time(epoch as i64)
 }
 
-/// Age of `epoch` as a list-row badge: "now", "5m", "2h", "3d", then a date.
-/// Recent things get a duration because that is what you are tracking; old
-/// things get a date because "47d" is not a fact anybody holds in their head.
 pub(crate) fn relative_time(epoch: i64) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -631,12 +439,6 @@ pub(crate) fn relative_time(epoch: i64) -> String {
         3_600..86_400 => format!("{}h", age / 3_600),
         86_400..604_800 => format!("{}d", age / 86_400),
         _ => {
-            // Walk back from the epoch day to a civil date for the label: the
-            // exact inverse of `days_from_civil` above, Hinnant's
-            // `civil_from_days`. The `yoe` line is the load-bearing one and it
-            // has to be his: the obvious `days / 365` estimate overshoots by a
-            // year on the last few days before a March, and this used to say
-            // "Mar 0" for the 29th of February.
             let mut days = epoch.div_euclid(86_400) + 719_468;
             let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
             days -= era * 146_097;
@@ -656,16 +458,12 @@ pub(crate) fn relative_time(epoch: i64) -> String {
 mod config_tests;
 
 enum ConfigConfirmation {
-    // A late full notification for this same write can still fill in the
-    // dependent fields that session/info does not expose.
     Metadata(RequestId),
     Options(RequestId),
 }
 
 struct CompletedConfig {
     request: ConfigRequest,
-    // Goose can update effort support without changing the selected
-    // values. Match the full snapshot without retaining every catalogue.
     snapshot_hash: Option<u64>,
 }
 
@@ -683,7 +481,6 @@ pub(crate) struct ConfigRequests {
 }
 
 impl ConfigRequests {
-    // Notifications on this connection may still belong to the previous chat.
     pub(crate) fn retire(&mut self) {
         self.session = self.session.next();
         self.revision = self.revision.next();
@@ -713,9 +510,6 @@ impl ConfigRequests {
         self.unconfirmed.contains_key(&option.config_id)
     }
 
-    // The socket actor sends RPC results and updates over separate channels.
-    // Even an already completed RPC may have a notification queued for the
-    // UI. Bound this history for agents that send no paired notification.
     fn finish(&mut self, id: RequestId, result: &Result<Vec<ConfigOption>, AcpError>) {
         const RECENT_LIMIT: usize = 64;
         let Some(index) = self.pending.iter().position(|r| r.id == id) else {
@@ -737,8 +531,6 @@ impl ConfigRequests {
     }
 
     fn take_echo(&mut self, session_id: &str, options: &[ConfigOption]) -> Option<ConfigRequest> {
-        // No ACP request ID is attached to a notification. A matching raw
-        // choice is the strongest evidence available before the RPC returns.
         let matches = |request: &ConfigRequest| {
             request.target.0 == session_id
                 && options.iter().any(|option| {
@@ -748,9 +540,6 @@ impl ConfigRequests {
         };
         if let Some(index) = self.pending.iter().rposition(matches) {
             let request = self.pending.remove(index);
-            // The notification channel is FIFO. Older successful responses
-            // for this choice no longer need a marker after a later update.
-            // Timed-out writes may still be in progress on the server.
             self.recent.retain(|old| {
                 old.snapshot_hash.is_none()
                     || old.request.id > request.id
@@ -883,9 +672,6 @@ impl ConfigRequest {
         }
     }
 
-    // A later tap can fail. Order successful choices separately from pending
-    // intent, and preserve provider -> model -> effort dependencies when
-    // merging snapshots that overlap another confirmation.
     fn confirm(&self, ctx: &AppCtx, options: &[ConfigOption]) -> bool {
         let mut requests = ctx.chats.config_requests;
         let mut requests = requests.write();
@@ -950,9 +736,6 @@ impl ConfigRequest {
         true
     }
 
-    // session/load replays history and can resume a pending turn. Goose
-    // session/info exposes saved provider/model IDs, but mode and effort
-    // must wait for an authoritative option set.
     async fn reconcile(&self, ctx: &AppCtx) {
         if !self.current(ctx) {
             return;
@@ -1013,7 +796,6 @@ pub(crate) fn apply_config_update(ctx: &AppCtx, session_id: &str, options: Vec<C
     }
 }
 
-/// A refused change must leave the chip showing what the agent confirmed.
 pub(crate) fn set_config_option(ctx: &AppCtx, config_id: &str, value: &str) {
     let Some(client) = ctx.client.peek().clone() else {
         return;

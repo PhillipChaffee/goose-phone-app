@@ -24,7 +24,6 @@ fn a_scheduled_run_is_the_one_row_that_changes_tile() {
     assert_eq!(session_icon(None), "message");
 }
 
-/// The whole point of the line: it is read, so it holds words.
 #[test]
 fn the_meta_line_never_prints_an_identifier() {
     let info = session(Some("scheduled"), 12);
@@ -52,16 +51,12 @@ fn only_the_unusual_kinds_are_named() {
         session_meta(&session(Some("acp"), 3)),
         Some(vec!["3 msgs".to_owned(), "Agent".to_owned()])
     );
-    // A goose old enough not to send the type still lists.
     assert_eq!(
         session_meta(&session(None, 3)),
         Some(vec!["3 msgs".to_owned()])
     );
 }
 
-/// An empty `.session-meta` still carries its `margin-top`, so a row with
-/// nothing to put on the line must render no wrapper rather than an empty
-/// one.
 #[test]
 fn a_row_with_nothing_to_say_gets_no_line() {
     let mut bare = session(None, 0);

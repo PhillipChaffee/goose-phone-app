@@ -1,5 +1,3 @@
-"""Exercise Simulator capture provenance without Xcode or an installed app."""
-
 import hashlib
 import json
 import runpy

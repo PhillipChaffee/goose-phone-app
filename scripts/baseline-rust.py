@@ -1,5 +1,3 @@
-"""Check one protected Cargo target per invocation, using stable libtest output."""
-
 from pathlib import Path
 import re
 import runpy
@@ -26,7 +24,6 @@ def expected_names(names: list[str], prefix: str | None) -> set[str]:
 
 def parse_results(output: str, kind: str, target: str, names: list[str],
                   prefix: str | None = None) -> list[str]:
-    """Require one complete run. A prefix protects additions as well as removals."""
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     headings = [i for i, line in enumerate(lines) if line.startswith(("Running ", "Doc-tests "))]
     if len(headings) != 1:
@@ -68,7 +65,6 @@ def parse_results(output: str, kind: str, target: str, names: list[str],
 
 def run_cases(package: str, kind: str, target: str, names: list[str],
               prefix: str | None = None) -> list[str]:
-    """Cargo headings omit the package, so scope each capture with -p."""
     expected_names(names, prefix)
     if kind not in ("bin", "lib", "test"):
         raise ValueError(f"{package}: invalid target kind {kind!r}")

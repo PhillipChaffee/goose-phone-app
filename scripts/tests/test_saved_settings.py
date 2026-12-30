@@ -1,5 +1,3 @@
-"""Check what the command-line saved-settings reader can disclose."""
-
 import subprocess
 import sys
 import tempfile
@@ -19,7 +17,6 @@ class SavedSettingsTests(unittest.TestCase):
             "secret_key": "mock-secret",
             "code_password": "mock-code-secret",
         }
-        # All fixture strings fit in CBOR's single-byte text-length form.
         cbor = bytearray([0xA0 + len(settings)])
         for pair in settings.items():
             for text in pair:

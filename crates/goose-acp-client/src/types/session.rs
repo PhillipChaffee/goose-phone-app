@@ -1,5 +1,3 @@
-//! Session identity, listing and creation.
-
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -224,8 +222,6 @@ impl SessionQuery {
         self.query.as_deref()
     }
 
-    /// Deliberately not public: a cursor that can be read out is a cursor
-    /// that can be stored beside a *different* filter set and sent back.
     pub(crate) fn cursor(&self) -> Option<&str> {
         self.cursor.as_deref()
     }

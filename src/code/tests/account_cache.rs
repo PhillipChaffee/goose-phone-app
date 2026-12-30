@@ -30,8 +30,6 @@ fn reopen_while_queued(damage: bool) {
     assert!(app.wait_for("0 of 2 files reviewed"));
     let path = app.account_path("code_cache");
 
-    // Freeze the writer with the unreviewed version on disk. Closing the
-    // release sender also unblocks the writer if an assertion unwinds.
     let (entered, parked) = mpsc::channel();
     let (release, held) = mpsc::channel();
     let timeout = Duration::from_secs(20);

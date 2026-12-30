@@ -1,5 +1,3 @@
-//! Server-sent events for one Code chat.
-
 use crate::{require_id, CodeClient, CodeError, CodePermission, MessageInfo, Part};
 use futures_util::StreamExt as _;
 use serde_json::Value;
@@ -66,8 +64,6 @@ pub enum CodeEvent {
 }
 
 pub(super) fn dispatch_event(raw: Value) -> CodeEvent {
-    // Gateway `/global/event` wraps payloads as {directory, payload}; the
-    // per-chat `/event` sends them bare. Accept both.
     let evt = raw.get("payload").cloned().unwrap_or(raw);
     let tag = evt
         .get("type")
@@ -150,9 +146,6 @@ impl CodeClient {
         tx: &mpsc::Sender<CodeEvent>,
     ) -> Result<(), CodeError> {
         require_id(chat_id, "chat")?;
-        // No overall timeout on the SSE request: heartbeats every ~10s keep
-        // it alive; a silent dead stream is caught by the read inactivity
-        // window below.
         let resp = self
             .http
             .get(format!(
@@ -184,7 +177,7 @@ impl CodeClient {
             while let Some(frame) = take_event_frame(&mut buf, eof) {
                 if let Some(evt) = parse_sse_frame(&frame) {
                     if tx.send(evt).await.is_err() {
-                        return Ok(()); // receiver dropped — detach
+                        return Ok(());
                     }
                 }
             }
@@ -195,8 +188,6 @@ impl CodeClient {
     }
 }
 
-/// A blank line ends a frame. A trailing CR may be half of CRLF until EOF,
-/// where it counts as a line ending but a missing blank line stays missing.
 pub(super) fn take_event_frame(buffer: &mut Vec<u8>, eof: bool) -> Option<Vec<u8>> {
     let mut start = 0;
     while start < buffer.len() {
@@ -217,7 +208,6 @@ pub(super) fn take_event_frame(buffer: &mut Vec<u8>, eof: bool) -> Option<Vec<u8
     None
 }
 
-/// Parse one SSE frame: concatenated `data:` lines → JSON → [`CodeEvent`].
 pub(super) fn parse_sse_frame(frame: &[u8]) -> Option<CodeEvent> {
     let text = String::from_utf8_lossy(frame);
     let mut data = String::new();
@@ -234,7 +224,6 @@ pub(super) fn parse_sse_frame(frame: &[u8]) -> Option<CodeEvent> {
     }
     let raw: Value = serde_json::from_str(&data).ok()?;
     let evt = dispatch_event(raw);
-    // Heartbeats parse as Unknown with a null payload — drop them here.
     if matches!(&evt, CodeEvent::Unknown { tag, raw } if tag == "server.heartbeat" && raw.is_null())
     {
         return None;

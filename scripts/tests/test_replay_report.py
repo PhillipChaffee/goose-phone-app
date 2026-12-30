@@ -1,5 +1,3 @@
-"""Advisory replay reports use synthetic client samples on one machine."""
-
 import hashlib
 import json
 from pathlib import Path
@@ -58,7 +56,6 @@ class ReplayReportTests(unittest.TestCase):
 
     def test_replay_report_rejects_wrong_hardware(self):
         before, after = bundle("a"), bundle("b")
-        # A fast failed attempt must stay visible without improving the timing.
         after[1].update({"pass": False, "failure": "incomplete-replay", "value": 0.01,
                          "decoded_items": None, "decoded_bytes": None, "decoded_digest": None})
         report = self.compare(before, after)

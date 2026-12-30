@@ -18,7 +18,6 @@ pub fn CodeChatListView() -> Element {
     let conn = (ctx.code.conn)();
     let mut confirm_delete = use_signal(|| None::<String>);
 
-    // First visit: connect with saved settings and start the list poll.
     use_hook(|| {
         if ctx.code.client.peek().is_none()
             && !ctx.settings.peek().code_server_url.trim().is_empty()
@@ -34,10 +33,6 @@ pub fn CodeChatListView() -> Element {
     let selected_chat_id = ctx.code.chat.read().chat_id.clone();
     let turn_in_progress = ctx.code.chat.read().turn_in_progress;
     let asks = (ctx.code.permissions)();
-    // Read once for the whole list rather than once per row, and read here
-    // rather than inside `render_code_row` so that the row stays a function of
-    // its arguments. This is also what subscribes the list to the plane-wide
-    // sweep, so a build that turns red repaints the rows without a navigation.
     let plane_pulls = (ctx.code.pulls)();
 
     rsx! {
@@ -123,7 +118,6 @@ pub fn CodeChatListView() -> Element {
     }
 }
 
-/// Show the first pending permission for this chat and count the others.
 pub(super) fn chat_ask(
     queue: &[(String, CodePermission)],
     chat_id: &str,
@@ -133,8 +127,6 @@ pub(super) fn chat_ask(
     Some((front, mine.count()))
 }
 
-/// Render the chat with the latest pull request from the manager's cached
-/// branch sweep. Fetching diffs here would wake parked containers.
 fn render_code_row(
     ctx: &AppCtx,
     meta: &ChatMeta,
@@ -171,11 +163,6 @@ fn render_code_row(
                     span { class: "{dot}" }
                     "{label}"
                 }
-                // The build, ahead of the repo and the branch on
-                // purpose: a red one is the only thing on this line
-                // that is asking for something, and `.session-meta`
-                // wraps, so a row that has one does not push anything
-                // off the end — it gains a second line.
                 if let Some((build_dot, build_word)) = build {
                     span { class: "chip",
                         span { class: "{build_dot}" }
@@ -194,8 +181,6 @@ fn render_code_row(
     }
 }
 
-/// The card offers a one-time answer. Persistent approval requires opening
-/// the conversation to inspect the request.
 fn render_ask_panel(ctx: &AppCtx, chat_id: &str, perm: &CodePermission, more: usize) -> Element {
     let label = ask_label(perm);
     let answer = |choice| permission_click(ctx, chat_id, perm, choice);

@@ -6,9 +6,6 @@ use tokio::sync::mpsc;
 use super::*;
 use crate::state::SessionData;
 
-/// Call the handler the way [`super::super::dispatch`] would, asserting on
-/// the way past that the method is one this feature owns — a `None` here
-/// is a routing bug, and saying so beats a confusing unwrap downstream.
 fn call(method: &str, params: &Value, state: &Shared) -> Result<Value, (i64, String)> {
     let (out, _rx) = mpsc::unbounded_channel();
     handle(method, params, state, &out).expect("the extension handler owns this method")
@@ -35,8 +32,6 @@ fn add_mail(state: &Shared, extension: &Value) -> Result<Value, (i64, String)> {
     )
 }
 
-/// A live session for the handshake to run in, as `session/new` would
-/// have left behind.
 fn open_session(state: &Shared, sid: &str) {
     state
         .lock()
@@ -86,8 +81,6 @@ fn a_camel_case_allowlist_is_dropped_exactly_as_goose_drops_it() {
     );
 }
 
-/// A credential is proved by starting the extension, never by reading the
-/// value back — so a missing secret has to be an error here.
 #[test]
 fn a_session_add_fails_until_the_secret_is_stored() {
     let state: Shared = Arc::default();
@@ -111,9 +104,6 @@ fn a_session_add_fails_until_the_secret_is_stored() {
     call("_goose/unstable/session/extensions/add", &params, &state).unwrap();
 }
 
-/// goose logs "Secret value is not a string; skipping" for a value that
-/// arrived as a number — an app password of all digits is the realistic
-/// case — and then starts the extension with no credential at all.
 #[test]
 fn a_non_string_secret_is_skipped_and_the_extension_will_not_start() {
     let state: Shared = Arc::default();
@@ -134,8 +124,6 @@ fn a_non_string_secret_is_skipped_and_the_extension_will_not_start() {
     assert!(err.1.contains("missing env"), "got: {}", err.1);
 }
 
-/// The handshake is worth nothing without a session to run it in, so an
-/// unknown session id must not look like a passing credential check.
 #[test]
 fn a_session_add_needs_a_live_session() {
     let state: Shared = Arc::default();
@@ -161,9 +149,6 @@ fn toggling_an_unknown_extension_is_an_error() {
     .is_err());
 }
 
-/// An `mcp` extension's name lives on the server, not beside it — a mock
-/// that read the wrong one would key everything it stored as `""`, and the
-/// client's verified add would never find what it had just written.
 #[test]
 fn an_mcp_extension_is_named_by_its_server() {
     let mcp = json!({"type": "mcp", "server": {"name": "todoist", "url": "u", "headers": []}});
@@ -172,26 +157,18 @@ fn an_mcp_extension_is_named_by_its_server() {
     assert_eq!(extension_name(&builtin), "developer");
 }
 
-/// goose *drops* whitespace rather than folding it to `_`, so a display
-/// name with a space is one underscore shorter than the obvious reading.
 #[test]
 fn a_config_key_is_folded_the_way_goose_folds_it() {
     assert_eq!(name_to_key("Mail (IMAP)"), "mail_imap_");
     assert_eq!(name_to_key("mail-imap"), "mail-imap");
 }
 
-/// The zero state has to be reachable, and the fixture switch is what
-/// makes it reachable without deleting anybody's config.
 #[test]
 fn the_empty_fixture_configures_nothing() {
     assert!(Store::new(Fixtures::Empty).configured.is_empty());
     assert!(!Store::new(Fixtures::Full).configured.is_empty());
 }
 
-/// `broken` fails the *first* list and then behaves, so the retry after
-/// the error screen has something to show — and what it shows is an
-/// extension with no allowlist, which is the dangerous state rather than a
-/// malformed one.
 #[test]
 fn the_broken_fixture_fails_once_and_then_serves_an_unrestricted_extension() {
     let state: Shared = Arc::default();

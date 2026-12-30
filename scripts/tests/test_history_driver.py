@@ -1,5 +1,3 @@
-"""Exercise the Swift replay marker pattern and its snapshot checks without XCTest."""
-
 import re
 import unittest
 from pathlib import Path

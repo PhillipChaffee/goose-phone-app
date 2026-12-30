@@ -1,54 +1,3 @@
-//! The scheduler: `_goose/unstable/schedules/*`, backed by four canned jobs
-//! that never touch a `schedule.json`.
-//!
-//! # Exact spellings only
-//!
-//! Seven of the eight methods read `scheduleId`; `running-job/kill` reads
-//! `jobId`, for the same value. That asymmetry is goose's, and a mock generous
-//! enough to answer to either would sign off a client that then fails against
-//! the real server — which is the entire bug this crate exists to prevent.
-//! Unknown keys are *ignored* rather than rejected, because that is what serde
-//! does on the real server: a request whose only id is spelled the other way
-//! looks, to goose, like a request with no id at all.
-//!
-//! # What is not answered
-//!
-//! `schedules/create` and `schedules/running-job/inspect` return `None` and
-//! fall through to [`super::dispatch`]'s `-32601`. The app sends neither —
-//! `create` needs a whole recipe body, and `inspect` returns nothing that is
-//! not already on the list row — and answering a method nothing sends would be
-//! inventing a contract.
-//!
-//! # Absent, not null
-//!
-//! goose puts `skip_serializing_if = "Option::is_none"` on `lastRun`,
-//! `currentSessionId` and `jobStartTime`, so a job that has never run arrives
-//! with those keys *missing*. This omits them for the same reason the skills
-//! mock omits `supportingFiles`: it is the common shape, and it is the one
-//! shape the client's round-trip fixtures structurally cannot cover.
-//!
-//! # Time, because the mock cannot block
-//!
-//! `schedules/run-now` does not answer on the real server until the run has
-//! finished. [`super::dispatch`] runs inside the connection's read loop — only
-//! `session/prompt` gets a `tokio::spawn` — so a handler that slept would
-//! block the whole socket, and every other request behind it.
-//!
-//! So run-now answers immediately and stamps a *wall clock*: the job reports
-//! `currentlyRunning: true` until it passes. That is not a lie about the
-//! server so much as a real transient of it — the scheduler's own bookkeeping
-//! clears `currently_running` after the run resolves, so a run that finished
-//! quickly does list as running for a moment. Stretching that moment to
-//! [`RUN_WINDOW`] is what makes the busy dot, the "running 4m" copy and the
-//! app's five-second polling cadence reachable on a Mac.
-//!
-//! # State
-//!
-//! The store is a process-wide [`LazyLock`], like the recipes one and for the
-//! same reason: schedules are a file on the server's disk, so a pause set over
-//! one socket is visible over the next. Keeping it here also keeps the whole
-//! feature to one file.
-
 use std::sync::{LazyLock, Mutex};
 
 use serde_json::{json, Value};
@@ -58,8 +7,6 @@ use crate::state::{now_epoch, stamp, Fixtures, Kind, Shared, State};
 
 use super::{required_str, scheduler_disabled, Handled};
 
-/// Cheap gate so the locks below are only taken for a method that could be
-/// ours: `handle` sits on the path of every request `core` did not answer.
 const PREFIX: &str = "_goose/unstable/schedules/";
 
 const LIST: &str = "_goose/unstable/schedules/list";
@@ -71,21 +18,12 @@ const RUN_NOW: &str = "_goose/unstable/schedules/run-now";
 const SESSIONS: &str = "_goose/unstable/schedules/sessions/list";
 const KILL: &str = "_goose/unstable/schedules/running-job/kill";
 
-/// The eight methods this mock owns. Anything else under [`PREFIX`] falls
-/// through to the `-32601`, which is what the app reads as "not offered".
 const OWNED: [&str; 8] = [
     LIST, UPDATE, DELETE, PAUSE, UNPAUSE, RUN_NOW, SESSIONS, KILL,
 ];
 
-/// How long a job keeps reporting itself as running after `run-now`.
-///
-/// Long enough to see the dot go amber, watch a poll or two land, and press
-/// Kill; short enough that a fixture run does not sit busy forever. The app's
-/// busy cadence is five seconds, so this is four ticks.
 const RUN_WINDOW: i64 = 20;
 
-/// The seeded job that arrives already running, so the busy state exists
-/// without anybody having to press anything.
 const SEEDED_RUN_WINDOW: i64 = 30 * 60;
 
 static SCHEDULES: LazyLock<Mutex<Store>> = LazyLock::new(|| Mutex::new(Store::seeded()));
@@ -96,9 +34,6 @@ pub(crate) fn handle(method: &str, params: &Value, state: &Shared, _out: &Out) -
     }
     let (fixtures, no_scheduler, runs) = {
         let state = state.lock().unwrap();
-        // Every scheduled session the mock holds, newest first — the pool a
-        // job's history is drawn from. Read here, under the one lock, so
-        // `answer` below is over plain data and a unit test can drive it.
         (state.fixtures, state.no_scheduler, scheduled_runs(&state))
     };
     answer(
@@ -111,8 +46,6 @@ pub(crate) fn handle(method: &str, params: &Value, state: &Shared, _out: &Out) -
     )
 }
 
-/// The dispatch, over plain data so the tests can drive it without a socket or
-/// the process-wide store.
 fn answer(
     method: &str,
     params: &Value,
@@ -124,9 +57,6 @@ fn answer(
     if !OWNED.contains(&method) {
         return None;
     }
-    // `require_scheduler` fires before the request's id is resolved and before
-    // its cron is parsed, so a scheduler-less server refuses every method in
-    // the namespace whatever the params say.
     if no_scheduler {
         return Some(Err(scheduler_disabled()));
     }
@@ -146,7 +76,6 @@ fn answer(
         PAUSE => required_str(params, "scheduleId").and_then(|id| store.set_paused(id, true)),
         UNPAUSE => required_str(params, "scheduleId").and_then(|id| store.set_paused(id, false)),
         RUN_NOW => required_str(params, "scheduleId").and_then(|id| store.run_now(id, runs, now)),
-        // `jobId`, and only `jobId` — see the module doc.
         KILL => required_str(params, "jobId").and_then(|id| store.kill(id)),
         SESSIONS => match (
             required_str(params, "scheduleId"),
@@ -160,11 +89,6 @@ fn answer(
     Some(result)
 }
 
-// ------------------------------------------------------------------ requests
-
-/// `limit` on `schedules/sessions/list`, which goose marks required — not an
-/// optional page size with a default. A client that omits it gets a `-32602`
-/// here for the same reason it would there.
 fn required_u64(params: &Value, key: &str) -> Result<usize, (i64, String)> {
     params
         .get(key)
@@ -178,24 +102,10 @@ fn required_u64(params: &Value, key: &str) -> Result<usize, (i64, String)> {
         })
 }
 
-// -------------------------------------------------------------------- errors
-
-/// What goose answers for a schedule id nothing matches: ACP's
-/// resource-not-found, from `schedule_not_found_or_internal`.
-///
-/// The real server puts `{"uri": id}` in `data` and this frame builder carries
-/// only strings, so the *code* is the part the two can agree on — which is why
-/// the wire test asserts on -32002 and never on the sentence.
 fn not_found(id: &str) -> (i64, String) {
     (-32002, format!("schedule not found: {id}"))
 }
 
-// ---------------------------------------------------------------- the store
-
-/// One scheduled job. A struct rather than the recipes mock's raw [`Value`]
-/// because every field of `ScheduledJobDto` is modelled by the client, so
-/// there is no unmodelled half to preserve — and because half of them are
-/// mutated by the seven methods that are not `list`.
 #[derive(Debug, Clone)]
 struct Job {
     id: String,
@@ -203,18 +113,12 @@ struct Job {
     cron: String,
     last_run: Option<String>,
     paused: bool,
-    /// Which seeded session is this job's history, by title. `None` for a job
-    /// that has never produced one.
     session_title: Option<&'static str>,
-    /// Epoch second at which the scheduler's bookkeeping clears the run, or
-    /// `None` when nothing is running.
     running_until: Option<i64>,
     started_at: Option<String>,
 }
 
 impl Job {
-    /// The wire shape, with the three nullable keys omitted rather than sent
-    /// as `null` — see the module doc.
     fn dto(&self, runs: &[Run]) -> Value {
         let running = self.running_until.is_some();
         let mut dto = json!({
@@ -247,9 +151,6 @@ impl Job {
 #[derive(Debug)]
 struct Store {
     jobs: Vec<Job>,
-    /// Whether the `broken` fixture set has already spent its one failure.
-    /// The point of that switch is the app's error-then-retry path, and a
-    /// server that failed forever would only ever prove the first half of it.
     broken_list_served: bool,
 }
 
@@ -261,8 +162,6 @@ impl Store {
         }
     }
 
-    /// Clear the runs whose window has passed, exactly as the scheduler's own
-    /// bookkeeping would, and stamp their `lastRun` on the way out.
     fn reap(&mut self, now: i64) {
         for job in &mut self.jobs {
             if job.running_until.is_some_and(|until| now >= until) {
@@ -303,8 +202,6 @@ impl Store {
         Ok(json!({ "jobs": jobs }))
     }
 
-    /// goose re-lists internally and hands back the stored job, so a client
-    /// can prove the cadence actually changed without a second call.
     fn update(
         &mut self,
         id: &str,
@@ -336,8 +233,6 @@ impl Store {
         job.running_until = Some(now + RUN_WINDOW);
         job.started_at = Some(stamp(now).rfc3339);
         let session = job.newest_run(runs).map(|run| run.id.clone());
-        // `completed` immediately, with the job still listing as running: the
-        // module doc says why the mock cannot do it the other way round.
         let mut reply = json!({ "status": "completed" });
         if let Some(session) = session {
             reply["sessionId"] = Value::String(session);
@@ -348,8 +243,6 @@ impl Store {
     fn kill(&mut self, id: &str) -> Result<Value, (i64, String)> {
         let job = self.find(id)?;
         if job.running_until.is_none() {
-            // goose's `schedule_state_error` maps this to invalid_params, not
-            // to a not-found: the job exists, it simply is not running.
             return Err((-32602, format!("job '{id}' is not running")));
         }
         job.running_until = None;
@@ -370,23 +263,13 @@ impl Store {
     }
 }
 
-// ------------------------------------------------------------- run history
-
-/// One session the scheduler produced, ready to hand back.
 #[derive(Debug, Clone)]
 struct Run {
     title: String,
     id: String,
-    /// The `SessionInfo` shape, built once so `sessions/list` is a filter.
     info: Value,
 }
 
-/// Every `Kind::Scheduled` session the mock holds, newest first.
-///
-/// Resolved against the live store at request time rather than baked into the
-/// fixtures, so a history row opens onto a transcript `session/load` will
-/// actually replay — and so nothing in `state.rs` has to move, which several
-/// `core.rs` pagination tests count on.
 fn scheduled_runs(state: &State) -> Vec<Run> {
     let mut runs: Vec<Run> = state
         .sessions
@@ -395,11 +278,6 @@ fn scheduled_runs(state: &State) -> Vec<Run> {
         .map(|(id, data)| Run {
             title: data.title.clone(),
             id: id.clone(),
-            // `build_session_info` on the real server always attaches the full
-            // `session_meta`, snippet included — unlike `session/list`, which
-            // gates the snippet behind `includeLastMessageSnippet`. So this
-            // listing carries more than a chats page does, and the app renders
-            // both with the same row.
             info: json!({
                 "sessionId": id,
                 "cwd": data.cwd,
@@ -418,9 +296,6 @@ fn scheduled_runs(state: &State) -> Vec<Run> {
             }),
         })
         .collect();
-    // A HashMap has no order, and "newest first" is what the history claims.
-    // The timestamps are RFC 3339 with a fixed offset, so lexicographic order
-    // is chronological order.
     runs.sort_by(|a, b| {
         b.info["updatedAt"]
             .as_str()
@@ -429,41 +304,15 @@ fn scheduled_runs(state: &State) -> Vec<Run> {
     runs
 }
 
-// -------------------------------------------------------------------- fixtures
-
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
 const SCHEDULED_DIR: &str = "/home/demo/.config/goose/scheduled-recipes";
 
-/// The long one: a job id is a recipe file stem, and the row humanises it, so
-/// this is the width the list row and the detail's top bar have to survive.
-/// `docs/audit.js` stress-substitutes the longest text it finds, and short
-/// fixtures give it nothing to bite on.
 const LONG_ID: &str =
     "quarterly-dependency-licence-and-security-audit-across-every-workspace-crate";
 
-/// Four jobs, chosen so every state the two screens draw is reachable without
-/// editing this file:
-///
-/// - `nightly-dependency-audit` arrives **already running**, with a start time
-///   four minutes ago — the busy dot, the "running 4m" copy, the Kill button
-///   and "Watch it run" all have a subject the moment the mock starts. Its
-///   history is a real seeded session, so the button opens a transcript that
-///   replays.
-/// - `weekly-changelog-digest` is **paused**: the off dot, and the banner on
-///   its detail. It has a history too.
-/// - [`LONG_ID`] has **never run** — `lastRun` absent rather than null — and is
-///   the stress fixture.
-/// - `staging-smoke-tests-during-office-hours` carries a cron this app's
-///   grammar cannot hold, so the row reads "Runs on a schedule" and the
-///   cadence row degrades to a fact instead of opening a sheet that would
-///   rewrite it.
-///
-/// Dated against the moment the process started rather than a date written
-/// into the file: a hardcoded timestamp reads "20 Aug" three weeks later, and
-/// the relative-age copy is then never exercised by the thing it exists for.
 fn seed(now: i64) -> Vec<Job> {
     vec![
         Job {
@@ -499,8 +348,6 @@ fn seed(now: i64) -> Vec<Job> {
         Job {
             id: "staging-smoke-tests-during-office-hours".to_string(),
             source: format!("{SCHEDULED_DIR}/staging-smoke-tests-during-office-hours.yaml"),
-            // Five-field, and a step and a range at that: legal cron that
-            // `src/cron.rs` refuses rather than approximating.
             cron: "*/15 9-17 * * 1-5".to_string(),
             last_run: Some(stamp(now - 40 * MINUTE).rfc3339),
             paused: false,

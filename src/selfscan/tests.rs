@@ -1,8 +1,5 @@
 use super::{code_of, stylesheet};
 
-/// The bug, in miniature, on a fixture rather than on a real file.
-///
-/// A test module must not supply evidence for its own production assertion.
 #[test]
 fn the_scan_cannot_be_answered_by_the_test_module() {
     let source = concat!(
@@ -22,46 +19,24 @@ fn the_scan_cannot_be_answered_by_the_test_module() {
     );
 }
 
-/// Prose is not code. The doc comment above an attribute is about that
-/// attribute and will quote it eventually; a scan that reads comments is a
-/// scan a comment can satisfy.
 #[test]
 fn a_comment_cannot_answer_a_question_about_code() {
     let source = "/// sets \"data-nav\" on the shell\nfn shell() {}\n";
     assert!(!code_of("fixture.rs", source).contains("data-nav"));
 }
 
-/// The cut is a heuristic; the post-condition is the guarantee. A file
-/// that puts its tests first, or reaches them by an attribute this does
-/// not split on, has to fail loudly here rather than quietly go back to
-/// handing assertions their own source.
-///
-/// `should_panic` on the MESSAGE and not on the panic alone, because the
-/// two asserts in `code_of` fail for opposite reasons and a test that
-/// accepted either would be satisfied by the wrong one.
 #[test]
 #[should_panic(expected = "supply its own needle")]
 fn test_code_left_in_the_region_is_a_failure_and_not_a_scan() {
     let _ = code_of("fixture.rs", "#[test]\nfn t() {}\nfn shell() {}\n");
 }
 
-/// The other half of that: a cut that landed on nothing says so rather
-/// than reporting a clean scan of an empty string. The floor is
-/// `src/shell/mod.rs`'s `assert!(scanned > 10, …)` habit.
 #[test]
 #[should_panic(expected = "holds no function")]
 fn a_region_with_no_code_in_it_is_not_a_clean_scan() {
     let _ = code_of("fixture.rs", "// all prose\n#[cfg(test)]\nmod tests {}\n");
 }
 
-/// #225, on a fixture in the shape of the file it was found on.
-///
-/// `src/views/mod.rs` declares `#[cfg(test)] pub(crate) mod press;` at
-/// line 8 and its real test module at line 338, and the truncation this
-/// replaces kept the seven lines above the first one — no `fn `, so the
-/// floor fired and the file could not be scanned at all. What has to
-/// survive is the code BETWEEN and AFTER the test items, which is where
-/// `ScrollToBottom` lives, and with it `.scroll-bottom`: #209.
 #[test]
 fn a_test_only_item_above_the_code_does_not_take_the_code_with_it() {
     let source = concat!(
@@ -95,10 +70,6 @@ fn a_test_only_item_above_the_code_does_not_take_the_code_with_it() {
     );
 }
 
-/// A `#[cfg(test)]` an `impl` block puts on one method is indented, so the
-/// line walk cannot see where it ends — and everything under it would be
-/// read as shipping code. Nothing in `src/` is written that way today;
-/// this is what says so the day one is.
 #[test]
 #[should_panic(expected = "INDENTED")]
 fn an_indented_test_attribute_is_a_cut_this_walk_cannot_make() {
@@ -111,10 +82,6 @@ fn an_indented_test_attribute_is_a_cut_this_walk_cannot_make() {
     let _ = code_of("fixture.rs", source);
 }
 
-/// The cut takes an item's stacked attributes with it. `src/views/code/mod.rs`
-/// writes `#[cfg(test)]` and then a four-line `#[expect(…)]` above
-/// `mod pressing`, and an attribute line ends no item — so the walk has to
-/// run past all of them to the module's own closing brace.
 #[test]
 fn stacked_attributes_belong_to_the_item_under_them() {
     let source = concat!(
@@ -142,8 +109,6 @@ fn stacked_attributes_belong_to_the_item_under_them() {
     );
 }
 
-/// A file with no test module at all is not an error: the whole of it is
-/// code, and the post-conditions are what decide whether that was true.
 #[test]
 fn a_file_with_no_tests_in_it_is_all_code() {
     let source = "fn shell() {}\nfn other() {}\n";
@@ -258,7 +223,6 @@ fn shipped() {}"#,
     Ok(())
 }
 
-/// Compare the actual Code surface on both sides of a module split.
 #[test]
 fn moving_code_preserves_classes_literals_and_headings() -> io::Result<()> {
     fn snapshot(root: &Path) -> io::Result<[BTreeSet<String>; 3]> {

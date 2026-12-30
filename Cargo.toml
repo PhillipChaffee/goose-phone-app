@@ -6,7 +6,6 @@ members = [
     "crates/opencode-client",
 ]
 
-# CI treats workspace warnings as errors. Public docs are required in all builds.
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"
@@ -17,14 +16,6 @@ trivial_numeric_casts = "warn"
 unused_qualifications = "warn"
 
 [workspace.lints.rustdoc]
-# The whole stable group in one entry: no hand-enumeration of ten names to
-# mistype, and lints rustdoc gains stay owned by the group by default. The
-# nightly-only `missing_doc_code_examples` is deliberately outside the group —
-# it churns with the toolchain channel (unstable) and demands a runnable
-# example on every documented item, which violates the same rule the old
-# `missing_docs` opt-out did. `missing_crate_level_docs` overlaps rustc's
-# `missing_docs` on the crate-line omission; a second gate on the same
-# omission costs nothing.
 all = "deny"
 
 [workspace.lints.clippy]
@@ -33,20 +24,11 @@ pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 cargo = { level = "warn", priority = -1 }
 
-# --- group exceptions, with reasons ---
-# A duplicated transitive dependency version is the dependency graph's
-# business, not this code's: nothing in this repo can resolve it.
 multiple_crate_versions = "allow"
-# Dioxus futures run on a single-threaded UI executor and hold !Send handles
-# by design; requiring Send would mean not using the framework.
 future_not_send = "allow"
-# Nursery style lint that regularly makes match-on-Option harder to read.
 option_if_let_else = "allow"
-# Directly contradicts `unreachable_pub`, which we prefer: pub(crate) in a
-# private module is exactly what unreachable_pub asks for.
 redundant_pub_crate = "allow"
 
-# --- restriction picks: not on by default, wanted here ---
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
@@ -66,15 +48,13 @@ description = "Mobile client (iOS/Android) for a remote goose AI agent server, w
 license = "MIT"
 
 [package.metadata.cargo-shear]
-# Some app tests are loaded by path from tests/behavior and tests/support.
 ignored = [
-    "base64",       # Those tests encode and decode the attachment payload bytes.
-    "tokio-rustls", # The mock peer in tests/support/trust.rs accepts TLS.
-    "dioxus-html",  # Enables the host renderer's serialized synthetic events.
+    "base64",
+    "tokio-rustls",
+    "dioxus-html",
 ]
 
 [dependencies]
-# Hosts compile the component tree for tests without a native renderer.
 dioxus = { version = "0.7.10", features = [] }
 dioxus-sdk-storage = "0.7.0"
 directories = "4"
@@ -90,39 +70,23 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 dioxus = { version = "0.7.10", features = ["mobile"] }
 
-# Render components in host tests without opening a window.
 [dev-dependencies]
-# Mounted tests dispatch synthetic events without a platform renderer.
 dioxus-html = { version = "0.7.10", features = ["serialize"] }
 base64 = "0.22"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
-# Test-only source checks need Rust item boundaries and original byte offsets.
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "2", features = ["full", "visit"] }
 tempfile = "3"
 dioxus-ssr = "0.7"
 
-# A runtime for the tests that touch code which constructs a `tokio` timer or
-# spawns onto one — `show_toast`'s four-second dismissal, `spawn_forever` in the
-# state pump. The runtime is entered so those constructions do not panic;
-# nothing waits on it.
 tokio = { version = "1", features = ["rt", "net", "macros", "time", "sync", "test-util"] }
 
-# `AcpClient` has no constructor that is not `connect`, so the only way to
-# drive the half of a feature module that runs WITH a client is to put a socket
-# in front of it. `src/scheduler.rs`'s harness stands up a plain-`ws://`
-# JSON-RPC server on a loopback port and connects to that; `ws_url` only reaches
-# for TLS on an `https://` base, so no certificate is involved.
-#
-# Both versions are ones the workspace already resolves for
-# `crates/mock-goose-server`, so neither adds a package to `Cargo.lock`.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", features = ["sink"] }
 
 [lints]
 workspace = true
 
-# Empty dx discovery marker pending native tooling verification.
 [features]
 default = ["desktop"]
 desktop = []
@@ -137,10 +101,8 @@ strip = true
 inherits = "dev"
 opt-level = 2
 
-# Dioxus 0.7 requests Tao 0.34 on both phones. Only iOS needs the new scene delegate.
 [patch.crates-io]
 tao = { path = "platform/tao" }
 
-# The Android tag declares an older path dependency. Keep the shipped JNI macro.
 [patch."https://github.com/tauri-apps/tao"]
 tao-macros = { version = "=0.1.4", registry = "crates-io" }

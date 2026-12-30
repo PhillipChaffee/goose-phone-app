@@ -1,5 +1,3 @@
-//! HTTP operations on an individual OpenCode server.
-
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -8,11 +6,6 @@ use crate::{
     FileDiff, MessageWithParts, ModelInfo, ModelRef, PromptPart, SessionMeta,
 };
 
-/// The `model` of a chat's resolved `opencode.json`, if it names one.
-///
-/// Pure, so the decoding is testable without a server. Anything that is not a
-/// non-empty string is `None`: a config that names no model, or names one as a
-/// number, has not told us which model runs.
 pub(super) fn config_model(v: &Value) -> Option<String> {
     v.get("model")
         .and_then(Value::as_str)
@@ -20,8 +13,6 @@ pub(super) fn config_model(v: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// `GET /config/providers` and `GET /provider` differ only in the key their
-/// provider array hangs off; both carry the same `Provider` objects.
 #[derive(Debug, Deserialize)]
 pub(super) struct ProviderCatalog {
     #[serde(default)]
@@ -38,8 +29,6 @@ struct ProviderEntry {
 }
 
 impl ProviderCatalog {
-    /// Every model, flattened, with each entry's `providerID` filled in from
-    /// its provider when the server left it off.
     pub(super) fn models(self) -> Vec<ModelInfo> {
         let mut out: Vec<ModelInfo> = self
             .providers
@@ -61,11 +50,6 @@ impl ProviderCatalog {
                 })
             })
             .collect();
-        // Both keys are read because a build answers on one route or the
-        // other, but a build that fills in both would otherwise hand back
-        // every model twice — and two entries with the same reference are
-        // indistinguishable in a picker, so there is nothing downstream can
-        // do about it.
         out.sort_by(|a, b| {
             a.provider_id
                 .cmp(&b.provider_id)
@@ -174,8 +158,6 @@ impl CodeClient {
                 Err(e) => last = Some(e.into()),
             }
         }
-        // Both routes answered but neither held a catalogue: an empty list is
-        // the honest report, and the sheet renders it as "none offered".
         last.map_or_else(|| Ok(Vec::new()), Err)
     }
 
@@ -460,13 +442,6 @@ impl CodeClient {
     }
 }
 
-/// The body both prompt routes take: the message, plus the three things that
-/// ride a turn rather than being set on the session beforehand.
-///
-/// A field is sent only when there is something to say. `OpenCode` keeps
-/// whatever the session already has for anything the body omits, so an empty
-/// string here would not mean "leave it" — it would mean "use the model, tier
-/// or agent called nothing", which is a 400.
 pub(super) fn prompt_body(
     parts: &[PromptPart],
     model: Option<&ModelRef>,

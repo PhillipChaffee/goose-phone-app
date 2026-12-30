@@ -1,24 +1,3 @@
-//! Recipes: the saved, parameterised prompts goose keeps as YAML files.
-//!
-//! The phone is a *consumer* of recipes, not an author of them. It lists them,
-//! reads what a run would ask for, deletes one, puts one on a cron, and hands
-//! one to another device as a deeplink. It does not wrap `recipes/save`,
-//! `recipes/parse` or `recipes/to-yaml` — authoring a recipe is a text-editor
-//! job and a phone is the wrong editor — nor `recipes/slash-command`, because
-//! this app's composer has no `/` autocomplete, so setting one would configure
-//! a feature that cannot be reached from the device that set it.
-//!
-//! [`AcpClient::recipes_schedule`] is the only way this program creates a
-//! schedule at all. goose also offers `schedules/create`, but that takes a
-//! whole [`Recipe`] body and re-writes it to disk; `recipes/schedule` takes an
-//! id and a cron string, which is what a row in a list actually has. Both go
-//! through `require_scheduler`, so both answer `-32601` — mapped here to
-//! [`AcpError::Unsupported`] — on a server started without
-//! `--enable-scheduler`.
-//!
-//! Everything in this file is `snake_case` on the wire, so per the module
-//! rules in [`super`] not one field carries a rename.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -31,8 +10,6 @@ const DELETE: &str = "_goose/unstable/recipes/delete";
 const SCAN: &str = "_goose/unstable/recipes/scan";
 const SCHEDULE: &str = "_goose/unstable/recipes/schedule";
 const ENCODE: &str = "_goose/unstable/recipes/encode";
-
-// ---------------------------------------------------------------- wire types
 
 /// The `recipes/list` reply.
 ///
@@ -354,7 +331,6 @@ impl From<RecipeRequirement> for String {
     }
 }
 
-/// The `recipes/scan` reply.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct ScanResponse {
     #[serde(default)]
@@ -363,7 +339,6 @@ struct ScanResponse {
     extra: Map<String, Value>,
 }
 
-/// The `recipes/encode` reply.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct EncodeResponse {
     #[serde(default)]
@@ -371,8 +346,6 @@ struct EncodeResponse {
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
-
-// ------------------------------------------------------------ domain methods
 
 impl RecipeListEntry {
     /// How many values running this recipe involves, blocking or not.
@@ -414,14 +387,6 @@ impl RecipeListEntry {
     }
 }
 
-// ------------------------------------------------------------ request frames
-//
-// One builder per method, free functions over plain data so the exact keys
-// each call puts on the wire are pinned by a unit test instead of by a live
-// server. goose sets `deny_unknown_fields` on nothing, so a request key
-// spelled wrong is accepted and ignored — `cronSchedule` would return success
-// having scheduled nothing.
-
 fn list_params() -> Value {
     json!({})
 }
@@ -431,20 +396,13 @@ fn delete_params(id: &str) -> Value {
 }
 
 fn schedule_params(id: &str, cron: Option<&str>) -> Value {
-    // `null` is sent rather than the key omitted: both mean "unschedule" to
-    // goose, but only the explicit null says on the wire what the user asked
-    // for, which is the difference between reading a capture and guessing at
-    // one.
     json!({ "id": id, "cron_schedule": cron })
 }
 
-/// The body `scan` and `encode` share.
 fn recipe_params(recipe: &Recipe) -> Result<Value, AcpError> {
     let recipe = serde_json::to_value(recipe).map_err(|e| AcpError::Transport(e.to_string()))?;
     Ok(json!({ "recipe": recipe }))
 }
-
-// ----------------------------------------------------------------- the calls
 
 impl AcpClient {
     /// Every recipe goose can see on disk, newest file first.

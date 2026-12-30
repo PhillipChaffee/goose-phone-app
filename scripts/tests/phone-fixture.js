@@ -19,7 +19,6 @@ async function mountPhone(page, state, { width = 402, height = 874, root = 16, t
 
   for (const path of STYLESHEETS) await page.addStyleTag({ path });
   await page.addStyleTag({ content: AT_REST_CSS });
-  // The audit font tokens must come last to override the app's font stacks.
   await page.addStyleTag({ content: FONT_CSS });
   await page.evaluate(() => document.fonts.ready);
 }

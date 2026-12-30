@@ -1,14 +1,9 @@
-//! Fold Goose session updates into the displayed transcript.
-
 use dioxus::prelude::{ReadableExt as _, Signal, WritableExt as _};
 use goose_acp_client::{MessageChunk, SessionUpdate, ToolCallUpdate};
 
 use crate::state::{apply_config_update, mark_gap, AppCtx, ChatItem, ChatState};
 
 pub(crate) fn apply_update(ctx: &AppCtx, session_id: &str, update: SessionUpdate) {
-    // Above the match, so the mark is "a frame for this session reached the
-    // fold" rather than "a frame of a shape this arm happens to handle".
-    // Silent unless a `session/load` for this same session is in flight.
     #[cfg(debug_assertions)]
     let report_fold = crate::timing::replay_frame(session_id);
 
@@ -80,8 +75,6 @@ fn check_replayed_attachment(ctx: &AppCtx, session_id: &str, chunk: &MessageChun
     }
     let load = ctx.replay_id();
     let current = ctx.chats.chat.peek();
-    // push_user_attachment extends a trailing user bubble or
-    // opens a new one. Match its bytes before it drops them.
     let index = current.items.len()
         - usize::from(matches!(current.items.last(), Some(ChatItem::User { .. })));
     if let Some(prompt) = ctx
@@ -114,11 +107,6 @@ enum ChunkKind {
 }
 
 fn push_chunk(chat: &mut Signal<ChatState>, chunk: MessageChunk, kind: ChunkKind) {
-    // A user chunk that is not text is a file they attached, and it belongs
-    // beside the message rather than inside it as "[image: image/jpeg]",
-    // which is all `text_repr` could ever say about it. Agent chunks keep the
-    // placeholder: an image the agent sends is not an attachment on a turn
-    // the reader made.
     if matches!(kind, ChunkKind::User) && chunk.content.is_attachment() {
         push_user_attachment(chat, &chunk.content);
         return;
@@ -130,7 +118,6 @@ fn push_chunk(chat: &mut Signal<ChatState>, chunk: MessageChunk, kind: ChunkKind
     let message_id = chunk.message_id;
     let mut c = chat.write();
 
-    // Append to the trailing bubble when it belongs to the same message.
     match (&kind, c.items.last_mut()) {
         (
             ChunkKind::Assistant,
@@ -176,16 +163,9 @@ fn push_chunk(chat: &mut Signal<ChatState>, chunk: MessageChunk, kind: ChunkKind
     });
 }
 
-/// Hang a replayed attachment off the user's turn.
-///
-/// goose sends the message's blocks as separate chunks, and the text one
-/// arrives first, so the bubble is normally already there. When it is not —
-/// a message that is nothing but a photo — the attachment opens one.
 fn push_user_attachment(chat: &mut Signal<ChatState>, block: &goose_acp_client::ContentBlock) {
     let mut record = crate::attach::from_content_block(block);
     let mut c = chat.write();
-    // A replayed image is bytes and a mime type and nothing else, so this is
-    // where a photo this phone sent gets its name and its thumbnail back.
     crate::attach::adopt_sent(&mut c.attach_replay, &mut record);
     if let Some(ChatItem::User { attachments, .. }) = c.items.last_mut() {
         attachments.push(record);
@@ -230,13 +210,6 @@ fn apply_tool_update(chat: &mut Signal<ChatState>, update: &ToolCallUpdate) {
     if let Some(s) = update.status.clone() {
         *status = s;
     }
-    // The structure accumulates the way the string does — an update carries
-    // the entries this beat added, not the whole result over again, so the
-    // last write must not be the only one that survives.
-    //
-    // `contents()` and `content_text()` are two pure reads of the same JSON
-    // and the second is written over the first, so they cannot disagree about
-    // what arrived; the cost is decoding a two-entry array twice per beat.
     contents.extend(update.contents());
     append_tool_output(output, update);
 }

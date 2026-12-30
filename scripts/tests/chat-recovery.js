@@ -1,4 +1,3 @@
-// Synthetic states missing from the captured gallery. Run with node --test.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { launchBrowser, mountPhone, watchTranscript, hitCount, showNotice, showModelChoices } = require('./phone-fixture');
@@ -12,8 +11,6 @@ function icon(path) {
     <path d="${path}"></path></svg>`;
 }
 
-// ChatCompose and RestoreUnsentMessage in views/chat.rs, AttachTray and
-// attachment_list in views/attach.rs. A refusal previews files before Restore.
 async function refused(page, { toast = false, long = false } = {}) {
   const name = long ? 'Quarterly-notes-for-the-architecture-review-and-retrospective.txt' : 'notes.txt';
   const file = `<span class="attach-icon">${icon('M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M9 13h6M9 17h4')}</span>`;
@@ -34,7 +31,6 @@ async function refused(page, { toast = false, long = false } = {}) {
   if (toast) await showNotice(page, `Prompt failed: ${reason} — its attachments are back in the composer`);
 }
 
-// SessionSettingsSheet drills into Model inside the same sheet.
 async function openModels(page) {
   const models = ['Claude Opus 5', 'Claude Sonnet 5', 'GPT-5.2', 'Qwen3 Coder 480B'];
   await page.locator('.composer').evaluate(footer => {
@@ -54,8 +50,6 @@ async function interrupted(page) {
   });
 }
 
-// scrollIntoView can move even an overflow:hidden ancestor. Check real
-// scrollports too, and reject any movement of the pinned app itself.
 async function scrollEnds(container) {
   const positions = await container.evaluate(el => {
     const style = getComputedStyle(el);
@@ -89,8 +83,6 @@ async function readBack(page) {
   await page.waitForSelector('body.away-from-bottom');
 }
 
-// A scrollTop at the bottom tells us nothing about how much of the last
-// line made it past the scrim. Measure its painted text and hit-test it.
 async function pinnedLine(page) {
   await page.evaluate(() => { window.__transcript.scrollTop = window.__transcript.scrollHeight; });
   await page.waitForFunction(() => window.__atBottom === true);

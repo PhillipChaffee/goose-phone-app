@@ -1,7 +1,3 @@
-//! The mock's whole world: the sessions it knows about, the session config
-//! the client last set, and the fixture switches that decide which of those a
-//! test run gets.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,34 +8,16 @@ use serde_json::{json, Value};
 pub(crate) struct SessionData {
     pub(crate) cwd: String,
     pub(crate) title: String,
-    /// Stored `session/update` payloads, replayed verbatim on session/load.
     pub(crate) conversation: Vec<Value>,
     pub(crate) message_count: u64,
     pub(crate) snippet: String,
-    /// What produced this session — the thing `_meta.types` filters on.
     pub(crate) kind: Kind,
-    /// Set by `session/rename`, exactly as goose's `user_set_name` is: it is
-    /// what stops the auto-titler writing over a name a person chose.
     pub(crate) user_set_name: bool,
     pub(crate) created_at: String,
-    /// Last write of any kind, reported as `updatedAt`. A rename bumps it —
-    /// goose's update statement ends `updated_at = datetime('now')`.
     pub(crate) updated_at: String,
-    /// Last *message*, which is what the list is ordered by and what the
-    /// cursor walks. Goose sorts on
-    /// `COALESCE(MAX(message timestamp), updated_at)`, so the two come apart
-    /// the moment a session is renamed: the badge says "now" and the row does
-    /// not move. Keeping them apart here is the only way the app can be shown
-    /// that before a user is.
     pub(crate) sort_at: String,
 }
 
-/// The three session kinds goose's `session/list` will filter by.
-///
-/// Spelled out here rather than borrowed from `goose-acp-client` on purpose:
-/// the mock is the *other side* of the wire, and a shared enum could not
-/// disagree with the client about a wire string. The wire tests are what
-/// prove the two agree.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Kind {
     #[default]
@@ -64,27 +42,14 @@ impl Kind {
     }
 }
 
-/// Which set of canned data the mock serves.
-///
-/// Every screen in the app has three shapes worth testing and only one of
-/// them is the interesting-looking one, so the choice is a process-level
-/// switch (`MOCK_FIXTURES`) rather than a per-call one: a test spawns the
-/// server it wants and then talks normal protocol to it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Fixtures {
-    /// Populated lists — recipes, skills, schedules, extensions all present.
     Full,
-    /// Every list answers `[]`, which is the zero-state each screen draws.
     Empty,
-    /// Lists answer with errors or malformed entries, for the error paths.
     Broken,
 }
 
 impl Fixtures {
-    /// `MOCK_FIXTURES`, defaulting to [`Fixtures::Full`]. An unrecognised
-    /// value is `full` rather than a hard exit: this is a test double, and
-    /// failing to start is a worse diagnostic than a banner that disagrees
-    /// with what was asked for.
     fn from_env() -> Self {
         match std::env::var("MOCK_FIXTURES").as_deref() {
             Ok("empty") => Self::Empty,
@@ -102,8 +67,6 @@ impl Fixtures {
     }
 }
 
-/// A drawer refresh needs loaded rows and a live cursor before the error.
-/// Counting requests would let an extra initial load consume the failure.
 #[derive(Clone, Copy)]
 pub(crate) enum SessionListFailure {
     FixtureDefault,
@@ -115,59 +78,23 @@ pub(crate) enum SessionListFailure {
 pub(crate) struct State {
     pub(crate) scenario: crate::workload::Scenario,
     pub(crate) sessions: HashMap<String, SessionData>,
-    /// Whatever the client last selected on each option, so a switch actually
-    /// sticks and a reload shows it.
     pub(crate) config: SessionConfig,
-    /// Which canned data to serve. Read by the startup banner today; the
-    /// feature handlers that consume it land with the features themselves.
     pub(crate) fixtures: Fixtures,
-    /// The configured extensions and the secret-store key names. Its shape
-    /// lives with the handler that owns it, so the feature's storage arrives
-    /// and leaves in one file.
     pub(crate) extensions: crate::features::extensions::Store,
-    /// Whether [`Fixtures::Broken`] has spent its one skill-listing failure.
-    ///
-    /// Broken fails the first `sources/list` for filesystem skills and answers
-    /// normally after that, so the screen's recovery — the pull gesture — is a
-    /// path a person can walk. A mock that failed forever would show the error
-    /// state and nothing else, which proves only half of it.
     pub(crate) skills_broken_spent: bool,
     pub(crate) session_list_failure: SessionListFailure,
-    /// Stand in for a goose started without `--enable-scheduler`, whose
-    /// scheduler methods answer `-32601` with the reason in `data`. Same
-    /// story: plumbed here so a scheduler branch has somewhere to read it.
     pub(crate) no_scheduler: bool,
-    /// What happens to a round that is still running when its client goes
-    /// away. See [`DieOnClose`].
     pub(crate) die_on_close: DieOnClose,
 }
 
-/// What the mock does with an in-flight round when the socket dies under it.
-///
-/// This exists because the default is *wrong in a way that hides a real bug*.
-/// `Turn::ask_permission` waits on a oneshot whose sender lives in a map the
-/// turn task itself keeps alive, so a dead socket leaves the turn parked
-/// forever: the mock behaves the way we wish goose behaved, and a regression
-/// test written against it passes on a server that never had the failure.
-///
-/// [`DieOnClose::Abort`] is the measured behaviour of goose 1.46.0
-/// (`docs/permission-durability.md` section 0): the round is discarded, and
-/// the prompt and the generated title are all that survive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum DieOnClose {
-    /// Park the turn forever. Not faithful; kept as the default so every test
-    /// written before this switch existed still means what it meant.
     #[default]
     Park,
-    /// Drop the round: kill the turn, keep the prompt and the title.
     Abort,
 }
 
 impl DieOnClose {
-    /// `MOCK_DIE_ON_CLOSE`, defaulting to [`DieOnClose::Park`]. Only `abort`
-    /// is recognised; a `cancel` mode was designed as a hedge against the
-    /// account that said goose answers its own ask with `Permission::Cancel`,
-    /// and that account was falsified, so there is nothing for it to model.
     fn from_env() -> Self {
         match std::env::var("MOCK_DIE_ON_CLOSE").as_deref() {
             Ok("abort") => Self::Abort,
@@ -183,8 +110,6 @@ impl DieOnClose {
     }
 }
 
-/// The four options goose routes in `session/set_config_option`. Anything
-/// outside them is an `invalid_params` error there and here.
 #[derive(Clone)]
 pub(crate) struct SessionConfig {
     pub(crate) provider: String,
@@ -215,16 +140,10 @@ impl Default for State {
 }
 
 impl State {
-    /// The default state with the environment's fixture switches applied.
-    /// Reading them once at startup — rather than per request — is what makes
-    /// them describable in the banner.
     pub(crate) fn from_env() -> Self {
         let fixtures = Fixtures::from_env();
         Self {
             fixtures,
-            // Fixture-driven canned data is built here rather than in
-            // `default`, so a unit test constructing a bare `State` starts
-            // from nothing and says what it wants out loud.
             extensions: crate::features::extensions::Store::new(fixtures),
             session_list_failure: if matches!(fixtures, Fixtures::Full)
                 && std::env::var("MOCK_FAIL_SESSION_REFRESH_ONCE").is_ok_and(|v| v == "1")
@@ -239,13 +158,6 @@ impl State {
         }
     }
 
-    /// A session id in goose's shape: the day, then the next free number
-    /// within that day.
-    ///
-    /// Goose mints these in SQL — `MAX(SUBSTR(id, 10)) + 1` for rows whose id
-    /// starts with today — so the number is a property of the store, not a
-    /// counter something has to remember to bump. Same here, which is why a
-    /// seeded session and a freshly created one cannot collide.
     pub(crate) fn mint_session_id(&self, day: &str) -> String {
         let used = self.sessions.keys().filter_map(|id| {
             id.strip_prefix(day)
@@ -256,29 +168,18 @@ impl State {
     }
 }
 
-/// Seconds since the Unix epoch.
 pub(crate) fn now_epoch() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs().cast_signed())
 }
 
-/// An instant in the two spellings goose uses for it: the RFC3339 timestamp
-/// that rides on the wire, and the `YYYYMMDD` day its session ids are
-/// numbered within.
 pub(crate) struct Stamp {
     pub(crate) rfc3339: String,
     pub(crate) day: String,
 }
 
-/// [`Stamp`] for `epoch`, in UTC.
-///
-/// Doing calendar arithmetic by hand rather than taking a `chrono` dependency
-/// on a test double: it is fifteen lines, and they are the same fifteen the
-/// app already has in `src/state/mod.rs` for turning a timestamp back into a date.
 pub(crate) fn stamp(epoch: i64) -> Stamp {
-    // Howard Hinnant's civil-from-days, shifted to an era starting 0000-03-01
-    // so a leap day lands at the end of a year and needs no special case.
     let mut days = epoch.div_euclid(86_400) + 719_468;
     let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
     days -= era * 146_097;
@@ -303,13 +204,6 @@ pub(crate) fn stamp(epoch: i64) -> Stamp {
 
 pub(crate) type Shared = Arc<Mutex<State>>;
 
-/// One seeded session, dated against the moment the process started rather
-/// than a date written into the file.
-///
-/// A fixture with a hardcoded timestamp reads "20 Aug" three weeks later, and
-/// the list row's age badge — "now", "2h", "3d" — is then never exercised by
-/// the thing it exists for. Relative offsets keep the spread of ages the
-/// screen was designed around true on any day the mock is run.
 struct Fixture {
     ago: i64,
     kind: Kind,
@@ -323,12 +217,6 @@ const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
-/// The seeded sessions, oldest first so the per-day numbering in their ids
-/// runs forward the way a real store's does.
-///
-/// Between them they cover what `session/list` can be asked: all three kinds,
-/// enough sessions to need three pages, ages from minutes to a week, and one
-/// title long enough to find out what the row does with it.
 fn fixtures() -> Vec<Fixture> {
     vec![
         Fixture {
@@ -409,9 +297,6 @@ fn fixtures() -> Vec<Fixture> {
                        "content":{"type":"text","text":"Re-issued the certificate and restarted the listener on 3285."}}),
             ],
         },
-        // The long-text stress fixture: goose titles a session from its first
-        // message, so a rambling question becomes a rambling title, and this
-        // is the width every list row has to survive.
         Fixture {
             ago: 4 * MINUTE,
             kind: Kind::User,
@@ -428,11 +313,6 @@ fn fixtures() -> Vec<Fixture> {
     ]
 }
 
-/// How many of a conversation's updates are messages a person would count.
-///
-/// Derived rather than written down beside each fixture: goose counts rows in
-/// its message table, so a fixture that claimed a different number would be
-/// stating something the real server cannot.
 fn visible_messages(conversation: &[Value]) -> u64 {
     conversation
         .iter()
@@ -449,16 +329,12 @@ fn visible_messages(conversation: &[Value]) -> u64 {
 
 pub(crate) fn seed(state: &Shared) {
     let mut s = state.lock().unwrap();
-    // `empty` is a store with nothing in it, not a handler that lies about
-    // what it holds: the zero state a screen draws is the one a fresh install
-    // actually produces, and a session created during the run still lists.
     if matches!(s.fixtures, Fixtures::Empty) {
         return;
     }
 
     let now = now_epoch();
     for mut fixture in fixtures() {
-        // Keep the populated starting chat and pagination for the phone driver.
         if let crate::workload::Scenario::History(items) = s.scenario {
             if fixture.title == "Seeded example chat" {
                 fixture.snippet = "Question 1";

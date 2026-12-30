@@ -1,7 +1,5 @@
 use super::*;
 
-// ------------------------------------------------- the name, and the acts
-
 #[test]
 fn the_heading_names_the_open_job_and_what_it_is_doing() {
     let html = render_seeded(
@@ -23,9 +21,6 @@ fn the_heading_names_the_open_job_and_what_it_is_doing() {
     );
 }
 
-/// The reachable fallback: the poll replaces the list under the screen, so
-/// the heading has to answer for a job that is no longer there rather than
-/// leaving the previous job's name on screen.
 #[test]
 fn the_heading_still_answers_for_a_job_that_is_gone() {
     let html = render_seeded(
@@ -42,8 +37,6 @@ fn the_heading_still_answers_for_a_job_that_is_gone() {
     );
 }
 
-/// [`heading`] renders nothing of its own, so the only way to see it is to
-/// run it inside a scope that has an `AppCtx` and print what it returned.
 #[expect(
     non_snake_case,
     reason = "a Dioxus component is named like a component"
@@ -58,9 +51,6 @@ fn HeadingProbe() -> Element {
     }
 }
 
-/// The ids `detail_actions` hands out and the calls behind them are two
-/// lists that have to agree, and nothing but this checks that they do: a
-/// button whose id has no arm renders, highlights and does nothing at all.
 #[test]
 fn every_detail_button_reaches_the_call_it_is_labelled_with() {
     let html = render_seeded(
@@ -103,9 +93,6 @@ fn every_detail_button_reaches_the_call_it_is_labelled_with() {
     );
 }
 
-/// Which sheet is open, as a word a probe can print. `Sheet` carries the
-/// id each confirm is about, and that is half of what is being asserted:
-/// a confirm has to survive a re-list that moved the row it came from.
 fn sheet_word(sheet: &Sheet) -> String {
     match sheet {
         Sheet::Closed => "closed".to_owned(),
@@ -115,7 +102,6 @@ fn sheet_word(sheet: &Sheet) -> String {
     }
 }
 
-/// Where the app ended up: the chat it opened, or that it did not move.
 fn place_word(ctx: &AppCtx) -> String {
     if (ctx.tab)() == Tab::Home && (ctx.screen)() == crate::state::Screen::Chat {
         let chat = ctx.chats.chat.peek();
@@ -127,8 +113,6 @@ fn place_word(ctx: &AppCtx) -> String {
     "scheduler".to_owned()
 }
 
-/// [`act`] writes to the context and returns nothing, so each arm is run
-/// here and what it changed is rendered as a line to assert on.
 #[expect(
     non_snake_case,
     reason = "a Dioxus component is named like a component"
@@ -151,8 +135,6 @@ fn ActProbe() -> Element {
         act(&ctx, "kill", JOB, None);
         lines.push(format!("kill: {}", sheet_word(&ctx.scheduler.sheet.peek())));
 
-        // An id the table has no arm for must leave the screen exactly as
-        // it found it — whatever was open, still open, untouched.
         for state in [
             Sheet::Closed,
             Sheet::Cadence,
@@ -170,8 +152,6 @@ fn ActProbe() -> Element {
         let mut sheet = ctx.scheduler.sheet;
         sheet.set(Sheet::Closed);
 
-        // No client, which is what makes `run_now`'s own report the
-        // observable half: everything else it does is behind an await.
         act(&ctx, "run", JOB, None);
         let toast = ctx.toast.peek().clone();
         lines.push(format!(
@@ -187,12 +167,6 @@ fn ActProbe() -> Element {
         }
     }
 }
-
-// ----------------------------------------- what happens after the render
-//
-// `render` sees one pass. Everything below needs the scope's queued work
-// to run, which is what `render_settled` is for — and what it can reach
-// is what a task does before its first await.
 
 #[test]
 fn the_list_takes_the_poll_epoch() {
@@ -227,11 +201,6 @@ fn the_phone_still_polls_from_whichever_screen_is_up() {
     );
 }
 
-/// The detail's fetch hangs off the connection rather than off the tap
-/// that opened the screen, so that a job opened while offline still gets
-/// its runs the moment the socket comes back. Claiming the slot is the
-/// first thing that fetch does, and it is the half that is observable
-/// without a server.
 #[test]
 fn a_connection_is_what_makes_the_open_job_fetch_its_runs() {
     let online = render_settled(
@@ -264,15 +233,12 @@ fn a_connection_is_what_makes_the_open_job_fetch_its_runs() {
     );
 }
 
-/// The list, with the poll epoch it claimed printed beside it.
 #[expect(
     non_snake_case,
     reason = "a Dioxus component is named like a component"
 )]
 fn PollProbe() -> Element {
     let ctx = crate::state::use_app_ctx();
-    // Read, not peeked: the claim happens in a task after this render, so
-    // the probe has to be subscribed to see the second one.
     let generation = (ctx.scheduler.poll)();
     rsx! {
         super::SchedulerView {}
@@ -280,7 +246,6 @@ fn PollProbe() -> Element {
     }
 }
 
-/// The detail, with the epoch and the history slot it claimed.
 #[expect(
     non_snake_case,
     reason = "a Dioxus component is named like a component"
@@ -296,21 +261,6 @@ fn DetailPollProbe() -> Element {
     }
 }
 
-// ------------------------------------------------------------- pressing
-//
-// Everything above renders. Eleven things on these two screens do not: a
-// tray button, a confirm's Delete, a sheet's Save, the back chevron, the
-// detail's own button row, the Cadence row, a run in the history, and the
-// empty state's one way out. Every one of them is a closure, and a render
-// never calls a closure — so all of them were markup that had been looked
-// at and behaviour that had not.
-//
-// `views::chat::pressing` is the harness that can call one (its module
-// comment is the whole argument for how). It takes the same process-wide
-// lock, for the same reason: `use_app_ctx_provider` opens the ask
-// journal's storage, whose subscription map is a `static`, and two
-// `VirtualDom`s draining task queues at once feed each other and spin.
-
 use crate::views::chat::pressing::{alone, Pressable};
 
 fn tab_word(tab: Tab) -> &'static str {
@@ -324,12 +274,6 @@ fn tab_word(tab: Tab) -> &'static str {
     }
 }
 
-/// Everything a press on these screens can change that the screens
-/// themselves do not put on display, as lines a test can look for.
-///
-/// Read reactively rather than peeked, so the probe re-renders when a
-/// handler writes — a peek here would print the state as it was before the
-/// press and every assertion below would be about the seed.
 fn state_lines(ctx: &AppCtx) -> Vec<String> {
     let screen = match (ctx.scheduler.screen)() {
         Screen::List => "list",
@@ -405,8 +349,6 @@ fn one_job_running(ctx: &AppCtx) {
     opened(ctx, JOB);
 }
 
-/// A detail open on a job the list no longer holds — the arm a job
-/// deleted from another client lands on.
 fn a_job_that_vanished(ctx: &AppCtx) {
     go_online(ctx);
     opened(ctx, JOB);
@@ -436,11 +378,6 @@ fn editing_the_cadence(ctx: &AppCtx) {
     sheet.set(Sheet::Cadence);
 }
 
-/// The empty Scheduler's one way out has to actually go there.
-///
-/// Nothing on this screen can create a schedule, so the button is the
-/// whole of the empty state's usefulness. Wired to nothing it is a dead
-/// control on a dead-end screen, and it looks identical either way.
 #[test]
 fn the_empty_states_button_really_moves_to_recipes() {
     let _alone = alone();
@@ -460,12 +397,6 @@ fn the_empty_states_button_really_moves_to_recipes() {
     );
 }
 
-/// The tray's two buttons, pressed.
-///
-/// Delete carries the id it is about — that is the whole reason `Sheet`
-/// holds one, so a confirm survives a re-list that moved the row — and
-/// Pause reaches a call that says something even with no socket. A handler
-/// wired to nothing produces neither, and produces no error either.
 #[test]
 fn the_rows_tray_reaches_the_pause_and_the_delete_it_is_labelled_with() {
     let _alone = alone();
@@ -494,13 +425,6 @@ fn the_rows_tray_reaches_the_pause_and_the_delete_it_is_labelled_with() {
     );
 }
 
-/// A confirmation has to be able to say yes, and the yes has to be about
-/// the row the swipe came from.
-///
-/// Both confirms on this screen are the same component with different
-/// words, and each carries an id. Answering one must close it and act; a
-/// confirm that closed without acting is the worst of the two, because the
-/// reader has already been told what it was going to do.
 #[test]
 fn answering_a_confirm_closes_it_and_acts_on_the_job_it_named() {
     let _alone = alone();
@@ -529,12 +453,6 @@ fn answering_a_confirm_closes_it_and_acts_on_the_job_it_named() {
     );
 }
 
-/// Save writes and Cancel does not, which is the only difference between
-/// the two buttons a cadence sheet has.
-///
-/// Rendered over the LIST rather than the detail on purpose: the detail's
-/// own button row carries a `btn primary` and a `btn secondary` of its
-/// own, so a press aimed at the sheet would land on Run now.
 #[test]
 fn the_cadence_sheet_saves_on_save_and_writes_nothing_on_cancel() {
     let _alone = alone();
@@ -570,12 +488,6 @@ fn the_cadence_sheet_saves_on_save_and_writes_nothing_on_cancel() {
     );
 }
 
-/// The back chevron, from both of the detail's arms.
-///
-/// The second is the one that has already been shipped wrong once: a job
-/// deleted from another client vanishes under the open screen, and the arm
-/// that draws "no longer on the server" has to keep the way out. A chevron
-/// that renders and does nothing is the same dead end with a button on it.
 #[test]
 fn the_detail_chevron_goes_back_from_a_job_and_from_the_absence_of_one() {
     let _alone = alone();
@@ -600,13 +512,6 @@ fn the_detail_chevron_goes_back_from_a_job_and_from_the_absence_of_one() {
     );
 }
 
-/// The detail's own buttons reach [`act`], which is the table `ActProbe`
-/// checks the arms of. This is the wiring between the two: a button whose
-/// `onclick` stopped calling `act` renders, highlights, and does nothing.
-///
-/// Kill is the one pressed here because its answer is a state and not a
-/// toast — the confirm it opens carries the job's id, so the assertion is
-/// about which job as well as about whether.
 #[test]
 fn the_detail_button_row_reaches_the_calls_behind_it() {
     let _alone = alone();
@@ -623,10 +528,6 @@ fn the_detail_button_row_reaches_the_calls_behind_it() {
     );
 }
 
-/// The Cadence row is the only control in the facts card, and the sheet is
-/// the only way to change when a job runs. A row that stopped opening it
-/// would leave the cadence readable and unchangeable, looking exactly like
-/// the `Fixed` arm that is deliberately both.
 #[test]
 fn the_cadence_row_is_the_way_into_the_sheet() {
     let _alone = alone();
@@ -640,13 +541,6 @@ fn the_cadence_row_is_the_way_into_the_sheet() {
     );
 }
 
-/// A run in the history is a chat, and tapping one has to land in the
-/// stack that draws chats.
-///
-/// `open_session` sets the Home *screen* and never the tab, so the row's
-/// handler goes through `scheduler::watch` for the one line that moves the
-/// drawer. Wire it to `open_session` directly and the transcript loads
-/// into a stack nothing is rendering — the tap looks like a dead row.
 #[test]
 fn tapping_a_run_opens_it_as_the_chat_it_is() {
     let _alone = alone();

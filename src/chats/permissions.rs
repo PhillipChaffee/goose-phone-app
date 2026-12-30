@@ -1,5 +1,3 @@
-//! Goose permission requests, their recorded outcomes, and owner-checked replies.
-
 use std::rc::Rc;
 
 use dioxus::dioxus_core::spawn_forever;
@@ -11,13 +9,6 @@ use crate::ask_journal::{self, JournalKey};
 use crate::state::ownership::{self, GooseSessionId, Owner};
 use crate::state::{now_secs, show_toast, AppCtx};
 
-/// What the journal keeps about an ask, resolved at the moment it arrives.
-///
-/// Both strings are computed here rather than looked up later, because later
-/// is after a reconnect that rebuilt the chat and re-fetched the list. The
-/// title uses the same fallback chain as [`crate::views::chat::PermissionModal`]
-/// so the card names the ask the way the modal named it, and the session name
-/// is resolved the way the modal resolves a foreign session.
 fn ask_record(ctx: &AppCtx, request: &PermissionRequest) -> crate::ask_journal::AskRecord {
     let title = request
         .tool_call
@@ -65,15 +56,12 @@ impl AppCtx {
     }
 }
 
-/// The same tool may be waiting in another account by the time the click lands.
 pub(crate) fn dismiss_lost_ask(ctx: &AppCtx, key: &JournalKey) {
     if ctx.journal_scope() == key.scope {
         ctx.update_journal(|entries| ask_journal::acknowledge(entries, key, now_secs()));
     }
 }
 
-/// Use the same write tracking as a manual decision. All cancellations
-/// must enter the socket FIFO before Stop queues its session/cancel.
 pub(crate) fn answer_pending_permissions(ctx: &AppCtx, session_id: &str) {
     let targets: Vec<_> = ctx
         .chats
@@ -88,19 +76,6 @@ pub(crate) fn answer_pending_permissions(ctx: &AppCtx, session_id: &str) {
     }
 }
 
-/// Drop `session_id`'s queued asks without answering them, because there is
-/// nothing to answer *into*.
-///
-/// The distinction from [`answer_pending_permissions`] is not cosmetic.
-/// `respond_permission` on a dead transport pushes a command into a channel
-/// whose receiver is gone; it looks like an answer and is not one. Worse, the
-/// old code path cleared the queue on this route with no record of what had
-/// been in it, which is the silence this branch exists to end.
-///
-/// The journal is deliberately NOT marked here. This runs on whichever of two
-/// tasks the runtime wakes first and it cannot tell a dropped tailnet from a
-/// user pressing Disconnect; the pump's `Disconnected` arm can, because the
-/// transport tells it, so that arm is the single place the decision is made.
 pub(crate) fn abandon_pending_permissions(ctx: &AppCtx, session_id: &str) {
     let mut permission = ctx.chats.goose_pending_permissions;
     permission
@@ -108,7 +83,6 @@ pub(crate) fn abandon_pending_permissions(ctx: &AppCtx, session_id: &str) {
         .retain(|req| req.session_id != session_id);
 }
 
-/// The server can reuse a withdrawn ID even on the same connection.
 pub(crate) struct LivePermission {
     owner: Owner,
     token: Option<PermissionToken>,
@@ -135,8 +109,6 @@ fn permission_keys(ctx: &AppCtx, request_id: &Value) -> Rc<[JournalKey]> {
         .collect()
 }
 
-/// A server withdrawal is definitive. A local write confirms only that
-/// the response left this client, never that the tool ran.
 pub(crate) fn finish_permission(ctx: &AppCtx, request_id: &Value, result: &Result<(), AcpError>) {
     ctx.chats
         .permission_tokens
@@ -242,7 +214,6 @@ pub(crate) fn answer_permission(ctx: &AppCtx, target: &LivePermission, option_id
     });
 }
 
-/// Record an ask before showing it so an interrupted decision is visible after restart.
 pub(crate) fn receive_permission(
     ctx: &AppCtx,
     request: PermissionRequest,
@@ -265,44 +236,17 @@ pub(crate) fn receive_permission(
 }
 
 pub(crate) fn clear_after_disconnect(ctx: &AppCtx, cause: DisconnectCause) {
-    // MEASURED (docs/permission-durability.md section 0): the
-    // round is DISCARDED on the server, within 75 seconds, even
-    // when the socket was never closed. There is no declined
-    // tool, no Failed status, no note in the transcript — the
-    // user's prompt and the generated title survive and nothing
-    // else does. The comment that used to stand here said the
-    // server "resolves its own pending permission requests via
-    // the transport-error path", which is the account that run
-    // falsified.
-    //
-    // So clearing the queue is still right — those asks are
-    // unanswerable and a modal over them would be a lie — but it
-    // is local cleanup, not a mirror of anything the server does.
-    // What the journal records, on the other hand, is the loss.
-    //
-    // The journal is marked rather than the queue read, because
-    // by the time this runs the queue is usually already empty:
-    // the transport drains its pending replies before it sends
-    // this event, so `send_prompt`'s post-turn sweep is woken
-    // first and clears the entries for the session it was
-    // running. Reading the queue here would report nothing at all
-    // in the single-session, turn-in-flight case, which is the
-    // whole bug.
     ctx.chats.goose_pending_permissions.clone().write().clear();
     ctx.chats.permission_tokens.clone().write().clear();
     ctx.chats.permission_writes.clone().write().clear();
-    ctx.update_journal(|entries| {
-        match cause {
-            // The user pressed Disconnect, or pressed Connect over
-            // a live connection. They chose it; nothing to narrate.
-            DisconnectCause::Local => {
-                ask_journal::forget_open(entries, now_secs());
-            }
-            DisconnectCause::Transport => crate::ask_journal::lose_open(
-                entries,
-                crate::ask_journal::LostCause::Connection,
-                now_secs(),
-            ),
+    ctx.update_journal(|entries| match cause {
+        DisconnectCause::Local => {
+            ask_journal::forget_open(entries, now_secs());
         }
+        DisconnectCause::Transport => crate::ask_journal::lose_open(
+            entries,
+            crate::ask_journal::LostCause::Connection,
+            now_secs(),
+        ),
     });
 }

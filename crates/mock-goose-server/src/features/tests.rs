@@ -17,7 +17,6 @@ fn required_string_names_the_missing_field() {
         assert!(missing.1.contains(field) && wrong_type.1.contains(field));
     }
 
-    // A valid but unknown ID reaches each store's lookup without deleting a seeded row.
     let recipe = dispatch(recipes, &json!({"id": "job-1"}), &state, &out).unwrap_err();
     let schedule = dispatch(schedules, &json!({"scheduleId": "job-1"}), &state, &out).unwrap_err();
     assert_eq!(recipe, (-32602, "recipe not found: job-1".to_owned()));

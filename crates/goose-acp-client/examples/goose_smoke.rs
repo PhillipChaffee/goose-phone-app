@@ -1,27 +1,5 @@
-//! Protocol smoke test against a running server. Set `GOOSE_SECRET_KEY` to its secret.
-//!
-//! ```sh
-//! cargo run -p goose-acp-client --example goose_smoke -- http://127.0.0.1:3284 "$GOOSE_SECRET_KEY"
-//! ```
-//!
-//! Append `--prompt` to send a test prompt.
-//!
-//! Set `GOOSED_CERT_FINGERPRINT` to verify a self-signed TLS certificate
-//! for the probe and all WebSocket modes.
-//!
-//! `--config` instead opens a session, prints every `configOptions` entry it
-//! arrived with, and sets one — the path the composer's session settings
-//! sheet runs on. It also shows the refreshed set afterwards, including the
-//! case where switching model collapses thinking effort to a single value.
-//!
-//! `--watch` instead connects and idles, reporting how long until the
-//! connection is declared dead — used to verify ping-timeout detection
-//! against a server that stops responding (see `MOCK_SILENT` in
-//! mock-goose-server).
+//! Protocol smoke test against a running Goose server.
 
-// Example code: `expect` on a fixture is a failing check, and stdout is how an
-// example reports what it verified. Both are denied for shipped code. `expect`
-// rather than `allow`: if a use goes away, so should its exception.
 #![expect(
     clippy::expect_used,
     clippy::print_stdout,
@@ -114,7 +92,6 @@ async fn main() {
                             "\n[permission request for {:?} -> allowing once]",
                             p.tool_call.title
                         );
-                        // client handle unavailable here; answered by main task below
                         return Some(p);
                     }
                     AcpEvent::Disconnected { reason, .. } => {
@@ -145,8 +122,6 @@ async fn main() {
     client.close();
 }
 
-/// Connect and idle, reporting how long the connection survives — the
-/// ping-timeout check.
 async fn watch(cfg: &ConnectConfig) {
     let started = Instant::now();
     let (_client, mut events, info) = AcpClient::connect(cfg).await.expect("connect");
@@ -163,11 +138,6 @@ async fn watch(cfg: &ConnectConfig) {
     println!("event stream ended without a Disconnected event");
 }
 
-/// Open a session, show what it can be configured with, and change one thing.
-///
-/// Which option gets changed is picked off the array rather than named, for
-/// the same reason the settings sheet names no ids: the agent decides what it
-/// offers, and a client that hardcodes the list goes stale silently.
 async fn check_config_options(client: &AcpClient) {
     let session = client.session_new("/tmp").await.expect("session/new");
     println!("new session: {}", session.session_id);
@@ -195,8 +165,6 @@ async fn check_config_options(client: &AcpClient) {
     report_options("after the change", &refreshed);
 }
 
-/// Print an option set the way the settings sheet reads it: what it is, what
-/// it is set to, and whether there is anything to choose between.
 fn report_options(when: &str, options: &[goose_acp_client::ConfigOption]) {
     println!("configOptions {when}: {}", options.len());
     for option in options {

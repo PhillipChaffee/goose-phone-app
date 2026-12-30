@@ -4,18 +4,11 @@ use serde_json::{json, Value};
 
 use crate::serverkit::{ok, rpc_error, Harness, Reply};
 
-/// Two screens under one dump key means the second overwrites the first
-/// in the gallery, and whatever it was showing sits outside everything
-/// `docs/audit.js` checks.
 #[test]
 fn each_screen_dumps_under_a_key_of_its_own() {
     assert_ne!(dump_key(Screen::List), dump_key(Screen::Detail));
 }
 
-/// The degraded case. A relative path is the one worth pinning: goose
-/// would resolve it against its own process directory and answer with a
-/// straight face, so the screen would show a different project's skills
-/// and say nothing about it.
 #[test]
 fn only_an_absolute_working_directory_becomes_a_project_dir() {
     assert_eq!(
@@ -37,17 +30,6 @@ fn the_draft_names_the_skill_and_leaves_room() {
     assert_eq!(draft_for("code-review"), "Use the code-review skill: ");
 }
 
-// ------------------------------------------------------------ the server
-//
-// Everything above is a pure function. Everything below is the module's
-// other half — one `let Some(client) = ... else { return }` away from
-// doing nothing — and the rules that live there are about WHAT WENT OUT
-// and HOW OFTEN: fetched once, never polled, `includeProjectSources`
-// false, `projectDir` only when it is a real path. None of those is
-// visible in `Ctx` afterwards, so these run against `crate::serverkit`'s
-// loopback JSON-RPC server and read its request log.
-
-/// One `sources/list` entry, in the shape goose sends one.
 fn wire_source(name: &str, path: &str) -> Value {
     json!({
         "type": "skill",
@@ -63,9 +45,6 @@ fn source(name: &str, path: &str) -> SourceEntry {
     serde_json::from_value(wire_source(name, path)).unwrap()
 }
 
-/// A goose with two filesystem skills and one built-in — deliberately out
-/// of order, and deliberately across the two calls, so the merge has
-/// something to get wrong.
 fn two_halves(_method: &str, params: &Value) -> Reply {
     match params["type"].as_str() {
         Some("skill") => ok(json!({
@@ -75,7 +54,6 @@ fn two_halves(_method: &str, params: &Value) -> Reply {
     }
 }
 
-/// The built-ins fail and the user's own skills arrive.
 fn half_a_list(method: &str, params: &Value) -> Reply {
     if params["type"] == json!("builtinSkill") {
         return rpc_error(-32603, "could not decode a shipped skill");
@@ -83,14 +61,10 @@ fn half_a_list(method: &str, params: &Value) -> Reply {
     two_halves(method, params)
 }
 
-/// A goose with no `sources/list` at all. `-32601` is its own signal for
-/// "this feature is absent", not merely "this server is old".
 fn no_sources_plane(_method: &str, _params: &Value) -> Reply {
     rpc_error(-32601, "Method not found")
 }
 
-/// A goose that hands back a session, for the `prepare_skill_draft` tests. The tests
-/// count `session/new` rather than trusting the script to be selective.
 fn hands_back_a_session(_method: &str, _params: &Value) -> Reply {
     ok(json!({ "sessionId": "s-new", "configOptions": [] }))
 }
@@ -107,12 +81,6 @@ fn names(h: &Harness) -> Vec<String> {
     })
 }
 
-// ---- the fetch ----
-
-/// The payload rule, which is the reason this module has no polling and no
-/// cache: `sources/list` returns every skill's entire `SKILL.md` inline, so
-/// a second visit must re-render what is in memory rather than pull ~80KB
-/// down a cellular tailnet again.
 #[test]
 fn the_first_visit_fetches_and_a_second_one_re_reads_what_it_already_has() {
     let (mut h, server) = Harness::connected(two_halves);
@@ -135,14 +103,10 @@ fn the_first_visit_fetches_and_a_second_one_re_reads_what_it_already_has() {
         "revisiting the tab pulled every SKILL.md down the wire again"
     );
 
-    // The pull gesture is the one thing that may.
     h.act(refresh);
     assert_eq!(server.count("sources/list"), 4);
 }
 
-/// `includeProjectSources: true` makes goose walk every project in its
-/// registry and return the full text of skills belonging to projects the
-/// phone is not pointed at. It must be false in both halves of every call.
 #[test]
 fn the_fetch_never_asks_for_other_projects_skills() {
     let (mut h, server) = Harness::connected(two_halves);
@@ -174,10 +138,6 @@ fn the_fetch_never_asks_for_other_projects_skills() {
     );
 }
 
-/// A relative working directory must arrive as no `projectDir` at all.
-/// goose would resolve one against its own process directory and answer
-/// with a straight face, so the screen would show a different project's
-/// skills and say nothing about it.
 #[test]
 fn a_relative_working_directory_is_sent_as_no_project_at_all() {
     let (mut h, server) = Harness::connected(two_halves);
@@ -195,10 +155,6 @@ fn a_relative_working_directory_is_sent_as_no_project_at_all() {
     );
 }
 
-/// Half a list is still a list. goose Desktop `Promise.all`s the two calls
-/// and shows an empty screen when either fails; this shows what arrived and
-/// says the rest is missing — a toast, because there is something readable
-/// underneath it.
 #[test]
 fn partial_skill_load_keeps_available_skills_and_warns_by_toast() {
     let (mut h, _server) = Harness::connected(half_a_list);
@@ -224,11 +180,6 @@ fn partial_skill_load_keeps_available_skills_and_warns_by_toast() {
     });
 }
 
-/// A server without the feature costs ONE round trip, not two: the first
-/// `-32601` is cached, so the second half is refused without touching the
-/// socket — and both halves failing is what puts the screen on its
-/// unsupported arm rather than on an empty list that reads as "you have no
-/// skills".
 #[test]
 fn a_server_without_sources_is_asked_once_and_told_apart_from_an_empty_list() {
     let (mut h, server) = Harness::connected(no_sources_plane);
@@ -250,9 +201,6 @@ fn a_server_without_sources_is_asked_once_and_told_apart_from_an_empty_list() {
     });
 }
 
-/// Offline is already on the screen in words, so a refresh must add
-/// nothing — no toast saying it twice, and above all no spinner, because
-/// nothing would ever stop it.
 #[test]
 fn a_refresh_without_a_connection_says_nothing_and_arms_nothing() {
     let mut h = Harness::offline();
@@ -265,12 +213,6 @@ fn a_refresh_without_a_connection_says_nothing_and_arms_nothing() {
     });
 }
 
-// ---- the detail ----
-
-/// The open skill is a CLONE, not an index: a refresh that lands while the
-/// detail is open reorders the list under it, and an index would then point
-/// at a different skill than the one whose name is in the title. Backing
-/// out drops it, because it is the largest thing this feature holds.
 #[test]
 fn the_open_skill_survives_the_list_being_reordered_under_it() {
     let (mut h, _server) = Harness::connected(two_halves);
@@ -297,12 +239,6 @@ fn the_open_skill_survives_the_list_being_reordered_under_it() {
     });
 }
 
-// ---- using one ----
-
-/// The point of the feature: the composer opens with the invocation typed
-/// and the cursor where the user's half goes. Into the chat that is already
-/// open, because a new session would have none of the context just built up
-/// — and creating one would be a session nobody asked for.
 #[test]
 fn using_a_skill_from_an_open_chat_fills_that_chats_composer() {
     let (mut h, server) = Harness::connected(hands_back_a_session);
@@ -330,15 +266,11 @@ fn using_a_skill_from_an_open_chat_fills_that_chats_composer() {
     );
 }
 
-/// With no chat open the Chats list is where a failure should leave you —
-/// `start_chat_with_metadata` navigates on success and toasts on failure, so landing on
-/// a detail screen would look like a button that did nothing.
 #[test]
 fn using_a_skill_with_no_chat_open_starts_one_from_the_chats_list() {
     let (mut h, server) = Harness::connected(hands_back_a_session);
     h.set_working_dir("/srv/goose");
 
-    // Synchronously — before the session call has even gone out.
     h.with(|ctx| {
         prepare_skill_draft(ctx, "deploy");
         assert!(
@@ -361,8 +293,6 @@ fn using_a_skill_with_no_chat_open_starts_one_from_the_chats_list() {
     });
 }
 
-/// Settings half filled in: the draft is still prepared, but the failure is
-/// said out loud rather than leaving a button that quietly does nothing.
 #[test]
 fn using_a_skill_without_a_working_directory_says_why_it_could_not() {
     let (mut h, server) = Harness::connected(hands_back_a_session);

@@ -1,18 +1,3 @@
-//! Code tab: state + logic for code-agent chats — per-chat `OpenCode`
-//! containers on the brain, fronted by the session manager
-//! (personal-ai-setup `docs/code-agents.md`; this repo issue #2).
-//!
-//! Shape mirrors the Home tab (`src/state/mod.rs`): signals on `AppCtx`, long-lived
-//! work on the root scope via `spawn_forever`, and the same `ChatItem`
-//! transcript model so the chat renderer is shared. The differences that
-//! matter:
-//!   - transport is HTTP + SSE (via `opencode-client`), not ACP/WebSocket
-//!   - opening a stopped chat renders the on-device cache instantly, then
-//!     reconciles against the server once the container is awake (the
-//!     server copy is authoritative)
-//!   - permission asks arrive as events and are answered over HTTP with
-//!     `once` / `always` / `reject`
-
 pub(crate) mod cache;
 pub(crate) mod catalogue;
 pub(crate) mod chat_lifecycle;
@@ -40,7 +25,6 @@ use serde_json::Value;
 use crate::state::ownership::{is_current, AccountChoice, Backend, Owner, RequestId};
 use crate::state::{show_toast, AppCtx, ChatItem, ConnState, Settings, Tab};
 
-/// Signal handles for Code.
 #[derive(Clone, Copy)]
 pub(crate) struct Ctx {
     pub screen: Signal<CodeScreen>,
@@ -53,113 +37,24 @@ pub(crate) struct Ctx {
     pub chats_loading: Signal<bool>,
     pub repos: Signal<Vec<opencode_client::RepoEntry>>,
     pub repos_status: Signal<PickerStatus>,
-    /// The chat servers' model catalogue — names, context windows and
-    /// thinking-effort tiers. Fetched once, on the first open of a picker that
-    /// needs it, and kept for the app's whole run. The new-session screen has
-    /// no chat of its own, so it borrows a running one to ask
-    /// (`catalogue::catalogue_donor`).
     pub models: Signal<Vec<opencode_client::ModelInfo>>,
     pub models_loading: Signal<bool>,
-    /// The open chat's agents — what the composer's mode chip picks between,
-    /// and what its label is resolved out of.
-    ///
-    /// Fetched quietly as part of opening a chat, because a chip that names
-    /// the mode has to be told what the modes are; the tap on the chip is a
-    /// loud retry for the case where that failed. Dropped when another chat is
-    /// opened, because a repository can define agents of its own.
     pub agents: Signal<Vec<opencode_client::Agent>>,
-    /// The id of the chat whose container answered `code.agents`, or empty.
-    ///
-    /// The list is a *repository's* as much as a server's, so "some list is
-    /// already here" is not the same question as "the right list is here". The
-    /// new-session screen is where the difference shows: it borrows a
-    /// container to ask, and without this it would keep showing the agents of
-    /// whichever chat was last opened however many times its repo pill moved.
     pub agents_from: Signal<String>,
     pub agents_loading: Signal<bool>,
-    /// The branches of the repo the new-session screen is pointed at.
-    /// Answered by the manager from GitHub with its own credential, so it
-    /// wakes no container — the same plane `code.pulls` is fetched on.
     pub branches: Signal<BranchList>,
     pub chat: Signal<CodeChatState>,
-    /// Pending permission asks from code chats, tagged by chat id. A separate
-    /// queue from `chats.goose_pending_permissions` by construction: goose and `OpenCode` ids can
-    /// never collide or be cross-answered.
-    ///
-    /// The open chat's asks arrive on its event stream; every other chat's
-    /// come from the manager's aggregate over running containers
-    /// (`crate::code::refresh_code_permissions`).
     pub permissions: Signal<Vec<(String, CodePermission)>>,
-    /// Requests answered locally or remotely, kept until the
-    /// server stops reporting them as pending.
-    ///
-    /// The aggregate is a snapshot: one taken a moment before a reply landed
-    /// still lists the ask, and merging it would put the panel back under the
-    /// thumb that just dismissed it. A tombstone that clears itself when the
-    /// server agrees is the smallest thing that cannot get stuck — and a
-    /// reply that *fails* removes its own, so an ask still blocking the agent
-    /// comes back rather than being hidden by a lie.
     pub answered: Signal<HashSet<PermissionKey>>,
-    /// On-device transcript cache — instant open while a chat's container
-    /// wakes, read-only offline. Server history stays authoritative.
     pub cache: Signal<Option<Signal<CodeCache>>>,
-    /// Bumped whenever a different code chat is opened; stale SSE pumps
-    /// observe the change and exit.
-    ///
-    /// Not the list poll's business, and it used to be: reading this on the
-    /// ten-second tick meant the first tap on any row retired the loop that
-    /// carries the pending-ask aggregate, and nothing ever started another.
-    /// The poll has `code.code_poll_generation` for that.
     pub code_chat_generation: Signal<u64>,
-    /// Generation of the chat-list poll loop. A loop retires when a newer one
-    /// takes its place, and for no other reason.
     pub code_poll_generation: Signal<u64>,
-    /// The chat whose SSE stream is pumping events into the app, if any.
-    ///
-    /// Which is not the same question as "which chat is open": `code.chat`
-    /// keeps its chat id after you back out to the list, and a stream can die
-    /// for good while it does. This says who is genuinely speaking for a
-    /// chat, and so who the manager's aggregate must not overrule — and, the
-    /// moment the stream ends, must take back over
-    /// (`crate::code::merge_permission_report`).
     pub stream: Signal<Option<StreamKey>>,
-    /// The review screen's state for the open chat. Deliberately not a field
-    /// on `CodeChatState`: the chat screen clones its whole state on every
-    /// keystroke, and parsed whole-file patches are the largest thing this
-    /// tab holds.
     pub diff: Signal<DiffState>,
-    /// The pull-request screen's state for the open chat: what this chat's
-    /// branch has open on GitHub. Fetched on chat open — the route is the
-    /// manager's own GitHub call and never reaches the container, so unlike
-    /// the diff it costs nothing and does not wait for a wake.
     pub pulls: Signal<PullsState>,
-    /// Review screen: soft-wrap long code lines (the default) or scroll them
-    /// horizontally. One switch for the whole screen rather than one per
-    /// file, so flipping it does not leave a handful of independent scroll
-    /// offsets to chase. Session-scoped on purpose — it is an escape hatch
-    /// for a particular diff, not a setting.
     pub diff_wrap: Signal<bool>,
-    /// What is typed in the code composer but not yet sent.
-    ///
-    /// Not component-local, because the review screen is a screen: opening it
-    /// unmounts `CodeChatView` and a `use_signal` draft dies with the scope.
-    /// The one workflow the review screen exists for — type a correction, go
-    /// check what the agent actually changed, come back and send — was the
-    /// one that silently lost what you had written.
     pub draft: Signal<String>,
-    /// Files picked in the code composer and not yet sent. Separate from
-    /// `chats.attachments` for the same reason `code.draft` is separate from the
-    /// goose draft: they are different conversations.
     pub attachments: Signal<Vec<crate::attach::PendingAttachment>>,
-    /// Files picked on the new-session composer and not yet sent.
-    ///
-    /// Its own tray for the same reason it has its own conversation key
-    /// (`crate::code::NEW_CONVERSATION`): the session it belongs to does not
-    /// exist yet, and `code.attachments` belongs to whichever chat was last
-    /// opened. Sharing one Vec put a photo picked in that chat into the tray
-    /// of a new session pointed at a different repo — and, sent, into its
-    /// first prompt. `conversation_key` only ever gated the *arrival* of a
-    /// pick; what a tray already holds needed the same line drawn through it.
     pub new_attachments: Signal<Vec<crate::attach::PendingAttachment>>,
 }
 
@@ -202,28 +97,12 @@ pub(crate) enum CodeScreen {
     ChatList,
     New,
     ChatDetail,
-    /// Reviewing the session's changes. Its own screen rather than a panel in
-    /// the transcript: the thing being reviewed is a whole working tree, and
-    /// a review has its own navigation, its own chrome and its own state.
     Diff,
-    /// The pull requests this chat's branch has produced.
     Pulls,
 }
 
-/// The conversation key the new-session composer's attachments belong to.
-///
-/// `conversation_key` normally answers with the open chat's id, and on this
-/// screen there is no open chat — the last one you visited is still in
-/// `code.chat`, and its id would make a photo picked here land in it. It also
-/// selects the tray those picks sit in (`crate::attach::tray_of`), which is
-/// the half that keeps the two composers' held files apart rather than only
-/// their arriving ones.
-///
-/// It cannot collide with a real chat: the manager names one
-/// `{repo}-{6 hex}`, so every id it issues carries a suffix.
 pub(crate) const NEW_CONVERSATION: &str = "new";
 
-/// Everything the code chat screen renders.
 #[derive(Clone, PartialEq, Default)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -234,20 +113,13 @@ pub(crate) struct CodeChatState {
     pub title: String,
     pub repo: String,
     pub branch: String,
-    /// The chat's primary `OpenCode` session (created lazily on first prompt).
     pub session_id: Option<String>,
-    /// Only an authoritative empty list permits one creation attempt.
-    /// A lost or invalid reply can still mean the server created a session.
     pub session_list_empty: bool,
     pub session_attempt: RequestId,
     pub items: Vec<ChatItem>,
-    /// See `ChatState::marks` — same purpose, and the same reason it is not
-    /// an item: `part_index` below indexes into `items`.
     pub marks: Vec<(usize, i64)>,
     pub last_at: i64,
-    /// part id -> index into `items`, for folding streamed part updates.
     pub part_index: HashMap<String, usize>,
-    /// message id -> role, learned from history + `message.updated` events.
     pub roles: HashMap<String, String>,
     pub turn_in_progress: bool,
     pub turn_id: RequestId,
@@ -256,28 +128,11 @@ pub(crate) struct CodeChatState {
     pub optimistic_index: Option<usize>,
     pub delivery_uncertain: bool,
     pub loading: bool,
-    /// Container is booting; the transcript shown is the on-device cache.
     pub waking: bool,
-    /// What the next turn will run on, as `provider/model`. Seeded from the
-    /// chat's own record, replaced by the server's session record once the
-    /// container is awake, and by the settings sheet when the user picks.
     pub model: Option<String>,
-    /// Thinking-effort tier for the next turn (`OpenCode` calls it a
-    /// variant). `None` means the model's own default.
     pub effort: Option<String>,
-    /// An absent mode falls back to the server's agent list.
     pub agent: Option<String>,
-    /// On reconnect a local choice takes precedence over the last turn's mode.
     pub agent_selected_by_user: bool,
-    /// The reader picked `model`/`effort` in the settings sheet, as opposed
-    /// to them being seeded from the chat record.
-    ///
-    /// This cannot be recovered from `Option`: a chat created with a named
-    /// model arrives with `model` already `Some`, so "has a value" and "the
-    /// reader chose it" are different questions. Answering the second with
-    /// the first makes the server's session record permanently unadoptable —
-    /// the sheet then shows the create-time model forever, and the next turn
-    /// writes it back over whatever the reader actually chose.
     pub model_or_effort_selected_by_user: bool,
 }
 
@@ -287,10 +142,6 @@ fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-// ------------------------------------------------------------- connection
-
-/// Independent reads can finish in any order. A second read of the same
-/// resource supersedes the previous one, including its loading indicator.
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 enum Read {
     Chats,
@@ -308,10 +159,7 @@ pub(crate) enum Creation {
     #[default]
     Ready,
     Pending,
-    /// A gateway failure or an unreadable success may leave a live workspace.
-    /// Only a fresh manager listing can let the user check before retrying.
     AwaitingList,
-    /// The phone composer covers the session list, so show it in the form.
     Listed,
 }
 
@@ -340,9 +188,6 @@ pub(crate) struct CodeRequests {
     blocked: bool,
 }
 
-/// The connection owns root tasks even while their screen is unmounted.
-/// Dropping its senders wakes a sleeping poll or idle event stream. Biased
-/// selection also discards replies already ready on the replacement tick.
 pub(crate) fn spawn_code(ctx: &AppCtx, task: impl std::future::Future<Output = ()> + 'static) {
     let mut retired = ctx.code.requests.peek().retired.subscribe();
     spawn_forever(async move {
@@ -391,8 +236,6 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
         .clone()
         .with_mut(|id| *id = id.wrapping_add(1));
     if !changed {
-        // Retiring the connection cancels the POST or its check. The next
-        // report must be free to show an ask still waiting on that manager.
         let requests = ctx.code.requests.peek();
         ctx.code
             .answered
@@ -407,7 +250,6 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code.agents_loading.clone().set(false);
     ctx.code.repos_status.clone().set(PickerStatus::Idle);
     if !changed {
-        // Retiring the connection cancels its tasks before their reply handlers run.
         ctx.code.diff.clone().write().interrupt_refresh();
         if ctx.code.branches.peek().status == PickerStatus::Loading {
             ctx.code.branches.clone().set(BranchList::default());
@@ -433,8 +275,6 @@ fn retire_manager(ctx: &AppCtx, changed: bool) {
     ctx.code.new_attachments.clone().set(Vec::new());
 }
 
-/// A failed replacement leaves the saved settings intact. The automatic
-/// connection path must not silently dial those old settings.
 pub(crate) fn needs_code_settings(ctx: &AppCtx) -> bool {
     ctx.code.requests.peek().blocked
 }
@@ -532,7 +372,6 @@ async fn connect_manager(
     conn.set(ConnState::Connected {
         agent: format!("code agents ({active} active)"),
     });
-    // The choice has already taken effect even if a refresh later stalls.
     ctx.code.repos_status.clone().set(PickerStatus::Loading);
     on_bound();
     refresh_code_chats(ctx).await;
@@ -569,40 +408,19 @@ pub(crate) async fn refresh_code_chats(ctx: &AppCtx) {
             Err(e) => show_toast(ctx, format!("Failed to list code chats: {e}")),
         }
         loading.set(false);
-        // Kicked, not awaited: the sweep is up to twenty-four round trips to
-        // GitHub and nothing on the screen should hold a spinner for them. It is
-        // called from here rather than from the poll so that the pull gesture and
-        // ⌘R drive it too — `viewport::refresh_named`'s "code" arm is this
-        // function — and its own floor decides whether it does anything.
         refresh_plane_pulls(ctx);
     })
     .await;
 }
 
-/// Fold the manager's aggregate of pending asks into the queue, so a chat you
-/// have not opened can say that it is blocked waiting on you.
-///
-/// One request to the manager, never one per chat: `/chat/<id>/…` goes
-/// through the transparent proxy and wakes a stopped container, so walking
-/// the list would keep every container alive and defeat the idle spin-down.
-/// The manager asks only the containers that are already running, which is
-/// not a compromise — a container that is down has no live turn to park.
 pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
     latest(ctx, Read::Permissions, async {
         let Some(client) = ctx.code.client.peek().clone() else {
             return;
         };
-        // Silent on failure, deliberately: this runs on a timer, and a manager
-        // too old to have the route would otherwise raise a toast every ten
-        // seconds about a feature the reader cannot act on. The queue keeps
-        // whatever it had — which is also why a body the client cannot parse is
-        // an error rather than an empty report: read as one, it would mean
-        // "nothing is waiting on you anywhere" and clear every card on the list.
         let Ok(report) = client.pending_permissions().await else {
             return;
         };
-        // The chat with a live event stream, which is not the same as the chat
-        // that was opened last — see `stream_events`.
         let streaming = ctx.code.stream.peek();
         let mut queue = ctx.code.permissions;
         let mut answered = ctx.code.answered;
@@ -612,7 +430,6 @@ pub(crate) async fn refresh_code_permissions(ctx: &AppCtx) {
             &report,
             streaming.as_ref().map(|key| key.chat.0.as_str()),
         );
-        // A reachable snapshot can also confirm expiry while a reply is in flight.
         ctx.code
             .requests
             .clone()
@@ -644,20 +461,6 @@ impl PermissionKey {
     }
 }
 
-/// Reconcile a snapshot of what is pending server-side with what is queued.
-///
-/// The snapshot is authoritative for every chat it can speak for, which is
-/// every chat except two. The chat with a **live event stream** is left to
-/// it: that stream is both faster and ordered, and a snapshot taken before an
-/// ask arrived would otherwise blink it out of the modal for a poll interval.
-/// *Live* is the load-bearing word. This used to read "the chat that is
-/// open", taken from `code.chat`, which is never cleared — so the last chat
-/// you visited was excluded for the rest of the session, including after its
-/// stream had died and left nothing else to speak for it. The chat most
-/// likely to be blocked was the one chat the aggregate was forbidden to
-/// report. A chat the manager lists as **unreachable** is one whose container
-/// did not answer, which is not the same as a container with nothing pending
-/// — dropping its ask on that would be inventing an answer.
 fn merge_permission_report(
     queue: &mut Vec<(String, CodePermission)>,
     answered: &mut HashSet<PermissionKey>,
@@ -674,15 +477,10 @@ fn merge_permission_report(
     };
 
     queue.retain(|(chat, p)| !speaks_for(chat) || listed(&PermissionKey::new(chat, p)));
-    // A tombstone outlives its usefulness the moment the server stops
-    // reporting the ask it was hiding; keeping it would be a slow leak, and
-    // an id reused by a rebuilt container would be silently swallowed.
     answered.retain(|key| !speaks_for(&key.chat) || listed(key));
 
     for ask in &report.permissions {
         let (chat, perm) = (&ask.chat_id, &ask.permission);
-        // An ask with no chat cannot be answered — replying needs the chat in
-        // the path — and one with no id cannot be told apart from the next.
         if chat.is_empty() || perm.id.is_empty() || streaming == Some(chat.as_str()) {
             continue;
         }
@@ -697,13 +495,6 @@ fn merge_permission_report(
     }
 }
 
-/// Keep the chat list fresh while the Code tab is visible. One loop at a
-/// time; a tab switch away lets it park (cheap no-op ticks).
-///
-/// The pending-ask aggregate rides the same tick rather than getting a timer
-/// of its own: it is the other half of "what is this list doing right now",
-/// and two loops on the same cadence would only mean two ways for the list to
-/// be internally inconsistent.
 pub(crate) fn start_code_poll(ctx: &AppCtx) {
     let mut generation = ctx.code.code_poll_generation;
     let mine = generation.peek().wrapping_add(1);
@@ -728,26 +519,13 @@ pub(crate) fn start_code_poll(ctx: &AppCtx) {
     });
 }
 
-/// What a poll tick does when it wakes up.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tick {
-    /// A newer loop has taken this one's place.
     Retire,
-    /// Nothing to ask for from here — sleep again.
     Idle,
-    /// Refresh the rows and the asks.
     Fetch,
 }
 
-/// A poll loop retires for a newer poll loop, and for nothing else.
-///
-/// Spelled out as a function so the one input it must not have is visibly
-/// absent from the signature. It used to read `code.code_chat_generation`, which counts chat
-/// *opens* — so the first tap on any row retired the loop, and neither caller
-/// of `start_code_poll` can fire twice (both are gated on a connection that
-/// is made once). From that tap on, the aggregate was fetched only by a pull
-/// or a restart, and a chat that blocked on a permission afterwards was back
-/// to looking exactly like a chat with nothing to do.
 const fn poll_tick(mine: u64, current: u64, tab: Tab, connected: bool) -> Tick {
     if current != mine {
         Tick::Retire
@@ -758,10 +536,6 @@ const fn poll_tick(mine: u64, current: u64, tab: Tab, connected: bool) -> Tick {
     }
 }
 
-// ------------------------------------------------------------ open / fold
-
-/// Reopening the same chat and reconnecting its container both supersede
-/// outstanding reads, even if the manager and chat ID are unchanged.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct StreamKey {
     owner: Owner,
@@ -773,7 +547,6 @@ impl StreamKey {
     fn begin(ctx: &AppCtx, chat: target::CodeChatId) -> Self {
         let request = ctx.code.requests.peek().stream_request.next();
         ctx.code.requests.clone().write().stream_request = request;
-        // The aggregate covers this chat until the new pump takes over.
         ctx.code.stream.clone().set(None);
         Self {
             owner: ctx.code.owner.peek().clone(),
@@ -789,7 +562,6 @@ impl StreamKey {
     }
 }
 
-/// What an ask is called: its title, or the tool kind when it has none.
 pub(crate) fn ask_label(perm: &CodePermission) -> String {
     if perm.title.is_empty() {
         perm.kind.clone()
@@ -798,23 +570,7 @@ pub(crate) fn ask_label(perm: &CodePermission) -> String {
     }
 }
 
-/// Whether the chat you are reading has an ask outstanding.
-///
-/// That one belongs to the modal, which is how a permission has always been
-/// answered from inside a conversation. Every other chat's belongs to its
-/// card in the list — a modal thrown over the screen about a chat you are not
-/// in is the aggregate shouting rather than reporting.
-///
-/// "Reading", not "opened last": `code.chat` keeps its chat id when you back
-/// out to the list, and the aggregate now speaks for a chat whose stream has
-/// ended, so asking `code.chat` alone would throw the modal over the very
-/// list whose card is already showing that ask with the same two answers on
-/// it.
 pub(crate) fn open_chat_has_ask(ctx: &AppCtx) -> bool {
-    // peek throughout, read on the queue: this decides whether the root
-    // renders the modal, and subscribing to `code.chat` would re-run the
-    // whole app on every streamed token. The screen and the tab are safe to
-    // peek because the root already reads both to pick what to render.
     if *ctx.tab.peek() != Tab::Code {
         return false;
     }
@@ -834,15 +590,6 @@ pub(crate) fn open_chat_has_ask(ctx: &AppCtx) -> bool {
         .any(|(cid, _)| *cid == open)
 }
 
-/// Human label for a chat's lifecycle status in the list.
-///
-/// An outstanding ask outranks every container status, because it is both the
-/// more specific fact and the more recent one. `running_turn` is only ever
-/// true for the chat the app has open — nothing in the manager's index says
-/// whether a container is mid-turn — so a chat parked on a permission fell to
-/// `("running", false)` and reported itself **idle**, in the line directly
-/// above its own "Approve or deny …" panel. A card cannot hold both those
-/// statements at once, and the aggregate is the one that knows.
 pub(crate) fn status_label(
     meta: &ChatMeta,
     running_turn: bool,

@@ -1,5 +1,3 @@
-"""Synthetic output from one Cargo invocation per protected target."""
-
 from pathlib import Path
 import runpy
 import subprocess

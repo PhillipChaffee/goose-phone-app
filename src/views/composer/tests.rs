@@ -163,7 +163,6 @@ fn keyboard_and_stop(backend: Backend) {
     assert_eq!(input_id(&app, backend), id);
     enter(&mut app, id, Modifiers::SHIFT);
     assert_eq!(server.count(backend.prompt()), 0);
-    // A browser performs the native line break after Shift+Enter's keydown.
     app.type_into(backend.input(), "first line\nsecond line");
     assert_eq!(input_id(&app, backend), id);
     assert_eq!(jumps(&js, backend), 0);

@@ -17,36 +17,15 @@ use serde_json::{json, Value};
 
 use crate::state::{AppCtx, ConnState, Screen};
 
-// ---------------------------------------------------------- the harness
-
-/// One press at a time, across every module that mounts on this harness.
-///
-/// Rendering after an event runs the `VirtualDom`'s task queue, and
-/// `use_app_ctx_provider`'s ask journal is a `use_synced_storage` whose
-/// watch channel `dioxus-sdk-storage` keys in a `static` — process-wide, so
-/// every mount in the binary is on the same one. Two mounts rendering at
-/// once feed each other through it and never settle; `views/chat.rs`
-/// measured that at 7 wedged runs in 40, each a thread spinning inside
-/// `watch::Receiver::changed`, and 0 in 40 serialized. The guard lives on
-/// [`Mounted`] so it is held for exactly as long as a dom exists.
-///
-/// `PoisonError::into_inner` because a test that fails while holding this
-/// has already reported what it exists to report; taking the rest of the
-/// module down behind it would only hide which one broke.
 fn alone() -> MutexGuard<'static, ()> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What to put in the context, and what to render over it. A thread-local
-/// rather than props because `cargo test` gives every test its own thread,
-/// and this way the component needs no props type of its own.
 type Mount = (fn(&AppCtx), fn() -> Element);
 
 thread_local! {
     static MOUNT: Cell<Option<Mount>> = const { Cell::new(None) };
-    /// The context [`Probe`] built, so a test can read the app's state and
-    /// not only the markup it produced.
     static PUBLISHED: RefCell<Option<AppCtx>> = const { RefCell::new(None) };
 }
 
@@ -62,16 +41,10 @@ fn Probe() -> Element {
     view()
 }
 
-/// A mounted view that can be pressed and typed into, with a runtime under
-/// it for the tasks a press starts.
 pub(crate) struct Mounted {
     dom: VirtualDom,
     rt: tokio::runtime::Runtime,
     ctx: AppCtx,
-    /// The connection's event stream, parked for the harness's lifetime.
-    /// The client's actor gives up the socket when this end goes away, so a
-    /// harness that dropped it would hold a connection that died between
-    /// the handshake and the first request.
     events: Option<tokio::sync::mpsc::Receiver<AcpEvent>>,
     _alone: MutexGuard<'static, ()>,
 }
@@ -79,13 +52,7 @@ pub(crate) struct Mounted {
 impl Mounted {
     pub(crate) fn mount(seed: fn(&AppCtx), view: fn() -> Element) -> Self {
         let guard = alone();
-        // The listener `dioxus-html` installs converts the platform's own
-        // event into a `MouseData` before the handler sees it, through a
-        // process-global converter that panics when it is missing. Setting
-        // it twice is setting it once.
         set_event_converter(Box::new(SerializedHtmlEventConverter));
-        // The one owner of the storage directory: `set_directory` writes a
-        // process-wide `OnceLock` and unwraps it, so a second setter panics.
         let _ = crate::testkit::storage_dir();
         MOUNT.set(Some((seed, view)));
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -106,8 +73,6 @@ impl Mounted {
         }
     }
 
-    /// Read or write the context. Signals belong to the virtual dom's
-    /// runtime and panic outside it, so every touch goes through here.
     pub(crate) fn with<T>(&self, f: impl FnOnce(&AppCtx) -> T) -> T {
         let ctx = self.ctx;
         self.dom.in_runtime(|| f(&ctx))
@@ -121,15 +86,12 @@ impl Mounted {
         &self.rt
     }
 
-    /// A goose on a loopback port, answering `script`.
     pub(crate) fn serve(&self, script: Script) -> Server {
         crate::serverkit::serve(&self.rt, move |method, params| {
             (Duration::ZERO, script(method, params))
         })
     }
 
-    /// The same, plus a live [`AcpClient`] on the context — the state the
-    /// app is in once Settings has connected.
     pub(crate) fn connect(&mut self, script: Script) -> Server {
         let server = self.serve(script);
         let cfg = ConnectConfig {
@@ -153,14 +115,6 @@ impl Mounted {
         server
     }
 
-    /// Let the queued Dioxus tasks — and the socket under them — run.
-    ///
-    /// Dioxus polls a spawned task from its own executor, so nothing a
-    /// press started happens without this; the timeout is what lets the
-    /// tokio runtime carrying the WebSocket actor make progress while the
-    /// virtual dom has nothing to do. Each slice is 10 ms of *idle*, so the
-    /// default budget is 400 ms — comfortably past `SEARCH_DEBOUNCE`, which
-    /// is the one deliberate wait on this screen.
     pub(crate) fn settle(&mut self) {
         self.settle_for(40);
     }
@@ -179,7 +133,6 @@ impl Mounted {
         self.press_in("", label);
     }
 
-    /// Reuse the runtime so the same loopback listener survives the new app.
     pub(crate) fn remount(&mut self) {
         self.events = None;
         self.dom = VirtualDom::new(Probe);
@@ -238,9 +191,6 @@ impl Mounted {
         self.dom.render_immediate(&mut NoOpMutations);
     }
 
-    /// Deliver one non-bubbling click to one element id, for [`taps_that`].
-    /// Without bubbling, or a press would fire the same handler once per
-    /// element inside the control and the count would mean nothing.
     fn tap_only(&mut self, id: ElementId) {
         let payload: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(
             SerializedMouseData::default(),
@@ -253,18 +203,8 @@ impl Mounted {
     }
 }
 
-/// An `ElementId` past the end is ignored rather than fatal
-/// (`Runtime::handle_event` does a `get`), so this only has to be larger
-/// than any screen these tests mount.
 const EVERY_ELEMENT: u32 = 160;
 
-/// How many of the screen's elements, tapped one at a time in a mount of
-/// their own, leave the app in a state `outcome` recognises.
-///
-/// The `views/extensions.rs` technique, and it is stronger than naming a
-/// button: "exactly one control on this screen does that" cannot rot into
-/// pointing at the wrong element the way a positional press can, and it is
-/// the only way to reach a control whose every word and class is a literal.
 pub(crate) fn taps_that(
     seed: fn(&AppCtx),
     view: fn() -> Element,
@@ -273,9 +213,6 @@ pub(crate) fn taps_that(
     every_element(seed, view, outcome).count()
 }
 
-/// The elements that, tapped alone, satisfy `outcome` — the iterator
-/// [`taps_that`] counts, so a caller that needs the id itself can take the
-/// first one.
 pub(crate) fn every_element(
     seed: fn(&AppCtx),
     view: fn() -> Element,
@@ -289,19 +226,10 @@ pub(crate) fn every_element(
     })
 }
 
-// ----------------------------------------------------------- the server
-
-/// What a mock goose answers, per method. A plain `fn` and never a closure,
-/// so a test's whole script is one readable `match`.
 pub(crate) type Script = fn(&str, &Value) -> Result<Value, Value>;
 
 use crate::serverkit::Server;
 
-/// A goose that agrees to everything and has one chat.
-///
-/// The `Result` is not optional even though this arm of it never fails: a
-/// script is a [`Script`], and a server that could not be handed a happy
-/// one would leave every test here running against a refusal.
 #[expect(
     clippy::unnecessary_wraps,
     reason = "the signature belongs to `Script`, not to this function"
@@ -314,7 +242,6 @@ fn happy(method: &str, _params: &Value) -> Result<Value, Value> {
     }
 }
 
-/// A goose that refuses whatever it is asked to change.
 fn refuses(method: &str, params: &Value) -> Result<Value, Value> {
     match method {
         "session/delete" | "_goose/unstable/session/rename" => {
@@ -328,14 +255,10 @@ fn wire(id: &str, title: &str) -> Value {
     json!({ "sessionId": id, "cwd": "/home/demo", "title": title })
 }
 
-// ---------------------------------------------------------------- seeds
-
 fn session(id: &str, title: &str) -> SessionInfo {
     serde_json::from_value(wire(id, title)).unwrap()
 }
 
-/// Two chats on screen, which is what makes the search box, the rows and
-/// their trays exist at all.
 fn two_chats(ctx: &AppCtx) {
     let mut sessions = ctx.chats.sessions;
     sessions.set(vec![
@@ -344,7 +267,6 @@ fn two_chats(ctx: &AppCtx) {
     ]);
 }
 
-/// The same, plus the cursor a previous page left behind.
 fn a_page_with_more_behind_it(ctx: &AppCtx) {
     two_chats(ctx);
     let page: SessionListResponse =
@@ -353,8 +275,6 @@ fn a_page_with_more_behind_it(ctx: &AppCtx) {
     next.set(SessionQuery::new(&SessionKind::ALL, None).next_page(&page));
 }
 
-/// A list with a working directory set, so the FAB gets past its first
-/// guard and reaches the server.
 fn two_chats_and_a_working_dir(ctx: &AppCtx) {
     two_chats(ctx);
     let mut settings = ctx.settings;
@@ -381,15 +301,6 @@ fn titles(ctx: &AppCtx) -> Vec<String> {
         .collect()
 }
 
-// ------------------------------------------------------------ searching
-
-/// The box is wired to goose's search, not to the rows already on screen.
-///
-/// It is a *server* filter — goose matches the text of the messages, which
-/// is the whole reason the placeholder says "messages" — so a box that
-/// quietly filtered the local list instead would answer "deploy" with the
-/// chats whose titles happen to say it and hide every conversation that
-/// discussed it. What proves it is not a local filter is the request.
 #[test]
 fn typing_in_the_search_box_asks_the_server_for_that_search() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -425,12 +336,6 @@ fn typing_in_the_search_box_asks_the_server_for_that_search() {
     );
 }
 
-/// The one search that must not take its own box away with it.
-///
-/// `searchable` keeps the field once a query is running precisely because
-/// the list it filtered is empty — and if it did not, the control that
-/// emptied the screen would vanish with the rows and the only way back
-/// would be to reconnect.
 #[test]
 fn a_search_that_matches_nothing_keeps_the_box_that_emptied_the_list() {
     fn nothing_matches(method: &str, params: &Value) -> Result<Value, Value> {
@@ -462,13 +367,6 @@ fn a_search_that_matches_nothing_keeps_the_box_that_emptied_the_list() {
     );
 }
 
-// ----------------------------------------------------------------- rows
-
-/// A tap on a row opens THAT chat. Each row closes over its own clone of
-/// the session it names, so a list that shared one would open the first
-/// chat whichever row was tapped — and the transcript would be somebody
-/// else's conversation under the title that was pressed. The SECOND row is
-/// pressed throughout this module for exactly that reason.
 #[test]
 fn a_tap_on_a_row_opens_that_rows_chat() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -492,9 +390,6 @@ fn a_tap_on_a_row_opens_that_rows_chat() {
     });
 }
 
-/// Rename opens on the name it is about to change, because most renames are
-/// a correction to the title goose guessed from the first message. A sheet
-/// that opened empty would make every rename a retype.
 #[test]
 fn rename_opens_the_sheet_on_the_rows_own_title() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -516,11 +411,6 @@ fn rename_opens_the_sheet_on_the_rows_own_title() {
     );
 }
 
-/// Saving sends the new title AND puts it on the row, without re-fetching.
-///
-/// Both halves matter: a rename that reached the server and not the list
-/// shows the old name until the next connection, and a list updated without
-/// the request is a rename that never happened.
 #[test]
 fn saving_a_rename_sends_it_and_the_row_takes_the_new_name() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -558,9 +448,6 @@ fn saving_a_rename_sends_it_and_the_row_takes_the_new_name() {
     );
 }
 
-/// A rename goose refuses must not be painted as done. The list is updated
-/// in place rather than re-fetched, so an optimistic row would keep a title
-/// the server has never heard of until the next reconnect.
 #[test]
 fn a_refused_rename_leaves_the_row_alone_and_says_why() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -583,9 +470,6 @@ fn a_refused_rename_leaves_the_row_alone_and_says_why() {
     );
 }
 
-/// The sheet has a way out that is not Save. Tapping the backdrop is the
-/// phone's own gesture for "not this", and a sheet that answered it by
-/// renaming would turn a mis-tap into an edit of somebody's history.
 #[test]
 fn dismissing_the_rename_sheet_renames_nothing() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -607,10 +491,6 @@ fn dismissing_the_rename_sheet_renames_nothing() {
     assert_eq!(screen.with(titles)[1], "Rewrite the audit");
 }
 
-/// goose's `session/delete` is not a soft delete and there is no undo, so a
-/// swipe is not
-/// consent on its own. The sentence has to say the conversation goes from
-/// the server, because it is not on the phone in the first place.
 #[test]
 fn deleting_a_chat_is_asked_before_it_is_done() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -647,7 +527,6 @@ fn deleting_a_chat_is_asked_before_it_is_done() {
     assert_eq!(screen.with(titles).len(), 2, "a declined delete took a row");
 }
 
-/// The row leaves only once the server has agreed, and only that row.
 #[test]
 fn a_confirmed_delete_takes_that_row_after_the_server_agrees() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -671,10 +550,6 @@ fn a_confirmed_delete_takes_that_row_after_the_server_agrees() {
     );
 }
 
-/// A delete goose refuses must leave the row where it is. Removing it
-/// anyway would report a chat as gone that the server still has, and the
-/// list is not re-fetched afterwards — so the lie would survive until the
-/// next connection.
 #[test]
 fn a_refused_delete_keeps_the_row_and_says_why() {
     let mut screen = Mounted::mount(two_chats, list);
@@ -696,13 +571,6 @@ fn a_refused_delete_keeps_the_row_and_says_why() {
     );
 }
 
-// ------------------------------------------------------------- the tail
-
-/// "Load more" fetches the NEXT page and appends it. goose ties a cursor to
-/// a hash of the filters it was minted under, so the button has to send
-/// that cursor back — and appending is the point: a button that replaced
-/// the list would scroll the reader to the top of a page they had already
-/// read past.
 #[test]
 fn load_more_sends_the_cursor_back_and_appends_the_page() {
     fn second_page(method: &str, params: &Value) -> Result<Value, Value> {
@@ -743,13 +611,6 @@ fn load_more_sends_the_cursor_back_and_appends_the_page() {
     );
 }
 
-/// The FAB is the only way to start a chat from this screen, and with no
-/// working directory configured it has to say so. goose refuses a relative
-/// `cwd` outright, so the alternative is a button that looks broken.
-///
-/// Counted rather than pressed by name: every word and class on this
-/// control is a literal, and "exactly one control does this" is a stronger
-/// claim than "this one does".
 #[test]
 fn exactly_one_control_starts_a_new_chat_and_it_says_what_is_missing() {
     fn asked_for_a_directory(ctx: &AppCtx) -> bool {
@@ -763,12 +624,6 @@ fn exactly_one_control_starts_a_new_chat_and_it_says_what_is_missing() {
     );
 }
 
-/// With a directory set, the same press reaches the server and lands in the
-/// conversation the server made.
-///
-/// The FAB is found the same way it is counted above, and by the state it
-/// leaves with no connection under it: it asks for one, and — unlike a row,
-/// which asks for the same thing — it opens no chat while doing so.
 #[test]
 fn the_new_chat_button_opens_the_chat_the_server_made() {
     fn wanted_a_connection_without_opening_anything(ctx: &AppCtx) -> bool {

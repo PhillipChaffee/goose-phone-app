@@ -1,13 +1,9 @@
 use super::*;
 
-// ------------------------------------------------------ the review screen
-
 const METADATA_ONLY_PATCH: &str = "@@ -0,0 +0,0 @@\n";
 
 const TRUNCATED_LINE_PATCH: &str = "@@ -1,1 +1,1 @@\n-old\n+new\n\\ No newline at end of file\n";
 
-/// A band's head is the whole of what a scroll down a twenty-file review
-/// tells you, and its body is the change itself.
 #[test]
 fn a_diff_band_shows_the_path_the_counts_and_the_lines() {
     let html = render_seeded(
@@ -92,8 +88,6 @@ fn a_multi_file_review_keeps_score_and_folds_what_is_done() {
     );
 }
 
-/// Nothing left to mark, no button to mark it with — rule 11. The progress
-/// line still reports, because "2 of 2" is the answer the reader came for.
 #[test]
 fn a_finished_review_stops_offering_the_bulk_mark() {
     let html = render_seeded(
@@ -131,9 +125,6 @@ fn a_finished_review_stops_offering_the_bulk_mark() {
     );
 }
 
-/// The three kinds of file nobody reviews line by line, each with the note
-/// that stands in for a body — and the deleted one with the way to see it
-/// anyway, because "not shown by default" is not "not available".
 #[test]
 fn the_bodies_not_worth_rendering_say_so_in_their_own_words() {
     let html = render_seeded(
@@ -182,8 +173,6 @@ fn the_bodies_not_worth_rendering_say_so_in_their_own_words() {
     );
 }
 
-/// Asking for a deletion's lines gives them, and the note that stood in for
-/// them goes.
 #[test]
 fn a_deletion_hands_its_lines_over_when_they_are_asked_for() {
     let html = render_seeded(
@@ -221,8 +210,6 @@ fn a_deletion_hands_its_lines_over_when_they_are_asked_for() {
     );
 }
 
-/// The added badge and the no-newline note: two facts about a file that
-/// nothing else on the row carries.
 #[test]
 fn an_added_file_and_a_file_with_no_trailing_newline_both_say_so() {
     let html = render_seeded(
@@ -252,10 +239,6 @@ fn an_added_file_and_a_file_with_no_trailing_newline_both_say_so() {
     );
 }
 
-/// `Snapshot.diffFull` sends the WHOLE file in one hunk, so a three-line
-/// change arrives as twelve hundred rows. The band standing in for the
-/// untouched middle is what makes that readable, and it has to say how much
-/// it is hiding.
 #[test]
 fn an_untouched_middle_collapses_into_a_band_that_says_how_much() {
     let html = render_seeded(
@@ -289,8 +272,6 @@ fn an_untouched_middle_collapses_into_a_band_that_says_how_much() {
     );
 }
 
-/// Expanding a band gives lines back from BOTH ends, so the context grows
-/// towards the changes either side of it rather than out of one of them.
 #[test]
 fn expanding_a_band_gives_lines_back_from_both_of_its_ends() {
     let html = render_seeded(
@@ -334,8 +315,6 @@ fn expanding_a_band_gives_lines_back_from_both_of_its_ends() {
     );
 }
 
-/// One capped file, rendered. The patch travels through a thread-local
-/// because a seed is a plain `fn` pointer and cannot carry one.
 fn render_capped(patch: String) -> String {
     CAPPED_PATCH.with(|slot| slot.replace(patch));
     render_seeded(
@@ -363,11 +342,6 @@ thread_local! {
         const { std::cell::RefCell::new(String::new()) };
 }
 
-/// A file too long to render in one screen is capped, and the note has to
-/// say whether the screen is hiding EDITS or only context. The cap fills in
-/// document order, so a file whose changes are scattered through it can
-/// exhaust the budget early and lose changes off the end — "too long to
-/// render" would describe that as mere overflow.
 #[test]
 fn a_capped_render_says_whether_it_dropped_changes_or_only_context() {
     let mut all_changes = String::from("@@ -1,900 +1,900 @@\n");
@@ -400,9 +374,6 @@ fn a_capped_render_says_whether_it_dropped_changes_or_only_context() {
     );
 }
 
-/// The review screen has three ways to have nothing on it and they are not
-/// the same: the fetch failed, the fetch is running, or the branch really
-/// has no changes. Only the last is good news.
 #[test]
 fn an_empty_review_says_which_kind_of_empty_it_is() {
     let broken = render_seeded(
@@ -464,9 +435,6 @@ fn an_empty_review_says_which_kind_of_empty_it_is() {
     );
 }
 
-/// The soft-wrap toggle is the reader's and the body has to follow it — a
-/// no-wrap body is its own horizontal scrollport. The control names what
-/// pressing it will do, not what is already true.
 #[test]
 fn the_wrap_toggle_reaches_the_body_and_the_control_names_the_other_way() {
     let wrapped = render_seeded(
@@ -524,8 +492,6 @@ fn the_wrap_toggle_reaches_the_body_and_the_control_names_the_other_way() {
     );
 }
 
-/// With no diff read there is nothing to count, so the review screen falls
-/// back to naming the chat it belongs to rather than reporting "0 files".
 #[test]
 fn a_review_with_no_diff_read_names_the_chat_instead() {
     let html = render_seeded(

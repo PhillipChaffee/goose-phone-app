@@ -8,9 +8,6 @@ fn content_block_serializes_to_acp_shape() {
     assert_eq!(v, json!({"type": "text", "text": "Hello goose"}));
 }
 
-/// The three shapes an attachment can take on the wire. `data` and `blob`
-/// are base64; ACP takes MCP's resource contents verbatim, so an embedded
-/// resource is `{uri, mimeType, text|blob}` and nothing else.
 #[test]
 fn attachment_blocks_serialize_to_acp_shapes() {
     assert_eq!(
@@ -39,9 +36,6 @@ fn attachment_blocks_serialize_to_acp_shapes() {
     );
 }
 
-/// A blob has no text to render, so the transcript falls back to naming
-/// the file — "[resource]" for every attached PDF said nothing about
-/// which one.
 #[test]
 fn a_blob_resource_renders_as_its_name() {
     let block = ContentBlock::resource_blob("file:///spec.pdf", "application/pdf", "QUJD");
@@ -52,7 +46,6 @@ fn a_blob_resource_renders_as_its_name() {
 
 #[test]
 fn parses_agent_message_chunk() {
-    // Shape taken from goose 1.47 `session/update` notifications.
     let raw = json!({
         "sessionUpdate": "agent_message_chunk",
         "content": {"type": "text", "text": "Hi!"},
@@ -108,10 +101,6 @@ fn parses_tool_call_and_update() {
     }
 }
 
-/// Every block a transcript can be handed has to render as *something* a
-/// reader recognises. These strings are what stands in the message body
-/// beside the attachment itself, so an empty or misleading one is a hole
-/// in the conversation.
 #[test]
 fn every_block_kind_renders_something_a_reader_can_place() {
     fn block(v: Value) -> ContentBlock {
@@ -126,34 +115,25 @@ fn every_block_kind_renders_something_a_reader_can_place() {
         block(json!({"type": "audio", "data": "QUJD", "mimeType": "audio/wav"})).text_repr(),
         "[audio: audio/wav]"
     );
-    // A link renders as the name it was given...
     assert_eq!(
         block(json!({"type": "resource_link", "uri": "file:///src/a.rs", "name": "a.rs"}))
             .text_repr(),
         "[a.rs](file:///src/a.rs)"
     );
-    // ...and falls back to the URI when the server sent no name, rather
-    // than an empty pair of brackets.
     assert_eq!(
         block(json!({"type": "resource_link", "uri": "file:///src/a.rs"})).text_repr(),
         "[file:///src/a.rs](file:///src/a.rs)"
     );
-    // An embedded resource with text shows the text.
     assert_eq!(
         ContentBlock::resource_text("file:///n.md", "text/markdown", "# hi").text_repr(),
         "# hi"
     );
-    // Neither text nor a uri leaves nothing to name it by.
     assert_eq!(
         block(json!({"type": "resource", "resource": {}})).text_repr(),
         "[resource]"
     );
 }
 
-/// What a tool call shows once it has run. Every entry `ToolCallContent`
-/// can hold has to contribute, separated so two results never run
-/// together into one line — and an entry this crate does not understand
-/// must be skipped silently rather than emptying the whole block.
 #[test]
 fn tool_call_content_joins_every_kind_it_understands() {
     let update: ToolCallUpdate = serde_json::from_value(json!({
@@ -189,14 +169,6 @@ fn tool_call_content_joins_every_kind_it_understands() {
     );
 }
 
-/// BOTH HALVES OF AN EDIT SURVIVE THE DECODE, which is the whole of #191.
-///
-/// `content_text` flattens a diff to `[diff: path]` plus the new text, and
-/// the old text was read nowhere in the workspace — so a transcript could
-/// not colour a deleted line even in principle, because there was no
-/// deleted line left to colour. This is the assertion that says it is
-/// there. The same walk also has to keep the ORDER the server sent, since
-/// two edits to one file are only a story in sequence.
 #[test]
 fn a_diff_keeps_the_text_it_replaced_and_not_only_the_text_it_wrote() {
     let update: ToolCallUpdate = serde_json::from_value(json!({
@@ -245,14 +217,6 @@ fn a_diff_keeps_the_text_it_replaced_and_not_only_the_text_it_wrote() {
     );
 }
 
-/// Every shape survives the store the app keeps it in.
-///
-/// `ChatItem::Tool` carries a `Vec<ToolCallContent>` and that item is what
-/// the Code tab's on-device transcript cache holds, so these three go to
-/// disk and come back. The serde here is the CACHE's, not the wire's — the
-/// decode from a `content` array is [`ToolCallUpdate::contents`], by hand
-/// and per field — which is why this asserts a round trip rather than a
-/// spelling.
 #[test]
 fn every_content_shape_survives_a_round_trip_through_a_cache() {
     let items = vec![
@@ -275,15 +239,6 @@ fn every_content_shape_survives_a_round_trip_through_a_cache() {
     );
 }
 
-/// The structure and the display string are one walk, so they cannot
-/// disagree about what a tool call contained.
-///
-/// `content_text` is written over `contents`, and the fixture is the same
-/// one `tool_call_content_joins_every_kind_it_understands` pins the string
-/// of — nine entries, of which four are unreadable. What this adds is that
-/// the five that ARE readable come back as five values a renderer can
-/// match on, in order, and that the four dropped ones are dropped here too
-/// rather than arriving as some empty variant.
 #[test]
 fn the_decoded_entries_are_the_entries_the_display_string_is_built_from() {
     let update: ToolCallUpdate = serde_json::from_value(json!({
@@ -325,14 +280,6 @@ fn the_decoded_entries_are_the_entries_the_display_string_is_built_from() {
     );
 }
 
-/// A DIFF WHOSE PATH IS THE WRONG TYPE STILL SHOWS ITS NEW TEXT, which is
-/// the leniency the flatten had and a whole-struct `from_value` would not.
-///
-/// The old code read `path` and `newText` off the JSON object one at a
-/// time, so a server that sent a number where a string belonged lost that
-/// one field and nothing else. Decoding the block as a struct in one call
-/// would have failed the whole parse and dropped the edit — a strictly
-/// worse answer, arrived at by accident while making the type nicer.
 #[test]
 fn one_bad_field_of_a_diff_does_not_take_the_rest_of_it_down() {
     let update: ToolCallUpdate = serde_json::from_value(json!({
@@ -352,9 +299,6 @@ fn one_bad_field_of_a_diff_does_not_take_the_rest_of_it_down() {
     assert_eq!(update.content_text(), "[diff: file]\nfn main() {}");
 }
 
-/// The three chunk tags are three different things on screen — what the
-/// user said, what the agent said, and what it was thinking — so mixing
-/// them up puts the agent's reasoning in the user's own bubble.
 #[test]
 fn each_chunk_tag_lands_in_its_own_variant() {
     let chunk = |tag: &str| {
@@ -391,10 +335,6 @@ fn each_chunk_tag_lands_in_its_own_variant() {
     }
 }
 
-/// A payload whose tag this crate knows but whose body it cannot read is
-/// still kept whole. Dropping it would lose a message with no trace; the
-/// app can log or display the raw JSON instead, and the tag says which
-/// shape changed under us.
 #[test]
 fn a_typed_tag_with_an_unreadable_body_survives_as_unknown() {
     for tag in [
@@ -405,7 +345,6 @@ fn a_typed_tag_with_an_unreadable_body_survives_as_unknown() {
         "tool_call_update",
         "session_info_update",
     ] {
-        // Wrong types for the one field each of those three shapes needs.
         let raw = json!({
             "sessionUpdate": tag,
             "content": 42,

@@ -18,8 +18,6 @@ use crate::views::{
     ConfirmDelete, MenuItem, OverflowButton, OverflowSheet, RenameSheet, ScrollToBottom,
 };
 
-/// The transcript's scroller, named so the pin and the scroll-to-bottom
-/// button address the same element.
 const SCROLL_ID: &str = "chat-scroll";
 
 #[component]
@@ -28,17 +26,12 @@ pub fn ChatView() -> Element {
     let chat = (ctx.chats.chat)();
     let usage = (ctx.chats.usage)();
 
-    // Keep the transcript pinned to the bottom as content streams in. The
-    // chat signal is read INSIDE the effect so it re-runs on every change.
     use_effect(move || {
         let _ = ctx.chats.chat.read().items.len();
         crate::viewport::pin_transcript(SCROLL_ID);
     });
 
     let running = chat.running;
-    // Which conversation the composer's picks belong to. Passed down rather
-    // than read off the context inside the three components below it, so none
-    // of them subscribes to a signal that changes on every streamed token.
     let conversation = chat.session_id.clone().unwrap_or_default();
     let delivery = ctx
         .chats
@@ -48,34 +41,19 @@ pub fn ChatView() -> Element {
         .map(|turn| turn.delivery);
     let can_send = chat.can_send();
 
-    // Whatever the agent says it has, in the order it says it: provider,
-    // mode, model and thinking effort today. Reading the list rather than
-    // naming ids means a fifth option upstream appears without an app
-    // change, and one goose stops sending disappears honestly.
     let config = (ctx.chats.config_options)();
     let chip_label = config
         .iter()
         .find(|o| o.config_id == "model")
         .and_then(ConfigOption::current_label)
         .map_or_else(|| "Session".to_owned(), str::to_owned);
-    // The effort rides on the chip after the model, so the setting is visible
-    // without opening the sheet. Only when it is a choice: goose ships
-    // `thinking_effort` as a lone `off` whenever the session's model cannot
-    // reason, and "Claude Sonnet 5 Off" reads as something switched off rather
-    // than as something the model never had. `is_adjustable` is already the
-    // question "would choosing change anything", and this is the same one.
     let effort = config
         .iter()
         .find(|o| o.config_id == "thinking_effort")
         .filter(|o| o.is_adjustable())
         .and_then(|o| chip_effort(o.current_value.as_deref()));
-    // Only a session that exists can be renamed, and a chat that has not been
-    // opened yet has no title worth correcting either.
     let named = chat.session_id.is_some().then_some(chat.title.as_str());
     let rows = goose_setting_rows(&config, usage, named);
-    // A goose that stops offering a mode simply has no mode chip: this is
-    // `None` and everything below skips it, rather than the chip appearing
-    // with nothing behind it.
     let mode = config.iter().find(|o| is_mode_chip(o)).cloned();
     let mut sheet = use_signal(|| false);
     let mut mode_sheet = use_signal(|| false);
@@ -161,10 +139,6 @@ pub fn ChatView() -> Element {
                     crate::state::set_config_option(&ctx, &config_id, &value);
                 },
                 onaction: move |_| {
-                    // The only action row this sheet has. It swaps one sheet
-                    // for another rather than nesting them: the rename field
-                    // is a screen's worth of keyboard, and the settings sheet
-                    // underneath it would be a backdrop nobody can reach.
                     sheet.set(false);
                     rename.set(true);
                 },
@@ -195,10 +169,6 @@ pub fn ChatView() -> Element {
                 backend: "goose",
                 choices: mode_choices(&mode),
                 current: mode.current_value.clone(),
-                // Unreachable while the chip only renders for an adjustable
-                // option, and stated anyway: an empty picker with nothing in
-                // it and nothing to say is the one outcome a reader cannot
-                // act on.
                 empty: "This agent offers no other mode.",
                 onchoose: {
                     let config_id = mode.config_id.clone();
@@ -240,8 +210,6 @@ pub fn ChatView() -> Element {
     }
 }
 
-/// The feature owns its draft, chips, and the send that can claim the draft.
-/// Streamed updates reach these controls only when one of their props changes.
 #[component]
 fn ChatCompose(
     conversation: String,
@@ -327,8 +295,6 @@ fn ChatCompose(
     })
 }
 
-/// Rotate the displaced draft to the end so recovery never overwrites
-/// newer typing, even when more than one prompt was refused.
 #[component]
 fn RestoreUnsentMessage(session_id: String) -> Element {
     let ctx = use_app_ctx();
@@ -352,66 +318,11 @@ fn RestoreUnsentMessage(session_id: String) -> Element {
     }
 }
 
-/// The mode selector, when picking between its values would change anything.
-///
-/// This is the one place the goose sheet stops being purely data-driven, and
-/// it is deliberate: mode is a chip in the composer row with a picker of its
-/// own, so it is taken out of the list rather than rendered twice. ACP gives
-/// an agent two ways to say which option that is — the `mode` category, which
-/// the spec defines for exactly this sort of placement decision, and the
-/// `mode` id goose has always used — and either will do, so an agent that
-/// sends only one of them is still understood.
-///
-/// An option with a single value stays in the sheet as a fact. A chip that
-/// opens a one-row picker is a control that does nothing (design rule 11),
-/// and the setting still exists, so it is reported rather than hidden.
-///
-/// The names and descriptions on that picker are the AGENT'S, all the way
-/// down; what the app supplies is CASE, and only where the agent supplied no
-/// name at all. `docs/permission-durability.md` traces this predicate to
-/// `session/set_config_option` and back, written down because a user asked
-/// whether a safety control was really wired, and it carries the exact
-/// boundary: every word on a mode row and on the chip is goose's, spelt as
-/// goose spelt it, except that a value goose names after itself — `auto`, or a
-/// `smart_approve` its own option list does not enumerate — reaches the screen
-/// through [`choice_label`], which uppercases the first letter and turns `_`
-/// into a space. "Smart approve" is therefore a string this repo can now
-/// produce and still not one it can invent: drop goose's `smart_approve` and
-/// nothing here says it.
 fn is_mode_chip(option: &ConfigOption) -> bool {
     (option.category.as_deref() == Some("mode") || option.config_id == "mode")
         && option.is_adjustable()
 }
 
-/// What the mode chip says, in the same words the picker under it uses.
-///
-/// ONE RENDERING OF ONE VALUE: this asks [`choice_label`] both times, which
-/// is what the picker's rows ask (`mode_choices` → `option_choices`), so the
-/// chip cannot disagree with the row it is about to open. Two states reach
-/// that label, and both pass through [`choice_label`]. Where the current
-/// value is in the options, the label must not be read raw: goose 1.46.0
-/// sends its mode options with `name` EQUAL to `value` — measured, and
-/// written down at `crates/goose-acp-client/src/types/config/tests.rs:55` — so a
-/// chip carrying the found choice's `name` as-is reads `auto` beside a
-/// picker row reading "Auto"; only the fake's modes carry names of their
-/// own, which is why nothing here could see it. Where the current value is
-/// outside the options — a real state, because goose reports a mode set
-/// from its own config or by another client whether or not the option list
-/// it sends enumerates it — [`ConfigOption::current_label`] hands back the
-/// raw wire string, and on a chip that reads as the app leaking rather than
-/// as the agent speaking (#210 made the same argument for
-/// `tool_kind_phrase`); [`choice_label`] supplies the sheet's answer to the
-/// identical situation, already better and already tested:
-/// `a_current_value_outside_the_choices_still_shows` renders `retired_model`
-/// as "Retired model".
-///
-/// `None` is the empty label rather than the raw value: the chip can end up
-/// naming its own control, and that is a fallback rather than a state the app
-/// can produce — goose ships `currentValue` inside the `configOptions` of
-/// `session/new`, so this answers on every build that has one. Hiding the chip
-/// instead would hide the picker with it, because the mode is filtered out of
-/// the settings sheet (`goose_setting_rows`) precisely because this chip is
-/// where it lives.
 fn mode_chip_label(option: &ConfigOption) -> String {
     let Some(current) = option
         .current_value
@@ -431,15 +342,6 @@ fn mode_chip_label(option: &ConfigOption) -> String {
         )
 }
 
-/// The mode picker's rows, in the order the agent sent them.
-///
-/// Each carries the agent's own description — goose writes one per mode, and
-/// they are what tells "Auto" from "Manual approval" without having to try
-/// both — and an icon derived from the value, because neither ACP nor goose
-/// has a field for one.
-/// The label and the note come from [`option_choices`], which every screen
-/// that renders a goose option shares; the icon is added here, because it is
-/// the one thing about a mode that is not true of every option.
 fn mode_choices(option: &ConfigOption) -> Vec<SettingChoice> {
     option_choices(option)
         .into_iter()
@@ -450,54 +352,11 @@ fn mode_choices(option: &ConfigOption) -> Vec<SettingChoice> {
         .collect()
 }
 
-/// The goose tab's rows: the session's name, every option the agent offers
-/// apart from mode, and the one fact about it that is worth stating and
-/// cannot be changed.
-///
-/// The title leads because it is the only row that is about *this* session
-/// rather than about how the agent will answer in it — and because goose named
-/// it from the first message, which is a guess made before the conversation
-/// happened. The place you notice the guess was wrong is here, reading it.
-///
-/// Context length is that fact. `session/set_config_option` routes exactly
-/// four ids — provider, mode, model, `thinking_effort` — and rejects anything
-/// else; a context window reaches the client only as read-only information
-/// about a model. The number is already flowing in on every `usage_update`,
-/// so the sheet reports it rather than pretending to a control — and reports
-/// it as unknown before the first turn has produced one, because a row that
-/// appears partway through a conversation reads as the app having found
-/// something rather than as the agent having said it.
-///
-/// **Confirmed rather than assumed, at #205.** The number is the server's own
-/// — it is the `limit` off `usage_update` — so the standing rule that nothing
-/// may display a number no server sends is met by reporting it, and would be
-/// broken by hiding it. Making it a control is not an app change at all: it
-/// starts upstream with a fifth id on `session/set_config_option`, and until
-/// that exists a chevron here could only open a list whose every entry the
-/// agent answers `-32602` to. The row stays a fact.
-///
-/// **What the note says, and why it is a paired edit (#257).** Both halves used
-/// to print "Fixed by the model. Nothing a message carries changes it." — true
-/// on each, and design rule 11 asks a fact row to say *why* it is not
-/// adjustable HERE rather than only *that* it is not. The two whys are
-/// different and that is the whole point: this side has **no route at all**, so
-/// the sentence points upstream; `views/code/mod.rs` has one and declines it,
-/// because using it would restart the chat's server. `docs/design.md` requires
-/// the two sheets' notes to be in one voice, so the pair leads identically and
-/// differs only in the clause that names the reason — change one and you owe
-/// the other.
-///
-/// What that decision leaves behind is [`GOOSE_CONTEXT_ID`], which is the
-/// price of the sheet being open to an option this app has never heard of.
 fn goose_setting_rows(
     config: &[ConfigOption],
     usage: Option<Usage>,
     title: Option<&str>,
 ) -> Vec<SettingRow> {
-    // A session whose config has not arrived, that has not run a turn and
-    // that has no name yet has nothing to report. Returning no rows is what
-    // keeps the chip off the composer entirely, rather than offering a sheet
-    // holding one dash.
     if config.is_empty() && usage.is_none() && title.is_none() {
         return Vec::new();
     }
@@ -514,22 +373,6 @@ fn goose_setting_rows(
             option.description.clone(),
         )
     }));
-    // THE AGENT'S OWN ROW WINS, and this guard is why the sheet can stay open
-    // to an id nobody here has heard of.
-    //
-    // Every option the agent sends is rendered above, by id, whatever it is —
-    // that is the design, and a fifth option upstream reaches the sheet with no
-    // app change. `context_length` is the one id where that meets a row this
-    // file appends on its own, and appending it anyway would put TWO rows
-    // keyed `context_length` in the list: `render_row` builds its Dioxus key
-    // from `row.id`, so it would be a duplicate key as well as a duplicate row,
-    // and Dioxus reuses nodes by key.
-    //
-    // Skipping ours is the right way round rather than merely the easy one.
-    // goose sending this id at all would mean it had grown the route the
-    // paragraph above says does not exist, and the agent's version carries its
-    // own choices and its own description — a real control, where ours is a
-    // fact whose whole content is "you cannot change this here".
     if !config.iter().any(|o| o.config_id == GOOSE_CONTEXT_ID) {
         rows.push(match usage {
             Some((_, limit)) => SettingRow::fact(
@@ -549,41 +392,16 @@ fn goose_setting_rows(
     rows
 }
 
-/// The id of the context-length row, named because two places now have to
-/// agree about it: the row this file appends, and the guard that stands down
-/// when goose sends an option of its own under the same name.
 const GOOSE_CONTEXT_ID: &str = "context_length";
 
-/// This half of the pair #257 rewrote, named so the other half can be held
-/// against it: `views::session_settings`'s
-/// `both_context_length_notes_lead_alike_and_then_say_their_own_why` reads
-/// this constant and [`crate::views::code::CODE_CONTEXT_NOTE`] together, which
-/// is the only way a rule about TWO files can fail in one place.
-///
-/// The lead is shared because `docs/design.md` requires the two sheets to
-/// speak in one voice; the clause after it is this backend's own fact, and on
-/// this side there is no route to decline — `session/set_config_option` routes
-/// four ids and this is not one of them, so the sentence points upstream
-/// rather than at a decision the app took.
 pub(crate) const GOOSE_CONTEXT_NOTE: &str =
     "Fixed by the model. goose offers no route for changing it — that starts \
      upstream.";
 
-/// Permission interruption notices at the tail of this chat's transcript.
-///
-/// Rendered FROM THE JOURNAL, not pushed into `chat.items`, and that is not a
-/// stylistic choice. `reload_chat` clears `items` and rebuilds them from
-/// `session/load`, so a stored transcript item would be wiped by the very
-/// reconnect that reveals the loss. Derived and appended after the items loop,
-/// it is also immune to `ChatState::marks` and `CodeChatState::part_index`,
-/// both of which hold indices into that vector.
 fn render_lost_asks(ctx: &AppCtx, session_id: Option<&str>) -> Element {
     let Some(session_id) = session_id else {
         return rsx! {};
     };
-    // `losses_in` hands back owned pairs, which is what lets the read guard
-    // end on this line: holding it across the rsx! below would put a read
-    // borrow of the journal underneath a button whose handler writes it.
     let lost = crate::ask_journal::losses_in(&ctx.journal().read(), session_id)
         .into_iter()
         .map(|(id, sentence)| (ctx.journal_key(session_id, id), sentence));
@@ -604,36 +422,6 @@ fn render_lost_asks(ctx: &AppCtx, session_id: Option<&str>) -> Element {
     }
 }
 
-/// How full the context window is, as the chip states it.
-///
-/// The chip states a percentage and not the fraction the window is at, and
-/// the row's geometry is why: a fraction like `128.0k/200.0k` is 106px of a
-/// 306px composer row — and with a mode chip in that row as well, a phone at
-/// 360pt is down to 48px for two chip labels, where even `GPT-5.2` and
-/// `Auto` ellipsize. The two numbers are not the question anyway: "how much
-/// room is left" is, and one percentage answers it in a third of the width.
-/// The window itself is stated in full, as the Context length row of the
-/// settings sheet.
-///
-/// A limit of zero is a server that has not said, and there is no fraction of
-/// nothing; a count above it is clamped, because a turn that overran its own
-/// window should read as full rather than as 103%. Widened to `u128` first,
-/// so scaling by 100 cannot wrap and cannot saturate — saturating would turn
-/// a nearly-full window into "1%", which is the opposite of the truth.
-/// The context readout, but only once it is worth the room it costs.
-///
-/// It is not there always, and the row's arithmetic is why: four chips do
-/// not fit a 360pt composer — a model name, its effort tier, a mode and
-/// this readout come to 306px of a 306px row, which leaves the model name
-/// under six of them. Something has to leave, and this is the one whose
-/// absence costs least: the window is stated in full in the settings sheet,
-/// and "12% used" is not a fact anyone acts on.
-/// Near the end of the window it becomes the most useful thing in the row, so
-/// that is when it appears — which is also what the reference app does, as a
-/// notice rather than a permanent readout.
-///
-/// Returns `None` below the threshold, so the chip does not render at all
-/// rather than rendering empty.
 pub(crate) fn crowding(usage: Option<Usage>) -> Option<u128> {
     const SPEAK_UP_AT: u128 = 75;
     let (used, limit) = usage?;
@@ -644,17 +432,7 @@ pub(crate) fn crowding(usage: Option<Usage>) -> Option<u128> {
     (percent >= SPEAK_UP_AT).then_some(percent)
 }
 
-/// A token count, as short as it can be said without losing anything.
-///
-/// The decimal earns its place under ten thousand, where a tenth of a
-/// thousand is a tenth of what is on screen. Above that it is noise that
-/// costs room: "128.0k/200.0k" measured 106px of the 306px the goose
-/// composer's chip row has at 360pt, which is what left the model name with
-/// nothing to give when the effort tier arrived beside it. "128k/200k" says
-/// the same thing in 86.
 pub(crate) fn format_tokens(n: u64) -> String {
-    // Scoped to this one cast, not to the whole function: anything else added
-    // here should have to justify its own arithmetic.
     #[expect(
         clippy::cast_precision_loss,
         reason = "token counts are orders of magnitude below 2^53, where f64 \
@@ -672,8 +450,6 @@ pub(crate) fn format_tokens(n: u64) -> String {
     }
 }
 
-/// Modal shown while the agent waits for a tool permission decision. Renders
-/// the FRONT of the permission queue; answering reveals the next request.
 #[component]
 pub fn PermissionModal() -> Element {
     let ctx = use_app_ctx();
@@ -695,7 +471,6 @@ pub fn PermissionModal() -> Element {
         .map(|v| serde_json::to_string_pretty(v).unwrap_or_default())
         .unwrap_or_default();
 
-    // Show which session is asking when it isn't the one on screen.
     let current = ctx.chats.chat.read().session_id.clone();
     let session_label = if current.as_deref() == Some(request.session_id.as_str()) {
         None
@@ -764,14 +539,6 @@ pub fn PermissionModal() -> Element {
     }
 }
 
-/// Which button treatment a permission option gets.
-///
-/// Keyed off what the option *is*, never off where it appears in the list:
-/// the backend decides that order, and on a real ACP server "always allow"
-/// arrived first, so an order-dependent rule painted the broadest possible
-/// grant as the solid default and the one-shot grant as the quiet secondary.
-/// The safest allow is the default; a broader allow is available but never
-/// the thing your thumb lands on.
 fn permission_button_class(
     kind: Option<&str>,
     name: Option<&str>,
@@ -802,27 +569,6 @@ fn permission_label(name: Option<&str>, option_id: &str) -> String {
 #[cfg(test)]
 mod tests;
 
-/// Pressing things, because a chat screen is mostly buttons.
-///
-/// `crate::testkit` mounts a view and reads its markup back, which is enough
-/// for everything the state decides and nothing the reader decides. Half of
-/// this file is event handlers — the settings sheet, the mode picker, the
-/// overflow menu, Send, Enter-to-send, answering a permission ask — and every
-/// one of them is a closure that a render never runs. A suite that stopped at
-/// markup would report those lines as covered by nothing, which is exactly
-/// what they were.
-///
-/// So: dispatch a real event into the `VirtualDom` and render again. Two
-/// things have to be solved to do that without a window, and both are solved
-/// by borrowing what the framework already does rather than by inventing
-/// something.
-///
-/// WHICH PAYLOAD. `dioxus-html` routes every listener through a process-global
-/// `HtmlEventConverter` that a renderer installs at launch, and without one
-/// the `.unwrap()` inside `ListenerCallback` panics.
-/// `SerializedHtmlEventConverter` is the converter the mobile renderer
-/// installs, so a press here is converted by the code the shipped app uses.
-///
 #[cfg(test)]
 #[expect(
     clippy::expect_used,

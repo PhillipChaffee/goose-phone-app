@@ -1,5 +1,3 @@
-//! Goose session navigation, listing, drafts and prompt delivery.
-
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -17,32 +15,13 @@ use crate::state::{
     Screen,
 };
 
-/// One `session/list` request, and what its response may still do when it
-/// lands.
-///
-/// The generation is the reason this is a struct rather than three arguments.
-/// Two fetches can be in flight at once — "Load more" is tapped, and 250 ms of
-/// typing later a search starts — and they come back in whatever order the
-/// server answers them. The older one's page belongs to filters nobody is
-/// looking at any more, and worse, so does the cursor riding on it: writing
-/// that cursor back re-arms "Load more" with a page the next tap would ask for
-/// beside *today's* query, which is the `-32602` "session list cursor does not
-/// match filters" that [`SessionQuery`] exists to make unreachable. So a fetch
-/// that is no longer the newest writes nowhere.
 pub(crate) struct SessionListRequest {
-    /// Which fetch this is. Compared against `chats.session_list_generation` when the
-    /// response arrives; a mismatch means a later one has claimed the list.
     pub(crate) generation: u64,
-    /// The next page of the list on screen, rather than a new list.
     more: bool,
-    /// The filters that went out, kept because the cursor in the response is
-    /// only meaningful beside them.
     query: SessionQuery,
 }
 
 impl SessionListRequest {
-    /// Claim the list for a new request: one generation past `epoch`, which
-    /// the caller writes back before it awaits anything.
     pub(crate) const fn claim(epoch: u64, more: bool, query: SessionQuery) -> Self {
         Self {
             generation: epoch + 1,
@@ -51,12 +30,6 @@ impl SessionListRequest {
         }
     }
 
-    /// Fold `page` into the list, or discard it when `latest` says a newer
-    /// fetch has started since. Returns whether anything was written.
-    ///
-    /// A discarded response must not clear the loading flag either, which is
-    /// what the return value is for: the fetch that superseded this one is
-    /// still running and owns it.
     pub(crate) fn apply_if_current(
         &self,
         latest: u64,
@@ -77,13 +50,6 @@ impl SessionListRequest {
     }
 }
 
-/// Fetch the first page of sessions (or the next page when `more` is true).
-///
-/// Every kind, not just the ones a person started. The standup recipe ran at
-/// nine and you asked something at ten: that is one timeline, and splitting it
-/// into a second screen would make a filter out of a fact. A scheduled run
-/// says what it is in its own row (`kind_label`) and is otherwise a chat like
-/// any other — it has a transcript, and it can be opened and read.
 pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
     let Some(client) = ctx.client.peek().clone() else {
         return;
@@ -93,8 +59,6 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
     let mut loading = ctx.chats.sessions_loading;
     let mut epoch = ctx.chats.session_list_generation;
 
-    // `more` with no next page is not a re-fetch of page one: the list is
-    // already whole, so there is nothing to ask for.
     let query = if more {
         let Some(query) = next.peek().clone() else {
             return;
@@ -104,8 +68,6 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
         SessionQuery::new(&SessionKind::ALL, Some(&ctx.chats.sessions_query.peek()))
     };
 
-    // Claim the list. Whatever was already in flight is a previous fetch from
-    // this moment on, and finds that out where it lands.
     let fetch = SessionListRequest::claim(*epoch.peek(), more, query);
     epoch.set(fetch.generation);
 
@@ -124,17 +86,6 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
                 return;
             }
         }
-        // Whatever went wrong, the list already on screen stays: offline with
-        // yesterday's chats still readable beats an empty page.
-        //
-        // A `-32601` is in that "whatever" deliberately. `session/list` is
-        // base ACP, not one of goose's `_goose/unstable/*` extensions, so a
-        // server that does not answer it is a broken server rather than one
-        // with a feature switched off — `Feature::of_method` says exactly that
-        // by classifying every base method as `Other`, and only
-        // `goose_request` ever mints an `AcpError::Unsupported`. A branch here
-        // that told the reader "this goose server does not list sessions"
-        // would be telling them the one thing that cannot have happened.
         Err(e) => {
             if latest != fetch.generation {
                 return;
@@ -145,12 +96,6 @@ pub(crate) async fn refresh_sessions(ctx: &AppCtx, more: bool) {
     loading.set(false);
 }
 
-/// Run a new search over the chats list.
-///
-/// Note what goose actually searches: `message_keyword_clause` matches the
-/// text of the messages, splitting the query on whitespace and OR-ing the
-/// terms. It does not look at titles, so a chat named "Deploy" does not match
-/// "deploy" unless somebody said the word inside it.
 pub(crate) async fn search_sessions(ctx: &AppCtx, query: String) {
     let mut current = ctx.chats.sessions_query;
     if !search_changed(&current.peek(), &query) {
@@ -158,31 +103,12 @@ pub(crate) async fn search_sessions(ctx: &AppCtx, query: String) {
     }
     current.set(query);
 
-    // The stored next page belongs to the *previous* search, and it is not
-    // made harmless by the fetch below replacing it a moment later: until that
-    // response lands, "Load more" is still on screen and still armed, and the
-    // page it would fetch is the next page of a search nobody is running any
-    // more. goose ties a cursor to a hash of the filters it was minted under
-    // and rejects a mismatched pair outright ("session list cursor does not
-    // match filters"), which is why `SessionQuery` will not let the two be
-    // separated — this is the same rule one level up. Dropping the page here
-    // is what makes the button go away the instant the query changes.
-    //
-    // It closes the sequential case only. A "Load more" that is already in
-    // flight would put its cursor back the moment it answers; that one is
-    // [`SessionListRequest`]'s generation, which the refresh below takes out.
     let mut next = ctx.chats.sessions_next;
     next.set(None);
 
     refresh_sessions(ctx, false).await;
 }
 
-/// Whether a search box's new contents describe a different request.
-///
-/// Trimmed on both sides because `SessionQuery::new` trims too, and the server
-/// before it: a half-typed word with a trailing space is the same search as
-/// the word, and re-fetching for the space would throw away the list you are
-/// reading and scroll it back to the top.
 pub(crate) fn search_changed(current: &str, next: &str) -> bool {
     current.trim() != next.trim()
 }
@@ -190,8 +116,6 @@ pub(crate) fn search_changed(current: &str, next: &str) -> bool {
 pub(crate) struct DraftSession {
     cwd: String,
     title: String,
-    // Prepared sessions and pending first sends can need a destination
-    // even while the composer is empty.
     keep_empty: bool,
 }
 
@@ -202,8 +126,6 @@ pub(crate) struct ChatDraft {
 }
 
 impl AppCtx {
-    /// Only include local drafts outside message search. Real rows win even
-    /// when a listing arrives before the pending prompt reply.
     pub(crate) fn listed_sessions(&self) -> Vec<SessionInfo> {
         let mut sessions = (self.chats.sessions)();
         if self.chats.sessions_query.read().trim().is_empty() {
@@ -237,8 +159,6 @@ impl AppCtx {
         let mut text = composer.write();
         let mut tray = self.chats.attachments;
         let mut files = tray.write();
-        // The preview still belongs to its recovery. Only independently
-        // picked files should come back with the user's current text.
         let preview = UnsentPrompt::take_preview(&mut self.chats.unsent_prompts.clone().write());
         files.drain(..preview);
         if let Some(previous) = self
@@ -266,8 +186,6 @@ impl AppCtx {
         self.chats.session_creations.peek().get(session_id).copied()
     }
 
-    // A successful delete or a new creation bearing the same ID retires
-    // every pending recovery for the previous chat.
     fn forget_session(&self, session_id: &str) {
         self.chats
             .session_creations
@@ -327,13 +245,6 @@ pub(crate) fn delete_session(ctx: &AppCtx, session_id: String) {
     });
 }
 
-/// Give a chat the title goose's guess should have been.
-///
-/// goose names a session from its first message, which is a name chosen before
-/// the conversation happened — the row that reads "quick question" is the one
-/// that turned into an afternoon. The list is updated in place rather than
-/// re-fetched: the server has already agreed to the new title, and a refetch
-/// would take the reader's scroll position with it.
 pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) {
     let title = title.trim();
     if title.is_empty() {
@@ -363,18 +274,12 @@ pub(crate) async fn rename_session(ctx: &AppCtx, session_id: &str, title: &str) 
     {
         info.title = Some(title.to_owned());
     }
-    // The chat screen holds its own copy of the title for its bar, so a rename
-    // from the list has to reach it as well — and one from the sheet inside it
-    // has to reach the list.
     let mut chat = ctx.chats.chat;
     if chat.peek().session_id.as_deref() == Some(session_id) {
         title.clone_into(&mut chat.write().title);
     }
 }
 
-/// Keep a completed replay on a warm reopen, including an empty history.
-/// Each retry replaces the partial transcript because Goose replays chunks
-/// as ordinary updates with no boundary between repeated loads.
 pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     claim_chat_navigation(ctx);
     let mut screen = ctx.screen;
@@ -393,21 +298,10 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
         (same, same && warm)
     };
     if worth_keeping {
-        // Everything below this line is a write, and the reader asked for
-        // none of them. The one thing a re-click still means is "show me the
-        // chat", which matters on the phone, where the row that was clicked
-        // is on the list screen.
         screen.set(Screen::Chat);
         return;
     }
 
-    // Walking out of a chat and back into it replays it from scratch, and the
-    // replay cannot say what a photo was called or what it looked like. Only
-    // from the same session: two conversations' attachments have nothing to
-    // say about each other. Since the guard above, the same-session case that
-    // reaches this is the narrow one — a replay that failed, never started, or
-    // is still running — but each of those still ends in a replay that has to
-    // hand the photos back their names.
     let carry = if same_session {
         let current = ctx.chats.chat.peek();
         let mut photos = crate::attach::sent_attachments(&current.items);
@@ -416,8 +310,6 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     } else {
         Vec::new()
     };
-    // An empty chat may still need a history reload. Its tray and draft
-    // belong to the conversation, independent of that replay.
     if !same_session {
         ctx.switch_chat_draft(&info.session_id);
     }
@@ -453,8 +345,6 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
             show_toast(&ctx, "Not connected — reconnect in Settings");
             return;
         };
-        // Arm before dispatch so a replay that reaches the event pump
-        // before the load future returns can still be observed.
         #[cfg(debug_assertions)]
         let t = crate::timing::start();
         #[cfg(debug_assertions)]
@@ -478,7 +368,6 @@ pub(crate) fn open_session(ctx: &AppCtx, info: SessionInfo) {
     });
 }
 
-/// A newer choice of chat supersedes navigation from an older create.
 pub(crate) fn claim_chat_navigation(ctx: &AppCtx) -> RequestId {
     let request = ctx.chats.chat_start_request.peek().next();
     ctx.chats.chat_start_request.clone().set(request);
@@ -490,21 +379,16 @@ enum ChatStart {
     Draft { text: String, meta: Value },
 }
 
-/// A new chat starts empty even when another chat's composer holds a draft.
 pub(crate) fn start_chat(ctx: &AppCtx) {
     create_session(ctx, ChatStart::Blank);
 }
 
-/// Pass Recipe metadata to Goose with creation. Prepared text remains editable.
 pub(crate) fn start_chat_with_metadata(ctx: &AppCtx, text: String, meta: Value) {
     create_session(ctx, ChatStart::Draft { text, meta });
 }
 
 pub(crate) struct UnsentPrompt {
     review: Option<Receipt>,
-    // Only one recovery can preview files in the live Goose tray. Its
-    // files form a prefix because picks append. Removing a chip shortens
-    // ownership of this prefix, even if the same bytes are picked later.
     preview_files: usize,
     pub files: Vec<crate::attach::PendingAttachment>,
     pub session_id: String,
@@ -512,7 +396,6 @@ pub(crate) struct UnsentPrompt {
 }
 
 impl ChatStart {
-    // Prepare an offline draft only when there is no conversation to displace.
     fn recover_offline(self, ctx: &AppCtx) {
         if let Self::Draft { text, .. } = self {
             if ctx.chats.chat.peek().session_id.is_none() {
@@ -592,8 +475,6 @@ fn create_session(ctx: &AppCtx, intent: ChatStart) {
                 },
             );
         }
-        // Superseded navigation stays put. If Goose reused the current
-        // ID, replace its old transcript, composer and tray on this route.
         if open || session.is_open(&ctx) {
             ctx.chats.config_requests.clone().write().retire();
             ctx.chats.config_options.clone().set(resp.config_options);
@@ -620,8 +501,6 @@ pub(crate) enum Delivery {
     Unknown,
 }
 
-/// A fresh allocation per prompt distinguishes consecutive turns even
-/// when both the session and connection stay the same.
 pub(crate) struct StopTarget {
     owner: Owner,
     session: GooseSessionId,
@@ -650,7 +529,6 @@ pub(crate) struct GooseTurn {
     pub(super) recovery: Option<UnsentPrompt>,
 }
 
-// Config request numbers restart when the socket changes.
 type ReplayId = (RequestId, RequestId);
 
 #[derive(Default)]
@@ -672,8 +550,6 @@ impl UnsentPrompt {
             .map_or(0, |item| std::mem::take(&mut item.preview_files))
     }
 
-    // Compare the attachment before folding drops the original bytes.
-    // Anything ambiguous stays available for explicit review.
     pub(super) fn check_file(&mut self, load: ReplayId, index: usize, chunk: &MessageChunk) {
         let Some(receipt) = &mut self.review else {
             return;
@@ -696,9 +572,6 @@ impl UnsentPrompt {
         }
     }
 
-    // ACP v1 has no prompt receipt ID. A matching new entry is evidence
-    // of submission but cannot establish the outcome of a tool. One row
-    // cannot reconcile two identical submissions, even on repeated loads.
     fn in_history(
         &mut self,
         chat: &ChatState,
@@ -765,8 +638,6 @@ impl AppCtx {
             return;
         };
         {
-            // A preview belongs to its own recovery, even if we are
-            // restoring a different one. Park only independent picks.
             let preview = UnsentPrompt::take_preview(&mut entries);
             let mut tray = self.chats.attachments;
             let mut tray = tray.write();
@@ -781,8 +652,6 @@ impl AppCtx {
         }
     }
 
-    // A new socket can retire the old owner before its prompt task wakes.
-    // Recover on the owner transition, never from a stale completion.
     pub(crate) fn interrupt_turns(&self) {
         let mut chat = self.chats.chat;
         let mut chat = chat.write();
@@ -860,8 +729,6 @@ impl AppCtx {
                 }
             }
         }
-        // A receipt can appear on a later reconnect. Keep evidence with
-        // each review entry until the user reviews it or Goose returns it.
         let chat = self.chats.chat.peek();
         let load = self.replay_id();
         let mut claimed = HashSet::new();
@@ -877,15 +744,6 @@ struct PromptTarget {
     session: GooseSessionId,
 }
 
-/// Send the user's message, with whatever they attached to it, and run the
-/// agent turn. Returns false (leaving the caller's draft and attachments
-/// untouched) if the message could not be handed to the transport at all.
-///
-/// On refusal, restore files to the originating chat. An unknown outcome
-/// requires a successful history check before offering recovery.
-///
-/// `files` is passed in rather than read off the context so that a message
-/// the *app* composes carries nothing: the caller decides.
 pub(crate) fn send_prompt(
     ctx: &AppCtx,
     text: String,
@@ -937,7 +795,6 @@ impl PromptTarget {
         } else {
             0
         };
-        // Sending a preview directly consumes its matching backup once.
         let mut recoveries = ctx.chats.unsent_prompts;
         let preview = recoveries.peek().iter().position(|item| {
             item.preview_files > 0
@@ -1030,12 +887,6 @@ impl PromptTarget {
                 .clone()
                 .write()
                 .remove(&session_id);
-            // The turn is over; deal with any permission prompt it left behind.
-            // Which of the two ways depends on whether there is still a socket:
-            // `AcpError::Closed` is exactly what the transport's own drain sends
-            // when it is shutting down, and answering into that is theatre.
-            // Everything else — an RPC error, a timeout, an unsupported method —
-            // leaves a live connection, and those keep today's behaviour.
             match &result {
                 Err(AcpError::Closed) => abandon_pending_permissions(&ctx, &session_id),
                 _ => answer_pending_permissions(&ctx, &session_id),
@@ -1061,9 +912,6 @@ impl PromptTarget {
     }
 }
 
-/// Stop the current chat's running turn. Any open permission prompt for the
-/// session is answered "cancelled" FIRST (the frames travel in order, so the
-/// parked run unparks and then observes the cancel), matching goose Desktop.
 pub(crate) fn stop_turn(ctx: &AppCtx) {
     let Some(session_id) = ctx.chats.chat.peek().session_id.clone() else {
         return;
@@ -1089,7 +937,6 @@ pub(crate) async fn reload_chat(ctx: &AppCtx, session_id: String, cwd: String) {
     {
         let mut c = chat.write();
         let carry = crate::attach::sent_attachments(&c.items);
-        // A partial replay may not have reached every photo yet.
         c.attach_replay.splice(..0, carry);
         c.items.clear();
         c.deliveries.clear();

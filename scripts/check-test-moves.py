@@ -26,7 +26,6 @@ def read_rows(path: Path, header: tuple, *aliases: tuple) -> list[tuple]:
 
 
 def check_moves(before: list[tuple], after: list[tuple], mapping: list[tuple]) -> None:
-    """Require one-to-one translations and preserve the multiplicity of unchanged tests."""
     if not before or not after:
         raise ValueError("empty test inventory")
     for row in before + after:

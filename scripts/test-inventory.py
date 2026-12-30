@@ -44,7 +44,6 @@ def parse_targets(lines, package, expected):
         if line.startswith(("Running ", "Doc-tests ")):
             kind, name, source = heading(line)
             if expected is not None:
-                # Cargo changes hyphens to underscores for unit-test executables.
                 kinds = {"lib", "bin"} if kind in ("lib", "bin") else {kind}
                 matches = [
                     key for key, path in expected.items()

@@ -1,7 +1,5 @@
 use super::*;
 
-// -------------------------------------------------------- the chat screen
-
 fn seed_open_chat(ctx: &AppCtx) {
     let mut chat = ctx.code.chat;
     chat.set(CodeChatState {
@@ -48,11 +46,6 @@ fn an_open_code_chat_names_itself_and_where_it_is() {
     );
 }
 
-/// A container that is asleep is woken behind the cached transcript, and
-/// the screen has to say so — otherwise cached history reads as a live
-/// conversation that has stopped answering. The composer is closed while it
-/// wakes, because a cached transcript is read-only until the server is
-/// authoritative.
 #[test]
 fn a_waking_chat_says_the_transcript_is_cached_and_closes_the_composer() {
     let html = render_seeded(
@@ -78,9 +71,6 @@ fn a_waking_chat_says_the_transcript_is_cached_and_closes_the_composer() {
     );
 }
 
-/// An empty transcript that is still loading says so; one that has items
-/// already must not, or every open of a cached chat flashes "Loading
-/// history" over history that is on screen.
 #[test]
 fn loading_history_is_said_only_when_there_is_nothing_to_show() {
     let cold = render_seeded(
@@ -121,9 +111,6 @@ fn loading_history_is_said_only_when_there_is_nothing_to_show() {
     );
 }
 
-/// A turn in flight replaces send with stop. Both at once would offer to
-/// queue a message the container cannot take; neither would leave a running
-/// turn unstoppable.
 #[test]
 fn a_running_turn_swaps_send_for_stop() {
     let html = render_seeded(
@@ -151,14 +138,6 @@ fn a_running_turn_swaps_send_for_stop() {
     );
 }
 
-/// "+0 −0" and a pull-request count of 0 are claims, and before either
-/// fetch lands the app cannot back them — so the chips carry no numbers at
-/// all until there is an answer, and the real ones once there is.
-///
-/// The unanswered half of it is also #284's anti-flicker rule under its
-/// own name: an open whose two fetches are still in flight is the row this
-/// screen has always drawn, because a chip that arrives after the screen
-/// moves the composer under a reader already reaching for it.
 #[test]
 fn the_action_chips_carry_numbers_only_once_there_is_an_answer() {
     let silent = render(|| rsx! { CodeChatView {} });
@@ -205,12 +184,6 @@ fn the_action_chips_carry_numbers_only_once_there_is_an_answer() {
     );
 }
 
-/// #284's truth table, away from the renderer.
-///
-/// The diagonal is the fix — an answered-and-empty half loses its chip —
-/// and the whole top row is the anti-flicker rule: one unanswered half
-/// keeps BOTH chips, so nothing can appear late even on the side that has
-/// already come back.
 #[test]
 fn a_half_that_answered_empty_loses_its_chip_and_an_unanswered_one_never_does() {
     assert_eq!(action_chips(None, None), (true, true));
@@ -223,12 +196,6 @@ fn a_half_that_answered_empty_loses_its_chip_and_an_unanswered_one_never_does() 
     assert_eq!(action_chips(Some(false), Some(false)), (false, false));
 }
 
-/// The owner's three sentences, rendered (#284): *"If there's no diff and
-/// there are no pull requests, I want them to just disappear. If there's
-/// only a diff, only the diff. If there are only pull requests and no
-/// current diff, then only pull requests."*
-///
-/// Check the row as well as its chips because an empty row still occupies space.
 #[test]
 fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
     let nothing = render_seeded(
@@ -321,10 +288,6 @@ fn a_session_that_has_produced_nothing_loses_the_row_that_leads_to_nothing() {
     );
 }
 
-/// The composer's two chips name what the NEXT message will run on. The
-/// model comes from the catalogue when it is known, the tier is shortened
-/// to fit beside it, and the mode is the resolved agent — the same
-/// resolution the picker ticks.
 #[test]
 fn the_composer_chips_name_what_the_next_message_runs_on() {
     let html = render_seeded(

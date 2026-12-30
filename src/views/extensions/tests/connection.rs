@@ -1,19 +1,7 @@
 use super::*;
 
-// -----------------------------------------------------------------------
-// Against a real server.
-//
-// Everything above seeds the list by hand, which leaves the one thing this
-// screen does on arrival — fetch — outside the suite entirely. `AcpClient`
-// has no constructor but `connect`, so the only way to drive it is to put a
-// server in front of it: a plain-`ws://` JSON-RPC listener on a loopback
-// port. `ws_url` only reaches for TLS on an `https://` base, so `http://`
-// here means no certificate and no fingerprint.
-
 use crate::serverkit::Harness;
 
-/// One configured extension and one config goose could not load, in the
-/// shape `config/extensions/list` answers with.
 fn wire(method: &str, _params: &Value) -> Value {
     assert_eq!(method, "_goose/unstable/config/extensions/list");
     json!({
@@ -22,7 +10,6 @@ fn wire(method: &str, _params: &Value) -> Value {
     })
 }
 
-/// A connection change must refresh the list without waiting for a pull.
 #[test]
 fn a_screen_opened_before_connecting_fills_itself_in_when_the_socket_comes_up() {
     let mut live = Harness::screen(|| rsx! { super::ExtensionsView {} });

@@ -20,8 +20,6 @@ fn a_code_chat_says_where_it_is_the_way_its_header_does() {
     );
 }
 
-/// A subagent is invoked by another agent, never chosen by a person —
-/// offering one would put the chat on an agent that cannot hold it.
 #[test]
 fn only_agents_a_session_can_run_on_are_offered() {
     let agents = [
@@ -38,11 +36,6 @@ fn only_agents_a_session_can_run_on_are_offered() {
     assert_eq!(choices[1].note, None);
 }
 
-/// A chat is always running as *some* agent — `OpenCode` has no "no agent"
-/// state — so the chip always names one. Before any list has landed it
-/// says `Build`, which is not a guess: the prompt body carries no `agent`
-/// field until there is a resolved name to put in it, and a turn that
-/// names none runs as `build`.
 #[test]
 fn the_mode_chip_always_names_an_agent() {
     assert_eq!(code_mode_label(None), "Build");
@@ -52,21 +45,11 @@ fn the_mode_chip_always_names_an_agent() {
     assert_ne!(custom, "Mode", "the chip must never name the control");
 }
 
-/// A rename of the default must not silently drop the chip back to the
-/// generic bolt: `Build` is a mode that edits, and the wrench is what says
-/// so beside the word.
 #[test]
 fn the_mode_chip_never_wears_the_generic_mark() {
     assert_eq!(mode_icon(DEFAULT_AGENT), "wrench");
 }
 
-/// The same display name from two providers is the case the label test
-/// exists for: one is the vendor direct, the other a proxy, and which one
-/// runs decides who sees the code.
-///
-/// The label carries the provider here, so the note must not: one row
-/// reading "opencode/claude-sonnet-4-5" over "opencode" is the same word
-/// stacked on itself.
 #[test]
 fn two_providers_offering_one_name_get_told_apart() {
     let a = model("anthropic", "claude-sonnet-4-5", "Claude Sonnet 4.5");
@@ -84,7 +67,6 @@ fn two_providers_offering_one_name_get_told_apart() {
     );
 }
 
-/// Two different models that merely share a name are also ambiguous.
 #[test]
 fn one_name_on_two_ids_is_ambiguous_too() {
     let a = model("opencode", "sonnet-4-5", "Claude Sonnet 4.5");
@@ -99,13 +81,6 @@ fn one_name_on_two_ids_is_ambiguous_too() {
     );
 }
 
-/// Distinct names stay readable — the fallback is for collisions only.
-///
-/// **And the provider is under each of them (#282).** The owner's question
-/// was "I can't choose between Zen and Together AI", and under the old rule
-/// two providers were told apart only when their names collided EXACTLY:
-/// these two rows differ in who runs them and in nothing a reader could
-/// see, which is the case a name collision never catches.
 #[test]
 fn distinct_names_are_left_alone_and_still_say_whose_they_are() {
     let a = model("anthropic", "claude-opus-4-1", "Claude Opus 4.1");
@@ -121,9 +96,6 @@ fn distinct_names_are_left_alone_and_still_say_whose_they_are() {
     );
 }
 
-/// The case the fake produces and the case a single-key deployment
-/// produces: one provider, and its name under every row would be a column
-/// of the same word standing where the distinguishing fact belongs.
 #[test]
 fn a_lone_provider_is_not_printed_under_every_model() {
     let a = model("opencode", "claude-sonnet-4-5", "Claude Sonnet 4.5");
@@ -141,10 +113,6 @@ fn a_lone_provider_is_not_printed_under_every_model() {
     );
 }
 
-/// The case the old rule could never catch, and the one the owner hit:
-/// two providers serving ONE model under labels that differ by a space.
-/// No name collides, so nothing fell back to a reference, and the sheet
-/// drew two rows that looked like two models and routed to two companies.
 #[test]
 fn a_provider_that_labels_its_build_differently_is_still_told_apart() {
     let a = model("togetherai", "qwen3-coder", "Qwen3 Coder");
@@ -164,10 +132,6 @@ fn a_provider_that_labels_its_build_differently_is_still_told_apart() {
     );
 }
 
-/// The chip names the model before the catalogue has loaded, and after a
-/// model the catalogue does not list. With no model known at all it states
-/// what will happen — the container's own default runs — rather than
-/// naming the control.
 #[test]
 fn the_chip_falls_back_to_the_bare_id() {
     assert_eq!(code_chip_label(None, &[]), "Default");

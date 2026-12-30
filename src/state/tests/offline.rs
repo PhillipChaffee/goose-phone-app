@@ -1,11 +1,5 @@
 use super::*;
 
-// ---------------------------------------- opening, sending, and offline
-
-/// Walking into a different conversation. The draft, the attachment tray
-/// and the transcript all belong to the chat that was open, and carrying
-/// any of them across is how a photo picked for one chat ends up in
-/// another chat's next message.
 #[test]
 fn opening_a_different_chat_leaves_the_last_ones_draft_and_tray_behind() {
     let app = App::mount();
@@ -77,11 +71,6 @@ fn opening_a_different_chat_leaves_the_last_ones_draft_and_tray_behind() {
     });
 }
 
-/// Backing out of a chat and going straight back in used to replay it from
-/// scratch; since #309 it does not replay at all. So the transcript keeps
-/// itself rather than being wiped and rebuilt — photos, scroll position and
-/// all — and so does what was being typed, because the conversation never
-/// changed.
 #[test]
 fn reopening_the_same_chat_keeps_what_was_typed_and_what_was_sent() {
     let app = App::mount();
@@ -102,8 +91,6 @@ fn reopening_the_same_chat_keeps_what_was_typed_and_what_was_sent() {
             ..ChatState::default()
         });
         ctx.chats.chat_draft.clone().set("keep me".to_owned());
-        // The gesture this is about is performed from a list, and on the
-        // phone that list is a screen of its own.
         ctx.screen.clone().set(Screen::Sessions);
 
         let info: SessionInfo =
@@ -136,13 +123,6 @@ fn reopening_the_same_chat_keeps_what_was_typed_and_what_was_sent() {
     });
 }
 
-/// …AND THE SKIP REACHES THE SOCKET, which is the whole point of it: the
-/// saving is a round trip, not a signal write.
-///
-/// The replay is folded in by hand between the two opens because the mock
-/// server answers `session/load` without pushing any history — and goose
-/// replays as live-shaped `session/update` notifications, so a hand-folded
-/// chunk is the same thing arriving the same way.
 #[test]
 fn reopening_the_open_chat_asks_the_server_for_nothing() {
     let mut app = App::mount();
@@ -185,13 +165,6 @@ fn reopening_the_open_chat_asks_the_server_for_nothing() {
     );
 }
 
-/// A chat with nothing in it yet is asked for again, and that clause of the
-/// guard is the difference between a retry and a dead row.
-///
-/// Opening a chat while disconnected leaves the id in place, the items
-/// empty and a toast telling the reader to go and connect. If the guard
-/// were "the same id" they would come back, click the same row, and watch
-/// it do nothing for ever.
 #[test]
 fn a_chat_whose_replay_never_landed_is_asked_for_again() {
     let mut app = App::mount();
@@ -213,9 +186,6 @@ fn a_chat_whose_replay_never_landed_is_asked_for_again() {
     });
 }
 
-/// And a replay that is still running restarts rather than being skipped —
-/// with the photos' names carried across the wipe it does, because that
-/// path still ends in a replay that cannot name them.
 #[test]
 fn reopening_a_chat_mid_replay_restarts_it_and_keeps_the_photos() {
     let app = App::mount();
@@ -255,10 +225,6 @@ fn reopening_a_chat_mid_replay_restarts_it_and_keeps_the_photos() {
     });
 }
 
-/// Opening a chat with no connection has to end the spinner and say why.
-/// The load runs on a task of its own, so the arm that answers this is
-/// reached only after the scheduler gets a turn — which is exactly the
-/// half of the function a test that never drains would miss.
 #[test]
 fn opening_chat_offline_stops_loading_and_prompts_reconnect() {
     let mut app = App::mount();
@@ -277,9 +243,6 @@ fn opening_chat_offline_stops_loading_and_prompts_reconnect() {
     );
 }
 
-/// The working directory is a path on the *server*, and goose refuses a
-/// relative one. Catching it here is the difference between a sentence
-/// naming the Settings field and an RPC error nobody can act on.
 #[test]
 fn a_new_chat_needs_an_absolute_working_directory_before_anything_is_sent() {
     let mut app = App::mount();
@@ -304,7 +267,6 @@ fn a_new_chat_needs_an_absolute_working_directory_before_anything_is_sent() {
         );
     }
 
-    // An absolute one gets as far as the transport, and stops there.
     app.run(|ctx| {
         ctx.toast.clone().set(None);
         ctx.settings.clone().set(Settings {
@@ -321,16 +283,10 @@ fn a_new_chat_needs_an_absolute_working_directory_before_anything_is_sent() {
     );
 }
 
-/// A send that could not be handed to the transport must report false and
-/// leave the composer alone — the caller clears the draft and the tray on
-/// a `true`, so a wrong answer here is a message and its photos deleted
-/// without ever being sent.
 #[test]
 fn a_send_that_cannot_reach_the_transport_keeps_the_message() {
     let app = App::mount();
     app.run(|ctx| {
-        // No chat open at all: nothing to send into, and nothing to say
-        // about it either.
         assert!(!send_prompt(ctx, "hello".to_owned(), &[]));
         assert_eq!(*ctx.toast.peek(), None);
         assert!(ctx.chats.chat.peek().items.is_empty());
@@ -354,10 +310,6 @@ fn a_send_that_cannot_reach_the_transport_keeps_the_message() {
     });
 }
 
-/// Stop answers the open asks "cancelled" first, over a live socket. With
-/// no socket there is nothing to answer into, so it does nothing — and
-/// doing nothing has to include not quietly emptying the queue, or an ask
-/// still blocking the agent would vanish off the screen.
 #[test]
 fn stopping_a_turn_with_no_socket_does_not_swallow_the_open_asks() {
     let app = App::mount();
@@ -375,7 +327,6 @@ fn stopping_a_turn_with_no_socket_does_not_swallow_the_open_asks() {
         );
     });
 
-    // And with no chat open there is not even a session to cancel.
     app.run(|ctx| {
         ctx.chats.chat.clone().set(ChatState::default());
         stop_turn(ctx);
@@ -383,9 +334,6 @@ fn stopping_a_turn_with_no_socket_does_not_swallow_the_open_asks() {
     });
 }
 
-/// Every route out of this module that needs the transport has to fail
-/// closed: no spinner left up, no row rewritten, no picker changed, and
-/// above all no transcript emptied for a replay that is never coming.
 #[test]
 fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
     let app = App::mount();
@@ -408,8 +356,6 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
             .clone()
             .set(serde_json::from_value(json!([{"id": "mode", "name": "Mode"}])).unwrap());
 
-        // A list refresh with no client must not arm the spinner it will
-        // never take back down.
         refresh_sessions(ctx, false).now_or_never().unwrap();
         assert!(
             !*ctx.chats.sessions_loading.peek(),
@@ -421,7 +367,6 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
             "it claimed the list anyway"
         );
 
-        // A rename that never reached the server must not rewrite the row.
         rename_session(ctx, "s1", "  ").now_or_never().unwrap();
         rename_session(ctx, "s1", "new name")
             .now_or_never()
@@ -433,7 +378,6 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
         );
         assert_eq!(ctx.chats.chat.peek().title, "old name");
 
-        // A reload must not clear the transcript it cannot replace.
         reload_chat(ctx, "s1".to_owned(), "/srv".to_owned())
             .now_or_never()
             .unwrap();
@@ -444,19 +388,12 @@ fn nothing_pretends_to_have_reached_a_server_that_is_not_there() {
         );
         assert!(!ctx.chats.chat.peek().loading());
 
-        // And a tap on the mode chip must not redraw it as though it took.
         set_config_option(ctx, "mode", "chat");
         assert_eq!(ctx.chats.config_options.peek()[0].config_id, "mode");
         assert_eq!(ctx.chats.config_options.peek().len(), 1);
     });
 }
 
-/// Typing in the search box retires the page after this one the instant
-/// the query changes: goose ties a cursor to the filters it was minted
-/// under and rejects a mismatched pair outright, so a "Load more" left
-/// armed across a new search is an `invalid_params` waiting to happen.
-/// A search that is not actually different must leave it alone, or every
-/// space bar throws away the list you are reading.
 #[test]
 fn changing_the_search_retires_the_page_that_belonged_to_the_last_one() {
     let app = App::mount();

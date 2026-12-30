@@ -1,5 +1,3 @@
-"""Map synthetic XCTest attachments to simulator interval rows."""
-
 import json
 import runpy
 import unittest

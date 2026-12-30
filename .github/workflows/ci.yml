@@ -8,7 +8,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Keep a verdict for every main commit. Newer runs supersede older branch and PR runs.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -27,9 +26,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # No toolchain step: rust-toolchain.toml pins the channel and its
-      # components, and rustup installs them on the first cargo call. One
-      # source of truth for CI and for a developer's checkout.
       - uses: Swatinem/rust-cache@v2
 
       - name: Formatting
@@ -54,8 +50,6 @@ jobs:
           python3 -B -m unittest discover -s scripts/tests -p 'test_*baseline*.py'
           python3 -B scripts/check-baseline.py verify --trusted-revision "$TRUSTED_REVISION"
 
-  # The doc-quality lints are rustdoc's, not clippy's: none of them can fire
-  # under `cargo clippy`, so they get their own gate or they are never read.
   doc-comments:
     if: github.event_name != 'release'
     name: Doc comments (Linux)
@@ -70,14 +64,6 @@ jobs:
       - name: Build the doc comments
         run: cargo doc --workspace --no-deps
 
-  # The audit reads docs/gallery-states.json — markup the app really produced,
-
-  # captured by scripts/capture-gallery.py — and measures what is easier to
-  # measure than to see: overflow, clipped text, square corners, sub-32px
-  # buttons, and every piece of text and every icon against its contrast bar.
-  # The repo has had it, and its node_modules, since before this job existed;
-  # what it did not have was anything running it, so the gate the styling work
-  # leans on was a gate somebody had to remember.
   ui-audit:
     name: UI audit (gallery)
     runs-on: ubuntu-latest
@@ -100,10 +86,6 @@ jobs:
         with:
           node-version: 22
 
-      # Chromium only: the audit lays the states out in one, and the other two
-      # engines are a download apiece for nothing this measures.
-      # `npm install`, not `npm ci`: there is no lockfile in the repo, and the
-      # one dependency is a browser driver pinned by a caret range.
       - name: Install Playwright and Chromium
         run: |
           npm install --no-audit --no-fund
@@ -126,8 +108,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Toolchain comes from rust-toolchain.toml; llvm-tools is needed only
-      # by this job, so it is added here rather than for every checkout.
       - name: Add llvm-tools
         run: rustup component add llvm-tools-preview
 
@@ -135,29 +115,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # THE WHOLE WORKSPACE, and it is a gate rather than a report.
-      #
-      # This used to measure the two protocol libraries alone, on the argument
-      # that the Dioxus crate "needs a renderer to execute at all, so counting
-      # its lines would report a number about the test setup rather than about
-      # the code". That argument is now false: `src/testkit.rs` mounts a view
-      # in a VirtualDom with a real `AppCtx` and reads the markup back,
-      # `src/serverkit.rs` puts a real goose on a loopback port in front of an
-      # `AcpClient`, and `src/views/press.rs` dispatches real DOM events into a
-      # mounted dom. Between them the UI crate went from 52% to over 95%.
-      #
-      # `--fail-under-lines 95` is the bar the owner set. It is checked on
-      # LINES rather than regions because a line is the unit a human can point
-      # at in a diff; regions and functions are reported below for context and
-      # gate nothing.
-      #
-      # `--workspace` deliberately includes `crates/mock-goose-server`. It is a
-      # test double rather than shipped code, but it is also 1,700 lines that
-      # the seven wire-level test binaries depend on being correct, and it was
-      # the single largest blind spot here: its `main.rs` and `turn.rs` read
-      # 0.00% for months because the harness SIGKILLed the process and a killed
-      # process never writes its `.profraw`. Closing its stdin instead took
-      # those two files to 78% and 86% without one new test.
       - name: Generate coverage
         run: >
           cargo llvm-cov --workspace
@@ -167,12 +124,6 @@ jobs:
       - name: Coverage summary
         run: cargo llvm-cov report --workspace --summary-only
 
-      # Coveralls authenticates with the GITHUB_TOKEN that Actions provides
-      # automatically: no account to create, no repository secret, and it
-      # registers the repo on first upload. That is why 517f6a2 chose it, and
-      # why a detour through Codecov was a mistake — Codecov needs a token for
-      # uploads onto a protected branch and answers "Repository not found"
-      # until someone signs up, so it reported nothing at all in the meantime.
       - name: Upload to Coveralls
         uses: coverallsapp/github-action@v2
         with:
@@ -191,13 +142,10 @@ jobs:
           swiftc -warnings-as-errors tests/ios/Driver/MockRoutes.swift scripts/tests/mock-routes.swift -o "$RUNNER_TEMP/mock-routes"
           "$RUNNER_TEMP/mock-routes"
 
-      # Toolchain comes from rust-toolchain.toml; the iOS target is needed
-      # only by this job.
       - name: Add the iOS target
         run: rustup target add aarch64-apple-ios
 
       - uses: Swatinem/rust-cache@v2
 
-      # Selecting the target enables the mobile renderer.
       - name: Check the iOS build
         run: cargo check --package goose-mobile --target aarch64-apple-ios

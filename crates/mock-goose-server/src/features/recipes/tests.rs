@@ -8,8 +8,6 @@ fn store() -> Store {
     Store::seeded()
 }
 
-/// Every handler test goes through `answer`, so the method strings are
-/// exercised rather than the functions behind them.
 fn call(store: &mut Store, method: &str, params: &Value) -> Result<Value, (i64, String)> {
     answer(method, params, Fixtures::Full, false, store).unwrap()
 }
@@ -38,17 +36,11 @@ fn cron_of(store: &mut Store, id: &str) -> Value {
         .clone()
 }
 
-/// The seed is stored out of date order on purpose: this asserts the sort,
-/// not the literal.
 #[test]
 fn the_list_is_newest_file_first() {
     assert_eq!(ids(&mut store()), [RESEARCH, STANDUP, REVIEW]);
 }
 
-/// The keys of a list entry, spelled out against `RecipeListEntryDto`.
-/// A fixture that drifted to `filePath` would still deserialize on the
-/// client — into a `None` and an `extra` entry nobody looks at — so the
-/// spelling has to be asserted somewhere, and this is the somewhere.
 #[test]
 fn a_list_entry_carries_exactly_the_six_fields_goose_sends() {
     for entry in listed(&mut store()) {
@@ -87,8 +79,6 @@ fn a_parameter_carries_the_snake_case_keys() {
     assert_eq!(parameters[1]["options"][2], json!("line-by-line"));
 }
 
-/// The whole reason `schedule` is stateful: the app sets a cron and then
-/// re-lists, and it has to see what it just set.
 #[test]
 fn a_scheduled_recipe_stays_scheduled() {
     let mut store = store();
@@ -98,7 +88,6 @@ fn a_scheduled_recipe_stays_scheduled() {
     assert_eq!(call(&mut store, SCHEDULE, &params).unwrap(), json!({}));
 
     assert_eq!(cron_of(&mut store, REVIEW), json!("0 7 * * 1-5"));
-    // and the one that arrived scheduled is untouched
     assert_eq!(cron_of(&mut store, STANDUP), json!("30 8 * * 1-5"));
 }
 
@@ -133,9 +122,6 @@ fn deleting_an_unknown_id_is_invalid_params_with_a_reason() {
     );
 }
 
-/// The rule this file exists to enforce. `recipeId` is not `id` and
-/// `cronSchedule` is not `cron_schedule`, and being generous about either
-/// would mean a client could pass here and fail against goose.
 #[test]
 fn only_the_exact_wire_spellings_are_read() {
     let mut store = store();
@@ -144,19 +130,11 @@ fn only_the_exact_wire_spellings_are_read() {
     assert_eq!(code, -32602);
     assert_eq!(ids(&mut store).len(), 3);
 
-    // The camelCase spelling is ignored, not rejected — serde on the real
-    // server drops an unknown key, so this schedules nothing and says it
-    // succeeded, exactly as goose would.
     let params = json!({"id": STANDUP, "cronSchedule": "0 7 * * 1-5"});
     assert_eq!(call(&mut store, SCHEDULE, &params).unwrap(), json!({}));
     assert_eq!(cron_of(&mut store, STANDUP), Value::Null);
 }
 
-/// `MOCK_NO_SCHEDULER=1`: the one thing a goose without
-/// `--enable-scheduler` does differently, and the only way to reach the
-/// app's `scheduling_unsupported` branch without one. `-32601` with goose's own
-/// sentence in the reason, because that pair is what the client turns into
-/// `Unsupported` and the detail screen turns into a fact row.
 #[test]
 fn a_scheduler_less_server_refuses_to_schedule() {
     let mut store = store();
@@ -172,8 +150,6 @@ fn a_scheduler_less_server_refuses_to_schedule() {
         "a refused schedule was written anyway"
     );
 
-    // Unscheduling is refused too: it is the same method, and a server
-    // that cannot run a timer cannot clear one either.
     let params = json!({"id": STANDUP, "cron_schedule": null});
     let (code, _) = answer(SCHEDULE, &params, Fixtures::Full, true, &mut store)
         .unwrap()
@@ -182,9 +158,6 @@ fn a_scheduler_less_server_refuses_to_schedule() {
     assert_eq!(cron_of(&mut store, STANDUP), json!("30 8 * * 1-5"));
 }
 
-/// The switch is the scheduler's alone. Everything else on the Recipes
-/// screen has to keep working, or the flag would be testing "no recipes"
-/// rather than "no scheduler".
 #[test]
 fn no_scheduler_leaves_the_rest_of_the_feature_alone() {
     let mut store = store();
@@ -235,9 +208,6 @@ fn scan_of_a_missing_recipe_body_is_invalid_params() {
     assert_eq!(code, -32602);
 }
 
-/// The deeplink is bare URL-safe base64 of the recipe JSON, and this is
-/// the one assertion that pins the alphabet rather than trusting the
-/// encoder to agree with itself.
 #[test]
 fn encode_returns_url_safe_base64_of_the_recipe() {
     let mut store = store();
@@ -248,7 +218,6 @@ fn encode_returns_url_safe_base64_of_the_recipe() {
     );
 }
 
-/// Every tail length, and the two characters the URL-safe alphabet moves.
 #[test]
 fn base64_covers_both_partial_chunks_and_the_url_safe_characters() {
     assert_eq!(base64_url_no_pad(b""), "");
@@ -266,8 +235,6 @@ fn empty_fixtures_serve_no_recipes() {
     assert_eq!(result.unwrap(), json!({"recipes": []}));
 }
 
-/// The error-then-retry path needs both halves reachable from one process,
-/// so the failure is spent on the first call and the second one works.
 #[test]
 fn broken_fixtures_fail_once_and_then_behave() {
     let mut store = store();
@@ -284,9 +251,6 @@ fn broken_fixtures_fail_once_and_then_behave() {
     assert_eq!(recovered["recipes"].as_array().unwrap().len(), 3);
 }
 
-/// A `recipes/*` method this mock does not implement has to fall through
-/// to `dispatch`'s `-32601`, which is how the client learns to hide a
-/// control rather than show a failure.
 #[test]
 fn an_unimplemented_recipe_method_is_left_to_the_method_not_found() {
     let mut store = store();

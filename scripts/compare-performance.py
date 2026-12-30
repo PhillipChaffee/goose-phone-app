@@ -73,7 +73,6 @@ def energy_window(case, scenario):
 
 
 def check_phone_samples(samples, failed):
-    """Pair windows within one input before calculating any per-metric median."""
     windows = defaultdict(dict)
     readings = []
     for invocation, rows in samples.items():
@@ -168,7 +167,6 @@ def summary(rows, *, allow_failed=False):
     counts = dict(count=len(values), failures=failures, timeouts=timeouts)
     if mixed or not values:
         return dict(unit=unit, median=None, range=None, variation=None, **counts)
-    # Keep decimal readings exact through even medians and boundary comparisons.
     exact = [[Fraction(str(value)) for value in group] for group in sets.values()]
     medians = [median(group) for group in exact]
     return dict(median=median(value for group in exact for value in group),
@@ -213,7 +211,6 @@ def compare_group(left, right, spec, *, allow_failed=False):
 
 
 def scroll_hitch_ratios(groups):
-    """Derive a diagnostic only after validating both metrics and their shared slots."""
     scope = ("CoreMeasurements/testStreamAndStop", "seeded")
     times = groups.get((*scope, "scroll.hitch-time"))
     if not times:
@@ -225,7 +222,6 @@ def scroll_hitch_ratios(groups):
         value = None
         if hitch["pass"] and not hitch["warmup"]:
             value = Fraction(str(hitch["value"])) / Fraction(str(duration["value"]))
-        # A changed denominator method or condition also invalidates a comparison.
         paired = {k: (hitch[k], duration[k]) for k in CONDITIONS if k != "unit"}
         ratios[slot] = hitch | paired | dict(metric="scroll.hitch-ratio", unit="s/s", value=value)
     return ratios
@@ -241,7 +237,6 @@ def compare(reference, candidate, *, control=False, metrics=None):
     require_phone_profile(reference, candidate)
     left, left_ids = index(reference)
     right, right_ids = index(candidate)
-    # Equal Python numbers can have different decimal strings in summary().
     if control and (reference != candidate or any(
         str(a["value"]) != str(b["value"]) for a, b in zip(reference, candidate)
     )):
@@ -251,8 +246,6 @@ def compare(reference, candidate, *, control=False, metrics=None):
     specs = metric_index(metrics) if metrics is not None else {}
     if left.keys() != right.keys() or (metrics is not None and specs.keys() != left.keys()):
         raise ValueError("missing or unexpected interval group")
-    # Energy and wakeups are totals. Pooling different window lengths
-    # would make a shorter run look cheaper at exactly the same rate.
     duration = ("WorkloadTests/testRecovery", "idle-window", "duration")
     windows = [row for side in (left, right) for row in side.get(duration, {}).values()
                if row["pass"] and not row["warmup"]]
@@ -320,7 +313,6 @@ def check_replay_row(row, fixture, scenarios):
 
 
 def validate_replay_rows(rows):
-    """Validate the public, synthetic measurement fields before publishing any rows."""
     if not rows:
         raise ValueError("empty client-replay artifact")
     manifest = Path(__file__).resolve().parents[1] / "tests/fixtures/performance/v1.json"
@@ -332,7 +324,6 @@ def validate_replay_rows(rows):
 
 
 def replay_groups(rows):
-    """A complete invocation inventory includes failed attempts and every warmup."""
     validate_replay_rows(rows)
     groups, ids = index(rows)
     expected_slots = {(n, i == 0, i) for n in (1, 2) for i in range(11)}
@@ -344,7 +335,6 @@ def replay_groups(rows):
 
 
 def compare_replay(reference, candidate, *, control=False):
-    """Compare one synthetic method on a single stable runner across revisions."""
     report = {"profile": "client-replay"}
     try:
         left, left_ids = replay_groups(reference)
@@ -364,7 +354,6 @@ def compare_replay(reference, candidate, *, control=False):
         groups = []
         for n in REPLAY_COUNTS:
             identity = "client-replay", f"history-{n}", REPLAY_METHOD["metric"]
-            # Only the observed difference between reference set medians is used.
             spec = {"direction": "lower", "resolution": 0, "unit": "ms"}
             group = compare_group(left[identity], right[identity], spec, allow_failed=True)
             group["item_count"] = n
@@ -388,7 +377,6 @@ MAX_REPLAY_BYTES = 512 * 1024
 
 
 def replay_lines(source):
-    """Bound an advisory JSONL stream before parsing each row."""
     rows = []
     total = 0
     while line := source.readline(MAX_REPLAY_LINE + 1):

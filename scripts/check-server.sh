@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Run on the Goose host for discovery, or pass a known endpoint and secret.
-# The report omits the key.
 
 set -uo pipefail
 
@@ -31,13 +29,10 @@ bad() {
 section() { printf '\n%s== %s ==%s\n' "$B" "$1" "$N"; }
 fix() { printf '        %s→%s %s\n' "$Y" "$N" "$1"; }
 
-# Processes matching a pattern, excluding this script and its shell.
 find_pids() {
 	pgrep -f "$1" 2>/dev/null | grep -vx -e "$$" -e "${PPID:-0}" || true
 }
 
-# The pid of the goose binary itself (not a wrapper shell whose command line
-# happens to mention "goose serve"). Prefers an exact executable-name match.
 find_goose_pid() {
 	local pid
 	for pid in $(pgrep -x goose 2>/dev/null); do
@@ -48,10 +43,9 @@ find_goose_pid() {
 			}
 		else
 			printf '%s' "$pid"
-			return # non-Linux: no /proc to confirm with
+			return
 		fi
 	done
-	# Fall back to a full-command-line match, skipping obvious shell wrappers.
 	for pid in $(find_pids 'goose serve'); do
 		if [ -r "/proc/$pid/cmdline" ]; then
 			tr '\0' ' ' <"/proc/$pid/cmdline" | grep -qE '(^|/)(ba|z|da|k)?sh( |$)' && continue
@@ -61,7 +55,6 @@ find_goose_pid() {
 	done
 }
 
-# --------------------------------------------------------------------------
 section "1. goose process"
 
 GOOSE_PID=""
@@ -71,12 +64,6 @@ fi
 
 if [ -n "$GOOSE_PID" ]; then
 	ok "\`goose serve\` is running (pid $GOOSE_PID)"
-	# /proc first because it is exact, `ps -o args=` second because it is what
-	# macOS and the other BSDs have instead. The fallback is the point: this
-	# block used to be inside the `/proc` test alone, so on a Mac — the platform
-	# the README's quick start is written for — it printed nothing at all, and
-	# the --enable-scheduler check below never ran on the one machine whose flag
-	# it is about.
 	if [ -r "/proc/$GOOSE_PID/cmdline" ]; then
 		ARGS=$(tr '\0' ' ' <"/proc/$GOOSE_PID/cmdline")
 	else
@@ -84,11 +71,6 @@ if [ -n "$GOOSE_PID" ]; then
 	fi
 	if [ -n "$ARGS" ]; then
 		printf '        args: %s\n' "$ARGS"
-		# A warn and never a failure: chat, recipes, skills and extensions all work
-		# without it. It is checked at all because the Scheduler screen is
-		# otherwise a sentence with no way to act on it — goose answers -32601 to
-		# every schedules/* method, the app states the fact, and nothing anywhere
-		# tells you the fix is a flag on this machine.
 		if printf '%s' "$ARGS" | grep -q -- '--enable-scheduler'; then
 			ok "server was started with --enable-scheduler"
 		else
@@ -121,7 +103,6 @@ if command -v goose >/dev/null 2>&1; then
 	fi
 fi
 
-# --------------------------------------------------------------------------
 section "2. secret key"
 
 if [ -n "$GOOSE_PID" ] && [ -r "/proc/$GOOSE_PID/environ" ]; then
@@ -146,7 +127,6 @@ else
 	fix "re-run as: $0 '${BASE_URL:-<url>}' 'your-secret'   (or export GOOSE_SERVER__SECRET_KEY)"
 fi
 
-# --------------------------------------------------------------------------
 section "3. listening socket"
 
 PORT=""
@@ -167,7 +147,6 @@ esac
 
 if [ -n "$LISTEN" ]; then
 	printf '%s\n' "$LISTEN" | sed 's/^/        /'
-	# Last :NNNN on the local-address field of the first line.
 	PORT=$(printf '%s\n' "$LISTEN" | sed -n 1p | grep -oE ':[0-9]{2,5}' | tr -d ':' | sed -n 1p)
 	if printf '%s' "$LISTEN" | grep -qE '127\.0\.0\.1:|\[::1\]:|localhost:'; then
 		ok "bound to localhost — correct when \`tailscale serve\` fronts it (checked next)"
@@ -183,7 +162,6 @@ fi
 
 [ -z "$PORT" ] && PORT=3284
 
-# --------------------------------------------------------------------------
 section "4. tailscale"
 
 if command -v tailscale >/dev/null 2>&1; then
@@ -215,7 +193,6 @@ else
 	warn "tailscale CLI not found on this machine"
 fi
 
-# --------------------------------------------------------------------------
 section "5. HTTP checks"
 
 if [ -z "$BASE_URL" ]; then
@@ -226,8 +203,8 @@ printf '        testing: %s\n' "$BASE_URL"
 
 CURL_OPTS=(-s -o /dev/null -w '%{http_code}' --max-time 12)
 case "$BASE_URL" in
-https://*.ts.net*) : ;;       # real cert from tailscale serve
-https://*) CURL_OPTS+=(-k) ;; # self-signed goose --tls
+https://*.ts.net*) : ;;
+https://*) CURL_OPTS+=(-k) ;;
 esac
 
 STATUS_CODE=$(curl "${CURL_OPTS[@]}" "$BASE_URL/status" 2>/dev/null)
@@ -254,7 +231,6 @@ else
 	esac
 fi
 
-# --------------------------------------------------------------------------
 section "6. provider + working directory"
 
 if command -v goose >/dev/null 2>&1; then
@@ -271,7 +247,6 @@ fi
 printf '\n%sWorking directory for the app:%s pick an absolute path that exists on THIS machine,\n' "$B" "$N"
 printf 'e.g. %s — new chats start there.\n' "${HOME:-/root}"
 
-# --------------------------------------------------------------------------
 section "Summary"
 
 if [ "$FAILED" -eq 0 ]; then

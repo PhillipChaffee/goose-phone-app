@@ -1,19 +1,13 @@
 use super::*;
 
-/// The readout costs a chip in a row that has none to spare, so it only
-/// appears when it is the most useful thing there — and a turn that
-/// overran its own window reads as full rather than as 103%.
 #[test]
 fn the_context_chip_speaks_up_only_near_the_end_of_the_window() {
     assert_eq!(crowding(None), None);
-    assert_eq!(crowding(Some((128_000, 200_000))), None); // 64%, not yet
+    assert_eq!(crowding(Some((128_000, 200_000))), None);
     assert_eq!(crowding(Some((150_000, 200_000))), Some(75));
     assert_eq!(crowding(Some((190_000, 200_000))), Some(95));
-    // Overran, and clamped rather than reading 103%.
     assert_eq!(crowding(Some((206_000, 200_000))), Some(100));
-    // A server that has not said what the window is says nothing here.
     assert_eq!(crowding(Some((1, 0))), None);
-    // No overflow on a window the size of a whole model's training set.
     assert_eq!(crowding(Some((u64::MAX, u64::MAX))), Some(100));
 }
 
@@ -36,8 +30,6 @@ fn row_ids(config: &[ConfigOption]) -> Vec<String> {
         .collect()
 }
 
-/// Mode has a chip and a picker of its own, so the sheet must not carry
-/// it as well — and everything else keeps the agent's own order.
 #[test]
 fn mode_leaves_the_sheet_it_has_a_chip_in() {
     let config = [
@@ -52,8 +44,6 @@ fn mode_leaves_the_sheet_it_has_a_chip_in() {
     );
 }
 
-/// The agent may say which option is the mode with the spec's category
-/// rather than the id goose happens to use, and either has to be enough.
 #[test]
 fn the_mode_is_found_by_category_as_well_as_by_id() {
     assert!(is_mode_chip(&option(
@@ -65,8 +55,6 @@ fn the_mode_is_found_by_category_as_well_as_by_id() {
     assert!(!is_mode_chip(&option("model", Some("model"), &["a", "b"])));
 }
 
-/// One value is not a choice, so it earns no chip — and it stays in the
-/// sheet as a fact rather than leaving the app altogether.
 #[test]
 fn a_mode_with_one_value_stays_in_the_sheet() {
     let config = [option("mode", Some("mode"), &["auto"])];
@@ -74,8 +62,6 @@ fn a_mode_with_one_value_stays_in_the_sheet() {
     assert_eq!(row_ids(&config), ["mode", "context_length"]);
 }
 
-/// A goose that sends no mode at all has nothing to put on a chip, and
-/// nothing else about the sheet changes.
 #[test]
 fn a_goose_with_no_mode_option_has_nothing_to_pick() {
     let config = [option("model", Some("model"), &["opus", "sonnet"])];
@@ -83,9 +69,6 @@ fn a_goose_with_no_mode_option_has_nothing_to_pick() {
     assert_eq!(row_ids(&config), ["model", "context_length"]);
 }
 
-/// Context length is a row before the first turn as well as after it: one
-/// that appears partway through a conversation reads as the app having
-/// found something rather than the agent having said it.
 #[test]
 fn context_length_is_stated_before_the_agent_has_reported_one() {
     let config = [option("model", Some("model"), &["opus", "sonnet"])];
@@ -98,20 +81,6 @@ fn context_length_is_stated_before_the_agent_has_reported_one() {
     );
 }
 
-/// AND IT IS STATED ONCE. A goose that grows a `context_length` option of
-/// its own must not produce two rows under one id.
-///
-/// The sheet renders every option the agent sends, by id, so a fifth one
-/// upstream arrives with no app change — and this is the id where that
-/// meets a row this file appends on its own. `render_row` keys a row by
-/// `row.id`, so the collision is a duplicate Dioxus key as well as a
-/// duplicate row, and Dioxus reuses nodes by key. The agent's version
-/// wins: it carries choices and a description, where ours is a fact whose
-/// content is that there is nothing to choose.
-///
-/// Nothing in goose sends this today (#205: `session/set_config_option`
-/// routes four ids and rejects the rest), which is exactly why the hazard
-/// needs a test rather than a demonstration.
 #[test]
 fn a_context_length_the_agent_sends_replaces_the_one_this_sheet_appends() {
     let config = [
@@ -119,8 +88,6 @@ fn a_context_length_the_agent_sends_replaces_the_one_this_sheet_appends() {
         option("context_length", None, &["200k", "1M"]),
     ];
     assert_eq!(row_ids(&config), ["model", "context_length"]);
-    // Not merely deduped — it is the AGENT's row that survived, with the
-    // choices this app could not have invented.
     let rows = goose_setting_rows(&config, Some((1_000, 200_000)), None);
     assert_eq!(rows[1].value, "200k");
     assert_eq!(
@@ -135,8 +102,6 @@ fn a_context_length_the_agent_sends_replaces_the_one_this_sheet_appends() {
     );
 }
 
-/// Nothing to report is nothing to open: with no config, no turn yet and
-/// no session to name, the sheet has no rows and the composer has no chip.
 #[test]
 fn a_session_with_nothing_to_report_has_no_rows() {
     assert!(goose_setting_rows(&[], None, None).is_empty());
@@ -146,8 +111,6 @@ fn a_session_with_nothing_to_report_has_no_rows() {
     );
 }
 
-/// A name is something to report. The title leads, and it is the one row
-/// that hands itself back to the caller instead of drilling into values.
 #[test]
 fn a_named_session_leads_with_the_row_that_renames_it() {
     let config = [option("model", Some("model"), &["opus", "sonnet"])];
@@ -158,10 +121,7 @@ fn a_named_session_leads_with_the_row_that_renames_it() {
     );
     assert_eq!(rows[0].value, "Deploy the thing");
     assert!(rows[0].action);
-    // A chat that has not been opened has no title, and no row for one.
     assert!(!row_ids(&config).contains(&"title".to_owned()));
-    // The name alone is enough to open the sheet on a session that has
-    // told the app nothing else yet.
     assert_eq!(
         goose_setting_rows(&[], None, Some("Standup")).len(),
         2,
@@ -169,7 +129,6 @@ fn a_named_session_leads_with_the_row_that_renames_it() {
     );
 }
 
-/// The picker's rows carry the agent's own words, and a mark each.
 #[test]
 fn mode_choices_keep_the_agents_descriptions() {
     let mut mode = option("mode", Some("mode"), &["auto", "approve"]);
@@ -189,9 +148,6 @@ fn mode_choices_keep_the_agents_descriptions() {
     assert_eq!(choices[1].icon.as_deref(), Some("shield-check"));
 }
 
-/// A count keeps its decimal only where the decimal is a real difference.
-/// Above ten thousand it is a hundred tokens, and it is spent on the one
-/// row in the app that has no width to spare.
 #[test]
 fn token_counts_use_decimals_for_single_digit_thousands_and_millions() {
     assert_eq!(format_tokens(0), "0");
@@ -204,19 +160,12 @@ fn token_counts_use_decimals_for_single_digit_thousands_and_millions() {
     assert_eq!(format_tokens(1_500_000), "1.5M");
 }
 
-/// `values` short of two makes the option a fact rather than a control,
-/// which is the branch the effort chip is filtered on.
 fn effort_option(values: &[&str]) -> ConfigOption {
     let mut effort = option("thinking_effort", Some("thought_level"), values);
     effort.current_value = values.last().map(|v| (*v).to_owned());
     effort
 }
 
-/// History arrives over the wire, and a chat that shows an empty
-/// transcript while it is still coming reads as a chat that lost it. The
-/// send button is disabled for the same window, because a prompt sent
-/// into a session whose transcript is half-loaded lands in the middle of
-/// it.
 #[test]
 fn loading_replay_shows_history_message_and_disables_send() {
     let html = render_seeded(
@@ -252,10 +201,6 @@ fn loading_replay_shows_history_message_and_disables_send() {
     );
 }
 
-/// While the agent is answering there is nothing to send and everything
-/// to stop. Losing the swap would leave a Send button that queues a
-/// second turn into a session already running one; losing the dots would
-/// leave a screen that looks finished while the answer is still coming.
 #[test]
 fn a_running_turn_shows_the_dots_and_offers_stop_in_place_of_send() {
     let html = render_seeded(
@@ -292,10 +237,6 @@ fn a_running_turn_shows_the_dots_and_offers_stop_in_place_of_send() {
     );
 }
 
-/// The composer chip is the only place the model and its effort tier are
-/// visible without opening a sheet, and both come off whatever the agent
-/// happens to offer rather than off ids this app hard-codes. The mode is
-/// a chip of its own beside it.
 #[test]
 fn the_composer_names_the_model_its_effort_and_the_mode() {
     let html = render_seeded(
@@ -328,14 +269,6 @@ fn the_composer_names_the_model_its_effort_and_the_mode() {
     );
 }
 
-/// THE CHIP AND THE PICKER SAY THE SAME WORDS, in all three cases the
-/// wire can produce — and it said different ones in two of them.
-///
-/// The fixture above is the fake's shape, where every mode carries a
-/// label of its own, and that is exactly why nothing here could see
-/// either fault. Real goose 1.46.0 names its mode options after their
-/// values (`crates/goose-acp-client/src/types/config/tests.rs:55`), and it
-/// reports values its own list does not enumerate.
 #[test]
 fn the_mode_chip_speaks_the_apps_words_whatever_the_wire_sent() {
     let mut named_after_its_value = mode_option();
@@ -383,10 +316,6 @@ fn the_mode_chip_speaks_the_apps_words_whatever_the_wire_sent() {
     );
 }
 
-/// goose ships `thinking_effort` as a lone `off` whenever the session's
-/// model cannot reason. "Claude Sonnet 5 Off" reads as something switched
-/// off rather than as something the model never had, so a one-value
-/// effort earns no chip — while the model name it rides on stays.
 #[test]
 fn an_effort_the_model_never_had_stays_off_the_chip() {
     let html = render_seeded(
@@ -412,9 +341,6 @@ fn an_effort_the_model_never_had_stays_off_the_chip() {
     );
 }
 
-/// The percentage costs a chip in a row that has none to spare, so it
-/// only appears once it is the most useful thing there. A chip that was
-/// always on screen is what left the model name rendered in six pixels.
 #[test]
 fn the_context_readout_reaches_the_composer_only_when_the_window_is_nearly_full() {
     let crowded = render_seeded(
@@ -448,8 +374,6 @@ fn the_context_readout_reaches_the_composer_only_when_the_window_is_nearly_full(
     );
 }
 
-/// Nothing to report is nothing to open. A chat with no config, no turn
-/// and no name would otherwise offer a sheet holding one dash.
 #[test]
 fn a_chat_with_nothing_to_report_offers_no_settings_chip() {
     let html = render(chat());

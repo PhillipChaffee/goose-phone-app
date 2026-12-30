@@ -1,10 +1,5 @@
 use super::*;
 
-// ------------------------------------------------ the chat settings sheet
-
-/// The code tab's settings sheet, mounted exactly as `CodeChatView` mounts
-/// it, so the rows under test are the rows the reader gets. The sheet's own
-/// open/closed state is local to the chat view and no seed can reach it.
 fn settings_sheet_probe() -> Element {
     let ctx = use_app_ctx();
     let models = (ctx.code.models)();
@@ -19,10 +14,6 @@ fn settings_sheet_probe() -> Element {
     }
 }
 
-/// With no catalogue and no model recorded, all three rows have to state
-/// what is unknown rather than showing blanks — and the effort and context
-/// rows must give the SAME reason as each other, because they are missing
-/// for the same one.
 #[test]
 fn a_settings_sheet_with_no_catalogue_states_what_it_does_not_know() {
     let html = render(settings_sheet_probe);
@@ -45,8 +36,6 @@ fn a_settings_sheet_with_no_catalogue_states_what_it_does_not_know() {
     );
 }
 
-/// While the catalogue is in flight the same rows say so, which is a
-/// different instruction from "this server has no list".
 #[test]
 fn a_settings_sheet_waiting_on_the_catalogue_says_it_is_waiting() {
     let html = render_seeded(
@@ -62,9 +51,6 @@ fn a_settings_sheet_waiting_on_the_catalogue_says_it_is_waiting() {
     );
 }
 
-/// With a model recognised in the catalogue every row has a real answer:
-/// its catalogue name, the tier the next turn will really ask for, and the
-/// context window the model is fixed at.
 #[test]
 fn a_recognised_model_fills_in_all_three_rows() {
     let html = render_seeded(
@@ -105,10 +91,6 @@ fn a_recognised_model_fills_in_all_three_rows() {
     );
 }
 
-/// A model with no thinking-effort tiers says so. `OpenCode` returns no
-/// variants at all for several whole model families, so this is a normal
-/// answer and not a failure — and it must not borrow the wording for a
-/// catalogue that could not be read.
 #[test]
 fn a_model_without_tiers_says_it_has_none() {
     let html = render_seeded(
@@ -136,10 +118,6 @@ fn a_model_without_tiers_says_it_has_none() {
     );
 }
 
-/// A chat running on a model the catalogue does not list is a real state —
-/// the session record names it and `/config/providers` never mentioned it —
-/// and the effort row is the one that has to explain why it can offer
-/// nothing.
 #[test]
 fn a_model_outside_the_catalogue_is_named_as_such() {
     let html = render_seeded(
@@ -165,11 +143,6 @@ fn a_model_outside_the_catalogue_is_named_as_such() {
     );
 }
 
-/// The chip says "Default" and this row is where that gets explained: the
-/// chat was created without a model, has never been prompted, and
-/// `GET /config` could not be read either. Only reachable with the
-/// catalogue in hand, which is what makes it a statement rather than a
-/// guess.
 #[test]
 fn a_chat_with_no_model_named_explains_what_will_run() {
     let html = render_seeded(
@@ -185,8 +158,6 @@ fn a_chat_with_no_model_named_explains_what_will_run() {
     );
 }
 
-/// The withheld-models sentence outranks every other note on the Model row,
-/// because it is the only one that says the list itself is short.
 #[test]
 fn the_withheld_sentence_outranks_the_other_model_notes() {
     let html = render_seeded(

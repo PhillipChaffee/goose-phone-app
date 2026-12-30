@@ -17,14 +17,6 @@ pub fn App() -> Element {
         crate::domdump::use_dom_dump((dest.key)(&ctx).unwrap_or(dest.id).to_owned());
     }
 
-    // Two independent, backend-tagged queues; the goose modal wins ties.
-    //
-    // The code queue now holds asks for chats you are not in — the manager's
-    // aggregate puts them there so the list can show them — and those are
-    // answered on their card, not by a modal thrown over whatever you were
-    // doing. Only the ask belonging to the chat on screen is worth
-    // interrupting for, which includes not interrupting the list with the
-    // chat you were reading a moment ago (`open_chat_has_ask`).
     let goose_permission_open = !ctx.chats.goose_pending_permissions.read().is_empty();
     let code_permission_open = crate::code::open_chat_has_ask(&ctx);
 
@@ -33,10 +25,6 @@ pub fn App() -> Element {
         document::Style { {crate::css::PLATFORM} }
         document::Meta {
             name: "viewport",
-            // interactive-widget=resizes-content: when the keyboard opens, shrink
-            // the layout viewport instead of scrolling the visual one. Without
-            // it iOS slides the whole page up to reveal the focused field,
-            // which carries the floating header off the top of the screen.
             content: "width=device-width, initial-scale=1, maximum-scale=1, \
                       viewport-fit=cover, interactive-widget=resizes-content",
         }
@@ -55,8 +43,6 @@ pub fn App() -> Element {
 fn toast() -> Element {
     let ctx = use_app_ctx();
     let message = (ctx.toast)();
-    // The keyboard scroll target becomes inert under an overlay. Keep
-    // the live status independent and expose the message there only once.
     rsx! {
         div { id: "toast-status", role: "status",
             if let Some(text) = message.as_deref() {

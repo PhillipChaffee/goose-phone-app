@@ -1,5 +1,3 @@
-"""Synthetic companion readings through the capture and retained-result gate."""
-
 import runpy
 import unittest
 from pathlib import Path

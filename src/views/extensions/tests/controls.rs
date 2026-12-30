@@ -1,11 +1,5 @@
 use super::*;
 
-// -----------------------------------------------------------------------
-// What the controls do when they are tapped.
-
-/// The FAB is the only way into the add flow, and it clears the last
-/// failure on the way in — a sticky error about the previous attempt would
-/// otherwise greet the next one from the top of a fresh sheet.
 #[test]
 fn the_add_button_opens_the_catalogue_and_clears_the_last_failure() {
     fn screen() -> Element {
@@ -40,10 +34,6 @@ fn the_add_button_opens_the_catalogue_and_clears_the_last_failure() {
     );
 }
 
-/// Tapping a row opens that extension. The whole row is the target (design
-/// rule 9), so the count is the row plus nothing else — and the detail it
-/// opens must be the row that was tapped, not whichever one the signal
-/// happened to hold.
 #[test]
 fn tapping_a_row_opens_that_extension_and_not_another() {
     fn screen() -> Element {
@@ -63,8 +53,6 @@ fn tapping_a_row_opens_that_extension_and_not_another() {
             let mut tab = ctx.tab;
             tab.set(Tab::Extensions);
         });
-        // The list and whatever it opened, so one tap can be read end to
-        // end: the row sets the signals, the pane reads them.
         rsx! {
             super::ExtensionsView {}
             if (ctx.extensions.screen)() == Screen::Detail {
@@ -97,9 +85,6 @@ fn tapping_a_row_opens_that_extension_and_not_another() {
     );
 }
 
-/// The detail's back chevron returns to the list. Without it the only way
-/// off the screen is the drawer, which on the phone means the detail is a
-/// dead end.
 #[test]
 fn the_detail_goes_back_to_the_list() {
     fn screen() -> Element {
@@ -127,9 +112,6 @@ fn the_detail_goes_back_to_the_list() {
     );
 }
 
-/// Picking a service from the catalogue moves the sheet on to its
-/// credential form, and the back chevron there returns to the catalogue —
-/// picking the wrong service must not mean abandoning the whole add.
 #[test]
 fn the_catalogue_walks_forward_to_a_service_and_back_again() {
     fn catalogue() -> Element {
@@ -142,10 +124,6 @@ fn the_catalogue_walks_forward_to_a_service_and_back_again() {
         rsx! { super::ExtensionsView {} }
     }
 
-    // The sheet on its own, wired to the signal exactly as `ExtensionsView`
-    // wires it. Not the whole screen, because the FAB is still in the tree
-    // behind the backdrop and it sets `Picking` too — a count over the
-    // whole screen would be counting a control no tap can reach.
     fn form() -> Element {
         let ctx = crate::state::use_app_ctx_provider();
         use_hook(|| {
@@ -185,10 +163,6 @@ fn the_catalogue_walks_forward_to_a_service_and_back_again() {
     );
 }
 
-/// A tap outside the sheet dismisses it; a tap ON the sheet must not. The
-/// backdrop covers the list, so without the modal's own
-/// `stop_propagation` every tap into the credential field would close the
-/// form under the keyboard.
 #[test]
 fn only_a_tap_outside_the_sheet_dismisses_it() {
     fn sheet() -> Element {
@@ -200,8 +174,6 @@ fn only_a_tap_outside_the_sheet_dismisses_it() {
         });
         rsx! { super::ExtensionsView {} }
     }
-    // Bubbling, because that is the question: a tap lands on a field or a
-    // label inside the sheet and walks up towards the backdrop.
     assert_eq!(
         taps_that(sheet, true, |html| !html.contains("modal-backdrop")),
         1,
@@ -210,9 +182,6 @@ fn only_a_tap_outside_the_sheet_dismisses_it() {
     );
 }
 
-/// An add in flight cannot be dismissed. The calls keep running whatever
-/// the sheet does, and the one thing you would want back is the field you
-/// just typed into.
 #[test]
 fn a_sheet_with_an_add_in_flight_cannot_be_tapped_away() {
     fn busy_sheet() -> Element {
@@ -234,9 +203,6 @@ fn a_sheet_with_an_add_in_flight_cannot_be_tapped_away() {
     );
 }
 
-/// Typing fills the draft for the field that was typed into — and only
-/// that one. Three `CalDAV` fields writing to one slot is a form that looks
-/// filled in and stores the same value three times.
 #[test]
 fn a_keystroke_reaches_the_field_it_was_typed_into() {
     fn form() -> Element {
@@ -248,9 +214,6 @@ fn a_keystroke_reaches_the_field_it_was_typed_into() {
         });
         rsx! { super::ExtensionsView {} }
     }
-    // Not a CalDAV-shaped string: the entry's own prompt already carries
-    // an example URL, and a filter that matched it would count every
-    // element on the screen as a field.
     const TYPED: &str = "hunter2-typed-here";
     let filled: Vec<String> = (1..=EVERY_ELEMENT)
         .map(|target| type_into(form, target, TYPED))
@@ -286,18 +249,11 @@ fn a_keystroke_reaches_the_field_it_was_typed_into() {
     );
 }
 
-/// Connect reaches `add_from_catalog`, and with no client behind the
-/// screen that says so rather than reporting a service connected. A
-/// "Todoist connected" toast over a server that was never asked is the
-/// worst outcome this whole surface has: the user stops checking.
 #[test]
 fn connect_reports_the_missing_connection_rather_than_a_success() {
     fn form() -> Element {
         let ctx = crate::state::use_app_ctx_provider();
         use_hook(|| {
-            // Connected as far as the UI knows — the badge is on — but no
-            // client behind it, which is exactly the window between a URL
-            // being accepted and the socket being up.
             connect(&ctx);
             let mut sheet = ctx.extensions.sheet;
             sheet.set(Sheet::Picked(0));

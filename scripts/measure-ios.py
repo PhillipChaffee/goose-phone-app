@@ -1,5 +1,3 @@
-"""Validate iOS capture identity and discovery with an injected test runner."""
-
 import argparse
 import hashlib
 import json
@@ -103,7 +101,6 @@ def check_build(root, revision, app):
                     fixture_digest=hashlib.sha256(fixture).hexdigest())
     if any(build[k] != v for k, v in required.items()):
         raise ValueError("application or fixture does not match build record")
-    # A matching executable digest also identifies an ad hoc Simulator build.
     info = plistlib.loads((app / "Info.plist").read_bytes())
     if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]:
         raise ValueError("expected an iPhoneOS device build")
@@ -148,7 +145,6 @@ def _measurement_records(attachments, invocation, manifest, scenario, phases):
 
     request = dict(version=1, scenario=scenario, invocation=invocation)
     evidence = records[receipt]
-    # Python equality alone accepts booleans and floats in integer fields.
     if (evidence != dict(request=request, workload=workload)
             or type(evidence["request"]["version"]) is not int
             or any(type(evidence["workload"][k]) is not int for k in counts)):
@@ -165,7 +161,6 @@ def _measurement_records(attachments, invocation, manifest, scenario, phases):
 
 
 def parse_launch_attachments(attachments, invocations, manifest):
-    """Validate every callback in reset order and return only the retained launch."""
     if (not isinstance(invocations, (list, tuple)) or not invocations
             or any(not isinstance(item, str) for item in invocations)
             or len({item.lower() for item in invocations}) != len(invocations)):
@@ -177,7 +172,6 @@ def parse_launch_attachments(attachments, invocations, manifest):
             raise ValueError("invalid or repeated launch attachment")
         pending[name] = data
 
-    # XCTest can discard the first install and retain a process relaunch.
     for index, invocation in enumerate(invocations):
         phase = "launch-first-install" if index == 0 else "launch-process-relaunch"
         fields = {"settings", "connect", "resume"}
@@ -221,7 +215,6 @@ def parse_stream_attachments(attachments, invocation, manifest, *, scenario="see
 
 
 def parse_recovery_attachments(attachments, invocation, manifest, *, mode):
-    """Retry, readiness and probe durations have independent start times."""
     if mode not in ("close", "silent", "resume"):
         raise ValueError("unexpected recovery mode")
     fields = {"ready", "probe"}
@@ -232,7 +225,6 @@ def parse_recovery_attachments(attachments, invocation, manifest, *, mode):
 
 
 def parse_code_attachments(attachments, invocation, manifest):
-    """Cold open, reopen, send and diff durations each have their own start."""
     fields = {"cold-content", "cold-ready", "cached", "fresh", "ready",
               "echo", "first-answer", "complete", "diff"}
     seconds = _measurement_records(attachments, invocation, manifest, "code-diff", {"code": fields})
@@ -251,7 +243,6 @@ def parse_code_attachments(attachments, invocation, manifest):
 
 
 def parse_picker_attachments(attachments, invocation, manifest, *, mode):
-    """Each selection starts its own interval against the pinned v1 inputs."""
     if mode == "image":
         fields = {"cycle-1"}
     elif mode == "tray":
@@ -272,7 +263,6 @@ def parse_picker_attachments(attachments, invocation, manifest, *, mode):
         raise ValueError("expected one picker input attachment")
     seconds = _measurement_records(records, invocation, manifest, "seeded", {phase: fields})
 
-    # Sorted JSON preserves array order and distinguishes 4096 from 4096.0.
     pinned = FIXTURES["attachment_metadata"]()
     if json.dumps(manifest.get("attachments"), sort_keys=True) != json.dumps(pinned, sort_keys=True):
         raise ValueError("picker manifest differs from generated inputs")
@@ -282,14 +272,12 @@ def parse_picker_attachments(attachments, invocation, manifest, *, mode):
 
 
 def simulator_intervals(case, scenario, attachments, invocation, manifest):
-    """Decode ordinary Simulator timings, keeping calibration controls separate."""
     if scenario in ("load-delay", "answer-delay"):
         raise ValueError("unexpected Simulator calibration control")
     return _simulator_intervals(case, scenario, attachments, invocation, manifest)
 
 
 def check_reset_receipts(records, receipts):
-    """Match controller responses to ordered XCTest receipts, including warm-ups."""
     expected = []
     for name, data in records:
         if name.startswith("workload-"):
@@ -303,7 +291,6 @@ def check_reset_receipts(records, receipts):
 
 
 def simulator_timings(case, attachments, manifest, scenario, *, reset_receipts=None):
-    """Receipt order preserves XCTest's discarded callbacks before the retained launch."""
     records = list(attachments)
     callbacks = []
     for name, _ in records:
@@ -359,7 +346,6 @@ def _simulator_intervals(case, scenario, attachments, invocation, manifest):
 
 
 def simulator_case(row, attachments, invocation, manifest, used_callbacks):
-    """Construct a case from exported evidence. Share used_callbacks across bundles."""
     if (not isinstance(row, dict)
             or row.keys() != {"case", "scenario", "iteration", "warmup", "status"}
             or row["status"] != "passed" or type(row["iteration"]) is not int
@@ -375,7 +361,6 @@ def simulator_case(row, attachments, invocation, manifest, used_callbacks):
 
 
 def simulator_cases(rows, groups, manifest, used_callbacks):
-    """Validate a single pass per method before reserving any callback IDs."""
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
         raise ValueError("invalid Simulator results")
     cases = [row.get("case") for row in rows]
@@ -436,7 +421,6 @@ class FailedCases(ValueError):
 
 
 def unavailable_readings(row, metrics):
-    """Keep only declared names and fixed reasons in the local failure log."""
     if "unavailable" not in row:
         return {}
     missing = row["unavailable"]
@@ -452,7 +436,6 @@ def unavailable_readings(row, metrics):
 
 
 def capture_cases(summary, manifest):
-    """Join separately measured phone fields to this bundle's successful invocations."""
     cases = summary.get("cases")
     if summary["scheme"] != "GoosePerformance" or "phone_observations" not in manifest:
         if "phone_observations" in summary:
@@ -486,7 +469,6 @@ def capture_cases(summary, manifest):
                 or type(reading.get("warmup")) is not bool
                 or any(reading.get(k) != case.get(k) for k in ("case", "scenario", "iteration", "warmup"))):
             raise ValueError("missing or mismatched phone observation")
-        # Companion measurements cannot stand in for XCTest intervals or vice versa.
         native = manifest["simulator_intervals"][name].get(mode, {})
         check_intervals(case.get("intervals"), native)
         if "unavailable" in case:
@@ -529,14 +511,12 @@ def check_cases(cases, expected, iterations, used, required=None):
             if row.get("failure") is not None:
                 raise ValueError("passing case reported a failure")
             if missing:
-                # XCTest can pass while a companion instrument has no trace.
                 remaining = {name: unit for name, unit in metrics.items() if name not in missing}
                 check_intervals(row.get("intervals", []), remaining)
                 status = "failed"
             elif required is not None:
                 values = check_intervals(row.get("intervals"), metrics)
                 readings.append((key, iteration, values, required[key]))
-                # A duplicated action invalidates recovery even if XCTest passed.
                 if FIXTURES["duplicated_action"](case, scenario, values):
                     status = "failed"
         if not isinstance(row.get("invocation"), str):
@@ -645,7 +625,6 @@ def read_xctest_views(bundle):
 
 
 def exported_attachment_groups(folder, cases):
-    """Keep every logical attachment in its original method, including duplicates."""
     check_case_names(cases)
     remaining = {f"{case}()": case for case in cases}
     manifest = folder / "manifest.json"
@@ -686,7 +665,6 @@ def _attachment_pairs(folder, case, entries, paths):
         path = folder / filename
         if path.is_symlink() or not path.is_file():
             raise ValueError("missing exported JSON")
-        # Xcode 27.2 decorates logical names. Preserve every occurrence for validation.
         name = re.sub(r"_0_[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.json\Z",
                       ".json", name)
         if case == "CoreMeasurements/testLaunchAndConnect" and name.startswith("workload-"):
@@ -708,7 +686,6 @@ def _attachment_pairs(folder, case, entries, paths):
 def export_attachment_groups(bundle, cases):
     with tempfile.TemporaryDirectory() as parent:
         folder = Path(parent) / "attachments"
-        # Xcode prints local paths here. Keep stdout reserved for the JSON summary.
         subprocess.run(["xcrun", "xcresulttool", "export", "attachments",
                         "--path", str(bundle), "--output-path", str(folder)],
                        check=True, stdout=subprocess.DEVNULL)
@@ -717,8 +694,6 @@ def export_attachment_groups(bundle, cases):
 
 @contextmanager
 def verified_bundle_copy(bundle, digest):
-    # Xcode 27.2 can create database.sqlite3 on its first summary read.
-    # Never let the tool index the retained evidence.
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / bundle.name
         shutil.copytree(bundle, copy, symlinks=True)
@@ -771,7 +746,6 @@ def check_simulator_capture(bundle, record, udid, fixture):
 
 
 def read_simulator_bundle(bundle, record, udid, fixture, cases, rows, used_callbacks):
-    """Replay a retained Simulator performance bundle against independent reset records."""
     check_simulator_capture(bundle, record, udid, fixture)
     if "case" in record or "requested_scenario" in record:
         if (cases != [record.get("case")] or not isinstance(rows, list) or len(rows) != 1
@@ -793,7 +767,6 @@ def read_simulator_bundle(bundle, record, udid, fixture, cases, rows, used_callb
 
 
 def verify_capture(out, build, device, fixture, expected, read_summary):
-    """Recheck retained results against independently supplied build and case evidence."""
     build = build_identity(build)
     data = fixture.read_bytes()
     if hashlib.sha256(data).hexdigest() != build["fixture_digest"]:
@@ -877,13 +850,9 @@ def _sample_bytes(out, build, device, fixture, expected, read_summary, observati
                 })
     if remaining:
         raise ValueError("unexpected invocation observations")
-    # verify_capture already checked each set against the pinned metric
-    # inventory. Also require the combined observations to compare to self.
     control = COMPARATOR["compare"](samples, samples, control=True)
     if any(group["absolute_change"] != 0 for group in control["groups"]):
         raise ValueError("reference control requires comparable observations for every metric")
-    # Sidecars are local. A reference may leave the machine, so reject
-    # accidental identifiers even when both sets use the same label.
     destination = device.casefold()
     for row in samples:
         for value in row.values():
@@ -901,7 +870,6 @@ def _sample_bytes(out, build, device, fixture, expected, read_summary, observati
 
 def export_samples(out, build, device, fixture, expected, read_summary, observations, *,
                    device_model, os_version, symbols):
-    """Export complete verified sets for local comparison using per-invocation observations."""
     data = _sample_bytes(out, build, device, fixture, expected, read_summary, observations,
                          device_model=device_model, os_version=os_version, symbols=symbols)
     path = out / "samples.jsonl"
@@ -912,7 +880,6 @@ def export_samples(out, build, device, fixture, expected, read_summary, observat
 
 def verify_samples(out, build, device, fixture, expected, read_summary, observations, *,
                    device_model, os_version, symbols, expected_digest):
-    """Check the retained export against a trusted SHA-256 and fresh bundle reads."""
     path = out / "samples.jsonl"
     if path.is_symlink() or not path.is_file():
         raise ValueError("missing or linked samples")
@@ -927,7 +894,6 @@ def verify_samples(out, build, device, fixture, expected, read_summary, observat
 
 
 def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: Path, expected) -> Path:
-    """Require three fresh runner results and retain local bundle identity records."""
     check_revision(root, revision)
     build, manifest = check_build(root, revision, app)
     check_mocks(runner, build)
@@ -978,8 +944,6 @@ def collect(revision: str, app: Path, device: str, out: Path, *, runner, root: P
         check_xctest_verdict(summary.get("xctest_summary"), summary.get("xctest_tests"),
                              expected[scheme], device)
         check_xctest_times(summary["xctest_summary"], started, end)
-        # A failed command can still leave a complete, passing-looking bundle.
-        # Check after case validation so genuine failure diagnostics survive.
         require_success(scheme, exit_code)
         record = dict(build, run=str(run), scheme=scheme, device=device,
                       install_exit_code=install_exit, exit_code=exit_code,

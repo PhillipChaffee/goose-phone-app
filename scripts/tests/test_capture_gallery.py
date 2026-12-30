@@ -1,5 +1,3 @@
-"""Check capture and rendering without touching the repository gallery."""
-
 from pathlib import Path
 import shutil
 import subprocess

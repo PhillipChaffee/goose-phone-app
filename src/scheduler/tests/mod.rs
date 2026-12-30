@@ -27,21 +27,14 @@ fn session(id: &str, cwd: Option<&str>) -> SessionInfo {
     }
 }
 
-/// Not a reply at all: the server hangs up instead of answering.
-///
-/// The only way to reach [`AcpError::Closed`], which `run_now` treats
-/// differently from every other failure.
 fn hang_up() -> Reply {
     (Duration::ZERO, Err(Value::Null))
 }
 
-/// The method name with goose's namespace taken off, which is what the
-/// assertions below read.
 fn short(method: &str) -> &str {
     method.trim_start_matches("_goose/unstable/schedules/")
 }
 
-/// A goose that answers everything happily, with one scheduled job.
 fn happy(method: &str, _params: &Value) -> Reply {
     match short(method) {
         "list" => ok(json!({ "jobs": [wire_job("nightly", false)] })),
@@ -71,9 +64,6 @@ fn wire_session(id: &str) -> Value {
 }
 
 impl Harness {
-    /// One poll tick's fetch, run to completion. `poll_once` is an `async
-    /// fn` on the context, so it has to go on the same executor the
-    /// screen's `use_future` would put it on.
     fn poll(&mut self) {
         self.with(|ctx| {
             let ctx = *ctx;

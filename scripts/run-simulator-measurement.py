@@ -150,7 +150,6 @@ def run(root, revision, udid, case, out, app, *, replay_video=False, reset_dir=N
     if not status:
         if reset_dir is not None:
             record["reset_receipts"] = read_resets(reset_dir)
-        # Preserve the command window even if xcresulttool rejects the bundle.
         write_record(out / "capture.json", record)
         record = extract_capture(bundle, record, udid, fixture)
     write_record(out / "run.json", record)
@@ -180,7 +179,6 @@ def extract_timings(bundle, record, udid, fixture):
 
 
 def recheck_capture(out, udid, fixture, expected_digest):
-    """Replay extraction only, using the independently retained capture checksum."""
     path = out / "capture.json"
     if path.is_symlink() or not path.is_file():
         raise ValueError("missing original capture")

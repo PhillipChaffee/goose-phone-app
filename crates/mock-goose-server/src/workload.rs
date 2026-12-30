@@ -1,4 +1,3 @@
-//! Each mock process owns one immutable v1 measurement scenario.
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -48,7 +47,6 @@ pub(crate) fn read(path: &Path) -> Result<Value, String> {
     Ok(config)
 }
 
-// A pending call and its completion fold into a single visible card.
 pub(crate) fn history(items: usize) -> Vec<Value> {
     let mut updates = Vec::new();
     for i in 1..=items {

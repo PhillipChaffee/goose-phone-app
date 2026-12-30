@@ -15,9 +15,6 @@ fn queued(entries: &[(&str, &str)]) -> Vec<(String, CodePermission)> {
         .collect()
 }
 
-/// A card shows the front of its own queue and counts the rest of its
-/// own — not the rest of the list's, which is what a global count would
-/// be now that every running chat's asks share one queue.
 #[test]
 fn a_card_counts_only_its_own_backlog() {
     let queue = queued(&[
@@ -35,11 +32,6 @@ fn a_card_counts_only_its_own_backlog() {
     assert!(chat_ask(&queue, "chat_c").is_none());
 }
 
-// -------------------------------------------------- the permission modal
-
-/// The modal interrupts, so it is scoped to the conversation you are IN.
-/// With no chat open, or with a queue full of other containers' asks, it
-/// renders nothing at all — those are answered on their own cards.
 #[test]
 fn the_modal_stays_out_of_the_way_of_other_chats_asks() {
     assert_eq!(
@@ -67,9 +59,6 @@ fn the_modal_stays_out_of_the_way_of_other_chats_asks() {
     );
 }
 
-/// The open chat's ask, with the three answers, the session named the way
-/// the list names it, the tool's own arguments available, and the rest of
-/// THAT chat's queue counted.
 #[test]
 fn the_open_chats_ask_gets_the_modal_and_all_three_answers() {
     let html = render_seeded(
@@ -120,9 +109,6 @@ fn the_open_chats_ask_gets_the_modal_and_all_three_answers() {
     );
 }
 
-/// A chat the index has not caught up with is still nameable, an ask with
-/// no title of its own is still named by the tool it is for, and an ask
-/// carrying no arguments must not render an empty disclosure triangle.
 #[test]
 fn an_ask_degrades_to_the_ids_it_has_rather_than_to_blanks() {
     let html = render_seeded(

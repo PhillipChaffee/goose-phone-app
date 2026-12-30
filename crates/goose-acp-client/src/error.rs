@@ -1,6 +1,3 @@
-//! The one error type this crate returns, and the classification of goose's
-//! custom methods that gives a missing feature a sentence a user can act on.
-
 use serde_json::Value;
 
 /// Which area of goose a custom method belongs to.
@@ -35,22 +32,13 @@ impl Feature {
     /// method is [`Feature::Other`], never a panic.
     #[must_use]
     pub fn of_method(method: &str) -> Self {
-        // Everything goose adds lives under one prefix. Base ACP methods are
-        // mandatory, so a `-32601` on `session/prompt` means a broken server,
-        // not a feature that is switched off — hence `Other` for those.
         let Some(rest) = method.strip_prefix(crate::goose::GOOSE_NAMESPACE) else {
             return Self::Other;
         };
 
-        // `recipes/schedule` is gated on `--enable-scheduler`, not on recipe
-        // support: goose calls `require_scheduler` before it even resolves the
-        // recipe. It therefore has to be matched ahead of the `recipes/`
-        // prefix it otherwise belongs to.
         if rest == "recipes/schedule" || rest.starts_with("schedules/") {
             return Self::Scheduler;
         }
-        // Extensions arrive on three separate paths: the global config list,
-        // the per-session list, and the catalogue of installable ones.
         if rest.starts_with("extensions/")
             || rest.starts_with("config/extensions/")
             || rest.starts_with("session/extensions/")
@@ -60,8 +48,6 @@ impl Feature {
         if rest.starts_with("recipes/") {
             return Self::Recipes;
         }
-        // A skill is a "source" on the wire — goose's own name for the
-        // directory of markdown files it loads skills from.
         if rest.starts_with("sources/") {
             return Self::Skills;
         }
@@ -171,15 +157,11 @@ impl AcpError {
     }
 }
 
-/// The `data` payload as a usable sentence, or `None` when it is absent,
-/// blank, or not a string.
 pub(crate) fn string_data(data: Option<&Value>) -> Option<&str> {
     let text = data?.as_str()?.trim();
     (!text.is_empty()).then_some(text)
 }
 
-/// What to show a user for a JSON-RPC error: `data` when it carries a
-/// sentence, else the `message` field.
 fn rpc_reason<'a>(message: &'a str, data: Option<&'a Value>) -> &'a str {
     string_data(data).unwrap_or(message)
 }

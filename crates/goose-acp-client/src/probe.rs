@@ -1,8 +1,3 @@
-//! Pre-flight reachability / auth check, mirroring what goose Desktop does:
-//! `GET /status` (unauthenticated) proves the server is up, and `GET /acp`
-//! with the secret returning HTTP 406 (Not Acceptable) proves the secret is
-//! valid — 406 is only reachable after auth passes.
-
 use std::time::Duration;
 
 use crate::client::normalize_base_url;
@@ -59,7 +54,6 @@ pub async fn probe_with_fingerprint(
         Err(e) => return ProbeOutcome::Unreachable(e.to_string()),
     };
 
-    // reqwest's timeout starts over for every request.
     tokio::time::timeout(
         Duration::from_secs(15),
         check_server(&client, &base, secret),
@@ -86,8 +80,6 @@ async fn check_server(client: &reqwest::Client, base: &str, secret: &str) -> Pro
     }
     match req.send().await {
         Ok(resp) => match resp.status().as_u16() {
-            // 406 is the documented auth-success signal: a plain GET /acp
-            // only reaches content negotiation after the secret is accepted.
             406 => ProbeOutcome::Ok,
             401 | 403 => ProbeOutcome::AuthFailed,
             status => ProbeOutcome::Unreachable(format!(
@@ -98,8 +90,6 @@ async fn check_server(client: &reqwest::Client, base: &str, secret: &str) -> Pro
     }
 }
 
-// reqwest's display text omits the TLS cause. Only surface the verifier's
-// diagnostic, since arbitrary nested errors can include request data.
 fn transport_error(error: &reqwest::Error) -> ProbeOutcome {
     let mut cause = std::error::Error::source(error);
     while let Some(err) = cause {

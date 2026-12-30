@@ -1,17 +1,3 @@
-// Is the pull-to-refresh indicator where it should be, in each of its states?
-//
-//   node docs/measure-pull-to-refresh.js [light|dark|both]
-//
-// The gesture itself is verified on a device — it is touch, and nothing here
-// can stand in for that. What this covers is the half that a device run cannot
-// show you: against a local mock the fetch settles in ~120ms, so the indicator
-// exists for two frames and no screenshot will ever catch it. Every visual
-// property of a control you cannot photograph has to be measured instead.
-//
-// The markup is built by src/viewport.rs rather than by a view, so it is
-// restated here. That is the drift risk this repo otherwise avoids by
-// generating the gallery — keep the two in step, and if the element grows a
-// part, add it here.
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -31,8 +17,6 @@ const page = (cls, y) => `<!doctype html><html><head><meta charset="utf-8">
 <main class="scroll" data-refresh="code"><p>content</p></main></div>
 ${SPINNER.replace('class="ptr"', `class="${cls}"`)}</body></html>`;
 
-// Every state the gesture puts it through, with the pull distance that goes
-// with it. THRESHOLD and MAX come from src/viewport.rs.
 const STATES = [
   { cls: 'ptr', y: null, label: 'at rest', visible: false },
   { cls: 'ptr on', y: 30, label: 'pulling, not yet armed', visible: true },
@@ -76,9 +60,7 @@ const STATES = [
       }
       if (state.visible) {
         if (!r.centred) problems.push('not horizontally centred');
-        // Off the top of the screen is the same as not being there.
         if (r.bottom <= 0) problems.push(`entirely above the viewport (bottom ${r.bottom})`);
-        // And it must not sail down into the list it is refreshing.
         if (r.top > r.barBottom) problems.push(`below the bar (top ${r.top} > ${r.barBottom})`);
       }
       if (problems.length) bad += problems.length;

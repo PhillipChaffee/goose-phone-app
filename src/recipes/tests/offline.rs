@@ -1,14 +1,6 @@
 use super::*;
 use crate::serverkit::Harness;
 
-/// A recipes tab nobody has opened yet must not look like one that is
-/// mid-scan, or one whose server has already refused to schedule.
-///
-/// Both of those are states the detail screen draws differently and
-/// neither is recoverable from the UI, because nothing in this file ever
-/// sets them back: a `Warned` default puts every recipe behind a confirm
-/// it never earned, and a `scheduling_unsupported` default deletes the Schedule
-/// row outright (rule 11) on a server that would happily have taken one.
 #[test]
 fn a_recipes_tab_starts_with_nothing_assumed_about_the_server() {
     let h = Harness::offline();
@@ -39,12 +31,6 @@ fn a_recipes_tab_starts_with_nothing_assumed_about_the_server() {
     });
 }
 
-/// Going back has to let go of the recipe, not just change screens.
-///
-/// The detail screen renders from `open`, and `delete` drops rows from
-/// the list without touching it. Leave the recipe behind and the reader
-/// who deletes one, backs out, and opens another arrives at a detail
-/// screen still showing the deleted recipe — with a Run button on it.
 #[test]
 fn going_back_to_the_list_lets_go_of_the_recipe_it_was_showing() {
     let mut h = Harness::offline();
@@ -62,14 +48,6 @@ fn going_back_to_the_list_lets_go_of_the_recipe_it_was_showing() {
     });
 }
 
-/// The first of this file's two rules, run rather than read: **a tap on a
-/// row opens the recipe, it does not run it.**
-///
-/// Running one starts an agent on the reader's own machine with their own
-/// tools. The two things `start_chat_from_recipe` does that `open` must not — replace the
-/// composer's draft and move the drawer to Home — are both silent and
-/// both destructive, so this seeds a draft and a tab that would visibly
-/// change if a tap ever started doing double duty.
 #[test]
 fn opening_a_recipe_shows_it_and_starts_nothing() {
     let h = Harness::offline();
@@ -110,13 +88,6 @@ fn opening_a_recipe_shows_it_and_starts_nothing() {
     });
 }
 
-/// A phone that cannot ask for a verdict has to stop asking.
-///
-/// `Pending` is the state the detail screen spins in. Drop the
-/// `ScanState::Unknown` on the no-client path and every recipe opened
-/// while offline — the common case, since this app reaches its server
-/// over a tailnet — spins forever on a screen whose Run button is
-/// perfectly usable.
 #[test]
 fn a_scan_that_cannot_be_asked_for_settles_instead_of_spinning() {
     let mut h = Harness::offline();
@@ -137,17 +108,6 @@ fn a_scan_that_cannot_be_asked_for_settles_instead_of_spinning() {
     });
 }
 
-/// A refresh with no connection has to be a no-op, and the flag that
-/// proves it is `loading`.
-///
-/// `refresh` is called from the pull gesture and from an effect that runs
-/// whenever this screen is mounted, so it fires while offline all the
-/// time. `RemoteList::begin` is what `views/recipes.rs` hangs
-/// `data-refreshing` off, and it clears `inline_error` on the way past. Start
-/// the fetch before checking for a client and the reader who walks out of
-/// Wi-Fi and pulls down gets a spinner that spins until the app is
-/// restarted, having first wiped the sentence that said why the last
-/// load failed.
 #[test]
 fn refreshing_with_no_connection_does_not_start_a_spinner_that_cannot_stop() {
     let mut h = Harness::offline();
@@ -182,14 +142,6 @@ fn refreshing_with_no_connection_does_not_start_a_spinner_that_cannot_stop() {
     });
 }
 
-/// Nothing is dropped from the list until goose says it dropped the file.
-///
-/// The row goes locally on success rather than by refetching, which is
-/// only safe because the removal is on the *`Ok`* arm. Move it out and a
-/// delete tapped with no connection removes the recipe from the screen
-/// while the file is still on the server — and the list is refetched on
-/// every return to it, so it comes back, which reads as the app having
-/// undone the delete.
 #[test]
 fn a_delete_that_never_reached_the_server_keeps_the_row() {
     let mut h = Harness::offline();
@@ -224,13 +176,6 @@ fn a_delete_that_never_reached_the_server_keeps_the_row() {
     });
 }
 
-/// A schedule the server never accepted must not appear on the row.
-///
-/// `apply_schedule` writes the cron into both copies of the recipe, and
-/// the row's dot and its second line are drawn from that. Call it before
-/// the RPC and a phone with no connection paints "Runs every day at 9:00
-/// AM" on a recipe goose has never heard of a schedule for — a claim that
-/// something will run unattended, made on the strength of nothing.
 #[test]
 fn a_schedule_that_never_reached_the_server_is_not_shown_as_set() {
     let mut h = Harness::offline();
@@ -268,14 +213,6 @@ fn a_schedule_that_never_reached_the_server_is_not_shown_as_set() {
     });
 }
 
-/// An accepted schedule has to land on both copies of the recipe, and on
-/// no others.
-///
-/// The open recipe is a clone of its row, not a pointer into the list,
-/// and goose pushes nothing when a schedule changes. Write only the open
-/// copy and the sheet's confirmation is gone the moment the reader goes
-/// back; write only the list and the screen they are looking at never
-/// changes at all.
 #[test]
 fn an_accepted_schedule_lands_on_the_row_and_on_the_open_recipe() {
     let h = Harness::offline();
@@ -314,8 +251,6 @@ fn an_accepted_schedule_lands_on_the_row_and_on_the_open_recipe() {
         );
     });
 
-    // Scheduling a recipe that is not the open one must leave the open
-    // one alone: the two ids are compared for a reason.
     h.with(|ctx| {
         apply_schedule(ctx, "r2", Some("0 0 * * * *"));
         assert_eq!(
@@ -330,7 +265,6 @@ fn an_accepted_schedule_lands_on_the_row_and_on_the_open_recipe() {
         );
     });
 
-    // Off is the same path, and it has to clear both copies too.
     h.with(|ctx| {
         apply_schedule(ctx, "r1", None);
         assert_eq!(
@@ -350,10 +284,6 @@ fn an_accepted_schedule_lands_on_the_row_and_on_the_open_recipe() {
         );
     });
 
-    // And the reply can land after the reader has already gone back:
-    // `set_schedule` spawns, and `close` empties `open` while the call is
-    // still in flight. The row is then the only copy left, so it is the
-    // one that must not be missed.
     h.with(|ctx| {
         close(ctx);
         apply_schedule(ctx, "r1", Some("0 30 8 * * 1-5"));
@@ -369,16 +299,6 @@ fn an_accepted_schedule_lands_on_the_row_and_on_the_open_recipe() {
     });
 }
 
-/// Run puts the recipe's prompt in the composer, exactly as stored, and
-/// moves to the stack the chat will appear in.
-///
-/// Verbatim is the point: the template markers are what tell the reader
-/// this prompt has holes in it, and the second tap of a two-tap flow is
-/// their last chance to read it before an agent acts. And the chat lives
-/// in the Home stack — drop the `tab.set` and launching a recipe leaves
-/// the drawer on Recipes while the chat opens out of sight behind it, so
-/// the reader sees the list they started from and assumes nothing
-/// happened.
 #[test]
 fn running_a_recipe_pre_fills_the_composer_and_follows_the_chat() {
     let mut h = Harness::offline();
@@ -410,13 +330,6 @@ fn running_a_recipe_pre_fills_the_composer_and_follows_the_chat() {
     });
 }
 
-/// A recipe with no prompt of its own opens an **empty** composer.
-///
-/// The draft lives on the context, so it holds whatever was last typed
-/// anywhere in the app. Set it only when the recipe has a prompt and a
-/// prompt-less recipe opens its session with a stranger's half-written
-/// message already in the box, looking exactly like something the recipe
-/// put there — one tap from being sent to an agent.
 #[test]
 fn a_recipe_with_no_prompt_does_not_inherit_the_last_thing_you_typed() {
     let mut h = Harness::offline();

@@ -37,25 +37,6 @@ mod review;
 mod sessions;
 mod settings;
 
-/// A failure message in this module shows what came out instead, as
-/// `{markup:.400}` — a `Display` precision on a string is the first 400
-/// CHARACTERS, so a screen whose markup contains a `·` cannot make the
-/// message itself panic on a byte boundary. Written as an inline format
-/// argument rather than as a call to a truncating helper, because a helper
-/// call in an `assert!`'s arguments only ever runs when the assertion
-/// fails: ninety of them would be ninety lines this file could never cover.
-///
-/// A mount, with the escapes `dioxus_ssr` applies to TEXT undone.
-///
-/// Every apostrophe in this app's copy comes back as `&#39;`, and a suite
-/// that spelled it that way would be asserting on the escaper rather than
-/// on the words. It matters most for the NEGATIVE assertions: written
-/// against the raw markup, `!html.contains("The server's default model")`
-/// passes whatever the screen says, because that string can never appear.
-///
-/// Only entities that stand for text are undone; the quotes around an
-/// attribute value are written literally by the renderer and are still
-/// there, so `class="…"` is still assertable.
 fn render(view: fn() -> Element) -> String {
     unescape(&mount(view))
 }

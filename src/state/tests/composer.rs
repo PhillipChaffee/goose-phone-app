@@ -6,17 +6,6 @@ fn model_chip(ctx: &AppCtx) -> Option<(String, bool)> {
     Some((option.current_label()?.to_owned(), option.is_adjustable()))
 }
 
-/// A `session/load` reply from `goose 1.46.0`, VERBATIM — the envelope,
-/// the `_meta`, the `modes` block and all four options, `id`-keyed the way
-/// that server keys them, with only the long lists cut: 19 extension
-/// results to two and each option's choices to two of theirs (`model` had
-/// 168).
-///
-/// The point of carrying the whole shape rather than the one array this
-/// module reads is that the failure being guarded against is a decode
-/// that stops working — a renamed key, a nested `configOptions`, an
-/// envelope that grows a wrapper — and none of those is visible in a
-/// fixture trimmed to what already parses.
 fn a_real_session_load_reply() -> Value {
     json!({
       "_meta": {
@@ -89,9 +78,6 @@ fn a_real_session_load_reply_gives_the_composer_a_model() {
         Some(("deepseek-ai/DeepSeek-V4-Pro-0813".to_owned(), true)),
         "a real replay left nothing for the composer to show"
     );
-    // And the other three options survived the same reply, because a
-    // decode that dropped them would leave the chip standing and the
-    // session settings sheet empty.
     app.run(|ctx| {
         let ids: Vec<String> = ctx
             .chats
@@ -105,8 +91,6 @@ fn a_real_session_load_reply_gives_the_composer_a_model() {
     assert_eq!(app.toast(), None);
 }
 
-/// `providers/list`, cut to what a test needs and shaped as the server
-/// sends it: `providerId` beside `configured`, models keyed on `id`.
 fn a_real_provider_list() -> Value {
     json!({"entries": [
         {"providerId": "alibaba", "providerName": "Alibaba (Qwen)", "configured": false,
@@ -119,7 +103,6 @@ fn a_real_provider_list() -> Value {
     ]})
 }
 
-/// A goose that answers both of the session-free questions.
 fn a_configured_goose(method: &str, params: &Value) -> Reply {
     match method {
         "_goose/unstable/config/read" => match params.get("key").and_then(Value::as_str) {
@@ -132,8 +115,6 @@ fn a_configured_goose(method: &str, params: &Value) -> Reply {
     }
 }
 
-// Exercise the client's session-free model lookup independently of the
-// connection flow. The phone only needs the options from the open chat.
 fn default_model(app: &App) -> Result<Option<ConfigOption>, AcpError> {
     let client = app.run(|ctx| ctx.client.peek().clone().unwrap());
     app.drive(|_| client.default_model_option())
@@ -245,11 +226,6 @@ fn the_open_conversations_options_are_not_replaced_by_the_default() {
     assert_eq!(server.methods(), ["session/load"]);
 }
 
-/// `_meta` is how goose is told *why* a session exists — a recipe launch is
-/// a session with `_meta.recipeId` on it — and it is the server that acts
-/// on it, so the app cannot fake it afterwards by prompting the session
-/// into character. Everything belonging to the last conversation goes with
-/// the new one opening.
 #[test]
 fn a_new_chat_carries_its_reason_to_the_server_and_opens_what_comes_back() {
     fn picky(method: &str, params: &Value) -> Reply {
@@ -270,7 +246,6 @@ fn a_new_chat_carries_its_reason_to_the_server_and_opens_what_comes_back() {
         });
     });
 
-    // The refusal first, so that "the screen stayed put" means something.
     app.run(|ctx| start_chat_with_metadata(ctx, String::new(), json!({"recipeId": "boom"})));
     app.settle_until(Duration::from_secs(5), |ctx| ctx.toast.peek().is_some());
     assert_eq!(

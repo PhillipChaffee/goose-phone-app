@@ -1,11 +1,5 @@
 use super::*;
 
-// ------------------------------------------------------------- the list
-
-/// A server built without the recipes methods is not a broken one, and
-/// rule 11 says the app must not offer a Retry for something retrying
-/// cannot fix. If this arm ever picked up `error-box` the screen would be
-/// tinted red and read as a fault the user could clear.
 #[test]
 fn a_server_without_recipes_is_stated_rather_than_blamed() {
     let html = render_seeded(unsupported_server, || rsx! { RecipesView {} });
@@ -20,9 +14,6 @@ fn a_server_without_recipes_is_stated_rather_than_blamed() {
     );
 }
 
-/// Offline and empty draw the same blank screen and mean opposite things.
-/// The wrong sentence here tells someone their recipes are gone when the
-/// phone simply cannot see the server.
 #[test]
 fn an_unreachable_server_is_not_reported_as_an_empty_shelf() {
     let html = render(|| rsx! { RecipesView {} });
@@ -36,9 +27,6 @@ fn an_unreachable_server_is_not_reported_as_an_empty_shelf() {
     );
 }
 
-/// `RemoteList::fail` keeps a first-load failure on screen instead of toasting
-/// it away, and this is the only place that decision becomes visible: a
-/// swallowed `inline_error` leaves a blank screen with no reason on it.
 #[test]
 fn a_failed_first_load_keeps_its_reason_on_the_screen() {
     let html = render_seeded(failed_fetch, || rsx! { RecipesView {} });
@@ -53,9 +41,6 @@ fn a_failed_first_load_keeps_its_reason_on_the_screen() {
     );
 }
 
-/// The first fetch of a connected session and a genuinely empty shelf are
-/// the same markup a moment apart. Saying "no recipes yet" while the list
-/// is still in flight invites someone to go and make one.
 #[test]
 fn a_fetch_in_flight_does_not_announce_an_empty_shelf() {
     let html = render_seeded(first_fetch_in_flight, || rsx! { RecipesView {} });
@@ -74,7 +59,6 @@ fn a_fetch_in_flight_does_not_announce_an_empty_shelf() {
     );
 }
 
-/// Distinguish the external goose application from the server.
 #[test]
 fn an_empty_shelf_says_where_recipes_come_from() {
     let html = render_seeded(connect, || rsx! { RecipesView {} });
@@ -86,8 +70,6 @@ fn an_empty_shelf_says_where_recipes_come_from() {
     );
 }
 
-/// Everything a row is for: which recipe it is, what it is about, and how
-/// old the file is.
 #[test]
 fn a_row_names_its_recipe_and_dates_its_file() {
     let html = render_seeded(one_plain_row, || rsx! { RecipesView {} });
@@ -110,9 +92,6 @@ fn a_row_names_its_recipe_and_dates_its_file() {
     );
 }
 
-/// Design rule 8: a dot is a *state*, and "not on a timer" is the absence
-/// of one. A row that always drew the dot would say every recipe is
-/// scheduled.
 #[test]
 fn only_a_scheduled_row_wears_the_dot() {
     let quiet = render_seeded(one_plain_row, || rsx! { RecipesView {} });
@@ -139,9 +118,6 @@ fn only_a_scheduled_row_wears_the_dot() {
     );
 }
 
-/// goose reports `last_modified` as the file's mtime, and a server that
-/// hands back something unparseable must cost the row its age, not the
-/// whole row.
 #[test]
 fn an_unreadable_timestamp_costs_the_row_its_age_and_nothing_else() {
     let html = render_seeded(one_row_with_an_unreadable_date, || {

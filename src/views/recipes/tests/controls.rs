@@ -1,8 +1,5 @@
 use super::*;
 
-/// The schedule sheet is the one overlay on the detail screen, and nothing
-/// in the context opens it — a press does. It has to arrive already
-/// carrying the recipe it will reschedule.
 #[test]
 fn pressing_the_schedule_row_opens_the_sheet_on_this_recipe() {
     let mut screen = Mounted::mount(open_plain, || rsx! { RecipeDetailView {} });
@@ -32,9 +29,6 @@ fn pressing_the_schedule_row_opens_the_sheet_on_this_recipe() {
     );
 }
 
-/// The same exit, from the sheet the detail owns rather than one mounted
-/// on its own: a tap outside puts the screen back with the recipe's
-/// schedule untouched.
 #[test]
 fn a_tap_outside_the_detail_sheet_leaves_the_schedule_alone() {
     let mut screen = Mounted::mount(open_plain, || rsx! { RecipeDetailView {} });
@@ -72,10 +66,6 @@ fn the_back_chevron_closes_the_recipe_it_came_from() {
     );
 }
 
-/// goose's scan is advice, not a gate — it runs a flagged recipe from any
-/// client — so the app's answer is a second question rather than a
-/// refusal. The words have to say what a run costs: this recipe gets the
-/// user's own tools on the user's own machine.
 #[test]
 fn a_flagged_recipe_asks_a_second_time_before_it_runs() {
     let mut screen = Mounted::mount(open_and_flagged, || rsx! { RecipeDetailView {} });
@@ -108,8 +98,6 @@ fn a_flagged_recipe_asks_a_second_time_before_it_runs() {
     );
 }
 
-/// A confirm that cannot be declined is not a confirm. Cancel has to put
-/// the screen back exactly as it was, with the recipe unrun.
 #[test]
 fn the_run_confirm_can_be_declined() {
     let mut screen = Mounted::mount(open_and_flagged, || rsx! { RecipeDetailView {} });
@@ -131,9 +119,6 @@ fn the_run_confirm_can_be_declined() {
     );
 }
 
-/// The other half of the same rule: a recipe goose found nothing in runs
-/// on the first press. A confirm on every run would train the tap that
-/// dismisses it.
 #[test]
 fn an_unflagged_recipe_runs_without_being_asked_twice() {
     let mut screen = Mounted::mount(open_plain, || rsx! { RecipeDetailView {} });
@@ -146,17 +131,12 @@ fn an_unflagged_recipe_runs_without_being_asked_twice() {
     );
 }
 
-// ------------------------------------------- what a press does to a list
-
 fn a_list_the_nav_is_looking_at(ctx: &AppCtx) {
     one_plain_row(ctx);
     let mut tab = ctx.tab;
     tab.set(Tab::Recipes);
 }
 
-/// A tap on a row OPENS the recipe; it does not run it. Running one starts
-/// an agent with the user's tools on the user's machine, and a thumb
-/// brushing a list while scrolling must not be able to do that.
 #[test]
 fn a_tap_on_a_row_opens_the_recipe_rather_than_running_it() {
     let _guard = crate::views::press::alone();
@@ -177,8 +157,6 @@ fn a_tap_on_a_row_opens_the_recipe_rather_than_running_it() {
     assert!(html.contains("Not scheduled"), "{html}");
 }
 
-/// Deleting the recipe unlinks the file on the server. A swipe alone
-/// cannot authorize an action with no undo.
 #[test]
 fn deleting_a_recipe_is_asked_before_it_is_done() {
     let mut screen = Mounted::mount(one_plain_row, || rsx! { RecipesView {} });
@@ -213,8 +191,6 @@ fn deleting_a_recipe_is_asked_before_it_is_done() {
     );
 }
 
-/// The other half: a delete confirm that cannot be backed out of is a
-/// destructive control with no way off it.
 #[test]
 fn the_delete_confirm_can_be_declined() {
     let mut screen = Mounted::mount(one_plain_row, || rsx! { RecipesView {} });

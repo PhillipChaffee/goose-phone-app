@@ -8,8 +8,6 @@ use tokio::net::TcpListener;
 
 use super::{probe, ProbeOutcome};
 
-/// What a stub should answer for a given request path: a status line, or
-/// `None` to hang up mid-request the way a half-open tailnet route does.
 type Reply = fn(&str) -> Option<&'static str>;
 
 fn head_path(head: &[u8]) -> String {
@@ -25,8 +23,6 @@ fn response(status: &str) -> String {
     format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 }
 
-/// A plain-HTTP stub that answers whatever `reply` says. Returns its base
-/// URL.
 async fn spawn_stub(reply: Reply) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -44,16 +40,12 @@ async fn spawn_stub(reply: Reply) -> String {
                 if let Some(status) = reply(&head_path(&head)) {
                     let _ = sock.write_all(response(status).as_bytes()).await;
                 }
-                // `None`: drop the socket without answering.
             });
         }
     });
     format!("http://{addr}")
 }
 
-/// The same stub over TLS, presenting the self-signed certificate from
-/// `tls`'s fixtures — i.e. what `goose serve --tls` looks like to a
-/// client that has not been told to trust it.
 fn spawn_tls_stub(reply: Reply) -> String {
     crate::tls::ensure_crypto_provider();
     let cert = rustls_pki_types::CertificateDer::from(
@@ -93,16 +85,12 @@ fn spawn_tls_stub(reply: Reply) -> String {
     format!("https://{addr}")
 }
 
-/// A goose server behaving itself: `/status` up, `/acp` answering 406 to
-/// the secret.
 const GOOSE: Reply = |path| match path {
     "/status" => Some("200 OK"),
     "/acp" => Some("406 Not Acceptable"),
     _ => Some("404 Not Found"),
 };
 
-/// A typo in Settings must come back as an answer, not as a fifteen-second
-/// wait on a request that was never worth making.
 #[tokio::test]
 async fn an_unusable_url_is_reported_without_a_round_trip() {
     assert_eq!(
@@ -119,8 +107,6 @@ async fn an_unusable_url_is_reported_without_a_round_trip() {
     }
 }
 
-/// Something is listening, but it is not a healthy goose: the HTTP status
-/// is the only clue the user gets, so it has to reach them.
 #[tokio::test]
 async fn a_sick_server_reports_the_status_it_sent() {
     const SICK: Reply = |_| Some("503 Service Unavailable");
@@ -131,12 +117,8 @@ async fn a_sick_server_reports_the_status_it_sent() {
     );
 }
 
-/// `/status` answers, `/acp` does not 406 — the shape of pointing the app
-/// at some other web server on the tailnet. Saying "expected 406" alone
-/// would tell a user nothing, so the message asks the real question.
 #[tokio::test]
 async fn a_server_that_is_not_goose_is_named_as_such() {
-    // Every path answers 200: something is up, but it is not goose.
     const NOT_GOOSE: Reply = |_| Some("200 OK");
     assert_eq!(
         probe(&spawn_stub(NOT_GOOSE).await, "secret", false).await,
@@ -147,9 +129,6 @@ async fn a_server_that_is_not_goose_is_named_as_such() {
     );
 }
 
-/// A connection that dies between the two requests is unreachable, not a
-/// rejected secret: telling a user their secret is wrong when the tailnet
-/// dropped sends them to change the one thing that was right.
 #[tokio::test]
 async fn a_dropped_connection_is_not_mistaken_for_a_bad_secret() {
     const DIES_ON_ACP: Reply = |path| match path {

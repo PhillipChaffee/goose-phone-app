@@ -1,5 +1,3 @@
-"""Source checks for the XCTest picker interval. Native coverage lives in testAttachments."""
-
 import unittest
 from pathlib import Path
 

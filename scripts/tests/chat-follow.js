@@ -68,7 +68,6 @@ for (const [gap, readBack, delayed = false] of [[34, false], [78, false], [588, 
       const before = el.scrollTop;
       document.documentElement.style.removeProperty('--vv-height');
       const clamped = el.scrollTop;
-      // Commit the intermediate offset observed in WebKit across the two layouts.
       el.scrollTop = clamped - 1;
       el.scrollTop = clamped - (readBack ? 100 : 0);
       if (delayed) await frame();
@@ -113,16 +112,13 @@ for (const [action, drag] of [['Jump', 0], ['Jump', 15], ['Jump', 100], ['Send',
     const result = await chat.evaluate(async (el, { action, jump, pin, drag }) => {
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
-      // A successful Send uses the same scroll_to_bottom script as Jump.
       new Function(jump)();
       const pinned = el.scrollTop;
       if (action === 'Jump') await frame();
       const style = document.documentElement.style;
       if (action === 'Jump') style.removeProperty('--vv-height');
-      // Model the SE's 4px clamp before the 87px net growth at Send.
       else el.lastElementChild.style.height = '0px';
       const clamped = el.scrollTop;
-      // Commit the intermediate offset before Chromium can undo the clamp.
       el.scrollTop = clamped - 1;
       el.scrollTop = clamped - drag;
       if (action === 'Jump') style.setProperty('--safe-bottom', '34px');
@@ -178,8 +174,6 @@ for (const theme of ['light', 'dark']) {
 
 const sync = source.match(/const SYNC: &str = r"([\s\S]*?)";/)[1];
 
-// These scenarios stream into the opening reply. Later turns below that
-// reply would exercise browser scroll anchoring above an existing answer.
 async function openingExchange(page) {
   const chat = page.locator('#chat-scroll');
   await chat.evaluate(el => {
@@ -221,14 +215,11 @@ for (const [reading, before, after, afterResize = false] of [
       await frame();
       const width = el.clientWidth;
       const pinned = el.scrollTop;
-      // History wraps onto fewer lines, so only an offset far from the bottom survives the clamp.
       if (before) el.scrollTop = 100;
       await frame();
       delete window.visualViewport.height;
       window.visualViewport.dispatchEvent(new Event('resize'));
       await frame();
-      // The app's observer runs first. A second observer lets a paragraph arrive
-      // after resize settles but before the browser delivers the clamp's scroll.
       let gapAtScroll;
       const distance = () => el.scrollHeight - el.clientHeight - el.scrollTop;
       if (afterResize) {
@@ -277,7 +268,6 @@ for (const scenario of ['burst', 'slow']) for (const mode of ['follow', 'read-ba
     const page = await browser.newPage();
     await mountPhone(page, 'chat', { width: 375, height: 667, root: 17 });
     const chat = await openingExchange(page);
-    // A short opening exchange emits no scroll event. The first pin establishes follow.
     await page.evaluate(pin);
     await watchTranscript(page, chat);
     const result = await chat.evaluate(async (el, { pin, scenario, mode }) => {
@@ -290,7 +280,6 @@ for (const scenario of ['burst', 'slow']) for (const mode of ['follow', 'read-ba
       stop.title = 'Stop';
       send.replaceWith(stop);
       el.insertAdjacentHTML('beforeend', '<div class="typing">' + '<span class="dot-anim"></span>'.repeat(3) + '</div>');
-      // Match the mock's paragraph batches and single wrapping answer in one bubble.
       const burst = scenario === 'burst';
       const chunks = Array.from({ length: 40 }, (_, i) => burst
         ? `<p>Line ${i + 1}</p>\n` : `chunk ${i + 1} of a very long streaming answer… `);
@@ -300,18 +289,15 @@ for (const scenario of ['burst', 'slow']) for (const mode of ['follow', 'read-ba
         const answer = chunks.slice(0, count).join('');
         if (count === 40) {
           if (mode === 'layout clamp') {
-            // A tap in an earlier frame did not move the reader away.
             el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
             await frame();
           }
           document.querySelector('.topbar .title').textContent = 'Generated chat title';
           if (mode === 'layout clamp') {
-            // Model the offset seen in trial 09 with a transiently short transcript.
             md.replaceChildren();
             readingTop = el.scrollTop;
             if (readingTop !== 0) throw Error('fixture did not clamp');
           } else if (mode === 'scroll to top') {
-            // Pending reader input in the same task, before scroll delivery.
             el.dispatchEvent(new WheelEvent('wheel', { deltaY: -2000, bubbles: true }));
             el.scrollTop = readingTop = 0;
           }
@@ -331,7 +317,6 @@ for (const scenario of ['burst', 'slow']) for (const mode of ['follow', 'read-ba
         }
       }
       await frame();
-      // The slow answer's paragraph spans several screens. Measure its last glyph.
       const text = md.lastElementChild.lastChild;
       const range = document.createRange();
       range.setStart(text, text.length - 1);

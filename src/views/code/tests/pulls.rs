@@ -1,10 +1,5 @@
 use super::*;
 
-// ------------------------------------------------------- merging a pull
-
-/// The merge sheet is the last thing between a tap and a commit on GitHub,
-/// and neither fact that decides whether merging *now* is right is on the
-/// button: where it lands, and what the checks said.
 #[test]
 fn the_merge_confirm_names_the_base_and_the_checks() {
     let body = merge_confirm_body(&pull(
@@ -34,10 +29,6 @@ fn the_merge_confirm_names_the_base_and_the_checks() {
     );
 }
 
-/// Each check state gets a sentence of its own — "nothing runs checks here"
-/// and "the checks could not be read" are opposite advice — and a pull
-/// request whose base the manager did not send still reads as English
-/// rather than as "merges into  on GitHub".
 #[test]
 fn every_check_state_has_its_own_sentence_and_a_missing_base_still_reads() {
     for (checks, sentence) in [
@@ -61,11 +52,6 @@ fn every_check_state_has_its_own_sentence_and_a_missing_base_still_reads() {
     }
 }
 
-// ------------------------------------------------ the pull-request screen
-
-/// A row says where the pull request stands, what its checks said, and the
-/// one reason for not offering the merge that neither of those chips can
-/// carry. The merge itself is offered only where it would work.
 #[test]
 fn a_pull_row_states_where_it_stands_and_offers_merge_only_where_it_works() {
     let html = render_seeded(
@@ -128,8 +114,6 @@ fn a_pull_row_states_where_it_stands_and_offers_merge_only_where_it_works() {
     );
 }
 
-/// A merge in flight says so on the button that started it, and on that
-/// button alone — the other rows stay usable.
 #[test]
 fn a_merge_in_flight_is_reported_on_its_own_row() {
     let html = render_seeded(
@@ -164,9 +148,6 @@ fn a_merge_in_flight_is_reported_on_its_own_row() {
     );
 }
 
-/// GitHub computes mergeability asynchronously, and a `null` answer is a
-/// wait rather than a refusal — the row says which, because the merge
-/// button's absence alone cannot.
 #[test]
 fn a_mergeability_github_has_not_worked_out_reads_as_a_wait() {
     let html = render_seeded(
@@ -210,8 +191,6 @@ fn a_mergeability_github_has_not_worked_out_reads_as_a_wait() {
     );
 }
 
-/// Three ways for this screen to be empty, and only one of them means the
-/// agent has not pushed yet.
 #[test]
 fn an_empty_pull_screen_says_which_kind_of_empty_it_is() {
     let broken = render_seeded(
@@ -256,10 +235,6 @@ fn an_empty_pull_screen_says_which_kind_of_empty_it_is() {
     );
 }
 
-/// The screen is scoped to one branch and names it, in all four states the
-/// open chat can be in. A repo's other pull requests have nothing to do
-/// with this conversation, so a subtitle that lost the branch would make
-/// the chip's count read as a number about the repo.
 fn pulls_subtitle_probe() -> Element {
     let ctx = use_app_ctx();
     rsx! { span { class: "probe", "{pulls_subtitle(&ctx)}" } }

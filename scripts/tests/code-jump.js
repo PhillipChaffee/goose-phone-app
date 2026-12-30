@@ -2,15 +2,11 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { launchBrowser, mountPhone, watchTranscript, hitCount } = require('./phone-fixture');
 
-// The phone capture at c6c56d5 (docs/gallery-states.json, code-chat)
-// includes both action chips. Omit only the transient Dioxus node IDs.
 const actionRow = `<div class="action-row">
   <button class="action-chip" title="Review the session's changes"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v10M7 10h10M7 19h10"></path></svg>Diff<span class="stat add">+10</span><span class="stat del">−7</span></button>
   <button class="action-chip" title="Pull requests from this branch"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v12M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 15V9a3 3 0 0 0-3-3h-4m0 0 3-3m-3 3 3 3"></path></svg>Pull requests<span class="stat count">5</span></button>
 </div>`;
 
-// The menu capture contains the completed read and the stop reply.
-// Dismiss the menu before measuring the underlying transcript.
 async function mountChipRowSession(page, options, withActions) {
   await mountPhone(page, 'code-chat-menu', options);
   await page.locator('.modal-backdrop').evaluate(overlay => overlay.remove());
@@ -81,8 +77,6 @@ for (const theme of ['light', 'dark']) {
     t.diagnostic(`Thinking before scrolling in ${theme} received ${hits}/9 hits, transcript edge y=${edge}, `
       + `misses ${JSON.stringify(misses)}`);
     assert.ok(edge <= (await page.locator('.action-row').boundingBox()).y);
-    // The audit's bottom samples straddle the last pixel of the scroller.
-    // A touch there must still open Thinking even with Output expanded.
     const y = box.y + box.height * 0.85;
     assert.ok(y < edge && edge < box.y + box.height);
     for (const fraction of [0.15, 0.5, 0.85]) {
@@ -254,7 +248,6 @@ test('touch scrolling reveals Remove and Send for a large-text Code attachment',
         touchPoints: [{ x: x + dx * step / 8, y: y + dy * step / 8 }],
       });
     }
-    // Hold the last position before lifting the finger to avoid a fling.
     await page.waitForTimeout(150);
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.locator('[data-settled="true"]').and(scroller).waitFor({ timeout: 5000 });
@@ -280,8 +273,6 @@ test('touch scrolling reveals Remove and Send for a large-text Code attachment',
       const bounds = await tray.boundingBox();
       const y = Math.min(visible - 16, bounds.y + bounds.height / 2);
       assert.ok(y > bounds.y && y > safe);
-      // At maximum text the tray may scroll horizontally and the
-      // short composer may also need its own vertical gesture.
       if (await tray.evaluate(el => el.scrollWidth > el.clientWidth)) {
         await drag(bounds.x + bounds.width - 8, y, 16 - bounds.width, 0);
       }

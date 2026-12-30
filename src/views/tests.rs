@@ -4,12 +4,9 @@ use super::press::{alone, Js, Pressable};
 use crate::state::AppCtx;
 
 thread_local! {
-    /// The document a probe installs, reachable from the test that mounted
-    /// it. A `fn() -> Element` cannot capture, so the two ends meet here.
     static RECORDER: Js = Js::default();
 }
 
-/// Record the tray and navigation callbacks separately on the same row.
 fn swipe_row() -> Element {
     let ctx: AppCtx = crate::state::use_app_ctx();
     let delete = super::chrome::RowAction::delete(EventHandler::new(move |()| {
@@ -26,7 +23,6 @@ fn swipe_row() -> Element {
     }
 }
 
-/// The open button and the tray belong to the same row but have independent actions.
 #[test]
 fn deleting_a_row_does_not_also_open_it() {
     let _alone = alone();
@@ -46,19 +42,11 @@ fn deleting_a_row_does_not_also_open_it() {
     );
 }
 
-/// The jump-to-the-bottom button, over a document that records what the
-/// app evaluates in it.
 fn scroll_button() -> Element {
     use_hook(|| RECORDER.with(Js::clone)).install();
     rsx! { super::ScrollToBottom { scroller: "chat-scroll" } }
 }
 
-/// The button's whole job is the scroll, and the scroll is a
-/// `document::eval` against the scroller it was handed. A press that
-/// evaluated nothing — or evaluated against some other element's id —
-/// looks identical on screen: the transcript stays where the reader left
-/// it and the button stays up, which is exactly the state it exists to get
-/// them out of.
 #[test]
 fn the_jump_button_scrolls_the_transcript_it_was_named() {
     let _alone = alone();
@@ -89,8 +77,6 @@ fn the_jump_button_scrolls_the_transcript_it_was_named() {
     );
 }
 
-/// The rename sheet, with the two outcomes it can produce written where a
-/// test can read them: the saved name, and the fact that it was cancelled.
 fn rename_sheet() -> Element {
     let ctx: AppCtx = crate::state::use_app_ctx();
     rsx! {
@@ -109,14 +95,6 @@ fn rename_sheet() -> Element {
     }
 }
 
-/// The return key is the button under the thumb: on a short phone the
-/// keyboard is over the sheet's own Save, so a sheet that only saved from
-/// the button would be a rename you cannot commit without dismissing the
-/// keyboard first.
-///
-/// And it saves what was typed, trimmed. A title that kept the leading
-/// space a phone keyboard leaves behind an autocorrect sorts and searches
-/// wrong for as long as the session exists.
 #[test]
 fn the_return_key_saves_the_name_that_was_typed() {
     let _alone = alone();
@@ -137,10 +115,6 @@ fn the_return_key_saves_the_name_that_was_typed() {
     );
 }
 
-/// A blank title is not a rename, it is a session with no name — and goose
-/// would take it. The button says so by going disabled; the return key has
-/// to say the same thing, or the one path that skips the button is the one
-/// path that can wipe a title.
 #[test]
 fn a_blank_title_is_not_a_rename_from_the_keyboard_either() {
     let _alone = alone();
@@ -176,10 +150,6 @@ fn a_tap_outside_the_rename_sheet_cancels_it() {
     );
 }
 
-/// The sheet itself is not the backdrop. A tap inside it — reaching for
-/// the field, or missing the Save button — must not close it, which is
-/// what the inner `stop_propagation` is for and what nothing else holds in
-/// place.
 #[test]
 fn a_tap_inside_the_rename_sheet_keeps_it_open() {
     let _alone = alone();

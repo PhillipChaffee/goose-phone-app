@@ -101,7 +101,6 @@ def extract(folder, record, udid, fixture):
 
 
 def review(records, revision, app_hash, devices, fixture, read):
-    """Require one fresh, verified result per slot. Publish no simulator identifiers."""
     manifest = MEASURE["measurement_json"](fixture)
     FIXTURES["validate"](manifest)
     keys = {name: hashlib.sha256(UUID(uid).bytes).hexdigest() for name, uid in devices.items()}

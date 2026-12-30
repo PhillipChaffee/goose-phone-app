@@ -41,8 +41,6 @@ private struct ResetReceipt: Decodable {
     let ready: Bool
 }
 
-// The controller accepts a reset only once per invocation. A redirect must
-// never replay that request or forward it outside the selected mock route.
 private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask,
@@ -183,7 +181,6 @@ extension WorkloadFixture {
               try decoder.decode(Workload.self, from: data) == expected
         else { throw FixtureError.unconfirmedWorkload }
 
-        // Keep only known synthetic fields, even if the controller adds diagnostics.
         let evidence = ResetEvidence(request: identity, workload: expected)
         try attachJSON(evidence, name: "workload-\(scenario)-\(invocation.uuidString).json")
     }
@@ -227,7 +224,6 @@ struct RecoveryCounts: CountsReceipt {
         loads = try fields.decode(Int.self, forKey: .loads)
         prompts = try fields.decode(Int.self, forKey: .prompts)
         proxyAttempts = try fields.decode(Int.self, forKey: .proxyAttempts)
-        // A null reading means no retry yet. An absent field is a broken receipt.
         firstRetryMS = try fields.decode(Double?.self, forKey: .firstRetryMS)
         recoveryRequestsMatch = try fields.decode(Bool.self, forKey: .recoveryRequestsMatch)
         guard loads >= 0, prompts >= 0, proxyAttempts >= 0, (firstRetryMS ?? 0) >= 0

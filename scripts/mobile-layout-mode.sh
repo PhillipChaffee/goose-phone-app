@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Print the CI matrix for an event, ref, base SHA and head SHA.
 set -eu
 event=$1
 ref=$2
@@ -15,8 +14,6 @@ push:refs/heads/*) range="$base..$head_sha" ;;
 	;;
 esac
 
-# Git evaluates paths directly, including both sides of a move. A missing base
-# or failed comparison gets full coverage. Shared Rust code can render markup.
 if [[ -n "$base" && -n "$head_sha" ]] &&
 	git diff --quiet --no-renames "$range" -- src assets Dioxus.toml Cargo.toml Cargo.lock \
 		docs/fonts ':(glob)docs/*.js' docs/gallery-states.json docs/style-gallery.html \

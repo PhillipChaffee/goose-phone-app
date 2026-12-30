@@ -1,6 +1,3 @@
-//! A disposable origin counts headers before forwarding authenticated upgrades
-//! to the journey's ACP server. Redirects share its certificate to ensure that
-//! a second TLS failure cannot hide a forwarded credential.
 use super::{press, Journey};
 use std::{
     sync::{

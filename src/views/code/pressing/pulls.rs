@@ -23,9 +23,6 @@ fn seed_pull_without_a_url(ctx: &AppCtx) {
     pulls.write().pulls[0].url = String::new();
 }
 
-// ------------------------------------------------ the pull-request screen
-
-/// The pull-request screen is a screen too.
 #[test]
 fn the_pull_screens_back_arrow_returns_to_the_chat() {
     let _alone = alone();
@@ -39,9 +36,6 @@ fn the_pull_screens_back_arrow_returns_to_the_chat() {
     );
 }
 
-/// Merge is the last thing between a thumb and a commit on GitHub, so it
-/// asks — and the question carries the two facts that decide whether
-/// merging NOW is right, neither of which is on the button.
 #[test]
 fn merging_asks_first_and_names_where_it_lands() {
     let _alone = alone();
@@ -76,9 +70,6 @@ fn merging_asks_first_and_names_where_it_lands() {
     );
 }
 
-/// Answering yes hands it to the manager. With nothing behind the manager
-/// the merge cannot happen, and saying so is the difference between a
-/// merge that failed and a tap that did nothing.
 #[test]
 fn disconnected_code_merge_reports_connection_error_and_closes_confirmation() {
     let _alone = alone();
@@ -97,10 +88,6 @@ fn disconnected_code_merge_reports_connection_error_and_closes_confirmation() {
     );
 }
 
-/// The row opens GitHub, the way a session row opens its session — and a
-/// pull request the manager sent without a web address says so instead of
-/// swallowing the tap. The URL is checked before it is opened because
-/// `javascript:` through `window.open` runs rather than opens.
 #[test]
 fn a_pull_row_opens_github_and_says_when_it_cannot() {
     let _alone = alone();
@@ -120,4 +107,3 @@ fn a_pull_row_opens_github_and_says_when_it_cannot() {
         "a row with nowhere to go swallowed the tap silently: {said:.400}",
     );
 }
-// PRESS-APPEND-HERE

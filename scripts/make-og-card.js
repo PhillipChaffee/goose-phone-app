@@ -1,12 +1,8 @@
-// Regenerate the 1200×630 social preview with node scripts/make-og-card.js.
-
 const path = require('path');
 const { chromium } = require('playwright');
 
 const OUT = path.join(__dirname, '..', 'docs', 'images', 'og-card.png');
 
-// The tokens are the dark half of assets/shared.css, copied the same way
-// docs/index.html copies them.
 const CARD = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><style>
   * { box-sizing: border-box; margin: 0; }

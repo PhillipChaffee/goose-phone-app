@@ -49,7 +49,6 @@ def successful_runs(repo, branch):
 
 
 def download_archive(path):
-    """Stop the download at the byte limit even if its advertised size is wrong."""
     args = ["gh", "api", path]
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
             args, stdout=subprocess.PIPE, stderr=errors) as process:
@@ -112,7 +111,6 @@ def governor_profile(cpu_root):
 
 
 def machine_environment():
-    """Read the dedicated machine's provisioned image digest and current Linux conditions."""
     if os.uname().machine != "x86_64" or os.uname().sysname != "Linux":
         raise ValueError("client replay requires the dedicated Linux x86_64 runner")
     image = os.environ.get("REPLAY_RUNNER_IMAGE", "").removeprefix("sha256:")
@@ -148,7 +146,6 @@ def machine_environment():
 
 
 def without_history(control, status, reason):
-    """Retain the measured side of a control without claiming a historical reference."""
     groups = []
     for group in control["groups"]:
         measured = {k: v for k, v in group.items() if not k.startswith("reference_")}

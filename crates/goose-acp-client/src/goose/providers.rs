@@ -1,54 +1,3 @@
-//! What model the NEXT conversation will run on, asked without one:
-//! `_goose/unstable/providers/list` plus the two global config keys that pick
-//! one entry out of it.
-//!
-//! # Why this file exists
-//!
-//! Every other route to a model list in this crate needs a session.
-//! `session/new` types `configOptions` on its reply, `session/load` carries
-//! the same array, and `session/set_config_option` hands it back — so a client
-//! that has not opened a conversation has never been told what the agent
-//! offers. Measured against `goose 1.46.0` on a real tailnet: a cold launch
-//! left the chat home composer with a host chip and an extension count and no
-//! model at all, which is the one thing that screen exists to let a reader
-//! choose before starting the fifty-first conversation (#280). Nothing was
-//! swallowing the answer; nothing had asked for it.
-//!
-//! # What it reconstructs, and why that is not a guess
-//!
-//! goose builds `session/new`'s `model` option out of exactly two things: the
-//! global `GOOSE_MODEL` config value, and the model catalogue of the provider
-//! named by `GOOSE_PROVIDER`. Both are readable with no session. Measured
-//! against the same server on the same connection, the option
-//! [`AcpClient::default_model_option`] assembles is the option `session/load`
-//! returned: the same `currentValue`, and the same 168 choices in the same
-//! order with the same names. That equality is not an implementation detail
-//! this file hopes for — `the_reconstruction_equals_what_a_session_carries`
-//! below holds the two shapes together against a captured pair of real
-//! responses, which is why `model_option` is a free function and not four
-//! lines inside an `async fn` no test can reach without a socket.
-//!
-//! # `config/read`, which this crate previously refused to wrap
-//!
-//! `goose/extensions.rs` says, and meant: *"there is deliberately no
-//! `config/read` wrapper in this crate, because `config/read` on a secret
-//! returns a clear prefix."* That refusal was about a wrapper taking a KEY —
-//! which is a function that will read whatever a caller names, including
-//! `OPENAI_API_KEY`. It is not an argument against reading `GOOSE_MODEL`.
-//!
-//! So the wrapper here does not take a key. [`GlobalKey`] has two variants and
-//! no constructor from a string, so the set of keys reachable through this
-//! crate is closed at compile time and neither member of it is a credential.
-//! A future third key is a deliberate edit to this enum with this paragraph in
-//! front of it, which is the whole difference between a narrow read and a
-//! general one.
-//!
-//! `providers/list` is on the same side of that line for a different reason:
-//! it returns the NAMES of each provider's config keys and a `secret: true`
-//! flag beside them, never a value. Those names land in [`ProviderEntry`]'s
-//! `extra`, and nothing on the path to a chip keeps one:
-//! [`AcpClient::default_model_option`] drops every entry before it returns.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -57,19 +6,10 @@ use crate::client::AcpClient;
 use crate::error::AcpError;
 use crate::types::{ConfigChoice, ConfigOption};
 
-/// Every provider goose knows about, configured or not.
 const PROVIDERS_LIST: &str = "_goose/unstable/providers/list";
 
-/// One global config value, by name. See the module doc for why the name is
-/// not a parameter of this crate's public API.
 const CONFIG_READ: &str = "_goose/unstable/config/read";
 
-/// The id a `model` config option carries, in goose's spelling.
-///
-/// Not a public constant, because the screens that look for it already spell
-/// it themselves and a second spelling is not a fix for a first one; it is
-/// here so this file, which MINTS an option rather than parsing one, cannot
-/// mint it under a name the readers do not check for.
 const MODEL_ID: &str = "model";
 
 /// The two global config keys this crate will read, and the whole set of them.
@@ -177,7 +117,6 @@ pub struct ProviderModel {
 }
 
 impl ProviderModel {
-    /// The label to show, never empty.
     fn label(&self) -> &str {
         self.name
             .as_deref()
@@ -187,17 +126,10 @@ impl ProviderModel {
     }
 }
 
-/// Assemble the `model` option a session would carry, out of the two things
-/// goose assembles it from.
-///
-/// A free function so the equality this module claims — that the result is the
-/// option `session/load` returns — is a pure comparison of two captured
-/// responses rather than something only a live server could check.
 fn model_option(current: String, catalogue: &[ProviderModel]) -> ConfigOption {
     ConfigOption {
         config_id: MODEL_ID.to_owned(),
         name: "Model".to_owned(),
-        // goose sends none for `model`; only `thinking_effort` carries one.
         description: None,
         category: Some(MODEL_ID.to_owned()),
         kind: Some("select".to_owned()),
@@ -207,9 +139,6 @@ fn model_option(current: String, catalogue: &[ProviderModel]) -> ConfigOption {
             .map(|model| ConfigChoice {
                 value: model.id.clone(),
                 name: model.label().to_owned(),
-                // goose describes its MODES and nothing else, so a model
-                // choice carrying one here would be a sentence this client
-                // wrote and attributed to the agent.
                 description: None,
             })
             .collect(),
@@ -276,12 +205,6 @@ impl AcpClient {
             return Ok(None);
         };
         let provider = self.read_global(GlobalKey::Provider).await?;
-        // A catalogue this server will not hand over costs the reader the
-        // MENU, not the FACT. `providers/list` is 134 KB and the newest of the
-        // three calls; the model name is 30 bytes and answered by a key goose
-        // has had for as long as it has had providers. Failing the whole call
-        // on the big one would trade a chip that says what the next chat runs
-        // on for no chip at all, which is the state #280 is about.
         let catalogue = match provider {
             Some(provider) => self.provider_models(&provider).await.unwrap_or_default(),
             None => Vec::new(),
@@ -289,12 +212,6 @@ impl AcpClient {
         Ok(Some(model_option(current, &catalogue)))
     }
 
-    /// One provider's catalogue.
-    ///
-    /// A provider id the list does not carry yields an empty set rather than
-    /// an error: goose will happily hold a `GOOSE_PROVIDER` for a provider it
-    /// no longer ships, and that is a menu this app cannot offer, not a
-    /// connection that has gone wrong.
     async fn provider_models(&self, provider_id: &str) -> Result<Vec<ProviderModel>, AcpError> {
         Ok(self
             .providers()

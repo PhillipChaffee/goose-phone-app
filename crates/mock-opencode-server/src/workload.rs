@@ -1,6 +1,3 @@
-//! The controller starts both mocks for each invocation. Only the Code
-//! scenario changes the review chat.
-
 use std::fmt::Write;
 use std::path::Path;
 
@@ -58,7 +55,6 @@ pub(crate) fn seed_diff(reviewed: &mut Chat) {
         FileDiff { file, patch, additions: LINES, deletions: 0, status: "added".to_owned() }
     }).collect();
 
-    // The manager, pull and session routes describe the same working tree.
     let stat = reviewed.stat.as_mut().expect("review chat compare");
     stat.files = FILES;
     stat.additions = FILES * LINES;
@@ -73,7 +69,6 @@ pub(crate) fn seed_diff(reviewed: &mut Chat) {
     pull.deletions = stat.deletions;
 }
 
-/// The second open must replace cached history with a visibly different transcript.
 pub(crate) fn refresh_history(session: &mut Session) -> bool {
     let Some(reads) = &mut session.diff_history_reads else {
         return false;
@@ -91,7 +86,6 @@ pub(crate) fn refresh_history(session: &mut Session) -> bool {
     true
 }
 
-/// Preserve the reply across reopen. Each SSE update carries the entire part.
 pub(crate) fn record_step(session: &mut Session, step: &Step) {
     if session.diff_history_reads.is_none() {
         return;

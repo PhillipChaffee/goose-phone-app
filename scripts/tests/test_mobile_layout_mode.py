@@ -1,5 +1,3 @@
-"""Exercise the same path and event selection as the UI audit job."""
-
 from pathlib import Path
 import subprocess
 import tempfile

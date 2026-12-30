@@ -1,11 +1,5 @@
 use super::*;
 
-// ------------------------------------------------------------ the fetch
-
-/// The first visit fetches, and only the first. `ensure_loaded` runs from
-/// the list's connection-reactive effect, so one that asked again on a
-/// list it already had would put a request on the wire every time you
-/// walked back into the tab.
 #[test]
 fn the_first_visit_fetches_the_list_and_a_second_one_does_not() {
     let (mut h, server) = Harness::connected(happy);
@@ -19,7 +13,6 @@ fn the_first_visit_fetches_the_list_and_a_second_one_does_not() {
         1,
         "arriving at a list already in hand asked for it again"
     );
-    // The pull gesture is the loud one, and it always asks.
     h.with(refresh);
     h.settle();
     assert_eq!(
@@ -29,9 +22,6 @@ fn the_first_visit_fetches_the_list_and_a_second_one_does_not() {
     );
 }
 
-/// One gesture for both scrollers: the dot on a row and the buttons on
-/// that row's detail are the same fact, so a pull has to ask for both
-/// halves of what is on screen.
 #[test]
 fn the_pull_gesture_asks_for_the_list_and_for_the_open_jobs_runs() {
     let (mut h, server) = Harness::connected(happy);
@@ -58,12 +48,6 @@ fn the_pull_gesture_asks_for_the_list_and_for_the_open_jobs_runs() {
     assert_eq!(h.runs(), ["run-1"]);
 }
 
-/// The poll is quiet and the pull is loud, and that is the whole reason
-/// `poll_once` does not go through `load_remote`. A tick that armed the
-/// spinner would put the screen into "Loading…" every five seconds
-/// forever; a tick that reported a transient failure would stack a
-/// sentence on the screen every five seconds while a tailnet blinked —
-/// over a list that is still perfectly readable.
 #[test]
 fn a_poll_tick_keeps_a_readable_list_and_says_nothing_about_a_hiccup() {
     fn flaky(method: &str, params: &Value) -> Reply {
@@ -99,8 +83,6 @@ fn a_poll_tick_keeps_a_readable_list_and_says_nothing_about_a_hiccup() {
         );
     });
 
-    // The pull gesture, over the same failure, does report it — that
-    // difference is the point.
     h.with(refresh);
     h.settle();
     assert_eq!(
@@ -110,10 +92,6 @@ fn a_poll_tick_keeps_a_readable_list_and_says_nothing_about_a_hiccup() {
     );
 }
 
-/// `-32601` is goose's own signal that the server was started without
-/// `--enable-scheduler`. Latched rather than shrugged off: it is a fact
-/// about the server, and it is what makes the screen explain itself
-/// instead of showing an empty list with a Retry that cannot work.
 #[test]
 fn a_server_with_the_scheduler_switched_off_is_remembered_by_the_poll() {
     fn switched_off(_method: &str, _params: &Value) -> Reply {
@@ -142,10 +120,6 @@ fn a_server_with_the_scheduler_switched_off_is_remembered_by_the_poll() {
     );
 }
 
-/// A run that just finished has written a session the history does not
-/// have, and the history is the best thing on this screen — so the tick
-/// that noticed the dot go out is the right moment to fetch it, rather
-/// than making somebody pull.
 #[test]
 fn a_poll_that_sees_the_open_jobs_run_end_re_reads_its_history() {
     let (mut h, server) = Harness::connected(happy);
@@ -165,9 +139,6 @@ fn a_poll_that_sees_the_open_jobs_run_end_re_reads_its_history() {
     assert_eq!(server.count("schedules/sessions/list"), 1);
 }
 
-/// The other half of the same rule: a tick that changed nothing about the
-/// open job must not fetch its history. At the busy cadence that is a
-/// second request every five seconds, for a list that did not move.
 #[test]
 fn a_poll_that_changes_nothing_fetches_no_history() {
     let (mut h, server) = Harness::connected(happy);
@@ -185,10 +156,6 @@ fn a_poll_that_changes_nothing_fetches_no_history() {
     );
 }
 
-/// Two opens in quick succession put two requests in flight for one slot,
-/// and they answer in whatever order the server chooses. The slot belongs
-/// to the newest open, so the older answer is dropped — settling it would
-/// put job A's runs under job B's title.
 #[test]
 fn a_history_answer_for_a_job_that_is_no_longer_open_is_dropped() {
     fn history(method: &str, params: &Value) -> Reply {
@@ -216,10 +183,6 @@ fn a_history_answer_for_a_job_that_is_no_longer_open_is_dropped() {
     );
 }
 
-/// A failure with nothing behind it stays on screen; a failure over a
-/// history you can still read is a toast that fades. Both come out of the
-/// same call, and getting them the wrong way round means either an empty
-/// screen that says nothing or a sentence you cannot dismiss.
 #[test]
 fn a_history_that_will_not_load_is_stated_where_there_is_room_for_it() {
     fn no_sessions(method: &str, params: &Value) -> Reply {
@@ -245,8 +208,6 @@ fn a_history_that_will_not_load_is_stated_where_there_is_room_for_it() {
         "a failure with an empty screen behind it was toasted away"
     );
 
-    // With runs already on screen the failure is a toast instead: the
-    // list stays readable.
     h.with(|ctx| {
         let mut history = ctx.scheduler.history;
         history

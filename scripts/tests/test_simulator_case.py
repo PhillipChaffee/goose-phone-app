@@ -1,5 +1,3 @@
-"""Bind one exported XCTest method result to its actual reset callbacks."""
-
 import json
 import runpy
 import unittest

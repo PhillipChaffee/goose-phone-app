@@ -1,5 +1,3 @@
-"""Synthetic evidence for one XCTest launch measurement."""
-
 import json
 import runpy
 import unittest

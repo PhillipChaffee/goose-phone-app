@@ -1,17 +1,11 @@
 use super::*;
 
-// ------------------------------------------- the new-session composer
-
-/// Both new pills name an icon that exists. `Icon` renders nothing for a
-/// name it does not know, so a typo here would be a silently empty pill.
 #[test]
 fn the_new_session_pills_name_real_icons() {
     assert!(crate::icons::path_for("repo").is_some());
     assert!(crate::icons::path_for("git-branch").is_some());
 }
 
-/// The placeholder is the screen's title as well as its prompt, so it has
-/// to read as a sentence in all three states it can be in.
 #[test]
 fn the_placeholder_names_whatever_is_settled() {
     assert_eq!(compose_placeholder("", None), "Start a task…");
@@ -25,8 +19,6 @@ fn the_placeholder_names_whatever_is_settled() {
     );
 }
 
-/// The pill drops the owner, which is the half that is the same for every
-/// repo you own — and survives a name that has none.
 #[test]
 fn the_repo_pill_drops_the_owner() {
     assert_eq!(
@@ -37,8 +29,6 @@ fn the_repo_pill_drops_the_owner() {
     assert_eq!(repo_chip_label("owner/"), "owner/", "never an empty pill");
 }
 
-/// `Default` is a value, not a placeholder: it is exactly what creating
-/// with no base branch does.
 #[test]
 fn the_branch_pill_states_the_default_as_a_value() {
     assert_eq!(branch_chip_label(None), "Default");
@@ -46,9 +36,6 @@ fn the_branch_pill_states_the_default_as_a_value() {
     assert_eq!(branch_chip_label(Some("release/2.x")), "release/2.x");
 }
 
-/// Three faces, and only the first is the name of the control — which is
-/// allowed exactly here, because until one is picked there is nothing true
-/// to say and the pill is the thing being asked for.
 #[test]
 fn the_new_model_pill_says_what_is_settled() {
     assert_eq!(new_model_label(None, &[]), "Model");
@@ -60,20 +47,15 @@ fn the_new_model_pill_says_what_is_settled() {
     );
 }
 
-/// The whole of the change: a session cannot start without a model, even
-/// with a repo and a task in hand.
 #[test]
 fn a_session_cannot_start_without_a_model() {
     assert!(!can_start("repo", None, "do the thing"));
     assert!(!can_start("", Some("opencode/x"), "do the thing"));
     assert!(!can_start("repo", Some("opencode/x"), "   "));
     assert!(can_start("repo", Some("opencode/x"), "do the thing"));
-    // The manager's own default is a real choice, so it starts a session.
     assert!(can_start("repo", Some(""), "do the thing"));
 }
 
-/// The owner rides as the note, and the one flag this app acts on is
-/// stated there too — it is what decides the model list.
 #[test]
 fn a_repo_row_carries_its_owner_and_its_flag() {
     let rows = repo_choices(&[
@@ -86,8 +68,6 @@ fn a_repo_row_carries_its_owner_and_its_flag() {
     assert_eq!(rows[1].note.as_deref(), Some("public throwaway"));
 }
 
-/// The default is listed first and marked, and never twice — the manager
-/// already puts it at the front of `names`.
 #[test]
 fn the_default_branch_is_listed_once_and_marked() {
     let list = BranchList {
@@ -104,7 +84,6 @@ fn the_default_branch_is_listed_once_and_marked() {
     assert_eq!(rows[1].note, None);
 }
 
-/// A manager that could not name a default still gets a usable list.
 #[test]
 fn a_branch_list_with_no_default_still_lists() {
     let list = BranchList {
@@ -117,9 +96,6 @@ fn a_branch_list_with_no_default_still_lists() {
     assert_eq!(branch_choices(&list).len(), 1);
 }
 
-/// With no catalogue to show — no chat exists to ask one of — the picker
-/// offers the one model that is reachable without one, as a real value
-/// with the reason under it.
 #[test]
 fn an_empty_catalogue_still_offers_a_choice() {
     let (rows, withheld) = model_sheet_choices(&[], false, false);
@@ -132,8 +108,6 @@ fn an_empty_catalogue_still_offers_a_choice() {
     assert_eq!(withheld, 0);
 }
 
-/// Privacy hard rule 1, applied to the repo selected on THIS screen: a
-/// model that trains on its input is offered only to a public throwaway.
 #[test]
 fn free_models_reach_a_throwaway_and_nothing_else() {
     let catalogue = [
@@ -150,28 +124,14 @@ fn free_models_reach_a_throwaway_and_nothing_else() {
     assert_eq!(none_held, 0);
 }
 
-/// While the catalogue is in flight the picker offers nothing at all.
-///
-/// The fetch starts on the tap that opens this sheet, so an empty list and
-/// a request in flight are the same instant on every first open — and the
-/// escape hatch offered then would be the fastest row on screen every
-/// single time, which is the whole of what "a model is chosen, never
-/// defaulted into" is against.
 #[test]
 fn a_catalogue_in_flight_offers_nothing_yet() {
     let (rows, withheld) = model_sheet_choices(&[], false, true);
     assert!(rows.is_empty(), "the default is not offered while loading");
     assert_eq!(withheld, 0);
-    // And the moment it settles empty, it is.
     assert_eq!(model_sheet_choices(&[], false, false).0.len(), 1);
 }
 
-/// The new-session chip and the sheet it opens are built from ONE
-/// resolution, so they cannot name different agents.
-///
-/// The case that breaks a raw read is a server whose list has no `build`:
-/// the chip would say `Build` off `DEFAULT_AGENT` while the picker ticked
-/// the first primary, and no `Build` row would exist to tick.
 #[test]
 fn the_new_session_mode_chip_agrees_with_its_picker() {
     let list = [
@@ -193,15 +153,6 @@ fn the_new_session_mode_chip_agrees_with_its_picker() {
     );
 }
 
-// ------------------------------------------------ the notes a picker gives
-
-/// Four different reasons a model row has nothing to say, and they are not
-/// interchangeable: "not loaded yet" is a wait, "no list" is a server that
-/// cannot answer, "not in the catalogue" is a model running right now
-/// under a name this app cannot resolve, and the fourth is simply an
-/// unanswered question. Collapse any two and the row tells the reader to
-/// do the wrong thing — wait for a list that is never coming, or go
-/// looking for a fault where there is none.
 #[test]
 fn a_missing_catalogue_says_which_kind_of_missing_it_is() {
     assert_eq!(
@@ -223,11 +174,6 @@ fn a_missing_catalogue_says_which_kind_of_missing_it_is() {
     );
 }
 
-/// The one sentence that admits models are being kept back. It has to
-/// count in English — one model "is" hidden, several "are" — and it has to
-/// be absent entirely when nothing was withheld, because a picker that
-/// always explained itself would be explaining a rule that is not in
-/// force on the repo in front of you.
 #[test]
 fn withheld_models_are_counted_in_english_or_not_mentioned() {
     assert_eq!(withheld_note(0), None);
@@ -247,11 +193,6 @@ fn withheld_models_are_counted_in_english_or_not_mentioned() {
     );
 }
 
-/// Privacy hard rule 1, at the level both pickers share. A model that
-/// trains on its input leaves the list for a repo that is not a public
-/// throwaway, and the count of what left comes back with it — without that
-/// number the sheet would silently come up short and the reader would
-/// think the server simply had less to offer.
 #[test]
 fn a_private_repo_is_offered_only_the_models_that_do_not_train() {
     let catalogue = [
@@ -274,26 +215,14 @@ fn a_private_repo_is_offered_only_the_models_that_do_not_train() {
     assert_eq!(none_held, 0);
 }
 
-/// What the mode pill reads before any list lands. A constant here rather
-/// than a literal in two places, so the pair below cannot drift.
 const DEFAULT_LABEL: &str = "Build";
 
-/// The mode pill starts on nothing chosen, and that is what makes it read
-/// `Build`: a turn whose body names no agent runs as `build`. Seeding it
-/// with a literal name instead would make the pill a claim about a server
-/// whose agent list has not been read yet.
 #[test]
 fn a_new_session_starts_with_no_agent_chosen() {
     assert_eq!(initial_mode(), None);
     assert_eq!(code_mode_label(initial_mode().as_deref()), DEFAULT_LABEL);
 }
 
-// ------------------------------------ pointing a draft session at a repo
-
-/// Three things belong to the repo rather than to the new-session screen,
-/// and this is the one place that moves all three at once. The probe reads
-/// the signals back out after the move, because that — not any markup — is
-/// what `choose_repo` produces.
 fn moved_to_a_private_repo() -> Element {
     let ctx = use_app_ctx();
     let repo = use_signal(|| "PhillipChaffee/scratch".to_owned());
@@ -332,11 +261,6 @@ fn seed_two_repos(ctx: &AppCtx) {
     ]);
 }
 
-/// Privacy hard rule 1, at the moment it can be broken: a free model picked
-/// while a public throwaway was selected must not ride into a repo that is
-/// not one. The manager would refuse it at create time, and a refusal after
-/// the fact is a worse way to learn the rule than the pill going blank in
-/// front of you.
 #[test]
 fn moving_a_draft_to_a_private_repo_clears_a_model_that_trains() {
     let html = render_seeded(seed_two_repos, moved_to_a_private_repo);
@@ -364,8 +288,6 @@ fn moved_to_a_private_repo_toast() -> Element {
     rsx! { span { class: "probe", "{said}" } }
 }
 
-/// The same move onto a repo the rule allows keeps the model. The branch
-/// still goes, because a branch belongs to the repo it was read from.
 #[test]
 fn moving_a_draft_to_a_throwaway_keeps_the_model_and_still_drops_the_branch() {
     let html = render_seeded(seed_two_repos, moved_to_a_throwaway_repo);
@@ -376,9 +298,6 @@ fn moving_a_draft_to_a_throwaway_keeps_the_model_and_still_drops_the_branch() {
     );
 }
 
-/// Re-choosing the repo already selected changes nothing. Without the
-/// guard, every re-render of the picker would throw away a base branch the
-/// reader had chosen by hand.
 #[test]
 fn choosing_the_repo_already_selected_throws_nothing_away() {
     let html = render_seeded(seed_two_repos, moved_to_the_repo_it_is_already_on);
@@ -388,8 +307,6 @@ fn choosing_the_repo_already_selected_throws_nothing_away() {
     );
 }
 
-/// A repo name with no owner in it and no flag on it has nothing to say
-/// under its name, and must get no note rather than an empty line.
 #[test]
 fn a_repo_with_nothing_to_add_carries_no_note() {
     let rows = repo_choices(&[repo("testrepo", false)]);

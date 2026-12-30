@@ -1,9 +1,3 @@
-//! The markup half of this file is asserted by rendering it, not by
-//! reading it: `crate::testkit` puts a real `AppCtx` under a view and
-//! hands back the HTML, so every "which sentence does this arm draw"
-//! below is answered by the same `rsx!` the phone runs.
-//! `src/selfscan.rs` is why that distinction is worth a paragraph.
-
 use dioxus::prelude::*;
 use goose_acp_client::{ScheduledJob, SessionInfo};
 use serde_json::{json, Map};
@@ -21,14 +15,8 @@ mod overlays;
 
 const JOB: &str = "nightly-dependency-audit";
 const OTHER: &str = "weekly-changelog-digest";
-/// Every day at 3am, in the six-field form goose stores.
 const DAILY_3AM: &str = "0 0 3 * * *";
-/// What `DAILY_3AM` reads as. Spelled out rather than computed, so a
-/// change to `cron::describe` shows up here as a failure rather than as
-/// two sides agreeing with each other.
 const DAILY_3AM_WORDS: &str = "Runs every day at 3:00 AM";
-/// A cron `crate::cron` deliberately cannot hold — a stepped minute — so
-/// the cadence is a fact rather than a control.
 const UNREADABLE: &str = "*/15 * * * *";
 
 fn a_job(id: &str, cron: &str) -> ScheduledJob {
@@ -50,8 +38,6 @@ fn a_run(session_id: &str, cwd: Option<&str>) -> SessionInfo {
         session_id: session_id.to_owned(),
         cwd: cwd.map(ToOwned::to_owned),
         title: Some("Dependency audit".to_owned()),
-        // Old enough that `relative_time` answers with a date, so the
-        // assertion does not age.
         updated_at: Some("2024-03-14T09:00:00Z".to_owned()),
         meta: Some(json!({
             "messageCount": 12,
@@ -66,8 +52,6 @@ fn settled<T>(items: Vec<T>) -> RemoteList<T> {
     list
 }
 
-/// A socket up and the Scheduler destination on screen — the state every
-/// arm below except the offline ones is about.
 fn go_online(ctx: &AppCtx) {
     let mut conn = ctx.conn;
     conn.set(ConnState::Connected {

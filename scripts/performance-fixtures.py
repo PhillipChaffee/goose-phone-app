@@ -31,7 +31,6 @@ def attachment_metadata():
 
 
 def simulator_intervals():
-    """Ordinary XCTest observations only. Launch modes are alternative outcomes."""
     def seconds(phase, fields):
         return {f"{phase}.{field}": "s" for field in fields}
 
@@ -69,7 +68,6 @@ def simulator_intervals():
 
 
 def phone_observations():
-    """Additional physical observations, without assumed measurement resolution."""
     recovery = {"requests": "count", "reconnects": "count", "duplicate-actions": "count"}
     window = {"duration": "s", "energy": "J", "wakeups": "count",
               "requests": "count", "reconnects": "count"}
@@ -101,7 +99,6 @@ def duplicated_action(case, scenario, values):
 
 
 def check_phone_observations(readings):
-    """Validate physical fields only when the calibrated inventory requests them."""
     windows = {}
     inventory = phone_observations()
     for (case, scenario), iteration, values, units in readings:
@@ -194,8 +191,6 @@ def validate(manifest):
     if not isinstance(manifest["metrics"], list):
         raise ValueError("manifest requires a metrics array")
     actual = {k: spec["unit"] for k, spec in metric_index(manifest["metrics"]).items()}
-    # A retained launch can be either mode. Every selected mode needs both
-    # the XCTest intervals and the independent OS observation.
     launch = "CoreMeasurements/testLaunchAndConnect"
     modes = {scenario for case, scenario, _ in actual if case == launch}
     expected = {
@@ -213,7 +208,6 @@ def validate(manifest):
 def calibrated_metrics(manifest):
     if not isinstance(manifest, dict) or not isinstance(manifest.get("metrics"), list):
         raise ValueError("manifest requires a metrics array")
-    # Standalone metric lists support independent comparisons and injected tests.
     if manifest.keys() != {"metrics"}:
         validate(manifest)
     return manifest["metrics"]
@@ -262,7 +256,6 @@ async def stop_mocks(children):
 
 
 def functional_cases():
-    """Return fresh settings so per-trial observer paths never reach another run."""
     return {
         "MobileTests/testKeyboardAndFollow": {"goose": {}, "code": {}},
         "MobileTests/testDrawerAndRefresh": {"goose": {"MOCK_FAIL_SESSION_REFRESH_ONCE": "1"}},
@@ -306,13 +299,10 @@ async def functional_trial(case, bin_dir, run_dir, ports=(3285, 4399)):
 
 
 class ProxyClient(asyncio.StreamReaderProtocol):
-    """End stalled transfers even when unread bytes precede the client's FIN."""
 
     def __init__(self, controller):
         self.controller = controller
         self.transfer = None
-        # Keep FIN observable through the largest synthetic request. asyncio
-        # pauses reads at twice this limit. The 8 MB tray expands under base64.
         super().__init__(asyncio.StreamReader(limit=8 * 1024 * 1024), self.connected)
 
     def connected(self, reader, writer):
@@ -365,7 +355,6 @@ class Controller:
         self.closed = True
         if self.listener:
             self.listener.close()
-        # Python 3.12 waits for active clients as well as the listening socket.
         await self.disconnect()
         if self.listener:
             await self.listener.wait_closed()
@@ -381,11 +370,10 @@ class Controller:
         if (type(version) is not int or version != 1 or scenario not in self.profiles
                 or not isinstance(invocation, str) or not invocation.strip()):
             raise ValueError("unknown or reused workload")
-        # Match the collector's UUID identity while preserving receipt spelling.
         try:
             identity = UUID(invocation)
         except ValueError:
-            identity = invocation  # Opaque labels used by synthetic controls.
+            identity = invocation
         if identity in self.used:
             raise ValueError("unknown or reused workload")
         params = dict(version=version, scenario=scenario, invocation=invocation)
@@ -417,7 +405,6 @@ class Controller:
             self.proxy = self.listener.sockets[0].getsockname()[1]
             receipt = params | self.profiles[scenario] | {"ready": True}
             if self.load_timings is not None:
-                # A launch warm-up can finish without issuing any load requests.
                 path = self.load_timings / f"reset-{self.load_attempt}.json"
                 with path.open("x", encoding="utf-8") as output:
                     json.dump(receipt, output, sort_keys=True)
@@ -440,7 +427,6 @@ class Controller:
 
     async def bridge(self, reader, writer):
         async def wait_for_restore():
-            # A second silent request can arrive before a woken pump runs.
             while not self.forward.is_set():
                 await self.forward.wait()
 
@@ -452,8 +438,6 @@ class Controller:
                     await destination.drain()
             except OSError:
                 pass
-            # An upstream timeout must not turn silent loss into explicit loss.
-            # Client disconnects still release the bridge during silence.
             if destination is writer:
                 await wait_for_restore()
 

@@ -15,9 +15,6 @@ fn effort_values(v: &Value) -> usize {
     effort["options"].as_array().unwrap().len()
 }
 
-/// Exactly the ids goose routes — no more, since the real agent answers
-/// `invalid_params` to anything else, and no fewer, since the app renders
-/// whatever arrives instead of naming ids of its own.
 #[test]
 fn offers_the_four_options_goose_routes() {
     let config = State::default().config;
@@ -27,8 +24,6 @@ fn offers_the_four_options_goose_routes() {
     );
 }
 
-/// The edge case the app's fact row exists for: a model that cannot
-/// reason leaves exactly one effort to "choose" between.
 #[test]
 fn a_non_reasoning_model_collapses_effort_to_one_value() {
     let mut config = State::default().config;
@@ -45,9 +40,6 @@ fn seeded() -> Shared {
     state
 }
 
-/// Ids are minted from the clock, so the fixtures are named by their
-/// titles here — which is also what a failure has to print to be worth
-/// reading.
 fn titles(page: &Value) -> Vec<String> {
     page["sessions"]
         .as_array()
@@ -66,8 +58,6 @@ fn session_ids(page: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Every page of a filter, walked the way a client walks them: the cursor
-/// from the page before, and the same `_meta` every time.
 fn walk(state: &Shared, meta: &Value) -> Vec<Value> {
     let mut params = json!({ "_meta": meta });
     let mut pages = Vec::new();
@@ -87,7 +77,6 @@ fn walked_titles(state: &Shared, meta: &Value) -> Vec<String> {
     walk(state, meta).iter().flat_map(titles).collect()
 }
 
-/// The filter the app spent its life sending, and the sessions it hid.
 #[test]
 fn types_selects_the_kinds_asked_for() {
     let state = seeded();
@@ -112,7 +101,6 @@ fn types_selects_the_kinds_asked_for() {
     let agents = walked_titles(&state, &json!({"types": ["acp"]}));
     assert_eq!(agents, ["Sub-agent: summarise the audit"]);
 
-    // No filter at all is all three, which is goose's reading of it.
     let all = walked_titles(&state, &json!({}));
     assert_eq!(
         all.len(),
@@ -120,9 +108,6 @@ fn types_selects_the_kinds_asked_for() {
     );
 }
 
-/// goose refuses a type outside the three rather than ignoring it, and a
-/// mock that ignored it would let a client ship a filter the real server
-/// rejects.
 #[test]
 fn an_unknown_type_is_invalid_params() {
     let err = list_sessions(&json!({"_meta": {"types": ["hidden"]}}), &seeded()).unwrap_err();
@@ -130,8 +115,6 @@ fn an_unknown_type_is_invalid_params() {
     assert!(err.1.contains("user, scheduled, or acp"), "{}", err.1);
 }
 
-/// The search is over message text, case-insensitively, across every
-/// kind — goose does not search titles, so neither does this.
 #[test]
 fn query_searches_message_text() {
     let state = seeded();
@@ -142,13 +125,9 @@ fn query_searches_message_text() {
         ["Nightly dependency audit", "Sub-agent: summarise the audit"]
     );
 
-    // In the messages and nowhere near the title, which is the half of
-    // the search a title-matching mock would quietly lose.
     let deep = walked_titles(&state, &json!({"query": "cargo.toml"}));
     assert_eq!(deep, ["Seeded example chat"]);
 
-    // Two words are ORed, not ANDed: this is two different sessions, one
-    // per term.
     let either = walked_titles(&state, &json!({"query": "certificate scrolled"}));
     assert_eq!(either.len(), 2, "{either:?}");
 
@@ -156,14 +135,9 @@ fn query_searches_message_text() {
     assert!(nothing.is_empty(), "{nothing:?}");
 }
 
-/// A title matches nothing on its own: the search reads messages, and the
-/// long-title fixture's words appear in both, so the *other* direction is
-/// the one worth pinning.
 #[test]
 fn a_title_only_word_finds_nothing() {
     let state = seeded();
-    // "Weekly changelog digest" says "changelog" in its title and in its
-    // message; "digest" is title-only.
     assert!(walked_titles(&state, &json!({"query": "digest"})).is_empty());
     assert_eq!(
         walked_titles(&state, &json!({"query": "changelog"})),
@@ -171,10 +145,6 @@ fn a_title_only_word_finds_nothing() {
     );
 }
 
-/// The trap this feature is built around: a cursor is minted under a
-/// filter set and is refused beside any other one. Reproduced here so a
-/// client that carries a stale cursor fails against the mock exactly the
-/// way it fails against goose, rather than at the demo.
 #[test]
 fn a_cursor_is_refused_beside_different_filters() {
     let state = seeded();
@@ -196,7 +166,6 @@ fn a_cursor_is_refused_beside_different_filters() {
     assert_eq!(err.0, -32602);
     assert!(err.1.contains("does not match filters"), "{}", err.1);
 
-    // Same kinds, a search added: still a different filter set.
     let err = list_sessions(
         &json!({"cursor": cursor, "_meta": {"types": ["user", "scheduled", "acp"],
                                            "query": "audit"}}),
@@ -205,15 +174,11 @@ fn a_cursor_is_refused_beside_different_filters() {
     .unwrap_err();
     assert_eq!(err.0, -32602);
 
-    // And a cursor from nowhere is refused before it is even compared.
     let err = list_sessions(&json!({"cursor": "nonsense", "_meta": all}), &state).unwrap_err();
     assert_eq!(err.0, -32602);
     assert!(err.1.contains("malformed"), "{}", err.1);
 }
 
-/// A blank search is no search, so the cursor it mints is the unfiltered
-/// one — the client trims the query before it hashes, and the two sides
-/// have to agree about that or every second page 500s.
 #[test]
 fn a_blank_query_hashes_as_no_query() {
     let state = seeded();
@@ -222,8 +187,6 @@ fn a_blank_query_hashes_as_no_query() {
     assert!(list_sessions(&json!({"cursor": cursor, "_meta": {}}), &state).is_ok());
 }
 
-/// The pages tile the list: every session once, in order, and the last
-/// page ends the chain rather than handing out a cursor to nothing.
 #[test]
 fn pages_tile_the_list_without_repeating_or_skipping() {
     let state = seeded();
@@ -255,8 +218,6 @@ fn pages_tile_the_list_without_repeating_or_skipping() {
     assert_eq!(unique.len(), seen.len(), "a session was listed twice");
 }
 
-/// The snippet is opt-in, exactly as goose has it: asking is what a
-/// client has to remember to do, so not asking has to be visible.
 #[test]
 fn the_snippet_is_only_sent_when_asked_for() {
     let state = seeded();
@@ -278,7 +239,6 @@ fn the_snippet_is_only_sent_when_asked_for() {
     assert_eq!(err.0, -32602);
 }
 
-/// Rename is only real if the list agrees afterwards.
 #[test]
 fn a_rename_is_the_title_the_next_list_shows() {
     let state = seeded();
@@ -295,15 +255,9 @@ fn a_rename_is_the_title_the_next_list_shows() {
     let after = list_sessions(&json!({"_meta": {}}), &state).unwrap();
     assert_eq!(after["sessions"][1]["title"], "Cert rotation, again");
     assert_eq!(after["sessions"][1]["_meta"]["userSetName"], true);
-    // Renaming touches `updated_at` but not the last message, and the
-    // list sorts on the latter — so the row keeps its place. A UI that
-    // assumed otherwise would scroll out from under the person typing.
     assert_eq!(session_ids(&after), session_ids(&before));
 }
 
-/// Renaming a session nobody has is the store's failure, not a silent
-/// success — a client that renamed the wrong id would otherwise never
-/// find out.
 #[test]
 fn renaming_an_unknown_session_fails() {
     let err = rename_session(
@@ -318,9 +272,6 @@ fn renaming_an_unknown_session_fails() {
     assert_eq!(err.0, -32602);
 }
 
-/// `broken` fixtures fail the first list and then behave, which is the
-/// shape the app's error path needs: something to show, and a refresh
-/// that clears it.
 #[test]
 fn broken_fixtures_fail_the_first_list_only() {
     let state: Shared = std::sync::Arc::new(std::sync::Mutex::new(State {

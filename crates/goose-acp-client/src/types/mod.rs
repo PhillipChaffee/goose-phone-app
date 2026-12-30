@@ -1,14 +1,3 @@
-//! Wire types for the base Agent Client Protocol (ACP) as served by
-//! `goose serve`.
-//!
-//! Field names on the wire are camelCase; enum discriminants are `snake_case`.
-//! Discriminated unions are internally tagged: `ContentBlock` by `type`,
-//! session updates by `sessionUpdate`. Base ACP is uniformly camelCase by
-//! specification, so the blanket `#[serde(rename_all = "camelCase")]` on the
-//! types here is a statement of that spec — unlike goose's own namespace,
-//! where casing varies per type and the rule is the opposite (see
-//! [`crate::goose`]).
-
 mod config;
 mod session;
 
@@ -108,9 +97,6 @@ impl ContentBlock {
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .or_else(|| {
-                    // A blob has no text to show, but it does have a name.
-                    // "[resource]" for every attached PDF told the reader
-                    // nothing about which one.
                     Some(format!(
                         "[{}]",
                         resource.get("uri").and_then(Value::as_str)?
@@ -244,30 +230,11 @@ pub struct ToolCallUpdate {
     pub meta: Option<Value>,
 }
 
-/// A file edit as ACP describes one: where, what it was, and what it became.
+/// An ACP file edit. Each field is optional.
 ///
-/// BOTH HALVES, WHICH IS THE WHOLE POINT OF THE TYPE. `oldText` used to be
-/// read nowhere in this workspace: [`ToolCallUpdate::content_text`] turned a
-/// `{"type":"diff"}` block into `"[diff: " + path + "]"` followed by `newText`
-/// and threw the rest away, so by the time an edit reached a transcript there
-/// were no `−` lines to colour and no counts to add up. That did not make the
-/// mockups' inline diff card unbuilt; it made it **unbuildable**, one crate
-/// away from where the data arrives. #191 is that finding and this is its
-/// answer.
-///
-/// Every field is optional because the server may omit any of them and a
-/// half-described edit is still worth showing. `old_text: None` is a file that
-/// did not exist before — every line an addition — and is a different claim
-/// from `Some("")`, which is a file that existed and was empty; a renderer
-/// that wants to say "new file" needs to be able to tell those apart, so the
-/// `Option` is kept rather than flattened to a default.
-///
-/// Serde derives for the reason `ChatItem` in the app has them: a decoded diff
-/// that reaches a transcript has to survive the Code tab's on-device cache.
-/// The decode from the WIRE is hand-written in [`ToolCallUpdate::contents`] and
-/// per-field, not `serde_json::from_value` over the whole object — a block
-/// whose `path` is a number must still yield its `newText`, and a whole-struct
-/// parse would drop both.
+/// [`ToolCallUpdate::contents`] reads each field independently so a malformed
+/// path leaves the text available. A missing `oldText` identifies a new file.
+/// An empty `oldText` means the file existed and was empty.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FileDiff {
@@ -331,12 +298,6 @@ pub enum ToolCallContent {
     Terminal,
 }
 
-/// One string field of a JSON object, when it is a string.
-///
-/// Per FIELD and not per object, which is [`FileDiff`]'s own note: the flatten
-/// this replaces read `path` and `newText` independently, so a block with a
-/// numeric `path` still showed its new text. Keeping that leniency is what
-/// makes this change invisible to the phone.
 fn string_at(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_owned)
 }
@@ -463,8 +424,6 @@ pub enum SessionUpdate {
     },
 }
 
-/// Deserialize a whole `session/update` payload into one of the typed
-/// variants, or `None` if it does not fit the shape that tag implies.
 fn parse<T: serde::de::DeserializeOwned>(raw: &Value) -> Option<T> {
     serde_json::from_value(raw.clone()).ok()
 }

@@ -1,36 +1,15 @@
-//! The stylesheet, assembled at compile time.
-//!
-//! Embedded so the phone needs no external stylesheet.
-//!
-//! It is a `concat!` rather than one file because `assets/shared.css` is one
-//! file five branches would all be appending to at once. A feature that needs
-//! rules of its own brings `assets/features/<feature>.css` and replaces its
-//! own placeholder line below. The layout audit and gallery read [`STYLES`]
-//! to link the same sheets in cascade order. Platform adjustments are
-//! selected separately for each target. See [`PLATFORM`].
-
-/// Every stylesheet in the app, in cascade order. `shared.css` is the design
-/// system — tokens, chrome, the shared components — so it comes first and
-/// everything after it is a feature's own additions.
 pub(crate) const STYLES: &str = concat!(
     include_str!("../assets/shared.css"),
     include_str!("../assets/features/recipes.css"),
     include_str!("../assets/features/skills.css"),
     include_str!("../assets/features/scheduler.css"),
     include_str!("../assets/features/extensions.css"),
-    // session history (PR 7): the search box above the chats list, and the
-    // rename sheet's field
     include_str!("../assets/features/session-history.css"),
 );
 
-/// `assets/shared.css` ALONE, which [`STYLES`] is not — that is this sheet
-/// plus the five in `assets/features/`.
 #[cfg(test)]
 pub(crate) const SHARED: &str = include_str!("../assets/shared.css");
 
-/// `css` with every `/* ... */` taken out.
-///
-/// Ignore braces and selectors quoted in stylesheet comments.
 #[cfg(test)]
 pub(crate) fn without_comments(css: &str) -> String {
     let mut out = String::with_capacity(css.len());
@@ -47,8 +26,6 @@ pub(crate) fn without_comments(css: &str) -> String {
     out
 }
 
-/// The platform-conditional sheet, emitted after [`STYLES`]. One per
-/// platform that has one, and never more than one in a binary.
 #[cfg(target_os = "ios")]
 pub(crate) const PLATFORM: &str = include_str!("../assets/platform/ios.css");
 

@@ -1,5 +1,3 @@
-//! Session-manager routes behind the shared gateway.
-
 use serde_json::{json, Value};
 
 use crate::{
@@ -7,11 +5,6 @@ use crate::{
     PermissionReport, PullRequest, RepoBranches, RepoEntry,
 };
 
-/// Decode one array of pull requests, entry by entry.
-///
-/// An entry this client cannot make sense of is dropped on its own rather
-/// than collapsing the answer to "no pull requests" — and it would be
-/// unrenderable anyway, having neither a number nor a URL.
 fn parse_pull_list(items: &Value) -> Vec<PullRequest> {
     items
         .as_array()
@@ -25,19 +18,10 @@ fn parse_pull_list(items: &Value) -> Vec<PullRequest> {
         .unwrap_or_default()
 }
 
-/// Decode `{"pulls": [...]}` — one chat's own list.
 pub(super) fn parse_pulls(body: &Value) -> Vec<PullRequest> {
     body.get("pulls").map(parse_pull_list).unwrap_or_default()
 }
 
-/// Decode `{"pulls": {chat id: [...]}}` — the whole plane's, chat by chat.
-///
-/// The same leniency [`parse_pulls`] takes, and here it is safe for a second
-/// reason: the caller MERGES this map into what it already holds rather than
-/// replacing it, so a body this client cannot read costs the board nothing it
-/// already had. That is the difference from
-/// [`CodeClient::decode_permission_report`], which is read as authority over
-/// what is *not* pending and so must refuse a shape it does not recognise.
 pub(super) fn parse_pulls_by_chat(
     body: &Value,
 ) -> std::collections::HashMap<String, Vec<PullRequest>> {
@@ -53,13 +37,6 @@ pub(super) fn parse_pulls_by_chat(
         .unwrap_or_default()
 }
 
-/// Percent-encode one URL path segment.
-///
-/// A repo name comes out of the manager's own allowlist — a file the owner
-/// writes by hand — so it is trusted, but it is not guaranteed to be URL-safe,
-/// and a space in one would build a request line the gateway rejects. Encoded
-/// here rather than by taking a dependency: this is the only place in this
-/// client that puts anything but a generated id in a path.
 pub(super) fn urlencode(segment: &str) -> String {
     let mut out = String::with_capacity(segment.len());
     for byte in segment.bytes() {
@@ -197,8 +174,6 @@ impl CodeClient {
         )
     }
 
-    /// The caller clears cards absent from the report. Only an explicit
-    /// permission list with addressable asks can establish that absence.
     pub(super) fn decode_permission_report(body: Value) -> Result<PermissionReport, CodeError> {
         if !body["permissions"].is_array() {
             return Err(CodeError::Other(
@@ -239,9 +214,6 @@ impl CodeClient {
         if let Some(m) = model {
             body["model"] = json!(m);
         }
-        // Omitted rather than sent empty: a manager that does not understand
-        // the field must cut from the repo's default, and `""` is a branch
-        // name it would go looking for.
         if let Some(b) = base_branch.filter(|b| !b.is_empty()) {
             body["base"] = json!(b);
         }
@@ -417,8 +389,6 @@ impl CodeClient {
         if !body.is_object() && !body.is_array() {
             return Ok(MergeOutcome::default());
         }
-        // Struct deserialization also accepts positional arrays. Only named
-        // fields on manager objects carry evidence of a completed merge.
         if !body.is_object() || (!body["pull"].is_null() && !body["pull"].is_object()) {
             return Err(CodeError::Other(
                 "expected a merge object and optional pull object".into(),

@@ -1,11 +1,5 @@
 use super::*;
 
-// -------------------------------------------------- navigation, offline
-
-/// A fresh Scheduler is on its list with nothing claimed. Every other
-/// field here is a claim some later action releases — the open job, the
-/// history's owner, the advisory flags — and one that started life
-/// non-empty would be a claim nothing ever made.
 #[test]
 fn the_scheduler_opens_on_the_list_with_nothing_claimed() {
     let h = Harness::offline();
@@ -28,11 +22,6 @@ fn the_scheduler_opens_on_the_list_with_nothing_claimed() {
     });
 }
 
-/// The history slot has to be claimed *synchronously*, in the same beat as
-/// the navigation. An effect runs after the render that mounted it, so a
-/// slot left settled and empty paints one committed frame of "No runs
-/// yet" — the exact sentence this arrangement exists to stop the screen
-/// saying about runs it has not asked for.
 #[test]
 fn opening_a_job_marks_its_history_as_asked_for_before_the_screen_paints() {
     let h = Harness::offline();
@@ -48,10 +37,6 @@ fn opening_a_job_marks_its_history_as_asked_for_before_the_screen_paints() {
     });
 }
 
-/// Backing out has to take the history with it. It belongs to a job that
-/// is no longer on screen, and a slot left holding job A's runs — still
-/// claimed by A's id — would show them under B's title the moment B is
-/// opened, until B's own fetch answered.
 #[test]
 fn closing_the_detail_lets_go_of_the_job_and_of_its_runs() {
     let h = Harness::offline();
@@ -86,10 +71,6 @@ fn closing_the_detail_lets_go_of_the_job_and_of_its_runs() {
     });
 }
 
-/// `open_session` sets the *Home* screen and never the tab, because every
-/// other caller is already on Home. Without the tab line the transcript
-/// loads into a stack nothing is rendering, and "Watch it run" looks like
-/// a dead button.
 #[test]
 fn watching_a_run_moves_to_the_tab_that_draws_the_transcript() {
     let h = Harness::offline();
@@ -113,9 +94,6 @@ fn watching_a_run_moves_to_the_tab_that_draws_the_transcript() {
     });
 }
 
-/// A tap has to be answered. Nothing else on this screen changes when
-/// there is no socket — the row stays exactly as it was — so a mutation
-/// that returned quietly would be indistinguishable from one that worked.
 #[test]
 fn offline_schedule_mutations_prompt_reconnect_and_leave_runs_idle() {
     const OFFLINE: &str = "Not connected — reconnect in Settings";
@@ -154,13 +132,6 @@ fn offline_schedule_mutations_prompt_reconnect_and_leave_runs_idle() {
     });
 }
 
-/// The fetches are silent when there is no socket, and the mutations above
-/// are not. The difference is deliberate: the connection badge already
-/// says the phone is offline, so a toast on top of it says it twice — but
-/// a tap on a *button* has to be answered, because nothing else on the
-/// screen moves. What a fetch must not do either way is spoil what is
-/// already on screen: a job opened while offline is meant to stay
-/// readable, and a spinner armed here has no request behind it to stop it.
 #[test]
 fn the_fetches_say_nothing_when_there_is_no_socket_and_spoil_nothing() {
     let mut h = Harness::offline();

@@ -1,4 +1,3 @@
-// Inspect a fresh, unmerged phone capture before replacing the shared gallery.
 const fs = require('node:fs');
 const { launchBrowser } = require('./tests/phone-fixture');
 

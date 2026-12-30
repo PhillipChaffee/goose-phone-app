@@ -1,10 +1,5 @@
 use super::*;
 
-// -------------------------------------------------------- the chat list
-
-/// Before a URL has been typed there is nothing to connect to, and the tab
-/// says where to type it. An empty list here would read as "you have no
-/// sessions" to someone who has plenty on a server the app cannot reach.
 #[test]
 fn an_unconfigured_code_tab_points_at_settings() {
     let html = render(|| rsx! { CodeChatListView {} });
@@ -22,10 +17,6 @@ fn an_unconfigured_code_tab_points_at_settings() {
     );
 }
 
-/// A row is the whole of what a scroll down this list tells you: what the
-/// session is, which repo and branch it is on, and what its container is
-/// doing right now. `running` with no turn of ours in flight is idle, not
-/// working — the manager's index cannot see inside a container.
 #[test]
 fn a_code_row_states_the_repo_the_branch_and_what_the_container_is_doing() {
     let html = render_seeded(
@@ -72,15 +63,6 @@ fn a_code_row_states_the_repo_the_branch_and_what_the_container_is_doing() {
     );
 }
 
-/// Issue #84: a row whose branch has a red build looked exactly like a row
-/// whose branch is green — both said "asleep" and nothing else — so the
-/// reader could not triage from the list and had to open every tree.
-///
-/// Three rows, three answers, from one plane-wide sweep: the red build
-/// says so beside the container's own status, the landed branch names its
-/// number, and the tree with no pull request gains nothing at all. The
-/// last one is the assertion that matters most — it is what says the row
-/// is reporting the wire rather than decorating every row alike.
 #[test]
 fn a_row_whose_branch_has_a_red_build_no_longer_looks_like_a_green_one() {
     let html = render_seeded(
@@ -131,8 +113,6 @@ fn a_row_whose_branch_has_a_red_build_no_longer_looks_like_a_green_one() {
                     ..PullRequest::default()
                 }],
             );
-            // Asked about, and the branch has none. The row must render
-            // exactly as it did before this feature existed.
             state.by_chat.insert("bare".to_owned(), Vec::new());
             pulls.set(state);
         },
@@ -164,11 +144,6 @@ fn a_row_whose_branch_has_a_red_build_no_longer_looks_like_a_green_one() {
     );
 }
 
-/// A chat parked on a permission is the one thing in this list that wants
-/// something from you, and the row has to say all of it: the dot on the
-/// tile, the status chip, the ask itself, and how many more of ITS OWN are
-/// behind it. It must not say "idle" — that line sat directly above the
-/// "Approve or deny" panel until the ask outranked the container status.
 #[test]
 fn a_row_with_an_ask_stops_claiming_it_is_idle() {
     let html = render_seeded(
@@ -225,9 +200,6 @@ fn a_row_with_an_ask_stops_claiming_it_is_idle() {
     );
 }
 
-/// A connection that failed says what failed and offers the retry. It is
-/// not the offline state — that one sends you to Settings, and sending
-/// someone to Settings over a dropped TLS handshake is wrong advice.
 #[test]
 fn a_failed_code_connection_shows_the_error_and_a_way_back() {
     let html = render_seeded(
@@ -256,10 +228,6 @@ fn a_failed_code_connection_shows_the_error_and_a_way_back() {
     );
 }
 
-/// Connecting is neither offline nor connected, and saying either would be
-/// a claim the app cannot back yet: no Settings advice, no empty-list
-/// verdict, no way to start a session against a server that has not
-/// answered.
 #[test]
 fn a_connecting_code_tab_claims_nothing_yet() {
     let html = render_seeded(
@@ -287,9 +255,6 @@ fn a_connecting_code_tab_claims_nothing_yet() {
     );
 }
 
-/// "You have no sessions" is a verdict, and it is only true once the list
-/// has been read. Rendering it while the first fetch is in flight makes
-/// every cold open flash it before the rows arrive.
 #[test]
 fn empty_code_chat_list_shows_start_prompt_only_after_loading() {
     let settled = render_seeded(connect, || rsx! { CodeChatListView {} });
@@ -317,9 +282,6 @@ fn empty_code_chat_list_shows_start_prompt_only_after_loading() {
     );
 }
 
-/// "Working" is the one status the manager's index cannot tell you: it
-/// knows a container is up, not that a turn is in flight inside it. Only
-/// the chat the app has open can say that, and only about itself.
 #[test]
 fn the_chat_the_app_has_open_is_the_only_one_that_can_read_as_working() {
     let html = render_seeded(

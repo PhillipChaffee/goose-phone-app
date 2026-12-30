@@ -1,17 +1,3 @@
-//! The two Scheduler screens: what the server runs on a timer, and one job in
-//! full.
-//!
-//! Components only: every decision this file renders — which sentence an empty
-//! list gets, which buttons a job earns, whether its cadence is editable, what
-//! the word beside the dot says — is a free function in `crate::scheduler`,
-//! `crate::cron` or the client crate, taken over plain data and tested there.
-//! What is left here is markup.
-//!
-//! The best thing on either of them is the run history, and it is the part
-//! this file writes least of: `schedules/sessions/list` returns the same
-//! `SessionInfo` the Chats list renders, so a run is a [`ListRow`] that calls
-//! `chats::sessions::open_session` and replays through the path that already exists.
-
 use std::collections::HashSet;
 
 use dioxus::prelude::*;
@@ -32,19 +18,9 @@ use crate::views::schedule_editor::{fact_row, CronSheet, CRON_SET_ELSEWHERE};
 use crate::views::session_settings::SettingRow;
 use crate::views::ConfirmDelete;
 
-/// The poll, scoped to whichever screen owns it.
-///
-/// `use_future` rather than `spawn_forever` — the one documented exception in
-/// this app — because the loop should die with the screen: a phone in a pocket
-/// must not hold a timer for a list nobody is looking at. The generation epoch
-/// behind it is the belt to that pair of braces, and on the phone it is also
-/// what stops the two screens' loops from overlapping as one hands over to the
-/// other.
 fn use_poll(ctx: &AppCtx) {
     let ctx = *ctx;
     use_future(move || async move {
-        // Claimed inside the future, not in the component body: a signal
-        // written during a render is a render that asks for another one.
         let mut generation = ctx.scheduler.poll;
         let mine = generation.peek().wrapping_add(1);
         generation.set(mine);
@@ -56,16 +32,6 @@ fn use_poll(ctx: &AppCtx) {
                 scheduler::poll_interval(scheduler::any_running(&list.items, &started))
             };
             tokio::time::sleep(interval).await;
-            // Every overlay over this list, not just this feature's own. The
-            // reason written on `Sheet` — a list settling underneath re-renders
-            // and reorders the rows behind it, which on the native renderer is
-            // a visible reflow under something you are in the middle of
-            // deciding — is about being covered, and the drawer (300px of a
-            // 402pt screen, so the rows show past its edge) and the permission
-            // modal cover this list exactly as a sheet does. `app.rs` renders
-            // both over the view. The code plane's modal is not consulted
-            // because `open_chat_has_ask` is false off the Code tab, and this
-            // loop retires when the tab changes.
             let overlay = ctx.scheduler.sheet.peek().is_open()
                 || *ctx.drawer_open.peek()
                 || !ctx.chats.goose_pending_permissions.peek().is_empty();
@@ -87,11 +53,6 @@ fn use_poll(ctx: &AppCtx) {
     });
 }
 
-/// The jobs the server is holding, whatever they are doing right now.
-///
-/// No FAB. Nothing here can create a schedule — `schedules/create` wants a
-/// whole recipe body, which this app does not author — so the empty state
-/// names the screen that can instead of offering a button that could not work.
 #[component]
 pub fn SchedulerView() -> Element {
     let ctx = use_app_ctx();
@@ -100,9 +61,6 @@ pub fn SchedulerView() -> Element {
     let state = list_state(&remote, connected);
     use_poll(&ctx);
 
-    // Reactive rather than a one-shot mount hook: the list is worth fetching
-    // the moment there is a connection to fetch it over, including one that
-    // arrives after this screen is already up.
     use_effect(move || {
         if (ctx.conn)().is_connected() {
             scheduler::ensure_loaded(&ctx);
@@ -116,22 +74,16 @@ pub fn SchedulerView() -> Element {
         TopBar { title: "Scheduler", connection: (ctx.conn)() }
         main {
             class: "scroll",
-            // A pull refreshes the list immediately between timer ticks.
             "data-refresh": "scheduler",
             "data-refreshing": "{remote.loading()}",
 
             match &state {
                 ListState::Unsupported => rsx! {
-                    // Not an error: no tint, no Retry, because retrying is not
-                    // a thing that could work. The flag is on the machine
-                    // running goose, which is where the sentence points.
                     p { class: "empty",
                         "Scheduling is off on this server. Restart goose with --enable-scheduler to use it."
                     }
                 },
                 ListState::Offline => rsx! {
-                    // Deliberately not an empty state, which would say there
-                    // are none — the app has no idea, and that is the point.
                     p { class: "error-box", "Not connected. Schedules live on your goose server." }
                 },
                 ListState::Failed(error) => rsx! {
@@ -170,7 +122,6 @@ pub fn SchedulerView() -> Element {
     }
 }
 
-/// One job as a row: what it is called, when it last ran, and what it is doing.
 fn row(ctx: &AppCtx, job: &ScheduledJob, started: &HashSet<String>, now: i64) -> Element {
     let ctx = *ctx;
     let state = row_state(job, started);
@@ -186,9 +137,6 @@ fn row(ctx: &AppCtx, job: &ScheduledJob, started: &HashSet<String>, now: i64) ->
             icon: "clock",
             title: title_for(&job.id),
             trailing: last_run_label(job),
-            // Pause before Delete: the tray is a scroller, so a short drag
-            // reveals the first button and a full one reaches the last, and
-            // the destructive action should be the deeper pull.
             actions: vec![
                 RowAction::new(
                     if paused {
@@ -233,24 +181,11 @@ fn heading(ctx: &AppCtx) -> Heading {
     )
 }
 
-/// One job, in full: what it runs, when it last ran, what it is doing about it
-/// now, and every run it has ever produced.
 #[component]
 pub fn ScheduledJobView() -> Element {
     let ctx = use_app_ctx();
     use_poll(&ctx);
 
-    // The same reactive fetch `SchedulerView` has, and for a sharper version of
-    // the same reason. `list_state` keeps a list that loaded before the socket
-    // died tappable — deliberately — so this screen opens fine while offline,
-    // and a fetch fired from `open` would have found no client and returned
-    // with nothing marked, nothing failed and nothing ever firing again. The
-    // history's only unprompted refetch is `poll_once`'s running→idle
-    // transition, which a job that is not running never makes, so the screen
-    // would have gone on saying "No runs yet" about a job with runs until
-    // somebody happened to pull. Hanging the fetch on the connection instead
-    // gives both cases one path: it does nothing while there is no client, and
-    // runs the moment there is one.
     use_effect(move || {
         if (ctx.conn)().is_connected() {
             if let Some(id) = ctx.scheduler.open.peek().clone() {
@@ -269,10 +204,6 @@ pub fn ScheduledJobView() -> Element {
     let bar = heading(&ctx);
 
     let Some(job) = job else {
-        // Reachable, unlike its siblings: the poll replaces the list under this
-        // screen, so a job deleted from another client disappears while its
-        // detail is up. A dead end would be the one failure this app has
-        // already shipped once, so this keeps the way back.
         return rsx! {
             TopBar { title: bar.title, on_back: move |()| close(&ctx), connection: (ctx.conn)() }
             main { class: "scroll",
@@ -297,14 +228,10 @@ pub fn ScheduledJobView() -> Element {
         }
         main {
             class: "scroll",
-            // One name for both scrollers: pulling here refreshes this job's
-            // runs and the list behind it, which are the same fact.
             "data-refresh": "scheduler",
             "data-refreshing": "{list.loading() || history.loading()}",
 
             if matches!(state, ScheduleState::Paused) {
-                // A banner and not an error box: a pause is something somebody
-                // chose, not something that went wrong (design rule 7).
                 div { class: "banner",
                     "Paused. It keeps its cadence and will not fire until you resume it."
                 }
@@ -342,8 +269,6 @@ pub fn ScheduledJobView() -> Element {
     }
 }
 
-/// What a detail button does. One place, so the ids `detail_actions` hands out
-/// cannot drift from the calls behind them.
 fn act(ctx: &AppCtx, action: &str, id: &str, watching: Option<SessionInfo>) {
     let mut sheet = ctx.scheduler.sheet;
     match action {
@@ -360,7 +285,6 @@ fn act(ctx: &AppCtx, action: &str, id: &str, watching: Option<SessionInfo>) {
     }
 }
 
-/// The Cadence row, as a control or as a fact.
 fn cadence_row(ctx: &AppCtx, job: &ScheduledJob) -> Element {
     let ctx = *ctx;
     let mut sheet = ctx.scheduler.sheet;
@@ -370,10 +294,6 @@ fn cadence_row(ctx: &AppCtx, job: &ScheduledJob) -> Element {
             "cadence",
             "Cadence",
             cron,
-            // The recipe's Schedule row in `views/recipes.rs` renders the
-            // same shared constant, and the sentence names the client rather
-            // than the hardware: what cannot express the cron is this app's
-            // five-row form.
             CRON_SET_ELSEWHERE,
         )),
         Cadence::Editable(schedule) => rsx! {
@@ -390,26 +310,11 @@ fn cadence_row(ctx: &AppCtx, job: &ScheduledJob) -> Element {
     }
 }
 
-/// The job's runs: the Chats list, unchanged, over the sessions the scheduler
-/// produced.
-///
-/// Through `list_state`, the same six-way answer every other list on this
-/// screen and the four beside it give — because the empty-looking states are
-/// where a run history can lie. "No runs yet" is a statement about the job, and
-/// it is true only when the server was asked and said none: a `-32601` on
-/// `schedules/sessions/list` (the cache is per *method*, so a goose with
-/// `schedules/list` and without this one is a real server) and a socket that
-/// died before the ask are both absences of an answer, not answers of
-/// absence. Writing them as one `if history.items.is_empty()` is exactly how
-/// this screen ended up asserting a job had never run.
 fn runs(ctx: &AppCtx, history: &RemoteList<SessionInfo>, connected: bool) -> Element {
     let ctx = *ctx;
     match list_state(history, connected) {
         ListState::Unsupported => {
             return rsx! {
-                // Not an error and no Retry, for `SchedulerView`'s reason: the
-                // list works, so scheduling is on — this goose is simply older
-                // than the method that lists a job's sessions.
                 p { class: "hint",
                     "This goose does not report a job's runs. Its sessions are on the Chats screen."
                 }
@@ -420,9 +325,6 @@ fn runs(ctx: &AppCtx, history: &RemoteList<SessionInfo>, connected: bool) -> Ele
                 p { class: "error-box", "Not connected. This job's runs live on your goose server." }
             }
         }
-        // A failure gets said rather than dressed as an absence: "No runs yet"
-        // over a call that failed is a wrong statement about the job, not a
-        // missing one.
         ListState::Failed(error) => return rsx! { p { class: "error-box", "{error}" } },
         ListState::Loading => return rsx! { p { class: "hint", "Loading this job's runs…" } },
         ListState::Empty => {
@@ -441,8 +343,6 @@ fn runs(ctx: &AppCtx, history: &RemoteList<SessionInfo>, connected: bool) -> Ele
                     icon: "clock",
                     title: info.display_title(),
                     trailing: info.updated_at.as_deref().and_then(rfc3339_to_epoch).map(relative_time),
-                    // Nothing on this list writes: a run is a chat, and
-                    // deleting one belongs where chats are deleted.
                     actions: vec![],
                     on_open: {
                         let info = info.clone();
@@ -463,11 +363,6 @@ fn runs(ctx: &AppCtx, history: &RemoteList<SessionInfo>, connected: bool) -> Ele
     }
 }
 
-/// The three overlays, rendered at the view's root on both screens.
-///
-/// At the root and never inside the bar or a card: the bar's controls carry
-/// `backdrop-filter`, and a filtered element becomes the containing block for
-/// every `position: fixed` descendant.
 fn overlays(ctx: &AppCtx) -> Element {
     let ctx = *ctx;
     let mut sheet = ctx.scheduler.sheet;
@@ -483,9 +378,6 @@ fn overlays(ctx: &AppCtx) -> Element {
                 return rsx! {};
             };
             let Cadence::Editable(schedule) = cadence(&job) else {
-                // Unreachable: a fixed cadence renders a fact, which is not a
-                // button. Closing beats opening a sheet on a schedule this
-                // grammar would rewrite.
                 return rsx! {};
             };
             let id = job.id.clone();
@@ -493,14 +385,8 @@ fn overlays(ctx: &AppCtx) -> Element {
                 CronSheet {
                     title: title_for(&job.id),
                     current: Some(schedule),
-                    // Without "Never": a job that exists always has a cron, and
-                    // there is no null to send. Stopping one is Delete.
                     allow_never: false,
                     on_close: move |()| sheet.set(Sheet::Closed),
-                    // `None` is the sheet saying "Never", which `allow_never`
-                    // has already taken off the list — so this arm is the
-                    // impossible one, and it does nothing rather than guessing
-                    // that a cadence somebody was editing meant Delete.
                     on_save: move |cron: Option<String>| {
                         sheet.set(Sheet::Closed);
                         if let Some(cron) = cron {
@@ -515,8 +401,6 @@ fn overlays(ctx: &AppCtx) -> Element {
                 title: "Kill this run?",
                 body: "goose stops the process. The schedule stays on, and it \
                        runs again at its next time.",
-                // Not "Delete": killing a run stops it, it does not remove
-                // anything — which is the case `confirm_label` exists for.
                 confirm_label: "Kill",
                 on_cancel: move |()| sheet.set(Sheet::Closed),
                 on_confirm: move |()| {

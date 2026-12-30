@@ -28,11 +28,6 @@ fn entry(source_type: SourceType, writable: Option<bool>, files: &[&str]) -> Sou
     }
 }
 
-// -----------------------------------------------------------------------
-// Fixtures. Seeds are `fn` pointers and cannot capture, so everything a
-// seed needs is a free function it can call.
-
-/// A project skill with a document and a file beside it.
 fn deploy() -> SourceEntry {
     SourceEntry {
         content: "---\nname: deploy\ndescription: Ship it\n---\n\n# Deploy\n\n\
@@ -46,7 +41,6 @@ fn deploy() -> SourceEntry {
     }
 }
 
-/// A built-in, which has a different scope word and no path to show.
 fn shipped() -> SourceEntry {
     SourceEntry {
         name: "brainstorm".to_owned(),
@@ -63,14 +57,12 @@ fn connect(ctx: &AppCtx) {
     });
 }
 
-/// Connected, with a list the server has already answered.
 fn listed(ctx: &AppCtx) {
     connect(ctx);
     let mut list = ctx.skills.list;
     list.write().items = vec![deploy(), shipped()];
 }
 
-/// The same, plus the working directory that stops the project hint.
 fn listed_in_a_project(ctx: &AppCtx) {
     listed(ctx);
     let mut settings = ctx.settings;
@@ -90,12 +82,6 @@ fn detail_view() -> Element {
     rsx! { super::SkillDetailView {} }
 }
 
-// -----------------------------------------------------------------------
-// The list.
-
-/// Skills are read off the goose server, so an offline phone has nothing
-/// to say about them — and must not say "no skills yet", which reads as a
-/// fact about the server it cannot possibly have.
 #[test]
 fn disconnected_says_where_skills_come_from_rather_than_claiming_there_are_none() {
     let html = render(list_view);
@@ -110,9 +96,6 @@ fn disconnected_says_where_skills_come_from_rather_than_claiming_there_are_none(
     );
 }
 
-/// A goose without `sources/list` is not a goose with an empty skills
-/// directory. There is nothing to retry and nothing to add, so the screen
-/// says which of the two it is.
 #[test]
 fn a_server_without_the_feature_is_told_apart_from_one_with_nothing_in_it() {
     fn seed(ctx: &AppCtx) {
@@ -132,9 +115,6 @@ fn a_server_without_the_feature_is_told_apart_from_one_with_nothing_in_it() {
     );
 }
 
-/// A fetch in flight must not be reported as an answer. "No skills yet"
-/// during the first load is a lie the reader acts on — they go and look
-/// for a directory that is not the problem.
 #[test]
 fn a_list_still_loading_does_not_claim_the_server_is_empty() {
     fn seed(ctx: &AppCtx) {
@@ -158,8 +138,6 @@ fn a_list_still_loading_does_not_claim_the_server_is_empty() {
     );
 }
 
-/// A failure that leaves nothing readable behind it stays on screen: there
-/// is no list under it to go back to looking at.
 #[test]
 fn failed_skill_fetch_shows_inline_error_and_hides_empty_state() {
     fn seed(ctx: &AppCtx) {
@@ -178,9 +156,6 @@ fn failed_skill_fetch_shows_inline_error_and_hides_empty_state() {
     );
 }
 
-/// The row is the list. It has to carry the name, where the skill came
-/// from, how much comes with it, and goose's own one-line description —
-/// there is no other way to choose between twenty of them.
 #[test]
 fn a_row_says_what_the_skill_is_where_it_is_from_and_what_comes_with_it() {
     let html = render_seeded(listed_in_a_project, list_view);
@@ -212,8 +187,6 @@ fn a_row_says_what_the_skill_is_where_it_is_from_and_what_comes_with_it() {
     );
 }
 
-/// A skill with no description has no second line, rather than an empty
-/// quote block sitting under the name.
 #[test]
 fn a_skill_with_no_description_gets_no_empty_quote_under_it() {
     let html = render_seeded(listed, list_view);
@@ -225,10 +198,6 @@ fn a_skill_with_no_description_gets_no_empty_quote_under_it() {
     );
 }
 
-/// Without a working directory goose still answers — with the global and
-/// built-in skills and none of the project's. That is a materially
-/// different list, so the screen says so rather than letting the reader
-/// conclude their project's skills are missing.
 #[test]
 fn a_list_taken_without_a_project_says_what_is_not_in_it() {
     let without = render_seeded(listed, list_view);
@@ -261,14 +230,6 @@ fn returning_to_skills_leaves_no_selected_row() {
     );
 }
 
-// -----------------------------------------------------------------------
-// The detail.
-
-/// The detail screen is why this feature exists: goose Desktop lists
-/// skills and never shows you what one SAYS. So the document has to be on
-/// screen, as prose — and its frontmatter must not be, because `CommonMark`
-/// turns a leading `---` block into a heading and a rule and the screen
-/// would open on the skill's own YAML set in 24px type.
 #[test]
 fn the_detail_renders_the_document_and_not_its_frontmatter() {
     fn seed(ctx: &AppCtx) {
@@ -307,10 +268,6 @@ fn the_detail_renders_the_document_and_not_its_frontmatter() {
     );
 }
 
-/// The "use this skill" button is the phone's whole reason for showing a
-/// skill at all — and it can only be offered when there is a server to
-/// send the message to. Offered while disconnected it is a control that
-/// can only fail, and design rule 11 says do not draw it.
 #[test]
 fn the_use_button_is_only_offered_when_there_is_somewhere_to_send_it() {
     fn seed(ctx: &AppCtx) {
@@ -341,9 +298,6 @@ fn the_use_button_is_only_offered_when_there_is_somewhere_to_send_it() {
     );
 }
 
-/// Only reachable if the open skill were cleared while its screen was up —
-/// but a screen with no way back is the one failure this app has already
-/// shipped once, so the bar still has a word in it and a chevron under it.
 #[test]
 fn a_detail_with_no_skill_still_has_a_title_and_a_way_back() {
     let html = render(detail_view);
@@ -362,17 +316,11 @@ fn a_detail_with_no_skill_still_has_a_title_and_a_way_back() {
     );
 }
 
-/// And the chevron on that screen has to WORK. A back button that renders
-/// but does not navigate is the same dead end with a control drawn over
-/// it — and this arm's handler is a second copy of the one on the live
-/// screen, so nothing else in the suite touches it.
 #[test]
 fn the_chevron_over_a_cleared_skill_really_goes_back() {
     fn screen() -> Element {
         let ctx = crate::state::use_app_ctx_provider();
         use_hook(|| {
-            // The vanished state exactly: the detail screen is up and the
-            // skill it was showing is gone.
             let mut sc = ctx.skills.screen;
             sc.set(skills::Screen::Detail);
         });
@@ -410,26 +358,11 @@ fn the_detail_heading_keeps_its_title_and_optional_subtitle() {
     );
 }
 
-// -----------------------------------------------------------------------
-// What the controls do when they are tapped.
-
-/// An `ElementId` past the end is ignored rather than fatal
-/// (`Runtime::handle_event` does a `get`), so this only has to be larger
-/// than any screen here.
 const EVERY_ELEMENT: u32 = 80;
 
-/// Mount, click one element, and hand back the markup that produced.
-///
-/// WHICH ELEMENT IS TAPPED IS NOT GUESSED AT: Dioxus addresses an element
-/// by an `ElementId` assigned in creation order and nothing in the markup
-/// maps back to one, so every element is tapped in its own fresh mount and
-/// the assertion is on how many of them did the thing — the same shape
-/// `views::extensions`'s tap tests use, and for the same reason.
 fn tap(app: fn() -> Element, target: u32) -> String {
     let _ = crate::testkit::storage_dir();
     set_event_converter(Box::new(SerializedHtmlEventConverter));
-    // A handler that reaches `show_toast` spawns a `tokio::time::sleep`,
-    // and Dioxus polls it during the re-render below.
     let reactor = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -448,16 +381,12 @@ fn tap(app: fn() -> Element, target: u32) -> String {
     dioxus_ssr::render(&dom)
 }
 
-/// How many of the screen's elements, tapped one at a time, leave it in a
-/// state `outcome` recognises.
 fn taps_that(app: fn() -> Element, outcome: fn(&str) -> bool) -> usize {
     (1..=EVERY_ELEMENT)
         .filter(|target| outcome(&tap(app, *target)))
         .count()
 }
 
-/// Tapping a row opens that skill — and the skill it opens is the row that
-/// was tapped, not whichever one the signal happened to hold.
 #[test]
 fn tapping_a_row_opens_that_skill_and_not_another() {
     fn screen() -> Element {
@@ -494,9 +423,6 @@ fn tapping_a_row_opens_that_skill_and_not_another() {
     );
 }
 
-/// The detail's back chevron returns to the list AND drops the skill it
-/// was holding — the full text of a `SKILL.md` is the largest thing this
-/// feature keeps, and nothing off-screen needs a copy of it.
 #[test]
 fn the_detail_goes_back_to_the_list_and_lets_go_of_the_document() {
     fn screen() -> Element {
@@ -533,10 +459,6 @@ fn the_detail_goes_back_to_the_list_and_lets_go_of_the_document() {
     );
 }
 
-/// "Use this skill" is the one thing this screen does. It fills the
-/// composer rather than sending — what the skill needs is the half only
-/// the reader knows — and it does it in the chat that is already open,
-/// which is where the context they have built up lives.
 #[test]
 fn the_use_button_types_the_invocation_into_the_open_chat() {
     fn screen() -> Element {
@@ -574,19 +496,8 @@ fn the_use_button_types_the_invocation_into_the_open_chat() {
     );
 }
 
-// -----------------------------------------------------------------------
-// Against a real server.
-//
-// Everything above seeds the list by hand, which leaves the one thing this
-// screen does on arrival — fetch — outside the suite entirely. `AcpClient`
-// has no constructor but `connect`, so the only way to drive it is to put
-// a server in front of it: a plain-`ws://` JSON-RPC listener on a loopback
-// port. `ws_url` only reaches for TLS on an `https://` base, so `http://`
-// here means no certificate and no fingerprint.
-
 use crate::serverkit::Harness;
 
-/// Two skills, in the wire shape `sources/list` answers with.
 fn wire(method: &str, params: &Value) -> Value {
     assert_eq!(method, "_goose/unstable/sources/list");
     let kind = params
@@ -601,7 +512,6 @@ fn wire(method: &str, params: &Value) -> Value {
     json!({ "sources": sources })
 }
 
-/// A connection change must refresh the list without waiting for a pull.
 #[test]
 fn a_screen_opened_before_connecting_fills_itself_in_when_the_socket_comes_up() {
     let mut live = Harness::screen(|| rsx! { super::SkillsView {} });
@@ -666,9 +576,6 @@ fn a_writable_skill_shows_where_it_lives() {
     );
 }
 
-/// A filesystem skill the server marked read-only is neither "yours" nor
-/// shipped with goose, and saying either would be a lie about what the
-/// server would accept.
 #[test]
 fn read_only_skill_shows_read_only_as_first_detail_fact() {
     let rows = detail_facts(&entry(SourceType::Skill, Some(false), &[]));

@@ -1,44 +1,3 @@
-//! The other half of [`crate::testkit`]: a real [`AcpClient`], talking to a
-//! real socket, under a real [`AppCtx`].
-//!
-//! `testkit` mounts a *view* and hands back markup, which is the right shape
-//! for `src/views/` and the wrong one for the state modules beside them. A
-//! feature module like `src/extensions.rs` or `src/skills.rs` is almost
-//! entirely code that runs AFTER a `let Some(client) = ... else { return }` —
-//! store this credential, add that extension, re-list and compare — and
-//! [`AcpClient`] has no constructor that is not `connect`. So without a server
-//! every one of those functions stops at its first line and the branch that
-//! matters is unreachable.
-//!
-//! `src/scheduler.rs`'s test module solved that first: stand up a plain-`ws://`
-//! JSON-RPC listener on a loopback port and connect a real client to it.
-//! `ws_url` only reaches for TLS on an `https://` base, so `http://127.0.0.1`
-//! means no certificate, no fingerprint and no mock of the client itself. This
-//! is that harness lifted out of one feature's tests so a second feature does
-//! not need a second copy — a copy being the thing that goes quietly out of
-//! step with the [`AppCtx`] the app actually builds.
-//!
-//! **Why the request log is the point.** A server that answers is only half of
-//! it. The other half is [`Server::methods`] and [`Server::params`]: what went
-//! out, in what order, and with what in it. That is how a test can say "the
-//! credential was stored before the extension was added", or "no `set-enabled`
-//! was ever sent", which are statements about the security properties these
-//! modules exist to hold — and neither of them is visible in a signal after
-//! the fact.
-//!
-//! **Why the context is built field by field** rather than by calling
-//! `state::use_app_ctx_provider`. Two of that provider's fields are persistent
-//! and reach `dioxus-sdk-storage`, which keeps ONE process-global sender per
-//! key and `.unwrap()`s the send while every receiver belongs to a live
-//! `VirtualDom`. A harness that holds a dom open across socket work would then
-//! be racing every other mounted dom in the binary, and Dioxus swallows a panic
-//! thrown during render — so the symptom is not a stack trace but a test that
-//! sometimes sees an empty signal. This one touches no disk and subscribes to
-//! nothing, so it cannot take part in that race. The cost is that a new field
-//! on [`AppCtx`] fails to compile here, which is the intended trade: the
-//! alternative is a harness quietly handing a feature a context the app never
-//! builds.
-
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -57,7 +16,6 @@ use crate::state::{AppCtx, Tab};
 
 mod tests;
 
-/// A single response, reserved before the next matching request arrives.
 pub(crate) struct ReplyGate {
     receipt: oneshot::Receiver<Value>,
     release: oneshot::Sender<Release>,
@@ -113,8 +71,6 @@ impl ReplyGate {
     }
 }
 
-// A caller checking the absence of a state change needs proof that the
-// response entered this socket's FIFO outbox before sending a follow-up.
 type Release = (Option<oneshot::Sender<()>>, Option<Response>);
 
 enum Response {
@@ -159,15 +115,9 @@ impl Requests {
 }
 
 thread_local! {
-    /// Where [`Probe`] leaves the context it built, for [`Harness::offline`]
-    /// to collect. A thread-local rather than a static: `cargo test` runs
-    /// these in parallel and two mounts on two threads must not see each
-    /// other's.
     static PUBLISHED: RefCell<Option<AppCtx>> = const { RefCell::new(None) };
 }
 
-/// One component holding one [`AppCtx`], built field by field. See the module
-/// doc for why it is not `state::use_app_ctx_provider`.
 #[expect(
     non_snake_case,
     reason = "a Dioxus component is named like a component, not like a fn"
@@ -179,7 +129,6 @@ fn Probe() -> Element {
     rsx! { div {} }
 }
 
-/// Build fresh in-memory signals inside a mounted scope.
 pub(crate) fn memory_ctx() -> AppCtx {
     AppCtx {
         screen: use_signal(|| crate::state::Screen::Settings),
@@ -207,22 +156,14 @@ pub(crate) fn memory_ctx() -> AppCtx {
     }
 }
 
-/// The reply the mock server sends for one request: how long it sits on it,
-/// then a JSON-RPC `result` or `error`.
 pub(crate) type Reply = (Duration, Result<Value, Value>);
 
-/// What a mock server answers, per method. A plain `fn` and never a closure,
-/// so the whole script of a test is one readable `match`.
 pub(crate) type Script = fn(&str, &Value) -> Reply;
 
-/// A successful result, answered at once.
 pub(crate) fn ok(result: Value) -> Reply {
     (Duration::ZERO, Ok(result))
 }
 
-/// A JSON-RPC error. `-32601` is goose's own "this feature is absent", which
-/// the client turns into `AcpError::Unsupported`; anything else is a plain
-/// failure.
 pub(crate) fn rpc_error(code: i64, message: &str) -> Reply {
     (
         Duration::ZERO,
@@ -230,13 +171,10 @@ pub(crate) fn rpc_error(code: i64, message: &str) -> Reply {
     )
 }
 
-/// The method name with goose's unstable namespace taken off, so a script and
-/// its assertions read as `config/extensions/list` rather than as a URL.
 pub(crate) fn short(method: &str) -> &str {
     method.trim_start_matches("_goose/unstable/")
 }
 
-/// A handle on the mock server: its address, and everything it was asked.
 #[derive(Clone)]
 pub(crate) struct Server {
     requests: Arc<Mutex<Requests>>,
@@ -297,8 +235,6 @@ impl Server {
             .expect("connected test client");
     }
 
-    /// Reserve the next matching request in FIFO order. Accept the full
-    /// wire method or its short form, just like the request log.
     pub(crate) fn hold(&self, method: &str) -> ReplyGate {
         let (receipt, received) = oneshot::channel();
         let (release, wait) = oneshot::channel();
@@ -316,8 +252,6 @@ impl Server {
         }
     }
 
-    /// Every request this server was sent, in order, by short name. The
-    /// handshake is left out: it is the harness's, not the feature's.
     pub(crate) fn methods(&self) -> Vec<String> {
         self.requests()
             .calls
@@ -335,7 +269,6 @@ impl Server {
             .count()
     }
 
-    /// The params of the `n`th call to `method`.
     pub(crate) fn params(&self, method: &str, n: usize) -> Value {
         self.requests()
             .calls
@@ -346,10 +279,6 @@ impl Server {
             .expect("the call the assertion is about was never made")
     }
 
-    /// Every request body this server received, as one JSON array.
-    ///
-    /// For the assertion a per-call getter cannot make: that a secret the user
-    /// typed appears in exactly one frame and nowhere else.
     pub(crate) fn frames(&self) -> Value {
         Value::Array(
             self.requests()
@@ -371,15 +300,10 @@ impl Server {
     }
 }
 
-/// A mounted context, a tokio runtime, and optionally a live client.
 pub(crate) struct Harness {
     dom: VirtualDom,
     rt: tokio::runtime::Runtime,
     ctx: AppCtx,
-    /// The connection's event stream, parked here for its lifetime. The
-    /// client's actor gives up the socket when this end goes away, so a
-    /// harness that dropped it would have a connection that died between the
-    /// handshake and the first request.
     events: Option<tokio::sync::mpsc::Receiver<goose_acp_client::AcpEvent>>,
 }
 
@@ -389,8 +313,6 @@ pub(crate) struct Harness {
     reason = "test scaffolding: a harness that cannot start is the failing check"
 )]
 impl Harness {
-    /// A mounted app context with no connection: the offline half of every
-    /// action.
     pub(crate) fn offline() -> Self {
         Self::mount(VirtualDom::new(Probe))
     }
@@ -420,7 +342,6 @@ impl Harness {
         }
     }
 
-    /// The same, plus a live client talking to a server running `script`.
     pub(crate) fn connected(script: Script) -> (Self, Server) {
         let mut harness = Self::offline();
         let server = harness.attach(script);
@@ -445,7 +366,6 @@ impl Harness {
         server
     }
 
-    /// Bring a real socket up under a screen that has already rendered.
     pub(crate) fn connect(&mut self, script: Script) {
         self.attach(script);
         self.act(|ctx| {
@@ -460,22 +380,16 @@ impl Harness {
         dioxus_ssr::render(&self.dom)
     }
 
-    /// Read or write the context. Signals belong to the virtual DOM's runtime
-    /// and panic outside it, so every touch goes through here.
     pub(crate) fn with<T>(&self, f: impl FnOnce(&AppCtx) -> T) -> T {
         let ctx = self.ctx;
         self.dom.in_runtime(|| f(&ctx))
     }
 
-    /// Call a synchronous entry point the way a tap would, then let whatever
-    /// it spawned run to completion.
     pub(crate) fn act(&mut self, f: impl FnOnce(&AppCtx)) {
         self.with(f);
         self.settle();
     }
 
-    /// Drive an `async fn` that takes the context — the shape a `use_future`
-    /// on a screen would put on the executor — and let it finish.
     pub(crate) fn drive<Fut>(&mut self, f: impl FnOnce(AppCtx) -> Fut)
     where
         Fut: std::future::Future<Output = ()> + 'static,
@@ -485,14 +399,6 @@ impl Harness {
         self.settle();
     }
 
-    /// Let the queued Dioxus tasks — and the socket under them — run.
-    ///
-    /// Dioxus polls a spawned task from its own executor, so nothing an action
-    /// started happens without this; the timeout is what lets the tokio
-    /// runtime carrying the WebSocket actor make progress while the virtual
-    /// DOM has nothing to do. The budget is 400 ms of *idle* — an iteration
-    /// with work in it returns at once — so a loaded machine has room before
-    /// this becomes a flake.
     pub(crate) fn settle(&mut self) {
         let dom = &mut self.dom;
         self.rt.block_on(async {
@@ -503,8 +409,6 @@ impl Harness {
         });
     }
 
-    /// Await a receipt or completion while polling both Dioxus and Tokio.
-    /// The live socket's deadline uses wall time, even when the DOM is idle.
     pub(crate) fn pump_until<F: std::future::Future>(&mut self, future: F) -> F::Output {
         let dom = &mut self.dom;
         self.rt.block_on(async {
@@ -522,9 +426,6 @@ impl Harness {
         })
     }
 
-    /// Wait for the stale reply to enter the socket outbox, then complete
-    /// another request through the same client and mounted Dioxus executor.
-    /// Checking unchanged signals before that point could miss a lost reply.
     pub(crate) fn release_and_wait(&mut self, gate: ReplyGate) {
         let (queued, sent) = oneshot::channel();
         let _ = gate.release.send((Some(queued), None));
@@ -547,9 +448,6 @@ impl Harness {
         self.with(|ctx| ctx.toast.peek().clone())
     }
 
-    /// Put an absolute (or deliberately not-absolute) working directory into
-    /// Settings, which is where every `cwd` and `projectDir` in these features
-    /// comes from.
     pub(crate) fn set_working_dir(&self, dir: &str) {
         self.with(|ctx| {
             let mut settings = ctx.settings;
@@ -625,14 +523,11 @@ async fn session_loop(
         if method == "test/emit" {
             let _ = out.send(Message::Text(params.to_string().into()));
         }
-        // Reserve in arrival order before spawning independent reply tasks.
         let release = log
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .record(&method, &params, short(&method));
         let out = out.clone();
-        // Answered on a task of its own, so a scripted delay holds up one
-        // reply rather than the whole socket.
         tokio::spawn(async move {
             let (delay, body) = if method == "initialize" {
                 ok(json!({
@@ -657,7 +552,6 @@ async fn session_loop(
             }
             let frame = match body {
                 Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-                // Scheduler scripts use a null error to simulate a disconnect.
                 Err(Value::Null) => {
                     let _ = out.send(Message::Close(None));
                     return;

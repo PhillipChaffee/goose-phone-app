@@ -1,10 +1,5 @@
 use super::*;
 
-/// `n` numbered lines, as a file.
-///
-/// Built with `push_str` rather than `map(format!).collect()` because
-/// clippy's `format_collect` is on: one `format!` allocation per line to
-/// build one string is the thing that lint exists to catch.
 fn numbered(word: &str, n: usize) -> String {
     let mut out = String::new();
     for i in 0..n {
@@ -16,13 +11,6 @@ fn numbered(word: &str, n: usize) -> String {
     out
 }
 
-// ---------------------------------------------------------------- pure
-
-/// A folded run says what it folded away. The count alone ("Used 4
-/// tools") is the line the reader was already looking at four cards of;
-/// what makes the fold safe to leave closed is that it names the KIND, so
-/// a run of reads and a run of shell commands are not the same sentence.
-/// A mixed run honestly declines to name one.
 #[test]
 fn a_folded_run_names_what_the_tools_actually_did() {
     assert_eq!(
@@ -43,8 +31,6 @@ fn a_folded_run_names_what_the_tools_actually_did() {
          must fall back to the count rather than name whichever kind \
          happened to sort first"
     );
-    // Singulars, because "read 1 files" is the kind of thing that makes a
-    // reader distrust everything else on the screen.
     assert_eq!(
         tool_run_summary(&[tool("a", "cargo test", "execute", "completed")]),
         "Used 1 tools · ran 1 command"
@@ -76,8 +62,6 @@ fn a_folded_run_names_what_the_tools_actually_did() {
         ]),
         "Used 2 tools · fetched 2 URLs"
     );
-    // A kind this app has never heard of is still reported, because a
-    // goose that grows a tool should not make the fold lie about it.
     assert_eq!(
         tool_run_summary(&[
             tool("a", "?", "screenshot", "completed"),
@@ -87,19 +71,6 @@ fn a_folded_run_names_what_the_tools_actually_did() {
     );
 }
 
-/// THE APP'S OWN PLACEHOLDER IS NOT A TOOL NAME, and the fold used to
-/// print it as one: "Used 2 tools · other x2", seen against a real goose
-/// server and reproducible from nothing in this repo.
-///
-/// `other` reaches here two ways and both mean "none of the above" —
-/// `src/chats/transcript.rs` substitutes it when the wire carries no kind (which is
-/// what goose does for an `extensionmanager` call), and base ACP's own
-/// `ToolKind` has it as the catch-all, so a server can send the word. The
-/// summary line every other kind answers in the app's voice was answering
-/// this one by quoting the app back at itself.
-///
-/// What it says instead is the sentence a MIXED run already gets, which is
-/// the same claim: there were two tool calls and nothing true to add.
 #[test]
 fn a_run_the_app_has_no_name_for_is_a_count_and_not_a_placeholder() {
     for nameless in ["other", ""] {
@@ -120,8 +91,6 @@ fn a_run_the_app_has_no_name_for_is_a_count_and_not_a_placeholder() {
         "a kind that names no tool has no phrase, and the caller — not \
          this function — decides what a run with no phrase reads as"
     );
-    // And the wire's underscored enum names are not UI copy either, the
-    // same way `IN_PROGRESS` is not: `switch_mode` is a real ToolKind.
     assert_eq!(
         tool_run_summary(&[
             tool("a", "?", "switch_mode", "completed"),
@@ -131,27 +100,16 @@ fn a_run_the_app_has_no_name_for_is_a_count_and_not_a_placeholder() {
     );
 }
 
-/// The mark exists to say "there was a gap here", and it is UTC because
-/// there is no timezone database on the device. What it must never do is
-/// render an impossible clock: a mark past midnight, or one from before
-/// the epoch on a device with a wrong clock, still has to read as a time.
 #[test]
 fn a_time_mark_reads_as_a_clock_at_every_hour_of_the_day() {
     assert_eq!(clock_label(0), "00:00");
     assert_eq!(clock_label(3_661), "01:01");
     assert_eq!(clock_label(86_399), "23:59");
-    // The next day, not "24:00".
     assert_eq!(clock_label(86_400), "00:00");
     assert_eq!(clock_label(1_800_000_000), "08:00");
-    // A clock set before 1970 wraps rather than printing "-1:-1".
     assert_eq!(clock_label(-60), "23:59");
 }
 
-/// The two backends spell the same four states differently, and neither
-/// vocabulary is UI copy. If the mapping were dropped the transcript
-/// would show `in_progress` to the reader; if a state were missed it
-/// would show nothing at all, which is worse — a tool card with no status
-/// reads as one that never ran.
 #[test]
 fn both_backends_tool_states_are_said_in_the_same_english() {
     assert_eq!(tool_status_label("pending"), "Queued");
@@ -160,7 +118,6 @@ fn both_backends_tool_states_are_said_in_the_same_english() {
     assert_eq!(tool_status_label("completed"), "Done");
     assert_eq!(tool_status_label("failed"), "Failed");
     assert_eq!(tool_status_label("error"), "Failed");
-    // Unrecognised is tidied, not dropped.
     assert_eq!(tool_status_label("awaiting_input"), "Awaiting input");
     assert_eq!(
         tool_status_label(""),
@@ -169,9 +126,6 @@ fn both_backends_tool_states_are_said_in_the_same_english() {
     );
 }
 
-/// Every tool kind either has a glyph that says what it did or falls back
-/// to the wrench. A missing arm would leave a wrench beside "Read
-/// main.rs", which is the whole reason these stopped being emoji.
 #[test]
 fn a_tool_card_gets_a_glyph_for_what_it_did() {
     assert_eq!(tool_icon("execute"), "terminal");
@@ -250,11 +204,6 @@ fn the_chat_header_names_the_open_session() {
     );
 }
 
-/// Every shape a transcript can hold, rendered as its own card. The
-/// interesting part is not that four divs appear: it is that user text is
-/// ESCAPED and assistant text is not. Both go through
-/// `dangerous_inner_html`, so the day `escape_text` stops being applied
-/// to what the user typed, a pasted `<script>` is a script.
 #[test]
 fn each_kind_of_transcript_entry_renders_as_its_own_card() {
     let html = render_seeded(
@@ -319,15 +268,6 @@ fn each_kind_of_transcript_entry_renders_as_its_own_card() {
     );
 }
 
-/// `crates/mock-goose-server`'s own edit, end to end: the shape a real
-/// goose puts on the wire for a `developer__text_editor` call, through
-/// `ToolCallUpdate::contents` and `ChatItem::Tool.contents`, to the card.
-///
-/// WHAT THIS USED TO RENDER is the reason it is worth a test rather than a
-/// screenshot: `content_text` flattens a diff to `[diff: src/scheduler.rs]`
-/// followed by the NEW side only, so an edit was a closed disclosure whose
-/// contents were the file as it now stands — no deletions, no counts, and
-/// nothing to say which of those lines the agent had touched.
 #[test]
 fn a_file_edit_is_a_diff_card_and_not_a_pre_full_of_new_text() {
     let html = render_seeded(
@@ -386,8 +326,6 @@ fn a_file_edit_is_a_diff_card_and_not_a_pre_full_of_new_text() {
         ),
         "the head does not carry the edit's counts: {html}"
     );
-    // The title already names the file, so the card does not name it
-    // twice.
     assert!(
         !html.contains("Edited src/scheduler.rs"),
         "the path is printed twice on a card whose title already has it: \
@@ -400,13 +338,6 @@ fn a_file_edit_is_a_diff_card_and_not_a_pre_full_of_new_text() {
     );
 }
 
-/// The two claims a tool title never makes, and the one case where the
-/// path has to be repeated: a call that edited more than one file.
-///
-/// `FileDiff` keeps `old_text` and `new_text` as `Option`s precisely so a
-/// renderer can tell "did not exist" from "existed and was empty", and its
-/// own comment says a renderer that wants to say "new file" needs that.
-/// This is the only reader of that distinction in the workspace.
 #[test]
 fn a_new_file_and_a_deleted_one_say_which_they_are() {
     let html = render_seeded(
@@ -431,8 +362,6 @@ fn a_new_file_and_a_deleted_one_say_which_they_are() {
                             old_text: Some("gone\n".to_owned()),
                             new_text: None,
                         }),
-                        // Neither half: nothing to draw, and the card must
-                        // not manufacture a row for it.
                         ToolCallContent::Diff(FileDiff::default()),
                     ],
                 }],
@@ -465,16 +394,11 @@ fn a_new_file_and_a_deleted_one_say_which_they_are() {
     );
 }
 
-/// The card is a summary and the disclosure is the fallback, so the two
-/// are coupled: an edit the row budget cut short keeps its `<pre>`, and so
-/// does a call whose result was not all diffs.
 #[test]
 fn an_edit_the_card_had_to_cut_keeps_the_flat_output_beside_it() {
     let html = render_seeded(
         |ctx| {
             let mut chat = ctx.chats.chat;
-            // Every line different, so there is nothing to collapse and
-            // the budget is what stops it.
             let old = numbered("old", 200);
             let new = numbered("new", 200);
             let mut chat_state = ChatState {
@@ -515,9 +439,6 @@ fn an_edit_the_card_had_to_cut_keeps_the_flat_output_beside_it() {
     );
 }
 
-/// A long unchanged run inside an edit collapses into the same band the
-/// Diff screen draws — as prose rather than as a button, because there is
-/// nothing in a transcript to press.
 #[test]
 fn an_edit_inside_a_long_file_collapses_what_did_not_change() {
     let html = render_seeded(
@@ -561,9 +482,6 @@ fn an_edit_inside_a_long_file_collapses_what_did_not_change() {
     );
 }
 
-/// A photo sent with nothing to say is a real message, and an empty text
-/// node under it still draws a line box — a blank strip below the
-/// picture. So the text div is omitted rather than rendered empty.
 #[test]
 fn a_photo_sent_without_words_draws_no_empty_strip_under_it() {
     let html = render_seeded(
@@ -616,10 +534,6 @@ fn each_tool_row_keeps_its_glyph_when_an_unknown_kind_arrives() {
     assert_eq!(html.matches(r#"class="tool-icon""#).count(), 2, "{html}");
 }
 
-/// Four cards in a row push the reply they were in service of off the
-/// top of the screen, so a settled run collapses to one line the reader
-/// can open. The cards must still be inside it — a fold that dropped
-/// them would be a transcript that quietly lost four tool calls.
 #[test]
 fn a_run_of_finished_tools_folds_into_one_openable_line() {
     let html = render_seeded(
@@ -650,9 +564,6 @@ fn a_run_of_finished_tools_folds_into_one_openable_line() {
     );
 }
 
-/// The one time you want a run open is the time something in it went
-/// wrong or is still going — which is exactly when folding it would hide
-/// the only thing on screen worth reading.
 #[test]
 fn a_run_holding_a_failure_stays_open() {
     let html = render_seeded(
@@ -686,8 +597,6 @@ fn a_run_holding_a_failure_stays_open() {
     );
 }
 
-/// Folding one card gains nothing and costs a click, so a lone tool call
-/// — and a run interrupted by a message — is rendered flat.
 #[test]
 fn a_single_tool_call_is_not_worth_folding() {
     let html = render_seeded(
@@ -717,10 +626,6 @@ fn a_single_tool_call_is_not_worth_folding() {
     assert!(html.contains("<p>Reading.</p>"));
 }
 
-/// A gap in a conversation is a fact about it — the difference between
-/// "the agent answered that" and "you came back the next morning". The
-/// mark is keyed to the index of the item AFTER the pause, so a mark that
-/// stopped being placed would silently join two days into one thread.
 #[test]
 fn a_pause_in_the_conversation_is_marked_with_the_time_it_resumed() {
     let html = render_seeded(

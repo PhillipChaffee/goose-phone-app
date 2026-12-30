@@ -1,9 +1,6 @@
 use super::*;
 use crate::assert_round_trip;
 
-/// A `recipes/list` reply in the shape `list_recipe_file_manifests` builds
-/// it: newest file first, four recipes, one of them carrying the
-/// `sub_recipes`/`retry`/`extensions` this crate does not model.
 const FIXTURE: &str = include_str!("../../../tests/fixtures/recipes.json");
 
 fn reply() -> Value {
@@ -18,8 +15,6 @@ fn entry(index: usize) -> RecipeListEntry {
     entries().swap_remove(index)
 }
 
-/// Every entry, individually, so a failure names the recipe it came from
-/// rather than the whole reply.
 #[test]
 fn every_entry_round_trips() {
     let raw = reply();
@@ -45,9 +40,6 @@ fn models_every_field_of_a_list_entry() {
     assert!(entry.recipe.instructions.is_some());
     assert_eq!(entry.recipe.prompt, None);
     assert_eq!(entry.recipe.version.as_deref(), Some("1.0.0"));
-    // The point of the whole exercise: nothing on this recipe fell into
-    // the catch-all, so every key goose sent is one this crate spells the
-    // way goose spells it.
     assert!(entry.extra.is_empty(), "entry extra: {:?}", entry.extra);
     assert!(
         entry.recipe.extra.is_empty(),
@@ -56,8 +48,6 @@ fn models_every_field_of_a_list_entry() {
     );
 }
 
-/// The UI audit stress-substitutes the longest string it can find, so the
-/// fixture has to hold one worth substituting.
 #[test]
 fn one_recipe_has_text_long_enough_to_stress_a_row() {
     let entry = entry(0);
@@ -94,8 +84,6 @@ fn an_unscheduled_recipe_is_not_scheduled() {
     assert!(!entry(2).is_scheduled());
 }
 
-/// An empty cron reaching the phone is a job with nothing behind it, and
-/// it must not light the scheduled dot.
 #[test]
 fn a_blank_cron_is_not_a_schedule() {
     let mut entry = entry(0);
@@ -139,9 +127,6 @@ fn a_required_parameter_makes_a_recipe_ask() {
     assert!(entry.needs_input());
 }
 
-/// The distinction the two methods exist to draw: this recipe takes an
-/// input and still runs on one tap, because the input has a default and is
-/// only `optional`.
 #[test]
 fn optional_parameters_are_inputs_but_do_not_block() {
     let entry = entry(3);
@@ -156,9 +141,6 @@ fn a_recipe_with_no_parameters_asks_for_nothing() {
     assert!(!entry.needs_input());
 }
 
-/// The round-trip guarantee, tested on the case it exists for: the phone
-/// renders none of this and a save that went through this struct must
-/// still hand every byte of it back.
 #[test]
 fn unmodelled_recipe_fields_survive_in_extra() {
     let raw = reply();
@@ -189,8 +171,6 @@ fn unmodelled_recipe_fields_survive_in_extra() {
     );
 }
 
-/// A recipe body as `scan` and `encode` send it back, with a settings key
-/// this build has never heard of in it.
 fn recipe_with_settings(settings: &Value) -> Value {
     json!({
         "version": "1.0.0",
@@ -203,10 +183,6 @@ fn recipe_with_settings(settings: &Value) -> Value {
     })
 }
 
-/// The same guarantee [`Recipe`] gets, one level down. `recipes/scan` and
-/// `recipes/encode` put this object back on the wire, so a settings field
-/// goose adds tomorrow must not be dropped from the payload that goes to
-/// its own scanner or baked out of a deeplink.
 #[test]
 fn an_unknown_settings_key_survives_in_extra() {
     let raw = recipe_with_settings(&json!({
@@ -222,16 +198,9 @@ fn an_unknown_settings_key_survives_in_extra() {
     assert_eq!(settings.goose_model.as_deref(), Some("claude-sonnet-4-5"));
     assert_eq!(settings.extra["context_limit"], json!(200_000));
 
-    // Through the builder, because the frame is where losing it would
-    // cost something.
     assert_eq!(recipe_params(&recipe).unwrap()["recipe"], raw);
 }
 
-/// goose types `version` as a `String` with a serde `default`, and a
-/// `default` fires on a missing key and never on an explicit `null` — so a
-/// body this crate built for a recipe that arrived without one has to omit
-/// the key rather than send `"version": null`, which goose answers with
-/// `-32602`.
 #[test]
 fn an_absent_version_is_omitted_rather_than_nulled() {
     let raw = json!({
@@ -252,8 +221,6 @@ fn an_absent_version_is_omitted_rather_than_nulled() {
     );
 }
 
-/// goose's namespace is `unstable`: a value added on the server must cost
-/// one unreadable word on one row, not the whole screen.
 #[test]
 fn an_unknown_enum_value_is_carried_verbatim() {
     let raw = json!({
@@ -277,7 +244,6 @@ fn an_unknown_enum_value_is_carried_verbatim() {
     assert_eq!(parameter.input_type.as_wire(), "geo_point");
 }
 
-/// The wire strings, spelled out against `acp-schema.json`'s two enums.
 #[test]
 fn enums_use_the_wire_spellings() {
     assert_eq!(RecipeInputType::String.as_wire(), "string");
@@ -303,10 +269,6 @@ fn the_scan_and_encode_replies_are_fully_modelled() {
     assert!(encode.extra.is_empty());
 }
 
-/// The exact frames these wrappers put on the wire. goose ignores a key it
-/// does not recognise, so `cronSchedule` here would succeed and schedule
-/// nothing; pinning the params is the only place that can be caught
-/// without a server.
 #[test]
 fn request_frames_use_the_wire_spellings() {
     assert_eq!(list_params(), json!({}));
@@ -333,10 +295,6 @@ fn request_frames_use_the_wire_spellings() {
     );
 }
 
-/// The methods these wrap, spelled out once. `Feature::of_method` reads
-/// these strings to decide which screen a `-32601` darkens, and
-/// `recipes/schedule` is deliberately the scheduler's rather than the
-/// recipe list's.
 #[test]
 fn method_names_match_the_meta_file() {
     assert_eq!(LIST, "_goose/unstable/recipes/list");

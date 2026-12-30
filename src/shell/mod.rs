@@ -1,6 +1,3 @@
-//! The phone shows one screen with the drawer over it. The drawer
-//! stays mounted so a press can close it as the destination changes.
-
 use dioxus::prelude::*;
 
 use crate::icons::Icon;

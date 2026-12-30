@@ -1,5 +1,3 @@
-"""Regression checks for Cargo inventory and single-case execution."""
-
 from contextlib import chdir
 import importlib.util
 import os

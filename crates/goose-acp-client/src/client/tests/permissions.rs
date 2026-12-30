@@ -1,7 +1,5 @@
 use super::*;
 
-// Exercise the public decision path against the actor's actual command
-// handler. A closed mailbox and a failing sink have different retry risks.
 #[tokio::test]
 async fn permission_write_distinguishes_enqueue_failure_from_socket_failure() {
     for broken in [false, true] {
@@ -85,8 +83,6 @@ async fn later_withdrawal_cannot_retract_a_dispatched_write() {
     let receipt = client
         .enqueue_permission(json!(7), Some("opaque:one".into()))
         .unwrap();
-    // Suspend the sink after it has accepted the frame. No withdrawal
-    // can retract bytes once writing starts.
     let mut sink = Box::pin(futures_util::sink::unfold(
         (),
         |(), message: Message| async move {

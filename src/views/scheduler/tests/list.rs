@@ -1,28 +1,11 @@
 use super::*;
 
-/// The dump keys this destination files its states under. Stated here as
-/// well as in `crate::scheduler` because this is the file that has to be
-/// re-captured when one of them changes, and `scripts/capture-gallery.py`
-/// carries a label for each.
 #[test]
 fn the_two_screens_are_the_two_keys_the_gallery_expects() {
     assert_eq!(dump_key(Screen::List), "scheduler");
     assert_eq!(dump_key(Screen::Detail), "scheduler-detail");
 }
 
-// ------------------------------------------------- the list's six arms
-//
-// Three of them draw a screen with nothing on it, and they are three
-// different facts: "this goose cannot schedule", "this phone cannot see
-// it" and "there is nothing on a timer". Collapsing any pair into the
-// other is a sentence that is simply untrue, which is the failure this
-// whole `match` exists to prevent.
-
-/// A goose started without `--enable-scheduler` is not a broken one. The
-/// sentence has to name the flag, because the fix is on the machine
-/// running goose and no amount of tapping on the phone reaches it — and
-/// it must not be dressed as an error, or it invites a retry that could
-/// never work.
 #[test]
 fn a_server_with_scheduling_off_is_told_which_flag_turns_it_on() {
     let html = render_seeded(
@@ -45,9 +28,6 @@ fn a_server_with_scheduling_off_is_told_which_flag_turns_it_on() {
     );
 }
 
-/// Offline is deliberately not the empty state. The app has no idea
-/// whether anything is on a timer, and "Nothing is on a timer" would be
-/// the app stating something it cannot know.
 #[test]
 fn a_disconnected_phone_says_it_cannot_see_rather_than_that_there_is_nothing() {
     let html = render(list_view);
@@ -62,9 +42,6 @@ fn a_disconnected_phone_says_it_cannot_see_rather_than_that_there_is_nothing() {
     );
 }
 
-/// A failed `schedules/list` gets said out loud. The alternative — an
-/// empty list — is the same screen a working server with no jobs draws,
-/// and there would be nothing on it to explain the difference.
 #[test]
 fn a_failed_fetch_shows_the_servers_own_words() {
     let html = render_seeded(
@@ -87,9 +64,6 @@ fn a_failed_fetch_shows_the_servers_own_words() {
     );
 }
 
-/// The gap between asking and being answered is its own sentence.
-/// Without it the first frame of every visit claims the server has
-/// nothing scheduled.
 #[test]
 fn loading_schedules_shows_progress_and_marks_scroller_refreshing() {
     let html = render_seeded(
@@ -112,9 +86,6 @@ fn loading_schedules_shows_progress_and_marks_scroller_refreshing() {
     );
 }
 
-/// Nothing here can create a schedule — `schedules/create` wants a whole
-/// recipe body this app does not author — so the empty state has to point
-/// at the screen that can. A bare "no schedules" would be a dead end.
 #[test]
 fn an_empty_scheduler_sends_the_reader_to_recipes() {
     let html = render_seeded(go_online, list_view);
@@ -129,9 +100,6 @@ fn an_empty_scheduler_sends_the_reader_to_recipes() {
     );
 }
 
-/// The row is the whole list. Each of these four is a separate decision
-/// taken in `crate::scheduler` and rendered here, and a row that lost any
-/// of them still looks like a row.
 #[test]
 fn a_row_carries_the_jobs_name_its_age_its_state_and_its_actions() {
     let html = render_seeded(
@@ -162,9 +130,6 @@ fn a_row_carries_the_jobs_name_its_age_its_state_and_its_actions() {
     );
 }
 
-/// Pause and Resume are the same button wearing the job's own state. Get
-/// this backwards and a tap on a paused job pauses it again — the request
-/// succeeds, and nothing on screen changes.
 #[test]
 fn a_paused_job_offers_resume_and_not_pause() {
     let html = render_seeded(
@@ -191,10 +156,6 @@ fn a_paused_job_offers_resume_and_not_pause() {
     );
 }
 
-/// The advisory flag is the whole reason a tap on Run now feels like
-/// anything: the server does not report the run for up to thirty seconds,
-/// and this device already knows. Promotion only — a job the server calls
-/// paused shows as running while a run this phone started is in flight.
 #[test]
 fn a_run_this_device_started_shows_busy_before_the_server_agrees() {
     let html = render_seeded(

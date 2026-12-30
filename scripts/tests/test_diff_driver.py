@@ -1,5 +1,3 @@
-"""Exercise the driver's anchored accessibility patterns without XCTest."""
-
 import re
 import unittest
 from pathlib import Path

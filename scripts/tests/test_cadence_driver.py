@@ -1,5 +1,3 @@
-"""Exercise the completed-stream marker patterns independently of XCTest."""
-
 import re
 import unittest
 from pathlib import Path

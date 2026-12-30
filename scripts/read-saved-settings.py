@@ -1,29 +1,12 @@
 #!/usr/bin/env python3
-"""Read allowed text fields from a local Goose Mobile settings file.
-
-dioxus-sdk-storage 0.7 stores hex-encoded, zlib-compressed CBOR. The allowlist
-protects credentials even if the settings serializer changes.
-
-Usage: read-saved-settings.py <file> <key>...
-Each present text field is printed as key<TAB>value. Exit codes are 0 for
-success, 2 for invalid usage, 3 for an unreadable file and 4 for invalid data.
-"""
 
 import sys
 import zlib
 
-# Limit output to endpoint and directory fields. Never print keys or pins.
 PRINTABLE = ("server_url", "code_server_url", "working_dir")
 
 
 def read_item(b, i):
-    """Read one CBOR item at `b[i:]`. Returns `(value, next_index)`.
-
-    Enough of RFC 8949 to walk a serde struct and skip anything unexpected
-    without desyncing: every major type consumes its argument correctly, so a
-    field that is one day a number or a list costs a `None`, not a wrong
-    answer for the field after it.
-    """
     init = b[i]
     i += 1
     major, ai = init >> 5, init & 0x1F
@@ -42,8 +25,6 @@ def read_item(b, i):
         arg = int.from_bytes(b[i : i + 8], "big")
         i += 8
     else:
-        # 28-30 are reserved; 31 is indefinite length, which ciborium does not
-        # emit for a serde struct. Either means this is not the file we think.
         raise ValueError(f"unsupported CBOR additional information {ai}")
 
     if major == 0:
@@ -69,8 +50,8 @@ def read_item(b, i):
                 out[k] = v
         return out, i
     if major == 6:
-        return read_item(b, i)  # a tag; the value is the item it wraps
-    return None, i  # major 7: simple values and floats, argument already eaten
+        return read_item(b, i)
+    return None, i
 
 
 def main(argv):

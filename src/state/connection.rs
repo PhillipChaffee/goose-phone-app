@@ -1,5 +1,3 @@
-//! Goose connection setup, event-pump supervision, and reconnects.
-
 use std::time::Duration;
 
 use dioxus::dioxus_core::spawn_forever;
@@ -15,8 +13,6 @@ use crate::chats::permissions::{clear_after_disconnect, finish_permission, recei
 use crate::chats::sessions::reload_chat;
 use crate::chats::transcript::apply_update;
 
-/// Both Settings actions must reject malformed input before starting a request.
-/// Blank input preserves the client's default certificate verification.
 pub(crate) fn connect_config(settings: &Settings) -> Result<ConnectConfig, String> {
     let fingerprint = goose_acp_client::parse_fingerprint(&settings.fingerprint)?;
     Ok(ConnectConfig {
@@ -26,7 +22,6 @@ pub(crate) fn connect_config(settings: &Settings) -> Result<ConnectConfig, Strin
     })
 }
 
-/// Automatic retries stay in the existing login and advance the transport.
 pub(crate) async fn connect_goose(ctx: &AppCtx) -> bool {
     let saved = ctx.settings.peek().clone();
     dial(ctx, saved, false, AccountChoice::Reconnect).await
@@ -139,10 +134,6 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
 
     conn.set(ConnState::Connecting);
 
-    // Around the connect rather than around the function, so the number is
-    // TLS + the WebSocket upgrade + `initialize` and not the signal writes
-    // either side of it. The failure arm is marked too: a refused or timed-out
-    // connect is the wait a reader is most likely to complain about.
     #[cfg(debug_assertions)]
     let t = crate::timing::start();
     let result = AcpClient::connect_tracked(&cfg).await;
@@ -172,9 +163,6 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
             ctx.goose_login.clone().set(true);
             client_slot.set(Some(client));
             want.set(true);
-            // Before the state says Connected, because every one of the four
-            // mount effects that refills these is keyed on exactly that
-            // signal: they must see the emptied list, not the last server's.
             forget_server_lists(ctx);
             let agent = if info.agent_version.is_empty() {
                 info.agent_name
@@ -197,26 +185,6 @@ async fn dial(ctx: &AppCtx, draft: Settings, manual: bool, choice: AccountChoice
     }
 }
 
-/// Forget what the last connection said, so "fetched once" means once per
-/// CONNECTION rather than once per process.
-///
-/// Skills and Scheduler only load on demand. Keeping the previous rows
-/// across a server switch would skip the request to the new server (#317).
-///
-/// A RECONNECT TO THE SAME SERVER PAYS FOR THIS, one GET per list per screen
-/// that is up. That is the price `use_arrival_refresh` already names for the
-/// same trade — "a duplicate GET over Tailscale is cheaper than a hand-kept
-/// list of exceptions" — and the alternative is a policy that cannot tell a
-/// reconnect from a different server, because at this point nothing can: an
-/// `AcpClient` is built fresh here every time and carries no identity from the
-/// last one.
-///
-/// THE WHOLE `RemoteList` GOES, not just `items`. `unsupported` and `inline_error` are
-/// statements about a server too, and `RemoteList::settle` already says so in as
-/// many words — *"a phone that reconnected to a different one must be able to
-/// say so"*. Leaving `unsupported` behind would hide a feature the new server
-/// has; leaving `inline_error` behind would keep the last server's failure on screen
-/// under the new one's list.
 fn forget_server_lists(ctx: &AppCtx) {
     let (mut recipes, mut skills) = (ctx.recipes.list, ctx.skills.list);
     let (mut scheduler, mut extensions) = (ctx.scheduler.list, ctx.extensions.list);
@@ -236,10 +204,6 @@ pub(crate) fn disconnect(ctx: &AppCtx) {
     ctx.conn.clone().set(ConnState::Disconnected);
 }
 
-// ACP sends history notifications before the load reply, but the actor
-// delivers them on a different channel from the RPC result. Acknowledge
-// only after folding the queue present when this pump receives the fence.
-// Later traffic cannot extend the snapshot or starve the load.
 pub(super) struct ReplayDrain {
     requests: mpsc::UnboundedReceiver<tokio::sync::oneshot::Sender<()>>,
     pending: Option<(usize, tokio::sync::oneshot::Sender<()>)>,
@@ -291,7 +255,6 @@ pub(crate) async fn drain_replay(ctx: &AppCtx, owner: &Owner) {
     }
 }
 
-/// Read events off the connection and fold them into UI state.
 pub(super) async fn pump_for(
     ctx: &AppCtx,
     mut events: mpsc::Receiver<(AcpEvent, Option<PermissionToken>)>,
@@ -336,32 +299,6 @@ fn update_usage(ctx: &AppCtx, session_id: &str, update: &Value) {
 }
 
 fn handle_disconnect(ctx: &AppCtx, owner: &Owner, cause: DisconnectCause, reason: &str) {
-    // A SOCKET THIS SIDE CLOSED IS NOT A CONNECTION THAT WAS LOST,
-    // and this arm used to read `want_connected` without asking
-    // which. `close()` has exactly two callers: [`disconnect`],
-    // which drops the flag first, and [`connect_goose`], which closes
-    // the old client in the middle of opening its replacement — so
-    // `Local` with the flag still set means a reconnect is already
-    // in flight, or has already finished. `DisconnectCause` exists
-    // for precisely this distinction and says so at its
-    // declaration: "reconnecting from Settings closes the live
-    // client while that flag is still true, so 'we wanted to be
-    // connected and are not' covers both a dropped tailnet and a
-    // deliberate press of Connect".
-    //
-    // Without the guard this event wiped `ctx.client`, painted
-    // "Connection lost" over a connection that was already up, and
-    // armed a dialler against it. Measured: two calls to `connect_goose` in a
-    // row left the app holding no client and reporting Failed with
-    // a live socket open. With the ramp's sleep still in front of
-    // that dialler the damage was one extra reconnect a couple of
-    // seconds later, which is why it went unnoticed; with the sleep
-    // moved behind the attempt (#319) the same probe made 149
-    // requests before the test gave up, because each replacement
-    // closed the one before it. Bounded rather than merely slowed:
-    // every connection the storm opened was closed by an
-    // `connect_goose`, so every one of those closes is now `Local` and
-    // says nothing.
     let superseded = cause == DisconnectCause::Local && *ctx.want_connected.peek();
     if !superseded {
         ctx.client.clone().set(None);
@@ -370,19 +307,6 @@ fn handle_disconnect(ctx: &AppCtx, owner: &Owner, cause: DisconnectCause, reason
     ctx.chats.running_sessions.clone().write().clear();
 
     clear_after_disconnect(ctx, cause);
-    // The turns, the asks and the journal above are all statements
-    // about the socket that died, and they are true whichever kind
-    // of death it was. The badge and the dialler are statements
-    // about the app's connection, and a superseded socket does not
-    // get to make those: `connect_goose` owns both from the moment it
-    // closed this one, and will report its own success or failure.
-    //
-    // A reconnect from Settings that FAILS therefore no longer
-    // arms a retry. It never should have: the retry came from this
-    // event wiping a connection that had just been replaced, and a
-    // first-ever connect that fails has never had one either. The
-    // reader is left on Settings, with the failure on screen and
-    // the button that produced it under their thumb.
     if !superseded {
         if *ctx.want_connected.peek() {
             ctx.conn
@@ -401,45 +325,6 @@ fn handle_disconnect(ctx: &AppCtx, owner: &Owner, cause: DisconnectCause, reason
     }
 }
 
-/// Retry until connected or the user disconnects: try at once, then a quick
-/// ramp, then a steady 30-second cadence (which covers long VPN outages).
-///
-/// EVERY ATTEMPT IS PRECEDED BY ITS GUARDS RATHER THAN BY A SLEEP (#319), and
-/// that is the whole shape of this loop. It used to sleep first and ask
-/// afterwards, which put a two-second floor under every reconnect — paid in
-/// full by a blip that would have re-dialled instantly, and paid while the
-/// screen says "Connection lost". The two questions are still asked
-/// immediately before each attempt, so what the old order was protecting is
-/// protected: a user who presses Disconnect during the ramp is not dialled
-/// back out, and a phone that came back some other way does not get a second
-/// connection hung off it. Those are properties of where the guards sit
-/// RELATIVE TO THE ATTEMPT; the sleep was never what enforced them.
-///
-/// WHAT THIS DOES NOT FIX, and the comment that used to stand here got wrong.
-/// It said the cadence "covers … phone sleep — suspended timers resume on
-/// wake", which reads as reassurance and is not: they resume with the
-/// REMAINDER. `std::time::Instant` on Apple targets is `CLOCK_UPTIME_RAW` —
-/// "a clock that increments monotonically … but that does not increment while
-/// the system is asleep" (the pinned toolchain quotes the man page at
-/// `library/std/src/sys/time/unix.rs:55-67`, rust 1.98.0; the platform table
-/// at `library/std/src/time.rs:116` says the same) — and tokio's `Instant`
-/// wraps `std::time::Instant`. So a `sleep(30)` in flight when the lid closes
-/// still has almost thirty seconds to serve when it opens, and this reorder
-/// does not shorten it. What the reorder fixes is every reconnect that STARTS
-/// after the wake, which is the ordinary lid case: sleeping kills the socket,
-/// the transport reports it, and the loop spawned off that report now dials
-/// immediately instead of two seconds later.
-///
-/// AND THERE IS NO LIFECYCLE EVENT TO SHORT-CIRCUIT THE OTHER CASE WITH. tao
-/// emits `Resumed`/`Suspended` only from its iOS and Android backends
-/// (`platform_impl/ios/view.rs:615,619`, `platform_impl/android/mod.rs:130,140`
-/// in tao 0.34.8); macOS, where closing a lid is the actual gesture, raises
-/// neither, and dioxus-desktop's loop has no arm for either anyway. iOS is
-/// reachable through `use_wry_event_handler` — `use_fullscreen` already uses
-/// that hook — but `docs/permission-durability.md` argues against acting on
-/// tao's iOS lifecycle events at all, because `will_resign_active` false-fires
-/// on a Control Center pull. This reorder needs none of them and helps all
-/// three platforms.
 pub(super) async fn reconnect_loop(ctx: &AppCtx) {
     let mut ramp = [2u64, 4, 8, 15].into_iter();
     let mut expected = *ctx.goose_attempt.peek();
@@ -452,22 +337,10 @@ pub(super) async fn reconnect_loop(ctx: &AppCtx) {
         }
         expected = expected.next();
         if connect_goose(ctx).await {
-            // Replay the open chat so the transcript is rebuilt.
             let (session_id, cwd) = {
                 let chat = ctx.chats.chat.peek();
                 (chat.session_id.clone(), chat.cwd.clone())
             };
-            // Reloaded whatever screen is showing, and the guard that used to
-            // be here — only when `Screen::Chat` — is gone deliberately. A
-            // phone coming back is usually locked on the Chats list, and
-            // `session/load` is the ONE channel through which goose could
-            // ever re-raise an ask it still holds
-            // (`resend_pending_tool_permissions`). Skipping it there closed
-            // the only door that could ever let a parked round be recovered.
-            // It buys nothing today, because today the round is already gone
-            // (docs/permission-durability.md section 0), and it costs one
-            // request; the day an upstream fix makes goose hold the ask, it
-            // is the difference between recovering the turn and not.
             if let Some(session_id) = session_id {
                 reload_chat(ctx, session_id, cwd).await;
             }

@@ -1,10 +1,5 @@
 use super::*;
 
-// ----------------------------------------------------------- the detail
-
-/// The open recipe and the Detail screen are set and cleared together, so
-/// this arm should be unreachable — but rendering nothing would be a
-/// screen with no way off it, which is worse than a sentence nobody reads.
 #[test]
 fn a_detail_with_no_recipe_still_has_a_way_back() {
     let html = render(|| rsx! { RecipeDetailView {} });
@@ -37,9 +32,6 @@ fn the_bar_names_the_recipe_and_the_slash_command_it_answers_to() {
     );
 }
 
-/// Two taps is the whole flow and this is the second one. The `has-fab`
-/// class is the room the button sits in: without it the card ends
-/// underneath it.
 #[test]
 fn a_clean_recipe_offers_one_button_and_the_room_for_it() {
     let html = render_seeded(open_plain, || rsx! { RecipeDetailView {} });
@@ -62,9 +54,6 @@ fn a_clean_recipe_offers_one_button_and_the_room_for_it() {
     );
 }
 
-/// The banner is the reason the button below asks twice, so it has to be
-/// on the page rather than in a toast that is gone by the time a thumb
-/// gets there.
 #[test]
 fn a_flagged_recipe_carries_its_warning_next_to_the_button() {
     let html = render_seeded(open_and_flagged, || rsx! { RecipeDetailView {} });
@@ -83,10 +72,6 @@ fn a_flagged_recipe_carries_its_warning_next_to_the_button() {
     );
 }
 
-/// The rule the whole feature turns on. This client answers `-32601` to
-/// the parameter callback, so a run it could start would hang; rule 11
-/// says the answer is no button rather than a disabled one, and the facts
-/// card is where the missing button gets explained.
 #[test]
 fn a_recipe_that_would_ask_for_values_has_no_button_and_no_room_for_one() {
     let html = render_seeded(open_and_asking_for_values, || {
@@ -111,10 +96,6 @@ fn a_recipe_that_would_ask_for_values_has_no_button_and_no_room_for_one() {
     );
 }
 
-/// A recipe's three pieces of prose are three different things — what it
-/// is, what it tells goose, and what will be sitting in the composer — and
-/// only the last is labelled, because only it is about to become a message
-/// you send.
 #[test]
 fn the_detail_prints_the_recipe_in_its_own_words() {
     let html = render_seeded(open_with_everything_pinned, || {
@@ -140,8 +121,6 @@ fn the_detail_prints_the_recipe_in_its_own_words() {
     );
 }
 
-/// A recipe with no prompt of its own opens an empty composer, and
-/// labelling nothing would promise text that is not coming.
 #[test]
 fn a_recipe_with_no_prompt_carries_no_label_for_one() {
     let html = render_seeded(open_plain, || rsx! { RecipeDetailView {} });
@@ -151,10 +130,6 @@ fn a_recipe_with_no_prompt_carries_no_label_for_one() {
     );
 }
 
-/// The card is what you read before pressing Run: which model the recipe
-/// pins, how long it may go on for, and how many extra tool servers it
-/// switches on. Every one is read-only here, so every one is a fact row
-/// rather than a control (rule 11).
 #[test]
 fn the_facts_card_states_what_a_run_would_bring_with_it() {
     let html = render_seeded(open_with_everything_pinned, || {
@@ -179,8 +154,6 @@ fn the_facts_card_states_what_a_run_would_bring_with_it() {
     );
 }
 
-/// The one thing on this screen that can be changed, and so the only row
-/// on the card that earns a chevron.
 #[test]
 fn the_schedule_row_is_the_one_control_on_the_card() {
     let html = render_seeded(open_plain, || rsx! { RecipeDetailView {} });
@@ -201,9 +174,6 @@ fn the_schedule_row_is_the_one_control_on_the_card() {
     );
 }
 
-/// goose only says the scheduler is off when it is asked, so the first
-/// refusal is what teaches the app. After that, rule 11 does not let the
-/// row go on offering something that has already been refused.
 #[test]
 fn a_scheduler_less_server_turns_the_schedule_row_into_a_fact() {
     let html = render_seeded(open_on_a_scheduler_less_server, || {
@@ -220,10 +190,6 @@ fn a_scheduler_less_server_turns_the_schedule_row_into_a_fact() {
     );
 }
 
-/// A cron this grammar cannot hold is evidence, not state. Rewriting it
-/// into the nearest thing the sheet can express would lose a schedule the
-/// app never understood; showing it raw is the only way to recognise it on
-/// the machine that can edit it.
 #[test]
 fn a_cron_this_phone_cannot_edit_is_shown_as_itself_and_left_alone() {
     let html = render_seeded(open_with_a_cron_this_phone_cannot_hold, || {

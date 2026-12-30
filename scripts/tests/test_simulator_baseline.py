@@ -1,5 +1,3 @@
-"""Check the complete Simulator milestone without launching Xcode."""
-
 import hashlib
 import json
 from pathlib import Path

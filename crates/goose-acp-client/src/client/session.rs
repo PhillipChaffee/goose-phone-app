@@ -1,11 +1,3 @@
-//! Convenience wrappers over the base ACP session methods.
-//!
-//! One method per RPC: they build the params object, apply the timeout that
-//! suits that call, and type the reply. The transport itself is in the parent
-//! module; nothing here touches the socket directly except
-//! [`AcpClient::respond_permission`], which answers an agent-initiated request
-//! and so has no reply to await.
-
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
@@ -18,14 +10,6 @@ use crate::types::{
     SessionListResponse, SessionQuery,
 };
 
-/// The `_meta` object `session/new` sends: the client's own marker, with any
-/// caller-supplied keys merged over it.
-///
-/// The merge is shallow and the caller wins, so a caller can override
-/// `client` as well as add to it. A `meta` that is not a JSON object is
-/// ignored rather than replacing the default — `_meta` has a shape, and
-/// silently sending a non-object would be rejected by the server for a reason
-/// that never reaches the caller.
 fn new_session_meta(meta: Option<&Value>) -> Value {
     let mut merged = Map::new();
     merged.insert("client".to_string(), Value::String(CLIENT_NAME.to_string()));
@@ -37,14 +21,6 @@ fn new_session_meta(meta: Option<&Value>) -> Value {
     Value::Object(merged)
 }
 
-/// The `session/list` params for `query`.
-///
-/// Everything but the cursor rides in `_meta`: `types` and `query` are goose
-/// extensions to the base ACP request, and `goose.includeLastMessageSnippet`
-/// is what makes a list row able to show its last line without loading the
-/// session. `query` is omitted rather than sent as `null` when there is no
-/// search — an absent key and a null both mean "no keyword" to goose, but
-/// only the absent one matches what a hand-written request looks like.
 fn session_list_params(query: &SessionQuery) -> Value {
     let types: Vec<&str> = query.kinds().iter().map(|kind| kind.as_wire()).collect();
     let mut meta = json!({
@@ -217,8 +193,6 @@ impl AcpClient {
         config_id: &str,
         value: &str,
     ) -> Result<Vec<ConfigOption>, AcpError> {
-        // `type: "id"` is the discriminator every id-based option kind uses;
-        // `value` is flattened alongside it, not nested under it.
         let raw = self
             .request_with_timeout(
                 "session/set_config_option",

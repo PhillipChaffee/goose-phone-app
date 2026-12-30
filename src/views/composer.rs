@@ -1,20 +1,14 @@
-//! Shared input and attachment controls for the two chat screens.
-
 use dioxus::prelude::*;
 
 use crate::attach::{AttachTarget, PendingAttachment};
 use crate::icons::Icon;
 use crate::views::attach::{AttachButton, AttachTray};
 
-/// Only an accepted send clears the draft and moves the reader to the bottom.
-/// Each backend clears its own tray and reconciles later delivery failures.
 pub(super) fn accepted_send(mut draft: Signal<String>, scroller: &str) {
     draft.set(String::new());
     crate::viewport::scroll_to_bottom(scroller);
 }
 
-/// Bind Stop to the turn that drew it. Dioxus can retarget a callback prop
-/// on redraw or drop it on navigation before a delayed click arrives.
 pub(super) fn stop_button(stopping: bool, stop: impl Fn() + 'static) -> Element {
     rsx! {
         button {
@@ -27,7 +21,6 @@ pub(super) fn stop_button(stopping: bool, stop: impl Fn() + 'static) -> Element 
     }
 }
 
-/// Keep the textarea mounted while the attachments, chips and turn actions change.
 pub(super) struct Composer {
     pub draft: Signal<String>,
     pub tray: Signal<Vec<PendingAttachment>>,
@@ -41,8 +34,6 @@ pub(super) struct Composer {
 }
 
 impl Composer {
-    // Keep Send and Enter bound to an ordinary closure, like Stop. A delayed
-    // event can still arrive after the component that drew it has gone away.
     pub(super) fn render(self, send: impl Fn() + Copy + 'static) -> Element {
         let Self {
             mut draft,

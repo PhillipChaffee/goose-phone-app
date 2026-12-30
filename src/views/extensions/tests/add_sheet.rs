@@ -1,11 +1,5 @@
 use super::*;
 
-// -----------------------------------------------------------------------
-// The add sheet.
-
-/// The catalogue is a decision, not a menu: each entry shows the privacy
-/// tier and what it is for, and the screen says out loud why an OAuth
-/// service will never appear on it.
 #[test]
 fn the_catalogue_names_every_service_with_the_tier_it_costs() {
     fn seed(ctx: &AppCtx) {
@@ -36,17 +30,11 @@ fn the_catalogue_names_every_service_with_the_tier_it_costs() {
     );
 }
 
-/// Picking a service shows the credential fields it needs, what connecting
-/// will permit, and nothing that could read a secret back. The fields are
-/// password fields with autocomplete off — every one of them, including the
-/// URL and the username, because they are all stored as secrets.
 #[test]
 fn a_picked_service_asks_for_its_credentials_and_shows_what_it_will_permit() {
     fn seed(ctx: &AppCtx) {
         connect(ctx);
         let mut sheet = ctx.extensions.sheet;
-        // CalDAV: the three-field entry, so a form that only ever renders
-        // its first secret is caught.
         sheet.set(Sheet::Picked(2));
     }
     let html = render_seeded(seed, list_view);
@@ -90,13 +78,6 @@ fn a_picked_service_asks_for_its_credentials_and_shows_what_it_will_permit() {
     );
 }
 
-/// THE SHEET SURVIVES ITS OWN VIEW. `Sheet::Picked` lives in `AppCtx` while
-/// the drafts live in the sheet's component, so leaving Extensions with a
-/// service picked and coming back mounts the form with no drafts at all.
-/// Before the fields were sized from the entry, that indexed past the end
-/// of an empty vector; Dioxus catches a panic in render and draws nothing,
-/// so the symptom was an empty grey sheet with no fields, no heading and no
-/// way back — not a crash anyone could report.
 #[test]
 fn a_sheet_remounted_on_a_picked_service_still_has_its_fields() {
     fn seed(ctx: &AppCtx) {
@@ -130,9 +111,6 @@ fn a_sheet_remounted_on_a_picked_service_still_has_its_fields() {
     );
 }
 
-/// An add in flight says so on the button and cannot be started twice —
-/// storing the same secret twice is harmless, but a second `add` while the
-/// first is verifying is how the allowlist check races itself.
 #[test]
 fn adding_extension_shows_connecting_and_disables_connect() {
     fn seed(ctx: &AppCtx) {
@@ -162,9 +140,6 @@ fn adding_extension_shows_connecting_and_disables_connect() {
     );
 }
 
-/// The sheet reports its own failures. The list is behind a backdrop while
-/// the sheet is up, so a message left on the list would be invisible at the
-/// exact moment it matters.
 #[test]
 fn the_sheets_own_failure_is_shown_inside_the_sheet() {
     fn seed(ctx: &AppCtx) {
@@ -187,9 +162,6 @@ fn the_sheets_own_failure_is_shown_inside_the_sheet() {
     );
 }
 
-/// A catalogue index the table no longer has renders nothing rather than
-/// panicking — the sheet is the one piece of state that outlives its view,
-/// so a shrunk `CATALOG` reaches this with a stale index.
 #[test]
 fn a_catalogue_index_that_no_longer_exists_renders_no_form() {
     fn seed(ctx: &AppCtx) {
@@ -212,10 +184,6 @@ fn a_catalogue_index_that_no_longer_exists_renders_no_form() {
     );
 }
 
-/// A closed sheet is not rendered at all. It is at the view's root — never
-/// inside `TopBar`, whose `backdrop-filter` would trap a fixed descendant
-/// in a 94px pill — and an always-rendered backdrop would swallow every tap
-/// on the list behind it.
 #[test]
 fn a_closed_sheet_puts_no_backdrop_over_the_list() {
     fn seed(ctx: &AppCtx) {

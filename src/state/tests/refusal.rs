@@ -29,8 +29,6 @@ fn missing_directory_keeps_draft() {
         start_chat_with_metadata(ctx, DRAFT.to_owned(), json!({"recipeId":"standup"}));
     });
 
-    // Poll queued app tasks before sending a read on the same ACP connection.
-    // Its reply proves the mock has logged every request queued ahead of it.
     app.drain();
     app.drive(|ctx| async move {
         let client = ctx.client.peek().clone().expect("attached mock client");
@@ -74,7 +72,6 @@ fn refused_create_restores_draft() {
             working_dir: "/srv/work".to_owned(),
             ..Settings::default()
         });
-        // A previous validation message can still be visible during this request.
         ctx.toast.clone().set(Some(VALIDATION_TOAST.to_owned()));
         ctx.chats.chat_draft.clone().set(DRAFT.to_owned());
         start_chat(ctx);

@@ -1,11 +1,8 @@
-//! CSS selectors and Rust class writers must be inspected independently.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(test)]
 mod tests;
 
-/// Every class on the SUBJECT of every rule in one sheet.
 pub(crate) fn subjects_of(css: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for selector in selectors(css) {
@@ -16,11 +13,6 @@ pub(crate) fn subjects_of(css: &str) -> BTreeSet<String> {
     out
 }
 
-/// Every selector list in `css` that introduces a declaration block.
-///
-/// At-rules are skipped by their `@` and walked INTO, so a rule inside
-/// `@media (min-width: 1200px)` is read like any other — a responsive
-/// override is still somebody having decided.
 fn selectors(css: &str) -> Vec<String> {
     let stripped = crate::css::without_comments(css);
     let mut out = Vec::new();
@@ -52,7 +44,6 @@ fn selectors(css: &str) -> Vec<String> {
     out
 }
 
-/// `s` split on every `sep` that sits outside parens, brackets and quotes.
 fn split_top(s: &str, sep: char) -> Vec<String> {
     let mut parts = Vec::new();
     let mut buf = String::new();
@@ -85,11 +76,6 @@ fn split_top(s: &str, sep: char) -> Vec<String> {
         .collect()
 }
 
-/// The last compound of one comma-free selector — the element its declarations
-/// land on.
-///
-/// Splits on descendant, `>`, `+` and `~` alike: all four say "the thing on the
-/// right is the subject and the thing on the left is where it has to be".
 fn subject_of(selector: &str) -> String {
     let mut last = String::new();
     let mut buf = String::new();
@@ -124,12 +110,6 @@ fn subject_of(selector: &str) -> String {
     }
 }
 
-/// The classes an element matching `compound` has to carry.
-///
-/// `:is(…)` and `:where(…)` expand, because those ARE the subject, written as
-/// an alternation. `:not(…)` and `:has(…)` do not, because a guard is not a
-/// subject. Attribute selectors are skipped
-/// whole so a `[data-x=".y"]` cannot be read as a class.
 fn compound_classes(compound: &str, out: &mut BTreeSet<String>) {
     let chars: Vec<char> = compound.chars().collect();
     let mut at = 0;
@@ -156,8 +136,6 @@ fn compound_classes(compound: &str, out: &mut BTreeSet<String>) {
     }
 }
 
-/// Past the pseudo-class or pseudo-element beginning at `at`, having expanded
-/// it if it is a subject alternation.
 fn past_pseudo(chars: &[char], at: usize, out: &mut BTreeSet<String>) -> usize {
     let mut end = at + 1;
     if chars.get(end) == Some(&':') {
@@ -193,7 +171,6 @@ fn past_pseudo(chars: &[char], at: usize, out: &mut BTreeSet<String>) -> usize {
     close
 }
 
-/// The index just past the `close` that matches the `open` at `at`.
 fn past_group(chars: &[char], at: usize, open: char, close: char) -> usize {
     let mut depth = 0_i32;
     let mut end = at;
@@ -211,8 +188,6 @@ fn past_group(chars: &[char], at: usize, open: char, close: char) -> usize {
     chars.len()
 }
 
-/// Inspect attribute keys independently of the class-value extractor.
-/// Literal text and comments cannot supply the identifier and punctuation.
 fn writes_class(stream: proc_macro2::TokenStream) -> bool {
     use proc_macro2::TokenTree;
     let mut tokens = stream.into_iter().peekable();
@@ -225,8 +200,6 @@ fn writes_class(stream: proc_macro2::TokenStream) -> bool {
                 else {
                     continue;
                 };
-                // Joint punctuation also occurs in class:*name. Only a
-                // second colon makes this a path instead of an attribute.
                 let is_path = colon.spacing() == proc_macro2::Spacing::Joint
                     && matches!(tokens.peek(), Some(TokenTree::Punct(p)) if p.as_char() == ':');
                 if !is_path {
@@ -239,8 +212,6 @@ fn writes_class(stream: proc_macro2::TokenStream) -> bool {
     false
 }
 
-/// Independently inventory the files on disk. Even if discovery drops a
-/// single production writer, its source still requires an explanation.
 pub(crate) fn missing_writers(
     root: &std::path::Path,
     sources: &BTreeMap<String, String>,

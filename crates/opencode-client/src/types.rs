@@ -1,5 +1,3 @@
-//! Protocol records and their wire representations.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -150,34 +148,11 @@ impl ChatMeta {
     }
 }
 
-/// How far one chat's branch has moved from the ref it was cut from — the
-/// `stat` block on each `GET /api/chats` entry.
+/// Branch comparison from the `stat` field of `GET /api/chats`.
 ///
-/// The manager measures it with **one container-free**
-/// `GET /repos/<slug>/compare/<base>...<branch>` per tree on its own sweep
-/// thread (`compare_to_stat`, `PhillipChaffee/personal-ai-setup#29`), so a
-/// board can carry a size for a tree whose container is asleep. That is the
-/// property [`crate::CodeClient::diff`] cannot have: the diff is proxied to the
-/// container and therefore wakes it, so a list could never have been filled
-/// from it without starting every container on the board.
-///
-/// **The whole block is absent when the compare returned nothing usable**, and
-/// that is a fourth answer rather than a small one. `allow_push` defaults to
-/// false on the manager, so pushing is a permission ask and "never pushed" is
-/// the DOMINANT steady state for a sleeping tree — its compare 404s and it has
-/// no stat. GitHub also answers a renamed repo with a 301 whose body is a JSON
-/// object, and read leniently that body would arrive on a screen as "this
-/// branch changed nothing". Only `status: identical` produces a real all-zero
-/// stat, and that one IS a measurement.
-///
-/// Every count is therefore [`Option`] rather than `#[serde(default)]` `u32`,
-/// which is [`PullRequest`]'s rule for [`PullRequest`]'s reason: a `0` this
-/// client invented is a claim about the branch, "nobody measured" is a
-/// different thing entirely, and a client has no way to disbelieve a number it
-/// was sent. **"Not fetched" is not "no changes".** A stat that arrives at all
-/// carries all seven keys — `compare_to_stat` builds the dict whole or returns
-/// nothing — so the per-field `Option` is for a manager this app has not met
-/// rather than for the one it has.
+/// The manager compares refs without waking the container. It omits `stat`
+/// when the comparison is unavailable, including for an unpushed branch.
+/// A missing count means unknown. An observed zero is `Some(0)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub struct ChatStat {
@@ -360,33 +335,11 @@ pub enum Checks {
     Unknown,
 }
 
-/// One pull request from `GET /api/chats/<id>/pulls`.
+/// A pull request whose head matches `agent/<chat-id>`, returned by
+/// `GET /api/chats/<id>/pulls`.
 ///
-/// The manager answers with the pull requests whose head branch is **this
-/// chat's** branch (`agent/<chat-id>`) and no others, which is what makes a
-/// count on a chip meaningful — a repo's other pull requests have nothing to
-/// do with this conversation.
-///
-/// **How big it is rides the same response** (this repo's #81, #82 and #83).
-/// GitHub's pull request DETAIL form carries `commits`, `additions`,
-/// `deletions` and `changed_files`; the LIST form carries none of them, which
-/// is why the manager's `chat_pulls` fetches the detail form per pull already
-/// — for `mergeable`. `pull_to_wire` used to parse all four and throw them
-/// away; since `PhillipChaffee/personal-ai-setup#47` it forwards them, at zero
-/// extra GitHub cost, and they are decoded below.
-///
-/// They are `Option<u32>` rather than `#[serde(default)]` `u32` for
-/// `mergeable`'s reason. The manager copies each key only when GitHub really
-/// answered with it, so the one path with no detail form — the fallback in
-/// `chat_pulls` when that call raised — leaves all four out. A `0` there would
-/// be a claim that the branch changed nothing, "GitHub was not asked" is a
-/// different thing entirely, and a client has no way to disbelieve a number it
-/// was sent. **"Not fetched" is not "no changes".**
-///
-/// Which is also what makes this safe to decode before the brain has the
-/// manager that sends it: an older manager omits all four on every pull, and
-/// that is the same `None` a failed detail call produces. The app draws
-/// nothing either way, so the wire and the deploy can land in either order.
+/// An older manager or a failed detail request can omit the commit, line
+/// and file counts. A missing count means unknown. A measured zero is `Some(0)`.
 #[derive(Clone, Debug, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
 pub struct PullRequest {
@@ -621,10 +574,6 @@ pub struct Part {
     /// The part's state block, raw — its keys depend on `kind`, and only the
     /// fold's needs are typed anywhere in this struct.
     pub state: Option<Value>,
-    // `FilePart`: what an attachment looks like coming back out of history.
-    // `url` is whatever the client sent — for this app, a `data:` URI, which
-    // is how a re-opened chat gets its thumbnails back without a second
-    // fetch.
     /// MIME of a `file` part — the label an attachment is decoded under.
     pub mime: Option<String>,
     /// An attachment's original file name, if the uploading side gave one.
@@ -816,8 +765,6 @@ impl ModelRef {
         }))
     }
 
-    // A slash in a session's provider would move part of it into the model
-    // when the composer sends the combined reference back.
     fn valid_ids(provider_id: &str, model_id: &str) -> bool {
         !provider_id.trim().is_empty() && !provider_id.contains('/') && !model_id.trim().is_empty()
     }
@@ -922,11 +869,6 @@ pub enum AgentMode {
     All,
 }
 
-/// `mode` is required by the wire schema, so a missing or unrecognised value
-/// means a server this client does not fully understand. It reads as `all`
-/// rather than as a subagent: only the explicit word `subagent` is a reason
-/// to withhold an agent, and guessing the other way would make a new mode
-/// name silently empty the picker.
 fn de_agent_mode<'de, D: serde::Deserializer<'de>>(d: D) -> Result<AgentMode, D::Error> {
     let raw = Option::<String>::deserialize(d)?;
     Ok(match raw.as_deref() {
@@ -996,8 +938,6 @@ pub fn resolve_agent<'a>(chosen: Option<&'a str>, agents: &'a [Agent]) -> Option
     if let Some(name) = chosen.filter(|c| !c.is_empty()) {
         return Some(name);
     }
-    // One pass with a remembered fallback rather than two closures, so the
-    // list is walked once and the nursery lints stay quiet.
     let mut fallback: Option<&'a str> = None;
     for agent in agents.iter().filter(|a| a.is_primary()) {
         if agent.name == DEFAULT_AGENT {

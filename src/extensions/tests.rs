@@ -17,24 +17,16 @@ fn entry(tools: Vec<&str>) -> GooseExtensionEntry {
     }
 }
 
-/// The row never shows goose's word for the transport. `IN_PROGRESS`-style
-/// copy is what design rule 8 exists to stop, and "stdio" is the same
-/// mistake with a different schema behind it.
 #[test]
 fn a_transport_is_shown_as_copy_never_as_the_enum() {
     assert_eq!(kind_copy("stdio"), "Local command");
     assert_eq!(kind_copy("http"), "Remote");
-    // goose's config file spells the same transport this way; both are a
-    // server somewhere else, so both get one sentence.
     assert_eq!(kind_copy("streamable_http"), "Remote");
     assert_eq!(kind_copy("builtin"), "Built in");
     assert_eq!(kind_copy("platform"), "Built in");
-    // A kind goose has not invented yet still must not leak a schema word.
     assert_eq!(kind_copy("carrier_pigeon"), "Extension");
 }
 
-/// Busy outranks failed outranks the server's own answer: a toggle in
-/// flight is the most recent true thing about the row.
 #[test]
 fn what_the_user_just_asked_for_outranks_the_last_list() {
     assert_eq!(RowState::of(true, false, false), RowState::On);
@@ -43,8 +35,6 @@ fn what_the_user_just_asked_for_outranks_the_last_list() {
     assert_eq!(RowState::of(true, true, true), RowState::Busy);
 }
 
-/// Every state has a word and a dot class `shared.css` actually defines —
-/// a state that fell through to no dot would be an invisible one.
 #[test]
 fn every_state_has_a_word_and_a_dot() {
     for state in [
@@ -65,8 +55,6 @@ fn the_meta_line_is_the_state_then_the_kind() {
     assert_eq!(meta_line(RowState::Failed, "builtin"), "Failed · Built in");
 }
 
-/// An empty allowlist is the dangerous one, and the row says so in words
-/// rather than leaving a reassuring blank.
 #[test]
 fn no_allowlist_reads_as_everything() {
     assert_eq!(
@@ -85,8 +73,6 @@ fn a_long_allowlist_is_summarised_rather_than_listed() {
     );
 }
 
-/// `display_name` wins where goose gives one; an `mcp` extension has none,
-/// so its config key is made readable instead of shown as a key.
 #[test]
 fn a_title_prefers_gooses_display_name_over_a_config_key() {
     let builtin = GooseExtension::Builtin {
@@ -102,20 +88,12 @@ fn a_title_prefers_gooses_display_name_over_a_config_key() {
     assert_eq!(title_for(&entry(Vec::new()).extension), "Mail imap");
 }
 
-/// Two screens under one dump key means the second overwrites the first in
-/// the gallery, and whatever it was showing sits outside every check
-/// `docs/audit.js` performs — which has happened, to a whole branch of it.
 #[test]
 fn each_screen_dumps_under_a_key_of_its_own() {
     assert_ne!(dump_key(Screen::List), dump_key(Screen::Detail));
-    // The list's key is the destination id, which is what the shell falls
-    // back to when a destination names no screen.
     assert_eq!(dump_key(Screen::List), "extensions");
 }
 
-/// Every catalogue entry must carry a non-empty allowlist. An empty one is
-/// refused by `add_extension_verified`, so the mistake would surface as a
-/// failed add — but it is a mistake to make impossible at the source.
 #[test]
 fn no_catalogue_entry_can_call_everything() {
     for entry in CATALOG.iter() {
@@ -129,29 +107,10 @@ fn no_catalogue_entry_can_call_everything() {
     }
 }
 
-// ------------------------------------------------------------ the server
-//
-// Everything past the catalogue needs a client. `set_enabled` and
-// `add_from_catalog` are one `let Some(client) = ... else` away from
-// returning, and — more to the point — the three rules this module exists
-// to hold are properties of WHAT WENT OUT, not of any signal left behind:
-// the credential is stored before the extension is added, the extension is
-// added switched OFF, and it is only switched on after the allowlist has
-// come back intact. None of those is visible in `Ctx` afterwards. So these
-// run against `crate::serverkit`'s loopback JSON-RPC server and assert on
-// its request log.
-
-/// Todoist is the entry every add test below uses. Named as well as
-/// indexed, because a reordering of `CATALOG` would otherwise move these
-/// tests silently onto a different service with different secrets.
 const TODOIST: usize = 0;
 
-/// The token an add test types in. Never a real-looking one, and checked
-/// for by string: it must reach exactly one frame.
 const TOKEN: &str = "tok-secret-42";
 
-/// The catalogue entry at `index` listed back exactly as it was sent —
-/// what a goose that stored it correctly answers with.
 fn faithful_entry(index: usize) -> Value {
     json!({
         "extension": serde_json::to_value((CATALOG[index].build)()).unwrap(),
@@ -160,10 +119,6 @@ fn faithful_entry(index: usize) -> Value {
     })
 }
 
-/// The same entry with its allowlist tampered with. `Some(list)` rewrites
-/// it; `None` removes the key entirely, which is what goose sends when the
-/// stored allowlist is empty — the silent camelCase failure this whole
-/// module is built around.
 fn mangled_entry(index: usize, tools: Option<&[&str]>) -> Value {
     let mut entry = faithful_entry(index);
     let extension = entry["extension"]
@@ -180,8 +135,6 @@ fn mangled_entry(index: usize, tools: Option<&[&str]>) -> Value {
     entry
 }
 
-/// A goose that stores the secret, accepts the add, lists it back intact
-/// and starts the MCP server.
 fn happy(method: &str, _params: &Value) -> Reply {
     match short(method) {
         "config/extensions/list" => ok(json!({
@@ -193,15 +146,10 @@ fn happy(method: &str, _params: &Value) -> Reply {
     }
 }
 
-/// A goose whose secret store will not take a write. It refuses
-/// everything, which is the point: the assertion below is that nothing
-/// after the `config/upsert` was even attempted.
 fn refuses_every_write(_method: &str, _params: &Value) -> Reply {
     rpc_error(-32603, "secrets.yaml is not writable")
 }
 
-/// A goose that stores the credential and then rejects the extension
-/// itself — an `sse` server, a field combination it will not take.
 fn refuses_the_extension(method: &str, params: &Value) -> Reply {
     if short(method) == "config/extensions/add" {
         return rpc_error(-32602, "unsupported extension shape");
@@ -243,20 +191,14 @@ fn set_enabled_fails(method: &str, params: &Value) -> Reply {
     happy(method, params)
 }
 
-/// A goose whose config plane is broken.
 fn list_breaks(_method: &str, _params: &Value) -> Reply {
     rpc_error(-32603, "config.yaml is unreadable")
 }
 
-/// A goose with no extensions plane at all. `-32601` is its own signal for
-/// "this feature is absent", not merely "this server is old".
 fn no_extensions_at_all(_method: &str, _params: &Value) -> Reply {
     rpc_error(-32601, "Method not found")
 }
 
-/// The screen's whole state after an add, in one readable tuple: the
-/// sticky failure, whether the add is still in flight, and whether the
-/// sheet closed.
 fn outcome(h: &Harness) -> (Option<String>, bool, Sheet) {
     h.with(|ctx| {
         (
@@ -271,8 +213,6 @@ fn outcome(h: &Harness) -> (Option<String>, bool, Sheet) {
     })
 }
 
-/// Open the catalogue on Todoist, the way tapping it does, so a test can
-/// say whether a failure left the sheet where the user could retry.
 fn open_the_sheet(h: &Harness) {
     h.with(|ctx| ctx.extensions.sheet.clone().set(Sheet::Picked(TODOIST)));
 }
@@ -286,12 +226,6 @@ fn the_add_tests_are_pointed_at_todoist() {
     );
 }
 
-// ---- the list ----
-
-/// The warnings banner is the only place a phone user can ever learn that
-/// an extension exists but failed to parse: goose simply leaves it out of
-/// `extensions`, so without this the screen would show a shorter list and
-/// say nothing at all.
 #[test]
 fn a_config_file_problem_reaches_the_screen_beside_the_list_it_shortened() {
     fn warns(_method: &str, _params: &Value) -> Reply {
@@ -327,9 +261,6 @@ fn a_config_file_problem_reaches_the_screen_beside_the_list_it_shortened() {
     });
 }
 
-/// A refresh with no client must leave the list exactly as it was — and
-/// above all must not start it loading, because nothing would ever stop
-/// the spinner.
 #[test]
 fn a_refresh_without_a_connection_leaves_the_list_alone() {
     let mut h = Harness::offline();
@@ -342,9 +273,6 @@ fn a_refresh_without_a_connection_leaves_the_list_alone() {
     assert_eq!(h.toast(), None, "being offline is not news worth a toast");
 }
 
-/// A server that cannot read its config is a failure to keep ON SCREEN:
-/// there is nothing behind it to look at, so a toast would take the only
-/// explanation away with it after four seconds.
 #[test]
 fn a_list_that_fails_with_nothing_behind_it_stays_on_screen() {
     let (mut h, _server) = Harness::connected(list_breaks);
@@ -367,8 +295,6 @@ fn a_list_that_fails_with_nothing_behind_it_stays_on_screen() {
     });
 }
 
-/// `-32601` is goose's own "this feature is absent", and it must read as
-/// unsupported rather than as an error with a Retry that cannot work.
 #[test]
 fn missing_extension_support_marks_list_unsupported_without_inline_error() {
     let (mut h, _server) = Harness::connected(no_extensions_at_all);
@@ -386,12 +312,6 @@ fn missing_extension_support_marks_list_unsupported_without_inline_error() {
     });
 }
 
-// ---- the toggle ----
-
-/// Not an optimistic flip. Switching an extension on spawns a subprocess
-/// or dials a remote MCP server and can fail after the call returns, so
-/// the server is asked again — and the re-list must come AFTER the toggle,
-/// or the screen settles on the state it had before the change.
 #[test]
 fn a_toggle_is_followed_by_a_re_list_rather_than_believed() {
     let (mut h, server) = Harness::connected(happy);
@@ -412,8 +332,6 @@ fn a_toggle_is_followed_by_a_re_list_rather_than_believed() {
     );
 }
 
-/// A failed toggle keeps a failed dot on the row as well as toasting,
-/// because the toast fades and the news must not fade with it.
 #[test]
 fn a_failed_toggle_marks_the_row_and_not_only_the_toast() {
     let (mut h, server) = Harness::connected(set_enabled_fails);
@@ -440,16 +358,6 @@ fn a_failed_toggle_marks_the_row_and_not_only_the_toast() {
     );
 }
 
-// ---- adding from the catalogue ----
-
-/// The whole add, in the order the rules require: the credential is stored
-/// first, the extension is added SWITCHED OFF, the allowlist is read back,
-/// only then is it switched on, and only then is it brought up in a
-/// session to prove the credential works.
-///
-/// Reordering any two of those is a real security regression and none of
-/// them is visible in `Ctx` afterwards, which is why this asserts on the
-/// request log rather than on the screen.
 #[test]
 fn an_add_stores_the_secret_first_and_never_goes_live_unverified() {
     let (mut h, server) = Harness::connected(happy);
@@ -504,10 +412,6 @@ fn an_add_stores_the_secret_first_and_never_goes_live_unverified() {
     );
 }
 
-/// A credential goes one way only. The value the user typed rides in
-/// exactly one frame — `config/upsert` with `isSecret` — and is never
-/// echoed back, never sent again, and never written into `Settings`, which
-/// is persisted to disk.
 #[test]
 fn the_typed_credential_reaches_one_frame_and_no_persisted_state() {
     let (mut h, server) = Harness::connected(happy);
@@ -539,11 +443,6 @@ fn the_typed_credential_reaches_one_frame_and_no_persisted_state() {
     );
 }
 
-/// The failure this module is built around: goose accepts a camelCase
-/// `availableTools`, drops it in silence, and reads the absent allowlist as
-/// "every tool this server publishes". It must never go live, and the
-/// screen has to say so where the user is looking rather than in a toast
-/// they are about to miss.
 #[test]
 fn an_allowlist_that_did_not_stick_never_switches_the_extension_on() {
     let cases: [(crate::serverkit::Script, &str); 2] = [
@@ -590,7 +489,6 @@ fn an_allowlist_that_did_not_stick_never_switches_the_extension_on() {
     }
 }
 
-/// Refreshing the list must preserve the setup failure on the sheet.
 #[test]
 fn the_report_outlives_the_refresh_that_follows_it() {
     let (mut h, server) = Harness::connected(drops_a_tool);
@@ -606,9 +504,6 @@ fn the_report_outlives_the_refresh_that_follows_it() {
     );
 }
 
-/// An add goose rejects outright is not a verification failure, and must
-/// not borrow that sentence: nothing is on the server, so "it is switched
-/// off there" would be a claim about something that does not exist.
 #[test]
 fn an_extension_goose_refuses_is_reported_as_itself() {
     let (mut h, server) = Harness::connected(refuses_the_extension);
@@ -641,9 +536,6 @@ fn an_extension_goose_refuses_is_reported_as_itself() {
     );
 }
 
-/// A credential that could not be stored means the extension must not be
-/// added at all: a stdio server whose `envKeys` name a missing secret dies
-/// at startup, and a header one just 401s later.
 #[test]
 fn a_credential_that_would_not_store_stops_the_add_before_it_starts() {
     let (mut h, server) = Harness::connected(refuses_every_write);
@@ -663,9 +555,6 @@ fn a_credential_that_would_not_store_stops_the_add_before_it_starts() {
     assert!(!busy, "the sheet is stuck showing a spinner");
 }
 
-/// The handshake is the only honest credential check there is, and its
-/// failure has to read as "configured but not working" plus what to do
-/// about it — not as a bare RPC error, and not as success.
 #[test]
 fn an_extension_that_will_not_start_is_reported_as_a_credential_problem() {
     let (mut h, server) = Harness::connected(will_not_start);
@@ -697,9 +586,6 @@ fn an_extension_that_will_not_start_is_reported_as_a_credential_problem() {
     assert_eq!(h.toast(), None, "a failed add still toasted \"connected\"");
 }
 
-/// With a chat already open the handshake borrows it. Creating a second
-/// session would be a session the user did not ask for, and deleting it
-/// afterwards is a delete this test proves is never aimed at theirs.
 #[test]
 fn an_open_chat_is_borrowed_for_the_handshake_rather_than_a_new_session() {
     let (mut h, server) = Harness::connected(happy);
@@ -728,9 +614,6 @@ fn an_open_chat_is_borrowed_for_the_handshake_rather_than_a_new_session() {
     );
 }
 
-/// A half-filled-in Settings must not stop the credential being checked:
-/// the throwaway session exists for as long as it takes one MCP server to
-/// start, and nothing runs in it.
 #[test]
 fn a_working_directory_that_is_not_a_path_still_gets_a_handshake() {
     let (mut h, server) = Harness::connected(happy);
@@ -750,8 +633,6 @@ fn a_working_directory_that_is_not_a_path_still_gets_a_handshake() {
     );
 }
 
-/// The fallback rule on its own, including the trim: a directory with
-/// spaces around it is still the directory it names.
 #[test]
 fn the_handshake_root_is_the_configured_directory_or_slash() {
     let h = Harness::offline();
@@ -772,8 +653,6 @@ fn the_handshake_root_is_the_configured_directory_or_slash() {
     }
 }
 
-/// An index the catalogue does not have does nothing at all — no half-add,
-/// no spinner, no request.
 #[test]
 fn an_index_off_the_end_of_the_catalogue_sends_nothing() {
     let (mut h, server) = Harness::connected(happy);

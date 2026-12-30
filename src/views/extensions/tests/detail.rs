@@ -1,11 +1,5 @@
 use super::*;
 
-// -----------------------------------------------------------------------
-// The detail.
-
-/// The list is refreshed under this screen, so an extension removed on the
-/// server disappears while its detail is up. Saying so beats a blank page,
-/// and the bar still needs a word in it.
 #[test]
 fn removed_extension_shows_generic_detail_title_and_configuration_notice() {
     fn seed(ctx: &AppCtx) {
@@ -26,9 +20,6 @@ fn removed_extension_shows_generic_detail_title_and_configuration_notice() {
     );
 }
 
-/// The detail's whole job: what it is, what it runs, what it may call. The
-/// command line is server text and takes the mono treatment, and the
-/// credential is named and never valued.
 #[test]
 fn a_local_extension_shows_the_command_line_it_runs_on_the_server() {
     fn seed(ctx: &AppCtx) {
@@ -75,8 +66,6 @@ fn a_local_extension_shows_the_command_line_it_runs_on_the_server() {
     );
 }
 
-/// A command with no arguments is the command, with no trailing space and
-/// no empty join artefact.
 #[test]
 fn a_command_with_no_arguments_is_shown_alone() {
     fn seed(ctx: &AppCtx) {
@@ -101,8 +90,6 @@ fn a_command_with_no_arguments_is_shown_alone() {
     );
 }
 
-/// A remote extension has a URL and no command. Showing the wrong one — or
-/// both — would describe a process that does not exist.
 #[test]
 fn a_remote_extension_shows_its_url_instead_of_a_command() {
     fn seed(ctx: &AppCtx) {
@@ -138,9 +125,6 @@ fn a_remote_extension_shows_its_url_instead_of_a_command() {
     );
 }
 
-/// A builtin runs inside goose: no command, no URL, and nothing to read
-/// from the keyring. It also carries goose's own display name, which is the
-/// one that belongs on screen.
 #[test]
 fn a_builtin_has_no_transport_facts_of_its_own() {
     fn seed(ctx: &AppCtx) {
@@ -182,8 +166,6 @@ fn a_builtin_has_no_transport_facts_of_its_own() {
     );
 }
 
-/// The detail is the last place to notice an extension that can call
-/// everything, and it is the place with room to say what that means.
 #[test]
 fn a_detail_with_no_allowlist_says_every_tool_is_callable() {
     fn seed(ctx: &AppCtx) {
@@ -226,8 +208,6 @@ fn the_detail_heading_keeps_its_title_and_optional_subtitle() {
         let mut showing = ctx.extensions.open;
         showing.set(Some("mail-imap".to_owned()));
     }
-    // A config name that already reads as a name: there is nothing for a
-    // subtitle to add, so there must not be one.
     fn open_self_titled(ctx: &AppCtx) {
         show(
             ctx,
@@ -256,9 +236,6 @@ fn the_detail_heading_keeps_its_title_and_optional_subtitle() {
     );
 }
 
-/// A `platform` extension carries no timeout field at all, so the row must
-/// be absent rather than showing a guessed number. Direct, because the
-/// difference between `None` and `Some(0)` is invisible in markup.
 #[test]
 fn only_the_variants_that_carry_a_timeout_report_one() {
     assert_eq!(timeout_of(&mail()), Some(300));

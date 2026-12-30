@@ -10,9 +10,6 @@ license = "MIT"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
 serde_json = "1"
 
-# The other side of the wire, so a test can prove the two agree on a path and a
-# field name rather than each agreeing with itself. `mock-goose-server` takes
-# `goose-acp-client` for the same reason.
 [dev-dependencies]
 sha2 = "0.10"
 opencode-client = { path = "../opencode-client" }

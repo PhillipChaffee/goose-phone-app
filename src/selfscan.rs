@@ -1,15 +1,6 @@
-//! Inspect production Rust without counting test fixtures or comments.
-//! The module walk includes both mobile targets, even during host tests.
 pub(crate) const TEST_ONLY: &str = "#[cfg(test)]";
 
-/// The code in `source` that no test in `source` wrote: everything outside the
-/// `#[cfg(test)]` items, minus the comment lines.
 pub(crate) fn code_of(file: &str, source: &str) -> String {
-    // Strip prose before matching code so examples cannot satisfy assertions.
-    // BEFORE the cut rather than after it, because the cut is line-based: a
-    // comment line inside a test module that happens to end in `;` would
-    // otherwise be read as the end of the item and let the rest of the module
-    // back in.
     let prose_free: String = source
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
@@ -17,11 +8,6 @@ pub(crate) fn code_of(file: &str, source: &str) -> String {
         .join("\n");
     let code = without_items_under(&prose_free, TEST_ONLY);
 
-    // THE CUT'S OWN ASSUMPTION, CHECKED. `without_items_under` matches a whole
-    // LINE, so it only ever removes an item written at column 0 — and a
-    // `#[cfg(test)]` on a method inside an `impl` block is indented, would be
-    // left behind, and would hand this scan test source to answer with. No file
-    // under `src/` has one today; this is what says so when one arrives.
     assert!(
         !code.contains(TEST_ONLY),
         "{file}: still carries `{TEST_ONLY}` after the cut, which means it is \
@@ -30,15 +16,6 @@ pub(crate) fn code_of(file: &str, source: &str) -> String {
          be read as shipping code."
     );
 
-    // THE POST-CONDITION, and the whole reason to call this rather than
-    // `include_str!` directly.
-    //
-    // The cut above is one heuristic about where a test item starts and ends.
-    // This is the guarantee, and it holds however the file is arranged: a
-    // `#[test]` fn written above the code, a second test module, a test module
-    // reached by some other attribute, an item whose end the line walk missed.
-    // Any of them leaves test source in the region and fails HERE, loudly,
-    // instead of quietly going back to a suite that cannot fail.
     assert!(
         !code.contains("#[test]"),
         "{file}: the region this scan reads still contains test code, so an \
@@ -46,8 +23,6 @@ pub(crate) fn code_of(file: &str, source: &str) -> String {
          deleted. That is the bug this function exists to make impossible — \
          see the module comment for the measurement."
     );
-    // And a scan that matched nothing at all would pass forever. The floor is
-    // `src/shell/mod.rs`'s habit: say out loud that the fixture was found.
     assert!(
         code.contains("fn "),
         "{file}: the code outside the test items holds no function at all — \
@@ -56,12 +31,6 @@ pub(crate) fn code_of(file: &str, source: &str) -> String {
     code
 }
 
-/// `code` with every top-level item annotated `marker` removed.
-///
-/// LINE-BASED, and `cargo fmt --all -- --check` is what makes that sound: a
-/// top-level item starts at column 0 and ends either at a line ending in `;`
-/// or at a `}` alone in column 0, and everything in between is indented. So
-/// Strip the entire item to avoid matching fixture text inside a test module.
 pub(crate) fn without_items_under(code: &str, marker: &str) -> String {
     let mut out: Vec<&str> = Vec::new();
     let mut skipping = false;
@@ -97,14 +66,11 @@ use syn::{
     Attribute, Item, Meta,
 };
 
-/// Follow the declarations in a crate or module directory. A test module
-/// can point anywhere with #[path], and its children need no test attributes.
 pub(crate) fn production_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     modules(root, false)
 }
 
 fn modules(root: &Path, host_only: bool) -> io::Result<Vec<PathBuf>> {
-    // A file named main.rs or lib.rs next to mod.rs is just a child.
     let roots: &[&str] = if root.join("mod.rs").is_file() {
         &["mod.rs"]
     } else {
@@ -196,9 +162,6 @@ fn children(
     }
 }
 
-/// An on-disk file may be absent from the production inventory only when
-/// a declaration explicitly excludes it or one of its ancestors. Build the
-/// exemption set from disk, independently of the reachable-file walk.
 pub(crate) fn production_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<PathBuf>> {
     let mut excluded_files = BTreeSet::new();
     let mut parents = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
@@ -227,8 +190,6 @@ pub(crate) fn production_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<Pa
             },
         );
     }
-    // An alias behind cfg(test) cannot exempt the module's other paths.
-    // Propagate exclusion only when all ungated parents are excluded too.
     loop {
         let before = excluded_files.len();
         for (child, incoming) in &parents {
@@ -246,8 +207,6 @@ pub(crate) fn production_exclusions(files: &[PathBuf]) -> io::Result<BTreeSet<Pa
     Ok(excluded_files)
 }
 
-// Treat unknown targets and features as possible. Only skip a branch if
-// its cfg cannot hold in the production build(s) under consideration.
 fn impossible(meta: &Meta, host_only: bool) -> bool {
     if meta.path().is_ident("test") {
         return true;
@@ -324,8 +283,6 @@ impl<'ast> Visit<'ast> for Mask {
         }
     }
 
-    // An excluded attribute left on any unsupported syntax must never
-    // quietly let that syntax supply a class, heading, or sentence.
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
         if excluded(std::slice::from_ref(attr), self.host_only) {
             self.unsupported = Some(attr.span().start().line);
@@ -367,7 +324,6 @@ impl<'ast> Visit<'ast> for Mask {
     }
 }
 
-/// Retain original byte and line offsets, including after multiline tests.
 pub(crate) fn production_source(path: &Path) -> io::Result<String> {
     masked(path, false)
 }
@@ -416,7 +372,6 @@ pub(crate) fn writer_sources(root: &Path) -> io::Result<BTreeMap<String, String>
         .collect()
 }
 
-/// All production scans in this binary inspect the same immutable source tree.
 pub(crate) fn writer_sources_cached() -> &'static BTreeMap<String, String> {
     static SOURCES: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
     SOURCES.get_or_init(|| {
@@ -429,8 +384,6 @@ pub(crate) fn writer_sources_cached() -> &'static BTreeMap<String, String> {
     })
 }
 
-/// Visit sibling tokens together so a comma in a nested call or quoted text
-/// cannot terminate an attribute on its parent element.
 pub(crate) fn groups(
     stream: proc_macro2::TokenStream,
     inspect: &mut impl FnMut(&[proc_macro2::TokenTree]),
@@ -503,8 +456,6 @@ pub(crate) struct Function {
     pub(crate) tokens: String,
 }
 
-/// Keep each pane's heading and crumb tied to the function defining it.
-/// Only real tokens survive here, even if a comment quotes an entire node.
 pub(crate) fn functions(path: &Path, source: &str) -> io::Result<BTreeMap<String, Function>> {
     let file = parse(path, source)?;
     let mut out = BTreeMap::new();
@@ -531,8 +482,6 @@ pub(crate) fn functions(path: &Path, source: &str) -> io::Result<BTreeMap<String
     Ok(out)
 }
 
-/// Whether the character before `at` can be part of an identifier, which is how
-/// the `r` of `mirror` is told from the `r` of `r"…"`.
 fn preceded_by_word_char(chars: &[char], at: usize) -> bool {
     at > 0
         && chars
@@ -540,7 +489,6 @@ fn preceded_by_word_char(chars: &[char], at: usize) -> bool {
             .is_some_and(|c| c.is_alphanumeric() || *c == '_')
 }
 
-/// From `open` to the closing quote: the text, and the index just past it.
 fn quoted_string(chars: &[char], open: usize) -> (String, usize) {
     let mut text = String::new();
     let mut i = open;
@@ -562,8 +510,6 @@ fn quoted_string(chars: &[char], open: usize) -> (String, usize) {
     (text, chars.len())
 }
 
-/// The same for `r##"…"##`, which has no escapes at all: the close is a quote
-/// followed by exactly `hashes` hashes.
 fn raw_string(chars: &[char], open: usize, hashes: usize) -> (String, usize) {
     let mut text = String::new();
     let mut i = open;
@@ -577,11 +523,6 @@ fn raw_string(chars: &[char], open: usize, hashes: usize) -> (String, usize) {
     (text, chars.len())
 }
 
-/// Past the `'` at `at`, whichever of the two things it starts.
-///
-/// `'a` is a lifetime and one character long; `'x'`, `'\n'` and `'\''` are char
-/// literals and have to be stepped over whole, because the quote inside `'"'`
-/// would otherwise open a string that runs to the next one.
 fn past_char_or_lifetime(chars: &[char], at: usize) -> usize {
     if chars.get(at + 1) == Some(&'\\') {
         let mut i = at + 2;
@@ -646,8 +587,6 @@ pub(crate) enum Language {
     Css,
 }
 
-/// Track quoted delimiters and comment text in the same pass. Literal
-/// offsets are bytes, citation positions are one-based source lines.
 pub(crate) fn lex(source: &str, language: Language) -> Lexed {
     let slashes = language != Language::Css;
     let rust = language == Language::Rust;

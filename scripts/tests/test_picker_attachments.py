@@ -1,5 +1,3 @@
-"""Synthetic XCTest evidence for image cycles and the near-limit text tray."""
-
 import json
 import runpy
 import unittest

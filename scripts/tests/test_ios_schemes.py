@@ -1,5 +1,3 @@
-"""Static checks for the shared Xcode schemes before Simulator discovery."""
-
 import plistlib
 import re
 import unittest

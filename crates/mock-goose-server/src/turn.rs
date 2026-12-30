@@ -1,16 +1,3 @@
-//! The scripted agent turn: what `session/prompt` streams back.
-//!
-//! Every step is cancellable, because the Stop button is the thing this
-//! script exists to exercise. Prompt keywords: "slow" = a long stream (time
-//! to hit Stop), "notool" = skip the tool call and its permission prompt,
-//! "diff" = add a file edit that carries both halves of its diff, "nokind" =
-//! add a tool call with no `kind` field on it at all. The exact prompt
-//! "slow notool paragraphs" streams short numbered lines for the phone driver.
-//!
-//! A prompt is a `ContentBlock` array, not a string: the text is the first
-//! *text* block, and anything else in the array is an attachment, which the
-//! answer says back and the replay record keeps.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,35 +13,16 @@ use crate::workload::Scenario;
 
 static SERVER_REQ_ID: AtomicU64 = AtomicU64::new(1);
 
-/// Server->client requests awaiting an answer (permission prompts), keyed by
-/// the JSON-encoded request id the client echoes back.
 pub(crate) type Pending = Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>;
 
-/// Rounds running on this connection right now, keyed by the `session/prompt`
-/// id that started them. A turn removes its own entry when it finishes; what
-/// is left when the socket dies is what [`abandon`] is handed.
 pub(crate) type InFlight = Arc<Mutex<HashMap<String, Abandoned>>>;
 
-/// What a round leaves behind when the client goes away in the middle of it.
-///
-/// The prompt and the title, and nothing else. That is not a simplification:
-/// it is what goose 1.46.0 was measured doing (`docs/permission-durability.md`
-/// section 0), and the session coming back named after work with no trace of
-/// having happened is the whole failure.
 pub(crate) struct Abandoned {
     sid: String,
     user_text: String,
-    /// The `user_message_chunk` records for the prompt, in the order the
-    /// blocks arrived — an attachment is one of these too.
     prompt: Vec<Value>,
 }
 
-/// Write down the only part of an abandoned round that survives.
-///
-/// Deliberately NOT symmetric with [`finish`]: no round updates, no snippet
-/// worth reading, `message_count` up by the one message that exists. A mock
-/// that also wrote a `failed` tool call, or a "declined" note, would be
-/// reproducing the account section 0 falsified rather than what it measured.
 pub(crate) fn abandon(state: &Shared, round: Abandoned) {
     let now = stamp(now_epoch()).rfc3339;
     let mut s = state.lock().unwrap();
@@ -99,31 +67,23 @@ impl TurnCancellations {
     }
 }
 
-/// One scripted turn in flight: where its updates go, how it is cancelled,
-/// and the transcript accumulated for replay on `session/load`.
 struct Turn {
     out: Out,
     sid: String,
     cancel: Arc<Notify>,
     delay: Duration,
     record: Vec<Value>,
-    /// How many blocks of the prompt were not text. Said back in the answer:
-    /// against a mock, "did the attachment actually reach the server" is
-    /// otherwise a question only a packet capture can settle.
     attachments: usize,
 }
 
-/// The client sent `session/cancel` while the turn was streaming.
 struct Cancelled;
 
 impl Turn {
-    /// Send a `session/update` and keep it for replay on `session/load`.
     fn emit(&mut self, update: Value) {
         session_update(&self.out, &self.sid, &update);
         self.record.push(update);
     }
 
-    /// Pause between updates, ending the turn early if a cancel lands first.
     async fn step(&self) -> Result<(), Cancelled> {
         self.pause(self.delay).await
     }
@@ -136,7 +96,6 @@ impl Turn {
         }
     }
 
-    /// Thinking stream.
     async fn think(&mut self) -> Result<(), Cancelled> {
         for part in ["Let me think about ", "what you're asking…"] {
             self.step().await?;
@@ -148,8 +107,6 @@ impl Turn {
         Ok(())
     }
 
-    /// Ask the client to approve the scripted tool call and wait for its
-    /// answer; `true` once one of the `allow*` options comes back.
     async fn ask_permission(&self, pending: &Pending) -> Result<bool, Cancelled> {
         let (tx, rx) = oneshot::channel();
         let request_id = format!("srv-{}", SERVER_REQ_ID.fetch_add(1, Ordering::Relaxed));
@@ -179,7 +136,6 @@ impl Turn {
             .is_some_and(|o| o.starts_with("allow")))
     }
 
-    /// Tool call with a permission round-trip.
     async fn tool_call(&mut self, pending: &Pending) -> Result<(), Cancelled> {
         self.step().await?;
         self.emit(
@@ -206,26 +162,6 @@ impl Turn {
         Ok(())
     }
 
-    /// A file edit, carrying BOTH halves of its diff.
-    ///
-    /// The one shape of `ToolCallContent` no fixture in this repo could
-    /// produce. The mock's other tool call answers with `{"type":"content"}`,
-    /// and `crates/mock-opencode-server` has no diff either, so
-    /// `goose-acp-client`'s `diff` arm was decoded only by unit tests over
-    /// hand-written JSON — which is how the client came to throw `oldText`
-    /// away for the life of the crate without anything noticing (#191). A
-    /// client type nothing on the wire can reach is a client type nobody is
-    /// testing.
-    ///
-    /// BOTH HALVES AND THEY DIFFER, which is the whole point: `oldText` alone
-    /// proves the field is carried, and a renderer that has to compute
-    /// additions against deletions needs two texts that are actually
-    /// different. Three lines each, with one line changed and one added, so a
-    /// diff card built on this has a `+`, a `−` and a context line to show.
-    ///
-    /// No permission round-trip. The shell call above already exercises that
-    /// path, and this one is here to put a shape on the wire, not to script a
-    /// second ask.
     async fn edit_call(&mut self) -> Result<(), Cancelled> {
         self.step().await?;
         self.emit(
@@ -243,38 +179,6 @@ impl Turn {
         Ok(())
     }
 
-    /// A tool call with NO `kind` on it, which is the one shape neither fake
-    /// could produce.
-    ///
-    /// `src/views/chat.rs` gives a tool card one leading mark and picks which
-    /// by asking whether the kind has a word: the eight it knows get
-    /// `.tool-kind`, and everything else — `other`, an extension's own verb,
-    /// or the field simply not being there — gets `.tool-icon` with a glyph.
-    /// Every tool `mock-goose-server` and `mock-opencode-server` put on the
-    /// wire carries `execute`, `edit` or `read`, so the icon arm was
-    /// unreachable by driving: `.tool-icon` appears in two captured states and
-    /// both are phone keys, while all twenty `desktop-` states render
-    /// `.tool-kind`. `assets/desktop/95-transcript.css`'s
-    /// `.pane-main .scroll.chat .tool-icon` — the 38px column #211 put the two
-    /// marks on — was measured by nothing on the half it was written for
-    /// (#248).
-    ///
-    /// THE FIELD ABSENT AND NOT `"kind":"other"`, which are the same card and
-    /// different wires. `ToolCall.kind` is `Option<String>` in
-    /// `goose-acp-client` and `src/chats/transcript.rs` resolves `None` to `"other"`, so
-    /// the app cannot tell them apart — but nothing on either wire has ever
-    /// made that `None`, so the `unwrap_or_else` was decoded only by unit
-    /// tests over hand-written JSON. Same reasoning as the diff above: a
-    /// client type nothing on the wire can reach is a client type nobody is
-    /// testing.
-    ///
-    /// A THIRD CALL RATHER THAN THE SECOND ONE'S KIND DROPPED. #248 offers
-    /// both; this is the one that leaves a transcript holding BOTH card
-    /// shapes, which is the comparison #211 was arguing about and the reason
-    /// the capture wants this keyword rather than a quieter edit.
-    ///
-    /// No permission round-trip, for `edit_call`'s reason: the shell call
-    /// scripts that path already and this is here to put a shape on the wire.
     async fn plain_call(&mut self) -> Result<(), Cancelled> {
         self.step().await?;
         self.emit(
@@ -291,7 +195,6 @@ impl Turn {
         Ok(())
     }
 
-    /// Assistant message stream (markdown showcase).
     async fn answer(
         &mut self,
         answer: Answer,
@@ -321,11 +224,8 @@ impl Turn {
                 "Anything ~~broken~~ else you'd like me to look at?".into(),
             ],
         };
-        // Schedule the two measured profiles from a common origin. Relative
-        // sleeps accumulate scheduler latency across all forty chunks.
         let mut cadence = interval.map(|period| {
             let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-            // A stall longer than a period must not produce a catch-up burst.
             ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             ticks
         });
@@ -349,8 +249,6 @@ impl Turn {
         Ok(())
     }
 
-    /// The scripted turn in order: thinking, the optional tool calls, the
-    /// answer. Stops at the first step the client cancelled.
     async fn script(&mut self, pending: &Pending, script: &Script) -> Result<(), Cancelled> {
         self.think().await?;
         for step in &script.steps {
@@ -373,15 +271,10 @@ impl Turn {
     }
 }
 
-/// A card the scripted turn puts on the wire, and the keyword that asks for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
-    /// The shell call and its permission round-trip. IN by default and taken
-    /// out by "notool", because it is the path most of this fake exists for.
     Shell,
-    /// "diff": a file edit carrying both halves of its diff (#191).
     Edit,
-    /// "nokind": a tool call with no `kind` field at all (#248).
     Plain,
 }
 
@@ -389,31 +282,16 @@ enum Step {
 enum Answer {
     Showcase,
     Slow,
-    // A single growing paragraph exposes only one accessibility frame.
     Paragraphs,
 }
 
-/// What this prompt's keywords asked the turn to do.
-///
-/// A LIST AND NOT A ROW OF FLAGS, which is clippy's own advice at
-/// `struct_excessive_bools` and is the better model anyway: the steps have an
-/// ORDER, that order is what a transcript ends up looking like, and four
-/// parallel `if`s over four bools said nothing about it. It also puts every
-/// keyword in one place, which is a list the module comment, `main.rs`,
-/// `README.md` and `CLAUDE.md` all repeat.
 struct Script {
     scenario: Scenario,
-    /// The cards, in the order the turn plays them.
     steps: Vec<Step>,
     answer: Answer,
 }
 
 impl Script {
-    /// OPT-IN FOR EVERYTHING BUT THE SHELL CALL, and that asymmetry is the
-    /// point rather than an accident: the scripted turn is what every
-    /// app-level test and every captured gallery state is built out of, so a
-    /// second card appearing in it unasked would change all of them to make
-    /// one wire shape reachable.
     fn from_prompt(user_text: &str) -> Self {
         let text = user_text.to_lowercase();
         let mut steps = Vec::new();
@@ -455,9 +333,6 @@ pub(crate) async fn run_turn(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    // The first TEXT block, not the first block: an attached image is another
-    // entry in the same array, and `prompt/0/text` read as empty the moment
-    // one arrived ahead of the message.
     let prompt: Vec<Value> = params
         .get("prompt")
         .and_then(Value::as_array)
@@ -495,27 +370,18 @@ pub(crate) async fn run_turn(
         delay: Duration::from_millis(match script.answer {
             Answer::Showcase => 150,
             Answer::Slow => 400,
-            // Allow for three growth checks, keyboard transitions and Stop.
             Answer::Paragraphs => 800,
         }),
         record: Vec::new(),
         attachments,
     };
 
-    // Real goose only replays user chunks on session/load — it does NOT echo
-    // them during a live turn. Record for replay without emitting. Every
-    // block, not just the text one: replaying an attachment is how the
-    // transcript gets it back after a reconnect, and a mock that dropped them
-    // would make that path untestable without a real server.
     let prompt_record: Vec<Value> = prompt
         .into_iter()
         .map(|content| json!({"sessionUpdate": "user_message_chunk", "content": content}))
         .collect();
     turn.record.extend(prompt_record.iter().cloned());
 
-    // Registered before the first await, so a socket that dies at any point
-    // from here on finds this round rather than missing it by a scheduling
-    // hair. `finish` takes it back out; an aborted turn never reaches that.
     let round_key = request_id.to_string();
     in_flight.lock().unwrap().insert(
         round_key.clone(),
@@ -533,7 +399,6 @@ pub(crate) async fn run_turn(
     );
 
     let stop_reason = if turn.script(&pending, &script).await.is_ok() {
-        // Auto-title + final usage, then resolve the prompt.
         turn.emit(
             json!({"sessionUpdate":"session_info_update","title":auto_title(&user_text),
                    "updatedAt":"2026-08-21T12:00:00Z"}),
@@ -548,7 +413,6 @@ pub(crate) async fn run_turn(
         "cancelled"
     };
 
-    // The round reached its own end, so there is nothing to abandon.
     in_flight.lock().unwrap().remove(&round_key);
 
     let Turn {
@@ -590,12 +454,8 @@ fn finish(
             data.conversation.extend(record);
             data.message_count += 2;
             data.snippet = format!("Re: {user_text}");
-            // A message moves both clocks, which is what puts the session at
-            // the top of the next `session/list`.
             data.updated_at = now.clone();
             data.sort_at = now;
-            // goose auto-titles only where `user_set_name = FALSE`: a name
-            // somebody typed survives the next thing they say.
             if !data.user_set_name && data.title.is_empty() {
                 data.title = auto_title(user_text);
             }

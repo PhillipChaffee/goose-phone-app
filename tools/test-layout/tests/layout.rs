@@ -1,4 +1,3 @@
-//! Exercise the public command against isolated Cargo targets.
 use std::{fs, path::Path, process::Command};
 
 fn write(root: &Path, name: &str, body: &str) {

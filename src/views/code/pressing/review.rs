@@ -38,10 +38,6 @@ fn seed_gapped_file(ctx: &AppCtx) {
     });
 }
 
-// ------------------------------------------------------ the review screen
-
-/// The review is a screen, so it has a way back to the conversation it is
-/// about.
 #[test]
 fn the_reviews_back_arrow_returns_to_the_chat() {
     let _alone = alone();
@@ -55,9 +51,6 @@ fn the_reviews_back_arrow_returns_to_the_chat() {
     );
 }
 
-/// Soft wrap on and off. A no-wrap body is its own horizontal scrollport,
-/// which is the only way to read a long line on a 402px screen — and the
-/// control has to name the state it would move TO, not the one it is in.
 #[test]
 fn the_wrap_toggle_reaches_every_body_and_renames_itself() {
     let _alone = alone();
@@ -81,8 +74,6 @@ fn the_wrap_toggle_reaches_every_body_and_renames_itself() {
     );
 }
 
-/// The bulk mark finishes the review and then stops being offered — a
-/// control that can do nothing must not be on screen (rule 11).
 #[test]
 fn marking_every_file_reviewed_finishes_the_review() {
     let _alone = alone();
@@ -110,10 +101,6 @@ fn marking_every_file_reviewed_finishes_the_review() {
     );
 }
 
-/// A band folds and unfolds on its head, independently of whether it is
-/// marked reviewed. The native `<summary>` toggle is suppressed so `open`
-/// stays the app's to decide — a DOM that had toggled itself would not
-/// tell the app about it, and the next render would fold it back.
 #[test]
 fn a_bands_head_folds_it_and_unfolds_it_again() {
     let _alone = alone();
@@ -141,9 +128,6 @@ fn a_bands_head_folds_it_and_unfolds_it_again() {
     );
 }
 
-/// Ticking one file's box marks it reviewed, moves the count, and folds
-/// it. The tick is inside a row-sized target and has to stop the click
-/// reaching the head, or marking would also unfold what it just folded.
 #[test]
 fn ticking_a_file_marks_it_reviewed_and_folds_it() {
     let _alone = alone();
@@ -168,9 +152,6 @@ fn ticking_a_file_marks_it_reviewed_and_folds_it() {
     );
 }
 
-/// A deletion's lines are not shown by default — its patch is one `-` row
-/// per line of the file that used to be there — but "not shown" is not
-/// "not available", and the band is the way to ask for them.
 #[test]
 fn a_deletions_lines_come_back_when_the_band_is_pressed() {
     let _alone = alone();
@@ -192,9 +173,6 @@ fn a_deletions_lines_come_back_when_the_band_is_pressed() {
     );
 }
 
-/// `Snapshot.diffFull` sends the whole file in one hunk, so the band
-/// standing in for the untouched middle is what makes a three-line change
-/// readable — and pressing it has to give those lines back.
 #[test]
 fn expanding_a_band_gives_back_the_lines_it_stood_for() {
     let _alone = alone();

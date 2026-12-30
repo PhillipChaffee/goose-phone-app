@@ -7,12 +7,6 @@
 //! unchanged for iOS, Android, and desktop targets.
 //!
 #![doc = include_str!("../tests/fixtures/client_example.md")]
-//!
-//! The layout: `client` owns the transport and the base ACP methods, `types`
-//! holds the base ACP wire types, `goose` holds everything in goose's own
-//! `_goose/unstable/*` namespace, and `error` holds the single error type.
-//! All four are private modules re-exported flat, so the public paths are
-//! `goose_acp_client::Thing` regardless of which file the thing lives in.
 
 mod client;
 mod error;
@@ -36,34 +30,15 @@ pub use probe::{probe, probe_with_fingerprint, ProbeOutcome};
 pub use tls::{ensure_crypto_provider, format_fingerprint, parse_fingerprint};
 pub use types::*;
 
-/// Deserialize `value` into `T`, serialize it straight back, and fail if the
-/// two do not match. Returns the parsed value so a test can go on asserting
-/// about it.
+/// Round-trip a JSON fixture through `T` and return the decoded value.
 ///
-/// This exists because goose sets `deny_unknown_fields` on nothing. A field
-/// this crate spells wrong — `filePath` where the wire says `file_path` —
-/// deserializes to `None`, the call succeeds, the screen shows a blank, and
-/// *nothing anywhere says so*. Round-tripping is what turns that silence into
-/// a failing test that names the field: the correctly-spelled key comes back
-/// out of the DTO's `extra` catch-all, and the misspelled one this crate
-/// declared shows up beside it as an invented `null`.
-///
-/// It replaces the check it is easy to reach for instead —
-/// `assert!(serde_json::from_value::<T>(raw).is_ok())` — which proves nothing
-/// at all for a struct whose fields are every one of them `Option` or
-/// `#[serde(default)]`, which is every DTO in this crate. That assertion
-/// passes on `{}`.
-///
-/// Two things follow for the fixtures it is given. They must be complete
-/// server responses, not minimal ones, because a field absent from the input
-/// cannot be shown to have been read. And `Option` fields on the DTO must not
-/// be `skip_serializing_if`-ed away, because the `null` they serialize is the
-/// evidence.
+/// Use complete server responses to catch misspelled wire keys. A flattened
+/// extra field can preserve the original key while the typed field emits a
+/// second key with a null value.
 ///
 /// # Panics
 ///
-/// If `value` does not deserialize into `T`, if `T` does not serialize, or if
-/// the round trip changed anything.
+/// Panics if decoding or encoding fails or the JSON changes.
 #[expect(
     clippy::panic,
     reason = "test helper: the panic IS the assertion, and it names the field"
@@ -87,8 +62,6 @@ pub fn assert_round_trip<T: DeserializeOwned + Serialize>(value: &Value) -> T {
     parsed
 }
 
-/// Name the keys that changed across a round trip, so the failure message
-/// points at a field instead of asking a reader to diff two long lines.
 fn key_diff(sent: &Value, back: &Value) -> String {
     let (Some(sent), Some(back)) = (sent.as_object(), back.as_object()) else {
         return "not both objects".to_string();

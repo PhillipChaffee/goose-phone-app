@@ -6,7 +6,6 @@ use serde_json::json;
 
 #[component]
 fn Transcript() -> Element {
-    // Render the real chat body in this scope so its generation counts transcript renders.
     crate::views::chat::ChatView()
 }
 

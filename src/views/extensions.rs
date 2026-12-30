@@ -1,14 +1,3 @@
-//! Extensions: what the agent is plugged into, one extension in full, and the
-//! sheet that adds one more.
-//!
-//! The list is the honest picture of the server's config — including the
-//! extensions that predate this app and have no tool allowlist at all, which
-//! are shown as what they are rather than quietly rendered as "3 tools". The
-//! add sheet is a catalogue plus a credential field, and the credential field
-//! is write-only: no reveal control, nothing persisted on the phone, and no
-//! read-back (goose returns a clear prefix for a secret, so reading one back
-//! to "confirm" it would leak it).
-
 use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use goose_acp_client::{GooseExtension, GooseExtensionEntry, McpServer};
@@ -33,8 +22,6 @@ pub(crate) fn ExtensionsView() -> Element {
     let loading = remote.loading();
     let unsupported = remote.unsupported();
 
-    // First look at this screen after connecting fills it in. `use_effect`
-    // reruns when `connected` changes, so reconnecting refreshes too.
     use_effect(move || {
         if (ctx.conn)().is_connected() {
             spawn_forever(async move { refresh(&ctx).await });
@@ -50,9 +37,6 @@ pub(crate) fn ExtensionsView() -> Element {
             "data-refreshing": "{loading}",
 
             if unsupported {
-                // Not a failure and so not a retry: this goose does not have
-                // the extensions plane at all, and asking again cannot change
-                // that.
                 p { class: "empty",
                     "This goose server does not offer extensions."
                 }
@@ -67,9 +51,6 @@ pub(crate) fn ExtensionsView() -> Element {
                     p { class: "error-box", "{message}" }
                 }
 
-                // goose reports a config it could not load and then carries
-                // on without it, so the extension is simply absent from the
-                // list. This banner is the only way a phone user finds out.
                 for warning in warnings {
                     div { key: "{warning}", class: "banner", "{warning}" }
                 }
@@ -107,22 +88,12 @@ pub(crate) fn ExtensionsView() -> Element {
             }
         }
 
-        // At the view's root, never inside `TopBar`: the bar carries
-        // `backdrop-filter`, which makes it the containing block for every
-        // `position: fixed` descendant, and a sheet opened inside it is
-        // trapped in a 94px pill.
         if sheet != Sheet::Closed {
             AddSheet { sheet }
         }
     }
 }
 
-/// One configured extension.
-///
-/// The allowlist line is the point of the row. When it is empty the row says
-/// so in danger colours rather than leaving a reassuring blank: an extension
-/// with no allowlist can call every tool its MCP server publishes, which is
-/// the failure this whole surface is built to make visible.
 #[component]
 fn ExtensionRow(entry: GooseExtensionEntry, toggle: Option<crate::extensions::Toggle>) -> Element {
     let ctx = use_app_ctx();
@@ -138,9 +109,6 @@ fn ExtensionRow(entry: GooseExtensionEntry, toggle: Option<crate::extensions::To
         mine.as_ref().is_some_and(|t| t.failed),
     );
 
-    // Only offer controls that do something (design rule 11): an extension the
-    // server stored without a config key has nothing `set-enabled` can address,
-    // so it gets no tray rather than a button that always fails.
     let actions = config_key.map_or_else(Vec::new, |key| {
         let face = if enabled {
             RowFace::plain("Disable", "pause")
@@ -193,17 +161,10 @@ fn heading(ctx: &AppCtx) -> Heading {
     };
     let title = title_for(&entry.extension);
     let name = entry.extension.name().to_owned();
-    // The config name, when it is not already the title: it is what you would
-    // grep the server's config.yaml for.
     let subtitle = (name != title).then_some(name);
     Heading::detailed(title, subtitle)
 }
 
-/// One extension in full: what it is, what it runs, what it may call.
-///
-/// Read-only. Enabling and disabling live behind the row's swipe on the list,
-/// which is where a state-changing control belongs (design rule 9), and goose
-/// offers nothing else here that a phone should be editing.
 #[component]
 pub(crate) fn ExtensionDetailView() -> Element {
     let ctx = use_app_ctx();
@@ -225,8 +186,6 @@ pub(crate) fn ExtensionDetailView() -> Element {
     let bar = heading(&ctx);
 
     let Some(entry) = entry else {
-        // The list was refreshed and this one is gone — removed on the server,
-        // or the config was reloaded. Say so rather than showing a blank page.
         return rsx! {
             TopBar { title: bar.title, on_back: back, connection: (ctx.conn)() }
             main { class: "scroll",
@@ -277,10 +236,6 @@ pub(crate) fn ExtensionDetailView() -> Element {
                 if entry.extension.env_keys().is_empty() {
                     p { class: "hint", "This extension needs no credential." }
                 } else {
-                    // Names only. The values are in the server's secret store,
-                    // and there is deliberately no way to ask for them from
-                    // here — `config/read` on a secret returns a clear prefix,
-                    // so reading one back to display it would leak it.
                     for key in entry.extension.env_keys() {
                         p { key: "{key}", class: "hint",
                             "Reads {key} from the server's keyring."
@@ -311,9 +266,6 @@ pub(crate) fn ExtensionDetailView() -> Element {
     }
 }
 
-/// The transport's own facts: a command line for a local server, a URL for a
-/// remote one, and nothing at all for a built-in — which runs inside goose and
-/// has neither.
 fn render_transport(extension: &GooseExtension) -> Element {
     match extension {
         GooseExtension::Mcp { server, .. } => match server.as_ref() {
@@ -352,19 +304,8 @@ const fn timeout_of(extension: &GooseExtension) -> Option<u64> {
     }
 }
 
-/// Something true about an extension that no control here can change — the
-/// fact half of design rule 11's two row shapes, borrowed from the settings
-/// sheet so the two lists read as one grammar.
 #[component]
-fn Fact(
-    name: String,
-    value: String,
-    note: String,
-    /// A command line or a URL: server text, and the one thing on this screen
-    /// that has to be read character by character.
-    #[props(default)]
-    mono: bool,
-) -> Element {
+fn Fact(name: String, value: String, note: String, #[props(default)] mono: bool) -> Element {
     rsx! {
         div { class: "setting-row fact",
             span { class: "setting-main",
@@ -379,18 +320,11 @@ fn Fact(
     }
 }
 
-/// Pick a service, type its credential, connect it.
 #[component]
 fn AddSheet(sheet: Sheet) -> Element {
     let ctx = use_app_ctx();
-    // One draft per credential field of the picked entry. Local to this
-    // component, so it dies with the sheet — credentials are never written to
-    // the persisted `Settings`, and never to `AppCtx` either.
     let mut drafts = use_signal(Vec::<String>::new);
     let busy = (ctx.extensions.busy)();
-    // A tap outside closes — unless an add is in flight. Dismissing mid-add
-    // would take the credential form with it while the calls kept running,
-    // and the one thing you would want next is the field you just typed into.
     let close = move |_| {
         if !*ctx.extensions.busy.peek() {
             ctx.extensions.setup.clone().set(None);
@@ -444,8 +378,6 @@ fn AddSheet(sheet: Sheet) -> Element {
     }
 }
 
-/// The credential fields for one catalogue entry, plus what connecting will
-/// permit.
 #[component]
 fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Element {
     let ctx = use_app_ctx();
@@ -461,18 +393,6 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
         .filter(|_| !busy)
         .map(|setup| setup.error.clone());
 
-    // ONE DRAFT PER SECRET, SIZED FROM THE ENTRY RATHER THAN FROM THE TAP THAT
-    // CHOSE IT. `drafts` belongs to `AddSheet` and dies with it, while
-    // `Sheet::Picked` is in `AppCtx` and does not — so leaving Extensions for
-    // another destination with a service picked and coming back remounts the
-    // sheet with no drafts at all, and the fields below would index past the
-    // end of an empty vector. Dioxus catches a panic thrown in render and
-    // draws nothing, so the symptom was not a crash: it was an empty grey
-    // sheet with no fields, no title and no back button.
-    //
-    // Compared before it is written, which is what makes a set during render
-    // safe here.
-    // the second pass finds the lengths equal and stops.
     let mut drafts = drafts;
     if drafts.peek().len() != entry.secrets.len() {
         drafts.set(vec![String::new(); entry.secrets.len()]);
@@ -480,8 +400,6 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
 
     let extension = (entry.build)();
     let tools = extension.available_tools().join(", ");
-    // Every field must be filled: a blank one would store an empty secret and
-    // the extension would fail to start with a confusing error later.
     let ready = drafts.read().iter().all(|v| !v.trim().is_empty());
 
     rsx! {
@@ -539,7 +457,6 @@ fn CredentialForm(index: usize, drafts: Signal<Vec<String>>, busy: bool) -> Elem
     }
 }
 
-/// One password field per secret the entry names.
 fn credential_fields(
     ctx: &AppCtx,
     entry: &'static CatalogEntry,
@@ -552,10 +469,6 @@ fn credential_fields(
             label { key: "{secret.key}", class: "field-label", "{secret.key}" }
             input {
                 class: "field",
-                // Always a password field, and there is deliberately no
-                // control to reveal it. Even the non-secret-looking ones
-                // (a CalDAV URL, a username) are stored as secrets, so
-                // treating them alike here keeps the story simple.
                 r#type: "password",
                 aria_label: "{secret.key}",
                 disabled: busy,

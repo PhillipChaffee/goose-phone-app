@@ -29,9 +29,6 @@ fn only_the_new_code_screen_has_a_new_session_tray() {
     assert!(!new_code_composer(CodeScreen::ChatList));
 }
 
-/// The limits the browser enforces are the limits the messages quote, and
-/// they get there by substitution — a token that stops matching would
-/// otherwise ship as a `ReferenceError` inside a listener nobody watches.
 #[test]
 fn the_picker_script_carries_no_unfilled_placeholders() {
     let js = picker_js();
@@ -42,13 +39,6 @@ fn the_picker_script_carries_no_unfilled_placeholders() {
     assert!(js.contains(&MAX_FILE_BYTES.to_string()));
 }
 
-/// Every cap reaches the browser, and every one that reaches it is used.
-///
-/// A pick is read, downscaled, base64'd and JSON-encoded twice before it
-/// crosses the bridge, so a cap the script does not know is a cap paid for
-/// in full and then refused on this side: six files at the per-file limit
-/// is a 24 MB crossing — 56 MB for text, which travels decoded as well —
-/// to enforce an 8 MB rule.
 #[test]
 fn the_picker_script_enforces_every_cap_and_not_just_the_per_file_one() {
     let js = picker_js();
@@ -60,7 +50,6 @@ fn the_picker_script_enforces_every_cap_and_not_just_the_per_file_one() {
             js.contains(&format!("{name} = {value}")),
             "{name} never reaches the browser"
         );
-        // Declared is not enforced: it has to be read somewhere too.
         assert!(
             js.matches(name).count() > 1,
             "{name} is declared and never used"
@@ -68,10 +57,6 @@ fn the_picker_script_enforces_every_cap_and_not_just_the_per_file_one() {
     }
 }
 
-/// A cap refused in the browser has to read exactly like the same cap
-/// refused by the tray. They are one rule enforced twice, and a reason
-/// name the Rust side does not know falls through to the raw string —
-/// "notes.md — too-many".
 #[test]
 fn a_cap_refused_in_the_browser_reads_like_one_refused_by_the_tray() {
     let browser = |reason: &str| {
@@ -98,9 +83,6 @@ fn a_cap_refused_in_the_browser_reads_like_one_refused_by_the_tray() {
     );
 }
 
-/// Two picks can be in flight at once — the change handler awaits every
-/// file, and nothing stops a second tap while it does — so a result has
-/// to end its own read and no other.
 #[test]
 fn one_pick_finishing_does_not_cancel_another_that_is_still_reading() {
     let mut picks = Vec::new();
@@ -117,9 +99,6 @@ fn one_pick_finishing_does_not_cancel_another_that_is_still_reading() {
     );
 }
 
-/// And a read belongs to the conversation it was started in, not just to
-/// the composer: walking into another session empties that tray, and a
-/// pick still running would land in it.
 #[test]
 fn a_read_is_only_announced_in_the_conversation_it_was_started_in() {
     let mut picks = Vec::new();
@@ -127,23 +106,15 @@ fn a_read_is_only_announced_in_the_conversation_it_was_started_in() {
     assert_eq!(reading_for(&picks, AttachTarget::Goose, "sess-b"), 0);
     assert_eq!(reading_for(&picks, AttachTarget::Code, "sess-a"), 0);
 
-    // Two picks in one composer are one honest count, not the second
-    // hiding the first.
     track(&mut picks, 2, AttachTarget::Goose, "sess-a", Some(2));
     assert_eq!(reading_for(&picks, AttachTarget::Goose, "sess-a"), 5);
 
-    // A pick of nothing opens no row, so nothing is left to close.
     track(&mut picks, 3, AttachTarget::Goose, "sess-a", Some(0));
     assert_eq!(picks.len(), 2);
 }
 
-/// The contract with `PICK_FILES`, captured from a real run of it against
-/// a photo, a markdown file, a video and an oversized PDF. Rename a key on
-/// either side and this is what says so.
 #[test]
 fn a_picked_payload_decodes_the_way_the_script_writes_it() {
-    // Doubled hashes: the markdown heading in the fixture is a literal
-    // `"#`, which closes an r#"…"# string.
     let raw = r##"{"pick":7,"target":"code","conversation":"chat-1",
             "files":[
               {"name":"IMG_0042.jpg","mime":"image/jpeg","data":"QUJDRA==","thumb":"QUJD","text":null},
@@ -154,8 +125,6 @@ fn a_picked_payload_decodes_the_way_the_script_writes_it() {
     let msg: Picked = serde_json::from_str(raw).unwrap();
     assert_eq!(msg.target, "code");
     assert_eq!(msg.reading, None);
-    // Which pick, and which chat it was made in. Without the second, a
-    // result lands in whatever conversation is open when it arrives.
     assert_eq!(msg.pick, 7);
     assert_eq!(msg.conversation, "chat-1");
 
@@ -176,8 +145,8 @@ fn a_picked_payload_decodes_the_way_the_script_writes_it() {
 
 #[test]
 fn base64_length_gives_the_byte_count_back() {
-    assert_eq!(base64_len_to_bytes("QUJD"), 3); // "ABC"
-    assert_eq!(base64_len_to_bytes("QUJDRA=="), 4); // "ABCD"
+    assert_eq!(base64_len_to_bytes("QUJD"), 3);
+    assert_eq!(base64_len_to_bytes("QUJDRA=="), 4);
     assert_eq!(base64_len_to_bytes(""), 0);
 }
 
@@ -188,8 +157,6 @@ fn sizes_read_the_way_the_phone_writes_them() {
     assert_eq!(format_bytes(4_000_000), "4.0 MB");
 }
 
-/// The caps that depend on what is already in the tray are this side's to
-/// enforce, and every refusal has to name the file it is about.
 #[test]
 fn the_tray_fills_up_and_says_what_it_turned_away() {
     let mut tray = Vec::new();
@@ -278,8 +245,6 @@ fn one_toast_names_the_first_failure_and_counts_the_rest() {
     );
 }
 
-/// Each backend gets the encoding it can actually read: an image inline,
-/// a text file as text, and anything else as bytes with a name.
 #[test]
 fn each_kind_is_encoded_the_way_its_backend_takes_it() {
     let files = vec![
@@ -314,8 +279,6 @@ fn each_kind_is_encoded_the_way_its_backend_takes_it() {
     );
 }
 
-/// A message can be attachments alone, and an empty text block is not a
-/// message — ACP would carry a blank turn and `OpenCode` records one.
 #[test]
 fn attachments_alone_send_no_empty_text_block() {
     let files = vec![pending("shot.jpg", "image/jpeg", 100)];
@@ -323,9 +286,6 @@ fn attachments_alone_send_no_empty_text_block() {
     assert_eq!(code_parts("", &files).len(), 1);
 }
 
-/// Anything replayed at full size is a payload, not a thumbnail: keeping
-/// it would put the bytes back into the structure the chat clones on
-/// every keystroke.
 #[test]
 fn a_replayed_payload_is_only_kept_when_it_is_thumbnail_sized() {
     let small = ContentBlock::image("Q".repeat(100), "image/jpeg");
@@ -363,8 +323,6 @@ fn an_opencode_file_part_becomes_an_attachment() {
     assert_eq!(record.thumb, "QUJD");
 }
 
-/// Two photos taken with the camera are both called `image.jpg`, so the
-/// name alone cannot decide which thumbnail belongs to which.
 #[test]
 fn thumbnails_survive_a_history_reload_without_being_swapped() {
     let attachment = |size: u64, thumb: &str| Attachment {
@@ -391,17 +349,11 @@ fn thumbnails_survive_a_history_reload_without_being_swapped() {
     assert_eq!(attachments[1].thumb, "FIRST");
 }
 
-/// goose replays an image as bytes and a mime type and nothing else: no
-/// name, and at the size it was sent, which is far too big to keep. The
-/// transcript the replay is about to overwrite is the only thing left
-/// that knows what the photo was called and what it looked like.
 #[test]
 fn a_replayed_photo_takes_back_the_name_and_picture_it_was_sent_with() {
     let photo = |name: &str, thumb: &str| Attachment {
         name: name.to_owned(),
         mime: "image/jpeg".to_owned(),
-        // Two photos of exactly the same weight: the hard case, because
-        // the weight is half of all the replay gives us to match on.
         size: 18_003,
         thumb: thumb.to_owned(),
     };
@@ -442,9 +394,6 @@ fn a_replayed_photo_takes_back_the_name_and_picture_it_was_sent_with() {
     );
 }
 
-/// A send that fails on the wire has to say two things at once — why, and
-/// what became of the files it was carrying. Two toasts would be one:
-/// there is a single slot and the second erases the first.
 #[test]
 fn a_failed_send_says_what_became_of_its_attachments() {
     assert_eq!(restored_note(0, 0), "", "a message with no files says less");

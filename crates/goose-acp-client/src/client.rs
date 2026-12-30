@@ -1,14 +1,3 @@
-//! Async client for the goose ACP WebSocket endpoint.
-//!
-//! One background task owns the socket. Requests are correlated by JSON-RPC
-//! id; notifications and agent-initiated requests are surfaced through an
-//! [`AcpEvent`] channel. `session/prompt` stays pending for the whole agent
-//! turn, so requests carry no default timeout — callers opt in per call.
-//!
-//! The client opens the connection and initializes ACP. The transport owns
-//! the socket, and dispatch routes incoming JSON-RPC messages. Session calls
-//! live in [`session`], with Goose-specific methods in [`crate::goose`].
-
 mod dispatch;
 mod session;
 mod transport;
@@ -45,16 +34,6 @@ pub struct ConnectConfig {
     pub fingerprint: Option<[u8; 32]>,
 }
 
-/// Split user input into the `(scheme, host[:port])` pair the public URL
-/// helpers are built from. A missing scheme defaults to `http`; any path,
-/// query or fragment is dropped.
-///
-/// Whitespace is trimmed and trailing slashes are not, deliberately: taking
-/// them off ahead of the scheme split turned a half-typed `http://` into the
-/// bare word `http:`, which then read as a *host* by that name and came back
-/// as `http://http:`. The path split below already drops a trailing slash on
-/// any input that has a host, so the earlier trim bought nothing and cost the
-/// one input it was most likely to meet.
 fn split_base_url(input: &str) -> Result<(&'static str, &str), AcpError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -89,8 +68,6 @@ pub fn normalize_base_url(input: &str) -> Result<String, AcpError> {
     Ok(format!("{scheme}://{host}"))
 }
 
-/// Both URL helpers emit canonical schemes. A pin on a plaintext route
-/// would be silently ignored by either transport.
 pub(crate) fn validate_transport(
     url: &str,
     expected_fingerprint: Option<[u8; 32]>,
@@ -161,8 +138,6 @@ struct EventTx {
 
 impl EventTx {
     async fn send(&self, event: AcpEvent) {
-        // Invalidate before publishing the withdrawal, even when the UI
-        // event channel is backlogged and a reply is already queued.
         let token = match &event {
             AcpEvent::Permission(request) => {
                 let token = PermissionToken(Arc::new(()));
@@ -207,7 +182,6 @@ enum Cmd {
     Close,
 }
 
-/// Only the newest request for a method can mark it unsupported.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum MethodState {
     Requested(u64),
@@ -219,8 +193,6 @@ pub(crate) enum MethodState {
 pub struct AcpClient {
     tx: mpsc::UnboundedSender<Cmd>,
     permissions: Permissions,
-    /// Clones share one connection's capabilities. A refusal applies only
-    /// to that method, since servers can implement part of a feature.
     pub(crate) methods: Arc<Mutex<HashMap<&'static str, MethodState>>>,
 }
 

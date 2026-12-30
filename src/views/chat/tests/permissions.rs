@@ -1,10 +1,5 @@
 use super::*;
 
-/// The measured regression this rule exists for: a real ACP server sent
-/// "always allow" FIRST, and a rule keyed off list position painted the
-/// broadest possible grant as the solid default under the reader's thumb.
-/// So the treatment is decided by what the option IS, and this pins that
-/// — swap the two entries below and nothing here may change.
 #[test]
 fn the_narrowest_allow_is_the_default_whatever_order_the_server_sent() {
     assert_eq!(
@@ -25,9 +20,6 @@ fn the_narrowest_allow_is_the_default_whatever_order_the_server_sent() {
         permission_button_class(None, Some("reject_always"), "3"),
         "btn danger-outline"
     );
-    // `kind` when there is no name, and the raw id when there is neither
-    // — a server that sends only an id still gets a treatment that
-    // matches the meaning of that id.
     assert_eq!(
         permission_button_class(Some("allow_once"), None, "opt-7"),
         "btn primary"
@@ -40,24 +32,16 @@ fn the_narrowest_allow_is_the_default_whatever_order_the_server_sent() {
         permission_button_class(None, None, "cancel"),
         "btn danger-outline"
     );
-    // Name wins over kind: the two disagree on a real server only when
-    // the name is the more specific of the pair.
     assert_eq!(
         permission_button_class(Some("allow_always"), Some("allow_once"), "x"),
         "btn primary"
     );
-    // Anything not an allow is treated as the destructive answer, which
-    // is the safe direction for an option this app has never seen.
     assert_eq!(
         permission_button_class(None, Some("defer"), "x"),
         "btn danger-outline"
     );
 }
 
-/// A permission button is the one control in the app pressed under time
-/// pressure, so it may never read as a wire identifier. The four goose
-/// sends get real copy; anything else is at least de-underscored rather
-/// than shown raw.
 #[test]
 fn a_permission_button_never_reads_as_a_wire_identifier() {
     assert_eq!(permission_label(Some("allow_once"), "0"), "Allow once");
@@ -71,13 +55,10 @@ fn a_permission_button_never_reads_as_a_wire_identifier() {
         permission_label(Some("allow_for_repo"), "0"),
         "allow for repo"
     );
-    // No name at all: the id is what there is, and it is still tidied.
     assert_eq!(permission_label(None, "reject_once"), "Reject");
     assert_eq!(permission_label(None, "grant_scope"), "grant scope");
 }
 
-/// The notice comes from the journal so it can appear even if
-/// `session/load` replays an empty transcript.
 #[test]
 fn an_ask_lost_with_the_connection_is_narrated_in_the_chat_it_belonged_to() {
     let html = render_seeded(
@@ -118,9 +99,6 @@ fn an_ask_lost_with_the_connection_is_narrated_in_the_chat_it_belonged_to() {
     );
 }
 
-/// A chat that has never been opened has no session to attribute a loss
-/// to, and the journal is keyed by session. Narrating anything here would
-/// mean showing one chat's loss on a blank New Chat screen.
 #[test]
 fn a_chat_with_no_session_narrates_nobodys_loss() {
     let html = render_seeded(
@@ -141,10 +119,6 @@ fn a_chat_with_no_session_narrates_nobodys_loss() {
     );
 }
 
-/// The modal renders the FRONT of the queue and nothing else. With an
-/// empty queue it must put no backdrop on screen at all — a
-/// `.modal-backdrop` with nothing in it is a transparent sheet over the
-/// whole app that swallows every tap.
 #[test]
 fn an_empty_permission_queue_puts_no_backdrop_over_the_app() {
     let html = render(modal());
@@ -155,10 +129,6 @@ fn an_empty_permission_queue_puts_no_backdrop_over_the_app() {
     );
 }
 
-/// What the reader has to decide on, under time pressure: which tool,
-/// with what arguments, and how many more are behind it. The button
-/// treatments are the other half — the narrow allow is the solid one even
-/// though the server sent the blanket grant first.
 #[test]
 fn the_permission_modal_names_the_tool_its_input_and_the_queue_behind_it() {
     let html = render_seeded(
@@ -212,11 +182,6 @@ fn the_permission_modal_names_the_tool_its_input_and_the_queue_behind_it() {
     );
 }
 
-/// An ask can arrive for a session that is not the one on screen, and
-/// answering the wrong agent's shell command is the mistake this line
-/// exists to prevent. The name comes from the chats list when it is
-/// there and falls back to the id when it is not — an unnamed session is
-/// still better identified by its id than by nothing.
 #[test]
 fn an_ask_from_another_session_says_which_one() {
     let named = render_seeded(
@@ -265,10 +230,6 @@ fn an_ask_from_another_session_says_which_one() {
     );
 }
 
-/// ACP lets a tool call arrive with no title. The fallback chain is
-/// goose's own tool name, then a generic sentence — because "Permission
-/// request" over a blank line is a dialog asking the reader to approve
-/// they-know-not-what.
 #[test]
 fn an_untitled_tool_call_is_still_named_in_the_modal() {
     let from_meta = render_seeded(

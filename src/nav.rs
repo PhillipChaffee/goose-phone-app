@@ -1,20 +1,9 @@
-//! The drawer and the gallery use the same registry. Each row owns its
-//! route, active state, screen and capture keys. A row is active only at
-//! its root, even when another screen in its stack is showing.
-
 use dioxus::prelude::*;
 
 use crate::code::CodeScreen;
 use crate::state::{AppCtx, Screen, Tab};
 use crate::views;
 
-/// Where a destination sits in the drawer.
-///
-/// The groups are about *whose* thing it is: [`Group::Work`] is what you are
-/// doing, [`Group::Library`] is what you have saved, [`Group::Server`] is the
-/// machine's own configuration. Only the last two carry a header — the first
-/// group needs no label, because everything above the first rule is obviously
-/// the top of the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Group {
     Work,
@@ -23,11 +12,8 @@ pub(crate) enum Group {
 }
 
 impl Group {
-    /// Drawer order. Iterated rather than derived so the order is stated in
-    /// one place instead of following from where a row happens to sit.
     pub(crate) const ALL: [Self; 3] = [Self::Work, Self::Library, Self::Server];
 
-    /// The section header, or `None` for the group that does not take one.
     pub(crate) const fn header(self) -> Option<&'static str> {
         match self {
             Self::Work => None,
@@ -37,47 +23,19 @@ impl Group {
     }
 }
 
-/// The drawer opens a destination with `go`. Connecting to a different
-/// Code account uses `go_root` so a previous chat cannot be restored.
 #[derive(Debug)]
 pub(crate) struct Destination {
-    /// Stable identifier, and the stem of the dump keys this destination's
-    /// screens use (`code` → `code-list`, `code-new`, …). The keys are
-    /// spelled out in [`Destination::key`] rather than built from `id`: the
-    /// gallery and `docs/audit.js` have been keyed on the existing names
-    /// since before this table existed.
     pub id: &'static str,
     pub label: &'static str,
     pub icon: &'static str,
     pub group: Group,
-    /// Make this destination the one on screen.
-    ///
-    /// It names a screen only where it has to. Chats and Settings share the
-    /// Home `screen` signal, so entering either means saying which — and for
-    /// Chats that is its root, since a pushed chat is not something the
-    /// drawer navigates *to*. A destination that owns its own screen signal
-    /// sets the tab and nothing else, which is what keeps its back stack
-    /// across a trip through the drawer.
     pub go: fn(&AppCtx),
     pub go_root: fn(&AppCtx),
-    /// True only when this destination's own stack is at its root — which is
-    /// what the drawer marks as active.
     pub at_root: fn(&AppCtx) -> bool,
     pub screen: fn(&AppCtx) -> Element,
-    /// The dump key for the mounted screen, or `None` when this destination's
-    /// stack is not the one on screen.
-    ///
-    /// One function answers both "is it mounted" and "what is it showing"
-    /// because they are one lookup: two functions could disagree, and then
-    /// the app would render one screen and file the dump under another.
     pub key: fn(&AppCtx) -> Option<&'static str>,
 }
 
-/// Chats: the goose session list and the chat pushed on top of it.
-///
-/// Named separately from the table so [`current`] has something total to fall
-/// back to — there is always a screen on the phone, and picking the first
-/// destination beats an index that could panic.
 const CHATS: Destination = Destination {
     id: "chats",
     label: "Chats",
@@ -114,8 +72,6 @@ pub(crate) const CODE: Destination = Destination {
         let mut tab = ctx.tab;
         tab.set(Tab::Code);
     },
-    // A Code-only connection in Settings must open the selected manager’s
-    // list even when a previous account left a chat open.
     go_root: |ctx| {
         let (mut tab, mut screen) = (ctx.tab, ctx.code.screen);
         tab.set(Tab::Code);
@@ -132,7 +88,6 @@ pub(crate) const CODE: Destination = Destination {
     key: |ctx| ((ctx.tab)() == Tab::Code).then(|| code_key((ctx.code.screen)())),
 };
 
-/// Every drawer destination, in drawer order.
 pub(crate) const DESTINATIONS: &[Destination] = &[
     CHATS,
     CODE,
@@ -266,7 +221,6 @@ pub(crate) const DESTINATIONS: &[Destination] = &[
     },
 ];
 
-/// The destination whose stack is on screen.
 pub(crate) fn current(ctx: &AppCtx) -> &'static Destination {
     DESTINATIONS
         .iter()
@@ -274,18 +228,9 @@ pub(crate) fn current(ctx: &AppCtx) -> &'static Destination {
         .unwrap_or(&CHATS)
 }
 
-/// The dump key for the Home tab, or `None` when Home is showing Settings —
-/// which is a destination of its own, not a screen of this one.
-///
-/// A free function over the plain enum rather than a closure over signals, so
-/// the resolution can be tested without a Dioxus runtime (the same reason
-/// `SettingRow::select` and `code_chip_label` are free functions).
 const fn chats_key(screen: Screen) -> Option<&'static str> {
     match screen {
         Screen::Sessions => Some("chats"),
-        // Singular: the gallery and docs/audit.js have been keyed on these
-        // names since before this table existed, and re-capturing every state
-        // to rename one is not what a refactor is for.
         Screen::Chat => Some("chat"),
         Screen::Settings => None,
     }

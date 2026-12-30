@@ -59,8 +59,6 @@ impl Journey {
         self.url()
     }
 
-    // Keep the old socket writable until the intended reply reaches its actor.
-    // Otherwise closing it first converts every outcome into AcpError::Closed.
     pub(crate) fn defer_close(&self) -> DelayedConnection {
         let client = self
             .screen
@@ -82,8 +80,6 @@ impl Journey {
         self.screen.settle_for(2);
     }
 
-    // Advance the mounted clock only after receipt, outside the network
-    // barriers. Resume before waiting on a socket or polling the DOM.
     pub(crate) fn advance_config_deadline(&self) {
         self.screen.runtime().block_on(async {
             tokio::time::pause();

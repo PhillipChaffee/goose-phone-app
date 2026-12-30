@@ -1,11 +1,5 @@
 use super::*;
 
-/// A `session/load` takes as long as the transcript is — the server
-/// replays the whole thing before it answers — and the reader can walk
-/// into another chat while it does. An answer that lands in a chat nobody
-/// is looking at has to write nothing at all: not the spinner, not the
-/// options, and above all not a failure about a session that is no longer
-/// on screen.
 #[test]
 fn a_replay_that_answers_after_the_reader_moved_on_writes_nothing() {
     fn dawdles(method: &str, params: &Value) -> Reply {
@@ -44,7 +38,6 @@ fn a_replay_that_answers_after_the_reader_moved_on_writes_nothing() {
     });
     assert_eq!(server.count("session/load"), 2);
 
-    // The same rule one function over, for the reload a reconnect runs.
     app.run(|ctx| {
         let ctx = *ctx;
         spawn_forever(async move {
@@ -70,10 +63,6 @@ fn a_replay_that_answers_after_the_reader_moved_on_writes_nothing() {
     });
 }
 
-/// A reload that the server refuses still empties the transcript — the
-/// replay is what refills it and there is no half measure — so the failure
-/// has to be said out loud, and what this device knows about the photos in
-/// it has to be kept for the replay that will bring them back.
 #[test]
 fn refused_session_reload_reports_error_and_preserves_replay_attachments() {
     fn refuses(method: &str, params: &Value) -> Reply {
@@ -123,12 +112,6 @@ fn refused_session_reload_reports_error_and_preserves_replay_attachments() {
     });
 }
 
-// -------------------------------------------------------- the chats list
-
-/// Paging. goose binds a cursor to the filters it was minted under, so the
-/// only cursor that may go out is the one the last page answered with —
-/// and "Load more" over a list that is already whole must ask for nothing,
-/// rather than silently re-fetching page one on top of itself.
 #[test]
 fn the_chats_list_pages_from_the_cursor_the_server_minted() {
     fn paged(method: &str, params: &Value) -> Reply {
@@ -194,7 +177,6 @@ fn the_chats_list_pages_from_the_cursor_the_server_minted() {
         "the next page was asked for without the cursor that names it"
     );
 
-    // The list is whole, so there is nothing left to ask for.
     app.drive(|ctx| async move { refresh_sessions(&ctx, true).await });
     assert_eq!(
         server.count("session/list"),
@@ -203,12 +185,8 @@ fn the_chats_list_pages_from_the_cursor_the_server_minted() {
     );
 }
 
-/// The three ways a `session/list` ends other than well, and what each one
-/// is allowed to touch.
 #[test]
 fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
-    /// Keyed on the search box: `boom` fails at once, `late` fails slowly,
-    /// and the empty search answers slowly.
     fn contrary(method: &str, params: &Value) -> Reply {
         if method != "session/list" {
             return happy(method, params);
@@ -237,10 +215,6 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
         ctx.chats.sessions_query.clone().set("boom".to_owned());
     });
 
-    // A failure over a list you can still read is a toast, and the rows
-    // stay put underneath it. `-32601` would be too: `session/list` is base
-    // ACP, so a server that cannot answer it is broken rather than one with
-    // a feature switched off.
     app.drive(|ctx| async move { refresh_sessions(&ctx, false).await });
     assert_eq!(
         app.toast().as_deref(),
@@ -255,9 +229,6 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
         assert!(!*ctx.chats.sessions_loading.peek());
     });
 
-    // A page that answers after a newer fetch has claimed the list writes
-    // nowhere: not the rows, not the cursor, and not the spinner — that one
-    // belongs to the fetch which superseded it and is still running.
     app.run(|ctx| {
         ctx.chats.sessions_query.clone().set(String::new());
         ctx.toast.clone().set(None);
@@ -288,9 +259,6 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
         );
     });
 
-    // And the same for a failure that arrives late: the fetch that
-    // superseded it will report its own, and two sentences about one list
-    // is one more than there is news.
     app.run(|ctx| {
         ctx.chats.sessions_query.clone().set("late".to_owned());
         ctx.chats.session_list_generation.clone().set(0);
@@ -309,10 +277,6 @@ fn a_list_that_fails_or_answers_late_leaves_the_chats_on_screen_alone() {
     );
 }
 
-/// A rename the server agreed to has to reach both places the name is
-/// shown — the bar over the open chat and the row in the list — because a
-/// refetch of the list would take the reader's scroll position with it. And
-/// the title goes out trimmed: the sheet leaves whatever was typed.
 #[test]
 fn a_rename_the_server_agreed_to_reaches_both_the_row_and_the_bar() {
     fn picky(method: &str, params: &Value) -> Reply {
@@ -360,7 +324,6 @@ fn a_rename_the_server_agreed_to_reaches_both_the_row_and_the_bar() {
         );
     });
 
-    // A rename the server refused changes nothing on screen.
     app.drive(|ctx| async move { rename_session(&ctx, "s1", "no").await });
     assert_eq!(
         app.toast().as_deref(),
@@ -375,12 +338,6 @@ fn a_rename_the_server_agreed_to_reaches_both_the_row_and_the_bar() {
     });
 }
 
-// -------------------------------------------------- opening and creating
-
-/// Opening a chat replays its history and takes the agent's option set off
-/// the reply, which is the only place a `session/load` carries one. A
-/// replay the server cannot do has to end the spinner and say why, or the
-/// chat sits under "Loading…" for the rest of the session.
 #[test]
 fn opening_a_chat_replays_it_and_takes_the_agents_options_off_the_reply() {
     fn picky(method: &str, params: &Value) -> Reply {
@@ -433,13 +390,9 @@ fn opening_a_chat_replays_it_and_takes_the_agents_options_off_the_reply() {
     });
 }
 
-/// A replay can fill the transcript while the server still owes the
-/// session/load reply. Only that reply can mark the history complete.
 #[test]
 fn replay_folds_the_transcript_before_session_load_completes() {
     let mut app = App::mount();
-    // The usual script can only answer requests. This server also pushes
-    // history over the same socket before it answers.
     let listener = tokio_rt()
         .block_on(TcpListener::bind("127.0.0.1:0"))
         .unwrap();

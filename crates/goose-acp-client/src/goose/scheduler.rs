@@ -1,30 +1,3 @@
-//! Scheduler: `_goose/unstable/schedules/*` — the recipes goose runs on a
-//! cron, and what a phone does about one that is misbehaving.
-//!
-//! # Casing
-//!
-//! Uniformly camelCase, requests included — which is not the same statement
-//! as `rename_all`, and this module's ban on the blanket attribute still
-//! holds. goose puts `#[serde(rename_all = "camelCase")]` on every type in
-//! `goose-sdk-types/src/custom_requests/schedule.rs`, so each two-word field
-//! here carries its own rename and the single-word ones carry none.
-//!
-//! Worth seeing beside its neighbour: `RecipeListEntry` is `snake_case` on the
-//! same server, so `recipes/schedule` takes `cron_schedule` while
-//! `schedules/update` takes `cron`. Two spellings of one idea, one method
-//! apart, and neither server rejects the other's.
-//!
-//! # What is not here
-//!
-//! `schedules/create` needs a whole `RecipeDto` — that is authoring a recipe,
-//! which this app does not do. Schedules are born on the Recipes detail via
-//! `recipes/schedule`, which produces a real job in this same list.
-//!
-//! `schedules/running-job/inspect` returns nothing that is not already in
-//! [`ScheduledJob`] or derivable from [`ScheduledJob::job_start_time`]. A
-//! button whose result repeats the row it was pressed on is design rule 11's
-//! exact target.
-
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -44,21 +17,6 @@ const RUN_NOW: &str = "_goose/unstable/schedules/run-now";
 const SESSIONS: &str = "_goose/unstable/schedules/sessions/list";
 const KILL: &str = "_goose/unstable/schedules/running-job/kill";
 
-/// How long a `run-now` may stay pending.
-///
-/// `schedules/run-now` does not answer until the run is **over**:
-/// `on_run_schedule_now` awaits `scheduler.run_now(&id)` and only then
-/// resolves `Completed` or `Cancelled`, so the response time is a whole agent
-/// turn. Six hours is therefore not a deadline anybody is expected to reach —
-/// it exists so a socket that dies quietly cannot leak a pending request for
-/// the life of the process.
-///
-/// It is safe to be wrong about, which is why it is a plain number rather
-/// than `Duration::MAX` and a paragraph about how `tokio::time::timeout`
-/// handles an overflowing deadline. Nothing waits on this call: the screen
-/// polls `schedules/list`, which is authoritative, and
-/// [`AcpError::Timeout`] here means "we stopped listening", not "the run
-/// failed" — so the caller says nothing rather than something untrue.
 const RUN_TIMEOUT: Duration = Duration::from_hours(6);
 
 /// One job on the scheduler's list.
@@ -269,14 +227,6 @@ pub struct ListScheduleSessionsResponse {
     pub extra: Map<String, Value>,
 }
 
-// ---------------------------------------------------------------- requests
-//
-// Free functions over plain data, so every wire spelling is checkable without
-// a socket. `tests/contract.rs` checks the same literals against goose's own
-// declaration of each method; the unit tests below check that these builders
-// produce those literals. Builder == literal here, literal ⊆ goose's keys
-// there.
-
 fn list_params() -> Value {
     json!({})
 }
@@ -293,23 +243,10 @@ fn sessions_params(schedule_id: &str, limit: u32) -> Value {
     json!({ "scheduleId": schedule_id, "limit": limit })
 }
 
-/// `kill` names its argument `jobId`, and it is the *schedule's* id all the
-/// same: `on_kill_running_job` hands it straight to `kill_running_job`, and
-/// its sibling `on_inspect_running_job` resolves the identical argument with
-/// `.find(|job| job.id == req.job_id)`.
-///
-/// One method in this namespace spelling it differently from the other seven
-/// is exactly the kind of thing that passes both sides' unit tests and fails
-/// in the app, which is why it has a function and a test of its own.
 fn kill_params(job_id: &str) -> Value {
     json!({ "jobId": job_id })
 }
 
-/// Which of the two methods a pause toggle sends.
-///
-/// A function rather than an `if` at the call site so the pair is stated once
-/// and pinned by a test: two method strings differing by two letters is
-/// precisely the typo the contract test exists for.
 const fn pause_method(paused: bool) -> &'static str {
     if paused {
         PAUSE
@@ -318,10 +255,6 @@ const fn pause_method(paused: bool) -> &'static str {
     }
 }
 
-/// A response body this crate cannot parse is the server breaking the
-/// contract, not a feature being off — `Transport` says that without
-/// inventing an error variant for a case the round-trip tests exist to keep
-/// from happening.
 fn unreadable(method: &str, error: &serde_json::Error) -> AcpError {
     AcpError::Transport(format!("{method} returned {error}"))
 }

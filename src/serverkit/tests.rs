@@ -30,7 +30,6 @@ fn held_reply_belongs_to_one_server() {
     b_gate.release();
     let mut completed = vec![b.pump_until(results.recv()).unwrap_or_default()];
 
-    // Pump A through another full round trip, even if its first reply is held.
     load(&a, "probe", &done);
     while let Some(id) = a.pump_until(results.recv()) {
         if id == "probe" {

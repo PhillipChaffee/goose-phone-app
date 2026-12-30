@@ -3,8 +3,6 @@ const { test } = require('node:test');
 const { launchBrowser, mountPhone } = require('./phone-fixture');
 
 function luminance(color) {
-  // The transcript uses opaque sRGB text and fill. Fail on alpha rather than
-  // silently measuring an uncomposited colour.
   assert.match(color, /^rgb\(\d+, \d+, \d+\)$/);
   const [r, g, b] = color.match(/\d+/g).map(channel => {
     const s = Number(channel) / 255;

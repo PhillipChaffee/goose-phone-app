@@ -85,12 +85,6 @@ fn every_rendered_icon_resolves() {
     assert!(path_for("no-such-icon").is_none());
 }
 
-/// The whole of [`STROKE`]'s argument, as arithmetic rather than as prose:
-/// 1.5 on the mockups' 16-unit grid is 0.09375 of ink per pixel of box —
-/// the median of all 118 stroked `<svg>` in E-options — and the same
-/// weight on this file's 24-unit grid is 2.25. The band assertion is the
-/// guard against the two values this issue rejects: 2.55 and above is
-/// heavier than anything the mockups draw, 2.10 and below is their floor.
 #[test]
 fn the_stroke_is_the_mockups_median_weight_rescaled_to_this_grid() {
     let stroke: f64 = STROKE.parse().unwrap_or_default();
@@ -104,9 +98,6 @@ fn the_stroke_is_the_mockups_median_weight_rescaled_to_this_grid() {
     assert!(ink_per_px < 1.7 / 16.0, "heavier than the mockups' ceiling");
 }
 
-/// The constant reaching the markup is the entire change, and it is the
-/// half no gate in this repo can see: `docs/audit.js` walks pointer-target
-/// geometry and composited contrast, and a stroke width moves neither.
 #[test]
 fn the_component_draws_that_stroke_on_a_24_unit_box() {
     let html = crate::testkit::render(|| rsx! { Icon { name: "gear".to_string() } });
@@ -114,8 +105,6 @@ fn the_component_draws_that_stroke_on_a_24_unit_box() {
     assert!(html.contains(r#"viewBox="0 0 24 24""#), "{html}");
 }
 
-/// A name with no path renders nothing at all, rather than an empty 1em
-/// box that would take a row's icon gutter and draw no glyph in it.
 #[test]
 fn an_unknown_name_renders_no_box() {
     let html = crate::testkit::render(|| rsx! { Icon { name: "no-such-icon".to_string() } });

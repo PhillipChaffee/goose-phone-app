@@ -43,12 +43,6 @@ fn builds_ws_urls() {
     assert_eq!(ws_url("host:3284").unwrap(), "ws://host:3284/acp");
 }
 
-/// A scheme with nothing after it is a half-typed address. It has to be
-/// refused, and named as the thing it is: the Connect screen shows this
-/// error verbatim, and every input below was until now accepted as a
-/// *host* — `http://` came back as `http://http:` — so the reader was told
-/// their server could not be reached rather than that they had not
-/// finished typing its name.
 #[test]
 fn a_url_with_a_scheme_and_no_host_is_refused() {
     for input in ["http://", "https://", "https:///acp", "ws://?key=x", "/"] {
@@ -61,8 +55,6 @@ fn a_url_with_a_scheme_and_no_host_is_refused() {
     assert!(ws_url("wss://").is_err());
 }
 
-/// The trailing slash a browser bar adds still comes off, which is the
-/// whole job the trim that caused the bug above was doing.
 #[test]
 fn a_trailing_slash_is_still_dropped_from_a_real_url() {
     assert_eq!(
@@ -79,9 +71,6 @@ fn a_trailing_slash_is_still_dropped_from_a_real_url() {
     );
 }
 
-/// Two ways to be unusable before a socket is ever opened. Both used to
-/// reach the user as the twenty-second connect timeout, which says nothing
-/// about the one thing they could have fixed.
 #[tokio::test]
 async fn connect_refuses_an_unusable_config_without_dialling() {
     let blank = AcpClient::connect(&ConnectConfig {
@@ -96,9 +85,6 @@ async fn connect_refuses_an_unusable_config_without_dialling() {
         "an empty server URL should be a config error, got: {blank:?}"
     );
 
-    // A secret with a newline in it cannot go in an HTTP header. Pasting
-    // one out of a terminal is exactly how that happens, and the port here
-    // is never dialled — the check is ahead of the socket.
     let pasted = AcpClient::connect(&ConnectConfig {
         base_url: "http://127.0.0.1:1".to_string(),
         secret: "secret\nkey".to_string(),
@@ -112,8 +98,6 @@ async fn connect_refuses_an_unusable_config_without_dialling() {
     );
 }
 
-/// The connect failure a user is most likely to hit is the one they can
-/// act on, and "HTTP error: 401" is not that sentence.
 #[test]
 fn a_refused_upgrade_is_described_in_the_reader_s_terms() {
     let http = |code: u16| {
@@ -136,31 +120,18 @@ fn a_refused_upgrade_is_described_in_the_reader_s_terms() {
         "server rejected the connection (HTTP 502)",
         "a refusal that is not about auth must not blame the secret"
     );
-    // Anything that is not an HTTP refusal keeps tungstenite's own words:
-    // "connection refused" is more use to a reader than a sentence of ours.
     assert_eq!(
         describe_ws_error(&WsError::ConnectionClosed),
         "Connection closed normally"
     );
 }
 
-// ---- the frame layer ---------------------------------------------------
-//
-// `handle_command`, `handle_frame` and `handle_incoming` are generic over
-// their sink, so the whole JSON-RPC envelope — the ids, the batch, the
-// pong, the refusal owed to a request this client cannot serve — is
-// checkable against a recording sink with no socket anywhere.
-
-/// A `Sink<Message>` that keeps what was written to it, and that can be
-/// told to fail every send the way a socket does once the far end is gone.
 #[derive(Debug, Default)]
 struct Wire {
     sent: Vec<Message>,
     broken: bool,
 }
 
-/// The sink's error type. Its value is never read — [`send_frame`] asks
-/// only *whether* the send failed — so it carries nothing.
 #[derive(Debug)]
 struct SinkDead;
 
@@ -172,7 +143,6 @@ impl Wire {
         }
     }
 
-    /// The JSON frames written, in order.
     fn frames(&self) -> Vec<Value> {
         self.sent
             .iter()
@@ -235,18 +205,12 @@ fn events(capacity: usize) -> (EventTx, mpsc::Receiver<AcpEvent>) {
     )
 }
 
-/// Feed one incoming message to the dispatcher and hand back the event it
-/// surfaced, if any.
 async fn incoming(value: Value) -> Option<AcpEvent> {
     let (event_tx, mut event_rx) = events(4);
     handle_incoming(value, &mut HashMap::new(), &event_tx, &mut Wire::default()).await;
     event_rx.try_recv().ok()
 }
 
-/// Every request goes out as a numbered JSON-RPC 2.0 envelope, and the
-/// number is the only thing a reply is matched on. Two requests sharing an
-/// id, or a reply routed to the wrong one, is a caller that waits for ever
-/// while another is handed an answer meant for somebody else.
 #[tokio::test]
 async fn requests_are_numbered_envelopes_and_the_number_routes_the_reply() {
     let mut wire = Wire::default();
@@ -299,7 +263,6 @@ async fn requests_are_numbered_envelopes_and_the_number_routes_the_reply() {
     );
     assert_eq!(pending.len(), 2);
 
-    // The reply to the second request resolves the second caller only.
     let (event_tx, _event_rx) = events(4);
     handle_incoming(
         json!({"jsonrpc": "2.0", "id": 2, "result": {"ok": true}}),
@@ -314,9 +277,6 @@ async fn requests_are_numbered_envelopes_and_the_number_routes_the_reply() {
         "a reply routed by id resolved the wrong caller"
     );
 
-    // And a reply for an id nothing is waiting on — a duplicate, or one
-    // that arrived after its request was abandoned — is dropped without
-    // disturbing the request that is still open.
     handle_incoming(
         json!({"jsonrpc": "2.0", "id": 99, "result": {}}),
         &mut pending,
@@ -332,10 +292,6 @@ async fn requests_are_numbered_envelopes_and_the_number_routes_the_reply() {
     assert!(first_rx.try_recv().is_err());
 }
 
-/// A send that fails means the socket is already gone. The caller waiting
-/// on that request has to be told, so the screen can report a failed turn
-/// — and the request must not be recorded as sent, or the reply that never
-/// comes leaves an entry in `pending` for the life of the connection.
 #[tokio::test]
 async fn a_send_that_fails_ends_the_connection_and_fails_the_caller() {
     let mut wire = Wire::broken();
@@ -372,9 +328,6 @@ async fn a_send_that_fails_ends_the_connection_and_fails_the_caller() {
     );
 }
 
-/// A notification carries no id. One that did would be answered, and this
-/// client is waiting on no such reply — the agent's bookkeeping would end
-/// the turn one response out.
 #[tokio::test]
 async fn a_notification_goes_out_without_an_id() {
     let mut wire = Wire::default();
@@ -403,9 +356,6 @@ async fn a_notification_goes_out_without_an_id() {
     assert!(pending.is_empty(), "nothing is waiting on a notification");
 }
 
-/// Answering the agent is `result` or `error`, never both: a frame with
-/// the two of them is malformed JSON-RPC, and the agent is blocked on this
-/// reply for the rest of its turn.
 #[tokio::test]
 async fn a_response_carries_either_a_result_or_an_error() {
     let mut wire = Wire::default();
@@ -443,10 +393,6 @@ async fn a_response_carries_either_a_result_or_an_error() {
     );
 }
 
-/// The last handle going away is app teardown, and it has to read as a
-/// *local* close: the app announces a thrown-away turn on a transport
-/// disconnect, and would otherwise announce one every time the client is
-/// dropped.
 #[tokio::test]
 async fn the_last_handle_going_away_closes_politely_and_locally() {
     let mut wire = Wire::default();
@@ -462,9 +408,6 @@ async fn the_last_handle_going_away_closes_politely_and_locally() {
     );
 }
 
-/// Every way the socket can end under us reports `Transport`, and a close
-/// frame carries the server's own reason — which is the only explanation
-/// the reader is ever going to get.
 #[tokio::test]
 async fn a_socket_ending_under_us_reports_transport_and_the_reason_given() {
     let ended = |msg| async {
@@ -495,9 +438,6 @@ async fn a_socket_ending_under_us_reports_transport_and_the_reason_given() {
     );
 }
 
-/// A ping must come back as a pong carrying the same payload. Silence is
-/// what a NAT gateway prunes an idle mapping on, and the phone is then
-/// holding a socket that is gone without ever being told.
 #[tokio::test]
 async fn a_ping_is_answered_with_the_same_payload() {
     let mut wire = Wire::default();
@@ -521,11 +461,6 @@ async fn a_ping_is_answered_with_the_same_payload() {
     }
 }
 
-/// Frames this client does not read must not end the connection. A binary
-/// frame, a pong, text that is not JSON, and a JSON-RPC frame with neither
-/// a method nor an id are all things a proxy or a newer server can put on
-/// the wire, and dropping the chat over one would be a phone that
-/// disconnects for no reason the user can see.
 #[tokio::test]
 async fn frames_this_client_cannot_read_are_ignored_rather_than_fatal() {
     for msg in [
@@ -556,10 +491,6 @@ async fn frames_this_client_cannot_read_are_ignored_rather_than_fatal() {
     }
 }
 
-/// A JSON-RPC batch is one text frame holding several messages, and every
-/// one of them has to be acted on. A client that read only the first would
-/// silently lose updates the moment a server coalesced them — a transcript
-/// missing the middle of an answer, with no error anywhere.
 #[tokio::test]
 async fn a_batch_frame_is_handled_entry_by_entry() {
     let chunk = |text: &str| {
@@ -594,10 +525,6 @@ async fn a_batch_frame_is_handled_entry_by_entry() {
     assert_eq!(texts, ["one", "two"], "every entry in a batch is a message");
 }
 
-/// This client advertises no filesystem and no terminal, so a server that
-/// asks for one anyway is answered by return. Ignoring the request would
-/// leave the agent waiting on a reply that never comes — a turn that never
-/// ends, and a chat that looks frozen.
 #[tokio::test]
 async fn an_agent_request_we_cannot_serve_is_refused_by_return() {
     let mut wire = Wire::default();
@@ -624,9 +551,6 @@ async fn an_agent_request_we_cannot_serve_is_refused_by_return() {
     );
 }
 
-/// The three notifications this client acts on, and the shape of each that
-/// decides which event a screen gets. A tag read wrongly here is a
-/// transcript that stops updating with nothing anywhere saying so.
 #[tokio::test]
 async fn the_notifications_this_client_acts_on() {
     match incoming(
@@ -647,8 +571,6 @@ async fn the_notifications_this_client_acts_on() {
         other => panic!("expected a thought chunk, got {other:?}"),
     }
 
-    // goose's own namespace is passed through raw: the payloads there
-    // change between releases, so the app reads them, not this crate.
     match incoming(
         json!({"jsonrpc": "2.0", "method": "_goose/unstable/session/update",
                           "params": {"sessionId": "s2",
@@ -663,8 +585,6 @@ async fn the_notifications_this_client_acts_on() {
         other => panic!("expected a goose update, got {other:?}"),
     }
 
-    // A permission prompt the agent gives up on: the sheet has to come
-    // down by itself, because nothing the user does will answer it now.
     match incoming(json!({"jsonrpc": "2.0", "method": "$/cancel_request",
                           "params": {"requestId": "perm-1"}}))
     .await
@@ -675,14 +595,11 @@ async fn the_notifications_this_client_acts_on() {
         other => panic!("expected a cancellation, got {other:?}"),
     }
 
-    // A cancellation naming no request cancels nothing — taking the sheet
-    // down on it would dismiss a prompt the agent is still waiting on.
     assert!(
         incoming(json!({"jsonrpc": "2.0", "method": "$/cancel_request", "params": {}}))
             .await
             .is_none()
     );
-    // And an unknown notification is ignored, as JSON-RPC requires.
     assert!(
         incoming(json!({"jsonrpc": "2.0", "method": "session/telemetry", "params": {}}))
             .await
@@ -690,8 +607,6 @@ async fn the_notifications_this_client_acts_on() {
     );
 }
 
-/// A handle over a channel the test drains itself. Every call below puts
-/// one [`Cmd`] on it, which is the frame the server would have seen.
 fn detached() -> (AcpClient, mpsc::UnboundedReceiver<Cmd>) {
     let (tx, rx) = mpsc::unbounded_channel();
     (
@@ -704,10 +619,6 @@ fn detached() -> (AcpClient, mpsc::UnboundedReceiver<Cmd>) {
     )
 }
 
-/// `notify` is fire-and-forget by design: `session/cancel` goes out while
-/// the request it is cancelling is still holding the socket, so a version
-/// of it that waited for a reply would be waiting on the very turn it is
-/// trying to stop.
 #[test]
 fn notify_queues_a_frame_and_returns_without_waiting() {
     let (client, mut rx) = detached();

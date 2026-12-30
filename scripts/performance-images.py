@@ -18,13 +18,11 @@ def png_chunk(tag: bytes, data: bytes) -> bytes:
 
 
 def large_png() -> bytes:
-    # Two-bit grayscale keeps the source below 4 MB while exercising full-size decode.
     header = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 2, 0, 0, 0, 0)
     stride = WIDTH // 4
     pixels = hashlib.shake_256(b"goose-picker-v1").digest(stride * HEIGHT)
     rows = b"".join(b"\0" + pixels[i:i + stride] for i in range(0, len(pixels), stride))
 
-    # Explicit stored DEFLATE blocks keep bytes identical across zlib implementations.
     stream = bytearray(b"\x78\x01")
     for start in range(0, len(rows), 65535):
         block = rows[start:start + 65535]
@@ -49,7 +47,6 @@ def generate(output_dir: Path | None = None) -> dict:
     image = write("large.png", large_png())
     image.update(width=WIDTH, height=HEIGHT)
 
-    # Images get re-encoded. Text retains the exact byte budget through the picker.
     files = []
     digest = hashlib.sha256()
     for index, size in enumerate([3_999_999] + [800_000] * 5, start=1):
@@ -74,7 +71,6 @@ def fixture_json(data):
 
 
 def matches_fixture(actual, expected):
-    # Python equality treats True, 1 and 1.0 as interchangeable.
     return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
@@ -91,7 +87,6 @@ def verify(kind: str, directory: Path) -> dict:
 
     payload = expected[kind]
     records = [payload] if kind == "image" else payload["files"]
-    # Keep all reads anchored to the same directory even if staging changes.
     root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         if set(os.listdir(root)) != {record["name"] for record in records}:

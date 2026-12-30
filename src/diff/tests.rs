@@ -4,8 +4,6 @@ use super::{
 };
 use std::collections::HashMap;
 
-/// Byte-exact `jsdiff@8.0.2` `formatPatch` output, which is what
-/// `Snapshot.diffFull` produces: four header lines, then one hunk.
 const JSDIFF: &str = "Index: src/app.ts\n\
         ===================================================================\n\
         --- src/app.ts\t\n\
@@ -19,8 +17,6 @@ const JSDIFF: &str = "Index: src/app.ts\n\
         \x20line five\n\
         +line six\n";
 
-/// What the personal-ai-setup mock server writes: a git-shaped preamble
-/// and a short hunk. Different header, same parser.
 const GIT_SHAPED: &str = "--- a/README.md\n\
         +++ b/README.md\n\
         @@ -1 +1,3 @@\n\
@@ -29,11 +25,6 @@ const GIT_SHAPED: &str = "--- a/README.md\n\
         +new line two\n\
         +new line three\n";
 
-/// `n` numbered lines, as a file.
-///
-/// Built with `push_str` rather than `map(format!).collect()` because
-/// clippy's `format_collect` is on: one `format!` allocation per line to
-/// build one string is the thing that lint exists to catch.
 fn numbered(word: &str, n: usize) -> String {
     let mut out = String::new();
     for i in 0..n {
@@ -65,11 +56,8 @@ fn skips_the_jsdiff_preamble_and_numbers_both_sides() {
         ]
     );
     assert_eq!(lines[0].text, "line one");
-    // The removed line keeps its old number and has no new one; the
-    // added line the other way round.
     assert_eq!((lines[1].old_no, lines[1].new_no), (2, 0));
     assert_eq!((lines[2].old_no, lines[2].new_no), (0, 2));
-    // Context after the change is numbered differently on each side.
     assert_eq!((lines[3].old_no, lines[3].new_no), (3, 3));
     assert_eq!((lines[6].old_no, lines[6].new_no), (0, 6));
 }
@@ -112,8 +100,6 @@ fn no_newline_marker_annotates_rather_than_becoming_a_row() {
 
 #[test]
 fn an_empty_context_line_is_a_line() {
-    // jsdiff writes a bare " " for an unchanged empty line; some tools
-    // strip the trailing space and write nothing at all.
     let lines = parse("@@ -1,3 +1,3 @@\n a\n\n-b\n+c\n");
     assert_eq!(kinds(&lines)[..2], [LineKind::Context, LineKind::Context]);
     assert_eq!(lines[1].text, "");
@@ -143,12 +129,7 @@ fn synth(changed_at: &[usize], total: usize) -> Vec<DiffLine> {
 
 #[test]
 fn a_short_run_of_context_is_not_worth_hiding() {
-    // Changes at 0 and 7: everything between them is within CONTEXT of
-    // one or the other, so the only gap is the tail.
     assert_eq!(gaps(&synth(&[0, 7], 20)), vec![Gap { start: 11, len: 9 }]);
-    // Changes at 0 and 13 leave a run of exactly 2 * CONTEXT between
-    // them. Hiding six lines behind a band that is itself a row saves
-    // five and costs a tap, so it stays.
     assert_eq!(gaps(&synth(&[0, 13], 40)), vec![Gap { start: 17, len: 23 }]);
 }
 
@@ -205,7 +186,6 @@ fn expanding_a_band_gives_lines_back_from_both_ends() {
     let gaps = gaps(&lines);
     let expanded = HashMap::from([(14_usize, 20_usize)]);
     let rendered = blocks(&lines, &gaps, &expanded);
-    // 10 back at the top, 10 at the bottom; the key does not move.
     assert!(rendered.blocks.contains(&Block::Rows { start: 7, end: 24 }));
     assert!(rendered.blocks.contains(&Block::Gap {
         key: 14,
@@ -235,7 +215,6 @@ fn a_fully_expanded_band_disappears() {
 
 #[test]
 fn the_render_cap_truncates_and_says_how_much_it_took() {
-    // An added file: every line is a change, so nothing collapses.
     let total = RENDER_CAP + 250;
     let lines = synth(&(0..total).collect::<Vec<_>>(), total);
     let rendered = blocks(&lines, &gaps(&lines), &HashMap::new());
@@ -276,12 +255,6 @@ fn the_filename_is_split_off_the_directory() {
     assert_eq!(split_path("README.md"), ("", "README.md"));
 }
 
-/// `crates/mock-goose-server`'s own edit, which is the shape a real goose
-/// puts on the wire for `developer__text_editor`: one line changed, one
-/// added, unchanged lines either side. The rows have to come out in file
-/// order with the deletion ahead of the addition that replaces it, because
-/// that is the order every patch is read in and the order `parse` produces
-/// from one.
 #[test]
 fn both_halves_of_an_edit_become_rows_in_file_order() {
     let lines = between(
@@ -302,16 +275,11 @@ fn both_halves_of_an_edit_become_rows_in_file_order() {
     );
     assert_eq!(lines[1].text, "    sleep(1);");
     assert_eq!(lines[2].text, "    sleep(2);");
-    // Numbered like a patch: the removed line keeps its old number and has
-    // no new one, and the closing brace moved down a line.
     assert_eq!((lines[1].old_no, lines[1].new_no), (2, 0));
     assert_eq!((lines[2].old_no, lines[2].new_no), (0, 2));
     assert_eq!((lines[4].old_no, lines[4].new_no), (3, 4));
 }
 
-/// The two claims a title never makes, and the reason `FileDiff` keeps its
-/// fields optional: a file that did not exist is every line added, a file
-/// that does not exist any more is every line removed.
 #[test]
 fn an_absent_half_is_a_whole_file_added_or_removed() {
     assert_eq!(kinds(&between("", "fn main() {}\n")), vec![LineKind::Add]);
@@ -330,11 +298,6 @@ fn an_absent_half_is_a_whole_file_added_or_removed() {
     );
 }
 
-/// The prefix and suffix trim is what makes this affordable at all — ACP
-/// sends whole files, so a one-line edit to a long file would otherwise be
-/// a table the size of the file squared. It is also load-bearing for
-/// correctness at the edges: a file that is one repeated line must not have
-/// the same lines counted into both ends.
 #[test]
 fn the_matching_ends_are_trimmed_before_anything_is_paired() {
     let old = "x\nx\nx\nx\n";
@@ -349,8 +312,6 @@ fn the_matching_ends_are_trimmed_before_anything_is_paired() {
         ],
         "the head and the tail overlapped and lines were emitted twice"
     );
-    // A change in the middle of a long run keeps its context on both sides
-    // and pairs only what is between them.
     let long = numbered("line", 40);
     let edited = long.replace("line 20\n", "LINE 20\n");
     let lines = between(&long, &edited);
@@ -367,14 +328,8 @@ fn the_matching_ends_are_trimmed_before_anything_is_paired() {
     );
 }
 
-/// Past the budget there is nothing to pair, and saying so in patch order
-/// is the honest fallback: an edit that replaces N lines with N different
-/// ones IS a rewrite. The guard exists because the table is O(m x n) and a
-/// transcript renders on the main thread.
 #[test]
 fn a_rewrite_too_big_to_pair_comes_out_as_a_rewrite() {
-    // 501 x 501 = 251_001 cells, one over the budget, with no shared line
-    // at either end for the trim to take.
     let side = 501;
     assert!(side * side > PAIR_BUDGET);
     let old = numbered("old", side);
@@ -389,9 +344,6 @@ fn a_rewrite_too_big_to_pair_comes_out_as_a_rewrite() {
     );
 }
 
-/// The Diff screen's collapse works on these rows too, which is the whole
-/// point of producing `DiffLine` rather than a second row type: one edit
-/// card in a transcript gets the same bands the review screen gets.
 #[test]
 fn the_screens_own_collapse_reads_these_rows() {
     let long = numbered("line", 60);
