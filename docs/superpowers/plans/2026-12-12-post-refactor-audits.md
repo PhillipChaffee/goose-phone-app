@@ -77,7 +77,7 @@ Expected — All protected files and passing names match. Preserve FINAL_SHA bef
 
 - [x] **Step 3: Compare the release Simulator build**
 
-[Request 35](../../refactor/mac-verification-results.md#phase-10-c004dd9-35) passed all 36 first attempts on `c004dd9`. The [release record](../../refactor/performance.md#release-simulator-comparison) preserves both checksums and explains the different Simulator identities.
+[Request 35](../../refactor/mac-verification-results.md#phase-10-c004dd9-35) passed all 36 first attempts on `c004dd9`. After the list correction, the [combined report](../../refactor/mac-verification-results.md#phase-10-576ae0c-37) verified five retained passes and 31 completed checks on `576ae0c`. The interrupted keyboard attempt has no verdict. The owner approved one second attempt of that check. The [release record](../../refactor/performance.md#release-simulator-comparison) preserves the checksums and explains the different Simulator identities.
 
 Use the [milestone schedule](2026-12-12-goose-mobile-refactor.md#simulator-milestones). If Phase 10 precedes release, run only the ordinary smoke and defer the full comparison until release. At release repeat Phase 3 Task 7 on FINAL_SHA with matching fixture, tools, mock behavior, OS, configurations and profile. Verify both local summaries and their independent run IDs. Compare matching scenario and metric names, launch mode, units, observed values and correctness. Show incompatible conditions explicitly. No single-run performance classification. Preserve the final checksum. Keep private services and physical-only observations unrun without separate authorization.
 
@@ -215,7 +215,9 @@ The [experiment record](../../refactor/experiments.md) closes this task at its s
 - Consumes: Task 3 ranked evidence, stable hardware and unchanged protected workloads.
 - Produces: Per-experiment hypothesis, target metric, measured owner and file, comparison SHAs, repeated results, secondary costs, accept or reject decision and next comparison commit.
 
-- [ ] **Step 1: Verify the control**
+- [x] **Step 1: Verify the control**
+
+The [signed comparison](../../refactor/mac-verification-results.md#phase-10-576ae0c-37) gave 90 zero changes in control mode and rejected both reused sets in ordinary mode. The [disposable pair](../../refactor/experiments.md) improved only once and was rejected.
 
 Run `python3 scripts/compare-performance.py --control "$FINAL" "$FINAL"`. Expected — Valid metrics yield zero change. Run without `--control` and require the comparator to reject overlapping samples. In a disposable pair make only one comparison improve. The decision must be reject.
 

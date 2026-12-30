@@ -584,6 +584,10 @@ The owner approved the list fix and removal of the sole `button.fab >> button.bt
 
 In disposable pages the unchanged geometry check ran first with the corrected stylesheet, then with the two previous selectors and finally with the correction restored. The old selectors alone produced one missed sample out of nine on Load more and nine out of nine on the Code and Extensions tiles. The check reported zero issues before and after that reversal.
 
+**Installed on iOS 26.5.** The [signed check](mac-verification-results.md#phase-10-576ae0c-37) used a third-generation iPhone SE Simulator at 375 × 667 points with accessibility XXXL in light mode. After scrolling, a center tap on each lower tile opened its own transcript. The Code tile cleared New session by 190 points. The Chats tile cleared New chat by 73 points. Each primary button stayed fixed during scrolling and opened the expected form or empty composer. Load more cleared New chat by 20 points and a tap revealed the next page. This SE has a Home button. The specific XXXL list probe did not check a phone with a home indicator.
+
+Across the eight keyboard configurations on iPhone 17 and SE, the field cleared Done by at least 77 points in all 53 observations. The minimum action clearance was 32 points on iPhone 17 and 15 on SE. New session wrapped legibly on SE at XXXL. Titles and the filename could still truncate. The Code observer received the full name and all 24 bytes. VoiceOver focus order remains unverified.
+
 ### Command output in chat
 
 The independent browser tests initially passed 115 of 116 cases. The older chat menu and picker each had one assistant reply without a Bash block. Each fresh state already contained the completed command. The scrolling test inserted the same command in the first reply and its document-wide lookup found two blocks. A separate inspection of the unmodified captures in Chromium and WebKit found one original block in each. In both browsers it scrolled horizontally in the 16 large-text combinations, fit in the four normal-text combinations and kept the transcript within the viewport.

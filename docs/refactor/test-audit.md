@@ -17,7 +17,7 @@ The unmodified source and byte-identical stock binary passed all 229 cases acros
 ## Reading the results
 
 - **Host passed** refers to the 397 protected Rust cases that passed on `a154aaa`. The verifier also enumerated nine functional and six performance XCTest methods. Each link opens a named assertion at its inspected source revision.
-- **Simulator reference passed** refers to the verified pre-refactor run on `89b9fff`. Request 24 included 37 functional trials, 15 ordinary measurements and two delay controls. Current milestone evidence and the pending full release comparison have their own entries. [Baseline report](mac-verification-results.md#phase-3-89b9fff-24) · [Archived comparison](final-comparison.md)
+- **Simulator reference passed** refers to the verified pre-refactor run on `89b9fff`. Request 24 included 37 functional trials, 15 ordinary measurements and two delay controls. Milestone and [corrected release results](mac-verification-results.md#phase-10-576ae0c-37) have separate entries. [Baseline report](mac-verification-results.md#phase-3-89b9fff-24) · [Archived comparison](final-comparison.md)
 - Keep the approved reductions. The native picker uses one ordinary photo. Near-limit tray and fault cases retain their own assertions. The two short chat journeys run at phase boundaries. The full installed suite runs at release. [Test schedule](test-scope-review.md)
 - A **High** priority identifies a data loss, isolation, native accessibility or release-comparability risk. **Medium** identifies a narrower mock, rendering or timing uncertainty. Each row names a specific observation to preserve or strengthen.
 
