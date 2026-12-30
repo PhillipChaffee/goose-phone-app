@@ -17,3 +17,6 @@ publisher = "Goose Mobile"
 
 [android]
 min_sdk = 24
+
+[ios.plist.UIApplicationSceneManifest]
+UIApplicationSupportsMultipleScenes = false

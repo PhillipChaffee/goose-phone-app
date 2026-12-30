@@ -136,3 +136,11 @@ strip = true
 [profile.fast]
 inherits = "dev"
 opt-level = 2
+
+# Dioxus 0.7 requests Tao 0.34 on both phones. Only iOS needs the new scene delegate.
+[patch.crates-io]
+tao = { path = "platform/tao" }
+
+# The Android tag declares an older path dependency. Keep the shipped JNI macro.
+[patch."https://github.com/tauri-apps/tao"]
+tao-macros = { version = "=0.1.4", registry = "crates-io" }

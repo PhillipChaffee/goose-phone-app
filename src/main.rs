@@ -42,6 +42,9 @@ mod external_links;
 
 mod icons;
 
+#[cfg(target_os = "ios")]
+mod ios;
+
 mod markdown;
 
 mod nav;
@@ -88,6 +91,9 @@ mod views;
 fn main() {
     dioxus_sdk_storage::set_dir!();
     goose_acp_client::ensure_crypto_provider();
+    #[cfg(target_os = "ios")]
+    ios::launch();
+    #[cfg(target_os = "android")]
     dioxus::launch(app::App);
 }
 
