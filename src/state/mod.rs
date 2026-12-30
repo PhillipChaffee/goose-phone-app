@@ -422,7 +422,7 @@ const MONTHS: [&str; 12] = [
 
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "sub-second precision is irrelevant to a row badge, and the               value is many orders of magnitude inside i64"
+    reason = "Row timestamps use whole Unix seconds"
 )]
 pub(crate) fn relative_time_secs(epoch: f64) -> String {
     relative_time(epoch as i64)
@@ -432,7 +432,7 @@ pub(crate) fn relative_time(epoch: i64) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs().cast_signed());
-    let age = now - epoch;
+    let age = now.saturating_sub(epoch);
     match age {
         ..60 => "now".to_owned(),
         60..3_600 => format!("{}m", age / 60),
