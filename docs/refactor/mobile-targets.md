@@ -80,3 +80,25 @@ was `3e15f4833711259285ff8aa52b30d0d3e77df35cba749f1b715923f0badf9bb3`.
 Its manifest declared minimum API 24, target 34 and ARM64. The packaged
 library's ELF note declared API 24. The v2 debug signature and four-byte
 alignment checks passed. Android runtime remains unrun on this worker.
+
+## Android release verification
+
+The Linux host used Rust 1.98.0, Dioxus CLI 0.7.10, JDK 21.0.13, Android SDK 34 with Build Tools 34.0.0, NDK r27d and Gradle 9.1.0. The [iOS scene change](platforms.md#ios-272-release-check) preserves Android’s version of Tao. The owner authorized Google’s SDK downloads and disposable emulator work with mocks. No personal signing identity, Play account or physical device was used.
+
+At `b675fb7`, `dx --frozen build --android --target aarch64-linux-android` completed the ARM64 debug build. The 38,497,892-byte APK had SHA-256 `48f06ef669708b502a6ec5da96bf41797d6f0abcbe9db32945106ba03aefe7cf`. The manifest declared `com.goosemobile.app`, minimum API 24, target 34 and ARM64. The only native library was `lib/arm64-v8a/libmain.so`. Its Android ELF note declared API 24. The v2 debug signature and four-byte ZIP alignment passed. ELF load segments used 4 KiB alignment. This evidence does not certify a 16 KiB device or Play submission.
+
+At `6120710`, the isolated release source with the proposed list spacing, `cargo check --locked -p goose-mobile --target aarch64-linux-android` passed. The source included the later Apple-only lockfile update.
+
+The same source passed all 534 Rust compilation steps and packaging with `dx --frozen build --android --target aarch64-linux-android --release`. Rust used size optimization, link-time optimization and one code generation unit. With no distribution signing configuration the CLI produced an optimized app inside a debug-signed package. Its 10,141,952 bytes had SHA-256 `b4ee47d589e11f54fabc60f269b8038e6b6d6cac0575f88118c6e0d7e5c4d994`. The manifest, native API note, v2 signature and ZIP alignment checks passed. The embedded ARM64 library contained the exact corrected stylesheet and neither known mock password.
+
+### Release packaging
+
+From the generated Android project, `./gradlew --offline --no-daemon --max-workers=1 --console=plain assembleRelease` stopped at `lintVitalAnalyzeRelease`. The cache lacked `com.android.tools.lint:lint-gradle:31.7.0`. Repeating the same command with the configured public repositories available and without `--offline` completed lint, R8 and release packaging. The build reported dependency keep-rule warnings and Gradle deprecations. The lint tasks remained enabled.
+
+The unsigned, non-debuggable release APK contained 5,750,705 bytes. Its SHA-256 was `920c74631cc34e443b531efce905dc9ac9dc83b1b79acd4340b77cfda3c88de8`. The archive, launcher, native API 24 and four-byte ZIP alignment checks passed. The signing check confirmed the absence of a signature. Both ARM64 packages contained the identical `libmain.so` with SHA-256 `00f09d83a43055857a6004479c7e7833a3cc9f76a93c43176f101c3b621ca22c`.
+
+### Emulator build and startup
+
+The Linux machine had no KVM acceleration. Disposable API 27 ARM64 emulator attempts stopped before Goose could be installed. The early guests restarted or stalled while starting Android services, including repeated audio service failures. The replacement Android 14 API 34 x86_64 image booted in software with stock WebView 113.0.5672.136. Android reported slow system services before the launcher became usable. These startup delays preceded app installation.
+
+The matching `dx --frozen build --android --target x86_64-linux-android` build passed all 535 compile steps. Its 40,038,313-byte debug APK had SHA-256 `9020987d140dcbb40f0e9f0d82af8ec5cdb412da85bc584db3c653692bf3d05f`. It passed the v2 debug signature, native API 24 and ZIP alignment checks. All three packages built from `6120710` embed the same stylesheet as the [installed release candidate](https://github.com/PhillipChaffee/goose-phone-app/commit/576ae0c996e2527badbacaae19771e01b919287a). The product inputs match that revision byte for byte.

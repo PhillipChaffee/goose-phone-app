@@ -23,3 +23,9 @@ four unused icons will take the table from 41 entries to 37. Replace the
 minimum-count assertion with a check that the icons used by the phone render.
 Use the shipped Rename row and pencil icon in the ordinary-action example.
 Preserve the unknown-icon and destructive-action checks.
+
+## Release browser decisions
+
+On 2026-12-30 the owner approved removing the Load more exception after the [list correction](visual-reference.md#list-controls-at-large-text). A future overlap now fails the audit. The indicator check, nine samples per target and all combinations remain in force.
+
+The owner also approved [measuring the inserted Bash reply](../../scripts/tests/chat-code-block.js). The refreshed chat menu and picker already contain a completed Bash command. The test now keeps the inserted element and measures it directly. Both one-line and three-line checks still run on every combination of the two states, two themes and five viewports with their assigned text sizes. All 20 checks retain the same expected values for scrolling, clipping, line count and transcript width.

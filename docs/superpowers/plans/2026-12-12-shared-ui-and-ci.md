@@ -257,7 +257,7 @@ Task 5 moved to [Phase 3, Task 6a](2026-12-12-protected-baselines.md#task-6a-rem
 
 **Coverage** · NAME-19 · NAME-20 · NAME-22 · CLEAN-14
 
-The measurement names and stylesheet order are verified in [the Phase 9 results](../../refactor/results.md#current-status). The external-link module and its private test moved together. The approved test references now identify the new Code form by its accessible controls. See the [naming review](../../refactor/naming-review.md). Under the owner's milestone policy, keep the new Code form class changes with the full installed gallery recapture at release. The stored form states, Rust markup, CSS and browser references must agree at every published revision. Steps 4 and 5 retain their installed recapture portion for release. The [release handoff](../../refactor/visual-reference.md#new-code-form-at-release) identifies the prepared production change and the capture procedure.
+The external link module and its private test moved together. The [naming review](../../refactor/naming-review.md) covers all 23 findings. The [installed release gallery](../../refactor/visual-reference.md#installed-release-captures) pairs the new Code form selectors with fresh markup. All 52 state keys, the six stylesheets in application order and the accessible names passed. The [full screen audit](../../refactor/visual-reference.md#list-controls-at-large-text) and all 116 browser cases passed after the two owner-approved changes.
 
 **Files:**
 - Create: `src/external_links.rs`, `docs/measure-pull-to-refresh.js`, `src/external_links/tests.rs`
@@ -288,11 +288,11 @@ Expected — Locate each current use, including dynamic names, exports, selector
 
 Rename external to external_links, including its private test children. Update module declarations, source checks and citations. Rename measure-ptr and migrate look and act to readScrollState(page) and performScrollAction(page, action) in the scroll script. Preserve the three viewport extraction hooks.
 
-- [ ] **Step 4: Verify naming as a whole**
+- [x] **Step 4: Verify naming as a whole**
 
 Apply approved form selectors consistently across mobile views, captures and scripts. Search all 23 NAME IDs for remaining old spellings and list justified external exceptions. Recheck serialization fixtures, public imports, gallery keys and accessible names. Keep CONTEXT as the single vocabulary.
 
-- [ ] **Step 5: Verify the result**
+- [x] **Step 5: Verify the result**
 
 Run
 
