@@ -345,12 +345,13 @@ pub(crate) fn replace_file<T: Serialize + Send + Sync + Clone + 'static>(
     Ok(())
 }
 
-/// Same directory as the SDK's `set_dir!()` and the test harness's
-/// `set_directory`. Metadata distinguishes missing from unreadable data.
+/// Use the SDK's directory to distinguish missing from unreadable data.
 fn storage_path(key: &str) -> Option<PathBuf> {
     #[cfg(test)]
     let directory = Some(crate::testkit::storage_dir());
-    #[cfg(not(test))]
+    #[cfg(all(not(test), target_os = "android"))]
+    let directory = crate::android::storage_dir();
+    #[cfg(all(not(test), not(target_os = "android")))]
     let directory =
         directories::BaseDirs::new().map(|dirs| dirs.data_local_dir().join(env!("CARGO_PKG_NAME")));
     directory.map(|path| path.join(key))

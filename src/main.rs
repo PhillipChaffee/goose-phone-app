@@ -10,6 +10,9 @@
 // module of their own land in five separate hunks instead of one contested
 // list.
 
+#[cfg(target_os = "android")]
+mod android;
+
 mod app;
 
 mod ask_journal;
@@ -89,12 +92,13 @@ mod views;
 
 #[cfg(any(target_os = "ios", target_os = "android"))]
 fn main() {
+    #[cfg(target_os = "ios")]
     dioxus_sdk_storage::set_dir!();
     goose_acp_client::ensure_crypto_provider();
     #[cfg(target_os = "ios")]
     ios::launch();
     #[cfg(target_os = "android")]
-    dioxus::launch(app::App);
+    android::launch();
 }
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
